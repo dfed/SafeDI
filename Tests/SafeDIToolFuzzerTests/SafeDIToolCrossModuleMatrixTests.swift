@@ -46,10 +46,40 @@ struct SafeDIToolCrossModuleMatrixTests {
 	func pullRequestGraphs_holdEveryPairOfValues_whenFamilysGraphsHoldThem(family: GraphFuzzerCrossModuleMatrixFamily) {
 		let graphs = GraphFuzzerCrossModuleMatrix.graphs(of: family)
 		let count = GraphFuzzerCrossModuleMatrix.pullRequestGraphCount(of: family)
-		let judged = graphs.prefix(count).reduce(into: Set<String>()) { $0.formUnion(GraphFuzzerCrossModuleMatrix.valuePairs(of: $1)) }
+		let judged = graphs.prefix(count).filter { $0.source.map { Self.propertiesTheMacroRejects(of: $0).isEmpty } ?? false }.reduce(into: Set<String>()) { $0.formUnion(GraphFuzzerCrossModuleMatrix.valuePairs(of: $1)) }
 		let held = graphs.reduce(into: Set<String>()) { $0.formUnion(GraphFuzzerCrossModuleMatrix.valuePairs(of: $1)) }
 		#expect(count < graphs.count)
 		#expect(held.subtracting(judged).sorted() == [])
+	}
+
+	@Test(arguments: GraphFuzzerCrossModuleMatrixFamily.allCases)
+	func graphs_declareNoPropertyTheMacroRejects_whenListIsRead(family: GraphFuzzerCrossModuleMatrixFamily) {
+		let rejected = GraphFuzzerCrossModuleMatrix.graphs(of: family).enumerated().filter { _, graph in
+			!(graph.source.map(Self.propertiesTheMacroRejects(of:)) ?? []).isEmpty
+		}
+		#expect(rejected.map(\.offset) == [])
+	}
+
+	@Test(arguments: GraphFuzzerCrossModuleListedSet.allCases)
+	func listedApps_declareNoPropertyTheMacroRejects_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet) throws {
+		let rejected = try (0..<UInt64(listedSet.graphCount)).filter { seed in
+			try !Self.propertiesTheMacroRejects(of: listedSet.source(forSeed: seed).source).isEmpty
+		}
+		#expect(rejected == [])
+	}
+
+	@Test(arguments: [
+		(attribute: "@Instantiated(onlyIfAvailable: true)", type: "ErasedInstantiator<(), any Gone>?"),
+		(attribute: "@Instantiated(onlyIfAvailable: true)", type: "LazilyInstantiated<Leaf>?"),
+		(attribute: "@Instantiated", type: "ErasedInstantiator<(), any Gone>"),
+		(attribute: "@Instantiated(fulfilledByType: \"Leaf\")", type: "Instantiator<Leaf>"),
+		(attribute: "@Instantiated(fulfilledByType: \"Leaf\", erasedToConcreteExistential: true)", type: "any LeafP"),
+		(attribute: "@Instantiated(fulfilledByType: \"Leaf\", erasedToConcreteExistential: true)", type: "LazilyInstantiated<any LeafP>"),
+		(attribute: "@Instantiated", type: "Leaf?"),
+	])
+	func propertiesTheMacroRejects_holdTheProperty_whenTheMacroHasAnErrorForItsType(attribute: String, type: String) {
+		let property = GraphFuzzerLoopMatrixSource.Property(attribute: attribute, label: "leaf", type: type)
+		#expect(Self.isRejectedByTheMacro(property))
 	}
 
 	@Test(arguments: [
@@ -65,7 +95,6 @@ struct SafeDIToolCrossModuleMatrixTests {
 	@Test(arguments: [
 		"carried=none top=x",
 		"middle=none holder=M",
-		"absentForm=E",
 	])
 	func source_isNil_whenFilledPropertiesContradictEachOther(line: String) throws {
 		#expect(try #require(GraphFuzzerCrossModuleMatrixGraph(family: .filled, line: line)).source == nil)
@@ -172,7 +201,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 		}
 	}
 
-	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.above, 3_175), (.openApp, 994)])
+	@Test(arguments: [(GraphFuzzerCrossModuleListedSet.above, 3_073), (.openApp, 567)])
 	func listedApps_readEveryListedLine_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet, count: Int) throws {
 		#expect(listedSet.graphCount == count)
 		#expect(listedSet.pullRequestGraphCount < count)
@@ -417,10 +446,10 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 	@Test
 	func forwardedPropertiesSamples_numberEachOpening_whenTypeForwardsAnInteger() throws {
-		let samples = try GraphFuzzerCrossModuleMatrix.source(forSeed: 3, of: .filled).forwardedPropertiesSamples(seed: 3)
+		let samples = try GraphFuzzerCrossModuleMatrix.source(forSeed: 13, of: .filled).forwardedPropertiesSamples(seed: 13)
 		#expect(samples == [
 			.callingErasedInstantiators,
-			DifferentialValueSample(type: "S3_S.ForwardedProperties", expression: "differentialValueOpeningNumber()"),
+			DifferentialValueSample(type: "S13_S.ForwardedProperties", expression: "differentialValueOpeningNumber()"),
 		])
 	}
 
@@ -611,5 +640,28 @@ struct SafeDIToolCrossModuleMatrixTests {
 		])
 		let lists = fixture.dependencyLists(modules: [.seamDependency, .seamModule, .samePackageCaller], integration: .moduleInfo, listsTransitiveDependencies: false)
 		#expect(lists == [.seamDependency: [], .seamModule: [.seamDependency], .samePackageCaller: [.seamDependency]])
+	}
+
+	// MARK: Helpers
+
+	/// The properties of `source`'s types that SafeDI's macro rejects by their attribute and type alone. An app that declares
+	/// one never compiles, so release acceptance puts it in class A and compares nothing.
+	private static func propertiesTheMacroRejects(of source: GraphFuzzerLoopMatrixSource) -> [GraphFuzzerLoopMatrixSource.Property] {
+		source.types.flatMap(\.properties).filter(isRejectedByTheMacro)
+	}
+
+	private static func isRejectedByTheMacro(_ property: GraphFuzzerLoopMatrixSource.Property) -> Bool {
+		guard property.attribute.hasPrefix("@Instantiated") else { return false }
+		let isOnlyIfAvailable = property.attribute.contains("onlyIfAvailable: true")
+		let namesFulfillingType = property.attribute.contains("fulfilledByType: ")
+		let erasesToConcreteExistential = property.attribute.contains("erasedToConcreteExistential: true")
+		let isErasedBuilder = property.type.range(of: "^(Sendable)?ErasedInstantiator<", options: .regularExpression) != nil
+		let isBuilder = property.type.range(of: "^(Sendable)?Instantiator<", options: .regularExpression) != nil
+		let isLazy = property.type.range(of: "^(Sendable)?LazilyInstantiated<", options: .regularExpression) != nil
+		return isOnlyIfAvailable && (isErasedBuilder || isBuilder || isLazy)
+			|| isOnlyIfAvailable != property.type.hasSuffix("?")
+			|| isErasedBuilder && !namesFulfillingType
+			|| isBuilder && namesFulfillingType
+			|| erasesToConcreteExistential && (property.type.hasPrefix("any ") || isLazy && property.type.contains("<any "))
 	}
 }

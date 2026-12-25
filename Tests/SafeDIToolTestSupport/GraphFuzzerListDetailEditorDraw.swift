@@ -154,15 +154,20 @@ enum GraphFuzzerListDetailEditorDraw {
 		case .receivedBuilder:
 			[detailBuilder("@Received")]
 		}
+		var detailMembers = [Member(attribute: "@Forwarded", label: "item", type: "String"), readStore]
+		if draw.detailReadsFormatter {
+			detailMembers.append(readFormatter)
+		}
+		detailMembers.append(Member(attribute: "@Instantiated", label: "editorBuilder", type: "\(draw.editorBuilderIsSendable ? "Sendable" : "")Instantiator<\(prefix)Editor>"))
+		var editorMembers = [Member(attribute: "@Forwarded", label: "draft", type: "String"), Member(attribute: "@Received", label: "item", type: "String"), readStore, readFormatter]
+		editorMembers += editorsDetailBuilder
 		let library = [
 			"import SafeDI\n",
 			"public protocol \(prefix)Formatter: AnyObject, Sendable {}\n",
 			declaration(of: "Store", []),
 			declaration(of: "List", macro: "@Instantiable(generateDependencyTree: true)", [Member(attribute: "@Instantiated", label: "store", type: "\(prefix)Store"), place, detailBuilder("@Instantiated")]),
-			declaration(of: "Detail", [Member(attribute: "@Forwarded", label: "item", type: "String"), readStore]
-				+ (draw.detailReadsFormatter ? [readFormatter] : [])
-				+ [Member(attribute: "@Instantiated", label: "editorBuilder", type: "\(draw.editorBuilderIsSendable ? "Sendable" : "")Instantiator<\(prefix)Editor>")]),
-			declaration(of: "Editor", [Member(attribute: "@Forwarded", label: "draft", type: "String"), Member(attribute: "@Received", label: "item", type: "String"), readStore, readFormatter] + editorsDetailBuilder),
+			declaration(of: "Detail", detailMembers),
+			declaration(of: "Editor", editorMembers),
 		]
 		let app = [
 			"import Library\nimport SafeDI\n",

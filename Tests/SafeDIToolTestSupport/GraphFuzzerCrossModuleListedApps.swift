@@ -39,10 +39,11 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	/// module that builds every type of the last such module and provides what the graph leaves open, the values it asks
 	/// for from above among them, so that a value that must arrive in every round of a loop is there to be compared. The
 	/// matrix's `above2` and `above3` sets are parts of it. Its apps whose builds hand the tool modules beneath as
-	/// transitive (`// beneath:`), which the fuzzer's split runs don't, are left out.
+	/// transitive (`// beneath:`), which the fuzzer's split runs don't, are left out, and so are the 102 the macros reject.
 	case above
 	/// The matrix's `openapp` set: an app module above a library loop whose seam leaves a value open, crossed with where the
-	/// value is provided, read and carried, and in which form.
+	/// value is provided, read and carried, and in which form. The 427 apps the macros reject, whose only-if-available
+	/// property is a builder, are left out.
 	case openApp = "openapp"
 	/// The matrix's `types` set: its loop graphs with a label of an unusual type (a closure, a closure type alias, `@Sendable`
 	/// or optional, a structure or a generic class as value, lazy value or builder), and one label declared at two places of
@@ -122,7 +123,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 	}
 
 	/// How many of the first apps a pull request judges: the fewest the set's script found that hold every pair of values
-	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value;
+	/// each kit gives its apps, or, for `above`, whose apps were drawn from graphs of about twenty axes each, every value,
+	/// both from apps 2.4.6 accepts wherever such an app holds the value or the pair;
 	/// for `types` and `manual`, every value and then the apps that hold the most pairs of values not yet held, 250
 	/// and 300 of them, which hold about 90% of their pairs; for `reentry`, `recv` and `formmock`, every pair and then the
 	/// apps that hold the most triples; for `landings`, every value, the fix and the fault it repaired among them, and then
@@ -132,9 +134,9 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		case .connect:
 			921
 		case .above:
-			355
+			370
 		case .openApp:
-			98
+			115
 		case .types:
 			250
 		case .manual:

@@ -157,14 +157,23 @@ enum GraphFuzzerPassedPlaceDraw {
 		let filled = place("providing", isOnlyIfAvailable: draw.filledPlaceIsOnlyIfAvailable, type: "any \(prefix)Providing")
 		let loader = instantiated("loader", draw.loaderWrapper.spelling(of: "\(prefix)Loader"))
 		let editor = instantiated("editor", "\(prefix)Editor")
-		let feature = [
+		var courierMembers = [draw.loaderIsInEditor ? editor : loader]
+		if draw.courierIsInLoop {
+			courierMembers.append(instantiated("cache", "\(prefix)Cache"))
+		}
+		var feature = [
 			"import SafeDI\n",
 			"public protocol \(prefix)Providing {}\n",
 			"public protocol \(prefix)Detecting {}\n",
 			declaration(of: "\(prefix)Loader", macro: seam, members: draw.passedPlaceIsDeclaredFirst ? [passed, filled] : [filled, passed]),
-		] + (draw.loaderIsInEditor ? [declaration(of: "\(prefix)Editor", members: [loader])] : []) + [
-			declaration(of: "\(prefix)Courier", members: [draw.loaderIsInEditor ? editor : loader] + (draw.courierIsInLoop ? [instantiated("cache", "\(prefix)Cache")] : [])),
-		] + (draw.courierIsInLoop ? [declaration(of: "\(prefix)Cache", members: [instantiated("courierBuilder", "Instantiator<\(prefix)Courier>")])] : [])
+		]
+		if draw.loaderIsInEditor {
+			feature.append(declaration(of: "\(prefix)Editor", members: [loader]))
+		}
+		feature.append(declaration(of: "\(prefix)Courier", members: courierMembers))
+		if draw.courierIsInLoop {
+			feature.append(declaration(of: "\(prefix)Cache", members: [instantiated("courierBuilder", "Instantiator<\(prefix)Courier>")]))
+		}
 		let middle = [
 			"import Feature\nimport SafeDI\n",
 			declaration(of: "\(prefix)Mixer", macro: seam, members: [instantiated("courier", "\(prefix)Courier")]),

@@ -53,9 +53,8 @@ enum GraphFuzzerCrossModuleMatrixFamily: String, CaseIterable, Sendable {
 				("inner", ["none", "I", "SI"]),
 				// A second place at the seam, filled by a type that leads back too, or holds a builder of itself.
 				("second", ["none", "E", "SE", "V", "self"]),
-				// Who has an optional property nothing fulfills, and its form.
+				// Who has an optional property nothing fulfills. It is never a builder or held lazily: the macro refuses both.
 				("absent", ["none", "S", "M", "Fill", "S+M"]),
-				("absentForm", ["V", "E", "SE"]),
 				// The type of the label `x` the loop may read, its form, who declares it, who reads it and how.
 				("carried", ["none", "Fill", "S", "Leaf", "nobody"]),
 				("form", ["V", "L", "SL", "I", "SI", "E", "SE"]),
@@ -205,8 +204,7 @@ enum GraphFuzzerCrossModuleMatrix {
 		return source
 	}
 
-	/// How many of `family`'s first graphs a pull request judges: the fewest the test matrix found that hold every pair of
-	/// values its graphs hold. A release judges every graph.
+	/// How many of `family`'s first graphs a pull request judges, which hold every pair of values its graphs hold. A release judges every graph.
 	static func pullRequestGraphCount(of family: GraphFuzzerCrossModuleMatrixFamily) -> Int {
 		switch family {
 		case .filled:
@@ -349,7 +347,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 	/// Builds a `filled` graph, or returns `false` when its properties contradict each other.
 	mutating func buildFilled() -> Bool {
 		let hasMiddle = self["middle"] != "none"
-		guard !(!hasMiddle && (["holder", "backTo", "top", "top2"].contains(where: { self[$0] == "M" }) || self["absent"].contains("M") || self["reader"].contains("M") || self["inner"] != "none" || self["seams"] == "S+M")), !(self["carried"] == "none" && (self["top"] == "x" || [self["form"], self["provider"], self["reader"], self["read"]] != ["V", "top", "S", "oia"])), !(self["absent"] == "none" && self["absentForm"] != "V"), !(self["top2"] == "none" && self["top2Form"] != "I"), !(self["top"] == "x" && self["topForm"] != "V") else {
+		guard !(!hasMiddle && (["holder", "backTo", "top", "top2"].contains(where: { self[$0] == "M" }) || self["absent"].contains("M") || self["reader"].contains("M") || self["inner"] != "none" || self["seams"] == "S+M")), !(self["carried"] == "none" && (self["top"] == "x" || [self["form"], self["provider"], self["reader"], self["read"]] != ["V", "top", "S", "oia"])), !(self["top2"] == "none" && self["top2Form"] != "I"), !(self["top"] == "x" && self["topForm"] != "V") else {
 			return false
 		}
 		let forwardsInt = self["forwards"] == "Int"
@@ -381,9 +379,8 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 		}
 		if self["absent"] != "none" {
 			protocols.append(("Gone", nil))
-			let type = ["V": "(any Gone)?", "E": "ErasedInstantiator<(), any Gone>?", "SE": "SendableErasedInstantiator<(), any Gone>?"][self["absentForm"]] ?? ""
 			for name in self["absent"].split(separator: "+").map(String.init) {
-				append(Property(attribute: "@Instantiated(onlyIfAvailable: true)", label: "gone", type: type), to: name)
+				append(Property(attribute: "@Instantiated(onlyIfAvailable: true)", label: "gone", type: "(any Gone)?"), to: name)
 			}
 		}
 		if self["carried"] != "none" {
@@ -456,9 +453,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 		}
 		// A box the app declares can't be named by a library type.
 		for boxed in boxedTypeNames where !libraryTypeNames.contains(boxed) {
-			if libraryTypeNames.contains(where: { properties(of: $0).contains { $0.type.range(of: "\\bAny\(boxed)\\b", options: .regularExpression) != nil } }) {
-				return false
-			}
+			guard !libraryTypeNames.contains(where: { properties(of: $0).contains { $0.type.range(of: "\\bAny\(boxed)\\b", options: .regularExpression) != nil } }) else { return false }
 		}
 		return true
 	}

@@ -155,7 +155,20 @@ enum GraphFuzzerMockValueInTwoFormsDraw {
 		}
 		let publicMock = "@Instantiable(generateMock: .public)"
 		let loader = Member(attribute: "@Instantiated", label: "loader", type: "\(prefix)Loader")
-		let feature = [
+		// Appended one after another: long sums of arrays with ternaries inside can time out Swift 6.2's type checker.
+		var homeMembers = [builder("pageBuilder", "Page", isSendable: draw.isInLoop && draw.forms.homePage)]
+		var pageMembers = extra(in: .page)
+		pageMembers.append(builder("sectionBuilder", "Section", isSendable: draw.forms.pageSection))
+		pageMembers.append(loader)
+		var sectionMembers = extra(in: .section)
+		var loaderMembers = extra(in: .loader)
+		if draw.isInLoop {
+			sectionMembers.append(builder("pageBuilder", "Page", isSendable: draw.forms.sectionPage))
+			loaderMembers.append(builder("loadedBuilder", "Page", isSendable: draw.forms.loaderPage))
+		} else {
+			homeMembers.append(builder("otherPageBuilder", "Page", isSendable: true))
+		}
+		var feature = [
 			"import SafeDI\n",
 			"""
 			public final class \(prefix)Extra: Sendable {
@@ -167,13 +180,14 @@ enum GraphFuzzerMockValueInTwoFormsDraw {
 			}
 
 			""",
-			declaration(of: "Home", macro: publicMock, draw.isInLoop
-				? [builder("pageBuilder", "Page", isSendable: draw.forms.homePage)]
-				: [builder("pageBuilder", "Page", isSendable: false), builder("otherPageBuilder", "Page", isSendable: true)]),
-			declaration(of: "Page", extra(in: .page) + [builder("sectionBuilder", "Section", isSendable: draw.forms.pageSection), loader]),
-			declaration(of: "Section", extra(in: .section) + (draw.isInLoop ? [builder("pageBuilder", "Page", isSendable: draw.forms.sectionPage)] : [])),
-			declaration(of: "Loader", extra(in: .loader) + (draw.isInLoop ? [builder("loadedBuilder", "Page", isSendable: draw.forms.loaderPage)] : [])),
-		] + (draw.hasSecondMock ? [declaration(of: "Desk", macro: publicMock, [loader, Member(attribute: "@Instantiated", label: "section", type: "\(prefix)Section")])] : [])
+			declaration(of: "Home", macro: publicMock, homeMembers),
+			declaration(of: "Page", pageMembers),
+			declaration(of: "Section", sectionMembers),
+			declaration(of: "Loader", loaderMembers),
+		]
+		if draw.hasSecondMock {
+			feature.append(declaration(of: "Desk", macro: publicMock, [loader, Member(attribute: "@Instantiated", label: "section", type: "\(prefix)Section")]))
+		}
 		// `App` holds a root of its own, so that the module above the public mocks is generated too.
 		let app = ["import Feature\nimport SafeDI\n", declaration(of: "Root", macro: "@Instantiable(isRoot: true)", [])]
 		return [
@@ -199,13 +213,14 @@ enum GraphFuzzerMockValueInTwoFormsDraw {
 		case .loader:
 			".loader"
 		}
-		let pages = [("first", "home.pageBuilder.instantiate()")] + (draw.isInLoop
-			? [
-				("section's", "home.pageBuilder.instantiate().sectionBuilder.instantiate().pageBuilder.instantiate()"),
-				("loader's", "home.pageBuilder.instantiate().loader.loadedBuilder.instantiate()"),
-				("section's loader's", "home.pageBuilder.instantiate().sectionBuilder.instantiate().pageBuilder.instantiate().loader.loadedBuilder.instantiate()"),
-			]
-			: [("other", "home.otherPageBuilder.instantiate()")])
+		var pages = [("first", "home.pageBuilder.instantiate()")]
+		if draw.isInLoop {
+			pages.append(("section's", "home.pageBuilder.instantiate().sectionBuilder.instantiate().pageBuilder.instantiate()"))
+			pages.append(("loader's", "home.pageBuilder.instantiate().loader.loadedBuilder.instantiate()"))
+			pages.append(("section's loader's", "home.pageBuilder.instantiate().sectionBuilder.instantiate().pageBuilder.instantiate().loader.loadedBuilder.instantiate()"))
+		} else {
+			pages.append(("other", "home.otherPageBuilder.instantiate()"))
+		}
 		let unwrap = draw.extraIsOnlyIfAvailable ? "?" : ""
 		func probes(_ name: String, mocked: String, expected: String) -> [GraphFuzzerTemplateDraw.ProbePath] {
 			pages.map { page, steps in
@@ -216,13 +231,18 @@ enum GraphFuzzerMockValueInTwoFormsDraw {
 				)
 			}
 		}
-		return probes("given a closure", mocked: "\(prefix)Home.mock(\(arguments(draw.homesClosureForms)))", expected: "given given")
-			+ (draw.extraIsOnlyIfAvailable ? probes("given nothing", mocked: "\(prefix)Home.mock()", expected: "nil") : [])
-			+ (draw.hasSecondMock && draw.holder != .page ? [GraphFuzzerTemplateDraw.ProbePath(
+		var allProbes = probes("given a closure", mocked: "\(prefix)Home.mock(\(arguments(draw.homesClosureForms)))", expected: "given given")
+		if draw.extraIsOnlyIfAvailable {
+			allProbes += probes("given nothing", mocked: "\(prefix)Home.mock()", expected: "nil")
+		}
+		if draw.hasSecondMock, draw.holder != .page {
+			allProbes.append(GraphFuzzerTemplateDraw.ProbePath(
 				name: "second mock's holder",
 				expression: "\(prefix)Desk.mock(\(arguments(draw.desksClosureForms))).\(draw.holder == .loader ? "loader" : "section").extra\(unwrap).origin\(draw.extraIsOnlyIfAvailable ? " ?? \"nil\"" : "")",
 				expected: "given",
-			)] : [])
+			))
+		}
+		return allProbes
 	}
 
 	private struct Member {

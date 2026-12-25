@@ -207,12 +207,12 @@ jobs:
   # taken together.
   # Each cross-module matrix family's shard judges the graphs that hold every
   # pair of its values (110 filled apps, 388 fills apps), or, with
-  # `long_draws`, its whole list (1,493 and 2,512), which runs before a release
+  # `long_draws`, its whole list (1,366 and 2,512), which runs before a release
   # cut and never in ci.yml's call. The cross-module matrix's connect apps take
   # two shards: the 921 that hold every pair of their kits' values, or, with
-  # `long_draws`, all 3,225. The matrix's above apps take two shards: the 355
-  # that hold every value of their kits, or all 3,175; its openapp apps one: the
-  # 98 that hold every pair of their values, or all 994. Its types and manual
+  # `long_draws`, all 3,225. The matrix's above apps take two shards: the 370
+  # that hold every value of their kits, or all 3,073; its openapp apps one: the
+  # 115 that hold every pair of their values, or all 567. Its types and manual
   # apps take one shard each: the 250 and 300 that hold every value and most
   # pairs of values, or all 2,061 and 899; its closures apps one: all 97. Its reentry, recv
   # and formmock apps take one shard each: the 115, 250 and 120 that hold every

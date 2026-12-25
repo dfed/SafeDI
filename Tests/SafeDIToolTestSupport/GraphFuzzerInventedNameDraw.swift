@@ -318,7 +318,11 @@ enum GraphFuzzerInventedNameDraw {
 		let mocked = "@Instantiable(generateMock: true)"
 		let builtToken = Member(attribute: "@Instantiated", label: draw.label, type: "\(prefix)Token")
 		let receivedToken = Member(attribute: "@Received", label: draw.label, type: "\(prefix)Token")
-		let app = [
+		var rowMembers = [receivedToken]
+		if mock.isInLoop {
+			rowMembers.append(Member(attribute: "@Instantiated", label: "screenBuilder", type: "Instantiator<\(prefix)Screen>"))
+		}
+		var app = [
 			"import Feature\nimport SafeDI\n",
 			"""
 			@Instantiable
@@ -330,8 +334,11 @@ enum GraphFuzzerInventedNameDraw {
 
 			""",
 			declaration(of: "Screen", macro: mocked, [mock.screenReceivesToken ? receivedToken : builtToken, Member(attribute: "@Instantiated", label: "rowBuilder", type: "Instantiator<\(prefix)Row>")]),
-			declaration(of: "Row", [receivedToken] + (mock.isInLoop ? [Member(attribute: "@Instantiated", label: "screenBuilder", type: "Instantiator<\(prefix)Screen>")] : [])),
-		] + (mock.screenReceivesToken ? [declaration(of: "Home", macro: mocked, [builtToken, Member(attribute: "@Instantiated", label: "screen", type: "\(prefix)Screen")])] : [])
+			declaration(of: "Row", rowMembers),
+		]
+		if mock.screenReceivesToken {
+			app.append(declaration(of: "Home", macro: mocked, [builtToken, Member(attribute: "@Instantiated", label: "screen", type: "\(prefix)Screen")]))
+		}
 		// `Feature` holds a declaration in every graph, so that one compile takes the graphs of both kinds.
 		return fixtures(feature: ["public enum \(prefix)Feature {}\n"], app: app)
 	}

@@ -47,7 +47,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated#x#Instantiator<S>
 	@Received#x#Instantiator<S>
 	@Instantiated(fulfilledByType: "Fill2")#other#ErasedInstantiator<(), any P>
-	@Instantiated(onlyIfAvailable: true)#gone#ErasedInstantiator<(), any Gone>?
+	@Instantiated#twin#SendableInstantiator<A>
 	@Instantiated(fulfilledByType: "Fill")#hole#SendableErasedInstantiator<(), any V>
 	@Received(onlyIfAvailable: true)#x#SendableLazilyInstantiated<any V>?
 	@Instantiated(fulfilledByType: "S", erasedToConcreteExistential: true)#sBuilder#ErasedInstantiator<(), AnyS>
@@ -65,7 +65,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated#x#SendableInstantiator<S>
 	@Instantiated#s#S
 	@Instantiated#fillBuilder#SendableInstantiator<Fill>
-	@Instantiated(onlyIfAvailable: true)#gone#SendableErasedInstantiator<(), any Gone>?
+	@Instantiated#leaf0#B
 	@Instantiated#need0#any Need0
 	@Instantiated#panel#Panel
 	@Received(onlyIfAvailable: true)#theme#Theme?
@@ -136,7 +136,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated#b#B
 	@Instantiated#leaf#SendableLazilyInstantiated<Leaf>
 	@Instantiated#leaf#LazilyInstantiated<any LeafP>
-	@Instantiated(fulfilledByType: "Leaf")#leaf#Instantiator<LeafBase>
+	@Received(fulfilledByDependencyNamed: "leaf0", ofType: B.self)#leaf#B
 	@Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true)#anyBBuilder#SendableErasedInstantiator<(), AnyB>
 	@Instantiated(onlyIfAvailable: true)#leaf#(any AbsentP)?
 	@Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true)#anyCBuilder#SendableErasedInstantiator<(), AnyC>
@@ -154,7 +154,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated#midBuilder#Instantiator<Mid>
 	@Instantiated#a#LazilyInstantiated<A>
 	@Instantiated#otherBuilder#Instantiator<A>
-	@Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true)#leaf#any AbsentP
+	@Received(onlyIfAvailable: true)#leaf#LazilyInstantiated<B>?
 	@Instantiated(fulfilledByType: "Leaf")#leaf#LazilyInstantiated<LeafBase>
 	@Instantiated#leaf#Instantiator<Leaf>
 	@Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true)#leaf#SendableLazilyInstantiated<B>
@@ -169,12 +169,12 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated#aBuilder#SendableInstantiator<A>
 	@Received#leaf#LazilyInstantiated<any LeafP>
 	@Received(onlyIfAvailable: true)#leaf#(any LeafP)?
-	@Instantiated(onlyIfAvailable: true)#leaf#LazilyInstantiated<Leaf?>
+	@Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true)#leaf#LazilyInstantiated<B>
 	@Instantiated#bBuilder#Instantiator<B>
 	@Instantiated#cBuilder#Instantiator<C>
 	@Instantiated#aBuilder#Instantiator<A>
-	@Received#leaf#LazilyInstantiated<Leaf?>
-	@Instantiated#leaf#LazilyInstantiated<Leaf?>
+	@Forwarded#leaf#A
+	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#anyABuilder#ErasedInstantiator<A, AnyA>
 	@Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true)#leaf#SendableLazilyInstantiated<AnyLeaf>
 	@Instantiated#c#C
 	@Instantiated#secondBuilder#Instantiator<Second>
@@ -3031,8 +3031,8 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated#b#LazilyInstantiated<any LeafP>
 	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#leaf#SendableErasedInstantiator<(), AnyA>
 	@Received(onlyIfAvailable: true)#leaf#Instantiator<A>?
-	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#leaf#Instantiator<A>
-	@Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true)#leaf#LazilyInstantiated<any LeafP>
+	@Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), AnyB>).self)#renamed#SendableErasedInstantiator<(), AnyB>
+	@Received#twin#SendableErasedInstantiator<(), AnyB>
 	@Instantiated#twin#any LeafP
 	@Received#leaf#any AbsentP
 	@Instantiated#leaf#Instantiator<A>
@@ -3092,13 +3092,13 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#anyABuilder#SendableErasedInstantiator<any Note, AnyA>
 	@Instantiated#leaf#any Note
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), AnyB>).self)#renamed#ErasedInstantiator<(), AnyB>
-	@Instantiated(fulfilledByType: "Leaf")#leaf#Instantiator<any LeafQ>
+	@Received#leaf#SendableErasedInstantiator<(), AnyLeaf>
 	@Received#leaf#any LeafP
-	@Instantiated(fulfilledByType: "Leaf")#leaf#any LeafP
+	@Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self, onlyIfAvailable: true)#renamed#LeafAlias?
 	@Received(fulfilledByDependencyNamed: "b", ofType: B.self, onlyIfAvailable: true)#renamed#B?
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: LeafBase.self)#renamed#LeafBase
+	@Received(fulfilledByDependencyNamed: "anyBBuilder", ofType: (ErasedInstantiator<(), AnyB>).self)#renamed#ErasedInstantiator<(), AnyB>
 	@Instantiated(onlyIfAvailable: true)#twin#Leaf?
-	@Instantiated(onlyIfAvailable: true)#leaf#LazilyInstantiated<Leaf>?
+	@Received#leaf#SendableLazilyInstantiated<B>
 	@Received#twin#Leaf?
 	@Instantiated#anyLeaf#AnyLeaf
 	@Received#twin#SendableLazilyInstantiated<AnyLeaf>
@@ -3122,8 +3122,8 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true)#leaf#SendableErasedInstantiator<(), AnyB>
 	@Instantiated(fulfilledByType: "Leaf", onlyIfAvailable: true)#leaf#LeafBase?
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf?.self, onlyIfAvailable: true)#renamed#LeafBase?
-	@Received#leaf#LazilyInstantiated<Leaf>?
-	@Instantiated(onlyIfAvailable: true)#leaf#Instantiator<Leaf>?
+	@Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), AnyLeaf>).self, onlyIfAvailable: true)#renamed#ErasedInstantiator<(), AnyLeaf>?
+	@Received(fulfilledByDependencyNamed: "leaf0", ofType: Leaf?.self)#leaf#Leaf?
 	@Instantiated#leaf#SendableLazilyInstantiated<AnyLeaf>
 	@Instantiated#leaf#LazilyInstantiated<AnyLeaf>
 	@Forwarded#leaf#(Int, String)
@@ -3564,7 +3564,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Received#onTap#XNote
 	@Instantiated#middleBuilder#Instantiator<XMiddle>
 	@Received#leaf#XLeaf?
-	@Instantiated#twin#XLeaf?
+	@Instantiated(onlyIfAvailable: true)#leaf0#Leaf?
 	@Received#leaf#Instantiator<XA>
 	@Instantiated#need2#any YNeed2
 	@Instantiated#leaf#SendableInstantiator<XB>
@@ -3573,11 +3573,11 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated(fulfilledByType: "YS1", erasedToConcreteExistential: true)#anyS1Builder#ErasedInstantiator<YLeaf, YAnyS1>
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), YAnyLeaf>).self)#renamed#SendableErasedInstantiator<(), YAnyLeaf>
 	@Received#twin#XLeafP
-	@Instantiated#leaf#Instantiator<YB>
-	@Received#leaf#Instantiator<YB>
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), YAnyB>).self)#renamed#ErasedInstantiator<(), YAnyB>
-	@Instantiated(fulfilledByType: "YB", erasedToConcreteExistential: true)#leaf#ErasedInstantiator<(), YAnyB>
-	@Instantiated(fulfilledByType: "YB", erasedToConcreteExistential: true)#leaf#Instantiator<YB>
+	@Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), AnyA>).self, onlyIfAvailable: true)#renamed#SendableErasedInstantiator<(), AnyA>?
+	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#leaf#LazilyInstantiated<A>
+	@Received(onlyIfAvailable: true)#leaf#SendableLazilyInstantiated<A>?
+	@Instantiated#leaf0#LazilyInstantiated<B>
+	@Received#twin#SendableErasedInstantiator<(), AnyA>
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: ((any XAbsentP)?).self)#renamed#(any XAbsentP)?
 	@Received(fulfilledByDependencyNamed: "leaf0", ofType: YLeaf?.self)#leaf#YLeaf?
 	@Received#leaf#YLeaf?
@@ -3701,7 +3701,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: LazilyInstantiated<XLeaf>.self)#renamed#LazilyInstantiated<XLeaf>
 	@Received#a#LazilyInstantiated<XA>
 	@Instantiated#rootXRowBuilder#Instantiator<XRow>
-	@Instantiated(fulfilledByType: "XLeaf", erasedToConcreteExistential: true)#leaf#Instantiator<XLeaf>
+	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#twin#SendableErasedInstantiator<(), AnyA>
 	@Received#twin#LazilyInstantiated<any XLeafP>
 	@Instantiated#twin#LazilyInstantiated<any XLeafP>
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: SendableLazilyInstantiated<XLeaf>.self)#renamed#SendableLazilyInstantiated<XLeaf>
@@ -3771,7 +3771,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Instantiated#heldHub#XHub
 	@Instantiated#heldS2Builder#Instantiator<XS2>
 	@Instantiated#heldS2#LazilyInstantiated<XS2>
-	@Instantiated(fulfilledByType: "XLeaf", erasedToConcreteExistential: true)#leaf#LazilyInstantiated<any XLeafP>
+	@Instantiated#aBuilder#LazilyInstantiated<A>
 	@Instantiated#heldProvider#XProvider
 	@Received(onlyIfAvailable: true)#leaf#LazilyInstantiated<XLeafBase>?
 	@Instantiated#heldS4#XS4
@@ -6519,7 +6519,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: (any LeafP).self, onlyIfAvailable: true)#renamed#(any LeafP)?
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), AnyLeaf>).self)#renamed#ErasedInstantiator<(), AnyLeaf>
 	@Instantiated#leafTop#Leaf
-	@Instantiated(fulfilledByType: "Space.Leaf")#leaf#any LeafQ
+	@Received#leaf#LeafAlias
 	@Received#leaf#(any LeafP)?
 	@Instantiated(onlyIfAvailable: true)#leaf#(any LeafP)?
 	@Received#leaf#LeafBase
@@ -6554,7 +6554,7 @@ extension GraphFuzzerCrossModuleAbove {
 	@Received#leaf#B
 	@Instantiated#leaf#SendableLazilyInstantiated<B>
 	@Received#b#SendableLazilyInstantiated<B>
-	@Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true)#leaf#any AbsentP
+	@Received(fulfilledByDependencyNamed: "leaf", ofType: A.self)#renamed#A
 	@Received#leaf#Instantiator<B>
 	@Received(onlyIfAvailable: true)#anyABuilder#(any AbsentP)?
 	@Forwarded#leaf#B
@@ -6577,8 +6577,8 @@ extension GraphFuzzerCrossModuleAbove {
 	@Received(onlyIfAvailable: true)#b#Instantiator<B>?
 	@Instantiated#b#Instantiator<B>
 	@Received(onlyIfAvailable: true)#anyBBuilder#SendableLazilyInstantiated<B>?
-	@Received(onlyIfAvailable: true)#leaf#AnyA?
-	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#leaf#LazilyInstantiated<any LeafP>
+	@Received(fulfilledByDependencyNamed: "leaf0", ofType: A.self)#leaf#A
+	@Instantiated#leaf0#LazilyInstantiated<A>
 	@Received#leaf#SendableLazilyInstantiated<A>
 	@Received(onlyIfAvailable: true)#aBuilder#(any AbsentP)?
 	@Received#a#A
@@ -6628,36 +6628,6 @@ extension GraphFuzzerCrossModuleAbove {
 	@Received(fulfilledByDependencyNamed: "leaf", ofType: SendableInstantiator<A>.self, onlyIfAvailable: true)#renamed#SendableInstantiator<A>?
 	@Received#twin#SendableInstantiator<A>
 	@Received(onlyIfAvailable: true)#leaf#SendableInstantiator<A>?
-	@Instantiated#twin#SendableInstantiator<A>
-	@Instantiated#leaf0#B
-	@Received(fulfilledByDependencyNamed: "leaf0", ofType: B.self)#leaf#B
-	@Received(onlyIfAvailable: true)#leaf#LazilyInstantiated<B>?
-	@Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true)#leaf#LazilyInstantiated<B>
-	@Forwarded#leaf#A
-	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#anyABuilder#ErasedInstantiator<A, AnyA>
-	@Instantiated#twin#Leaf?
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), AnyB>).self)#renamed#SendableErasedInstantiator<(), AnyB>
-	@Received#twin#SendableErasedInstantiator<(), AnyB>
-	@Received#leaf#SendableErasedInstantiator<(), AnyLeaf>
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self, onlyIfAvailable: true)#renamed#LeafAlias?
-	@Received(fulfilledByDependencyNamed: "anyBBuilder", ofType: (ErasedInstantiator<(), AnyB>).self)#renamed#ErasedInstantiator<(), AnyB>
-	@Received#leaf#SendableLazilyInstantiated<B>
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), AnyLeaf>).self, onlyIfAvailable: true)#renamed#ErasedInstantiator<(), AnyLeaf>?
-	@Received(fulfilledByDependencyNamed: "leaf0", ofType: Leaf?.self)#leaf#Leaf?
-	@Instantiated(onlyIfAvailable: true)#leaf0#Leaf?
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), AnyA>).self, onlyIfAvailable: true)#renamed#SendableErasedInstantiator<(), AnyA>?
-	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#leaf#LazilyInstantiated<A>
-	@Received(onlyIfAvailable: true)#leaf#SendableLazilyInstantiated<A>?
-	@Instantiated#leaf0#LazilyInstantiated<B>
-	@Received#twin#SendableErasedInstantiator<(), AnyA>
-	@Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true)#twin#SendableErasedInstantiator<(), AnyA>
-	@Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true)#leaf#Instantiator<Leaf>
-	@Instantiated#aBuilder#LazilyInstantiated<A>
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), AnyA>).self)#renamed#SendableErasedInstantiator<(), AnyA>
-	@Received#leaf#LeafAlias
-	@Received(fulfilledByDependencyNamed: "leaf", ofType: A.self)#renamed#A
-	@Received(fulfilledByDependencyNamed: "leaf0", ofType: A.self)#leaf#A
-	@Instantiated#leaf0#LazilyInstantiated<A>
 	"""
 
 	/// The declarations the apps hold, one a line, numbered from 0: `M~module~imports~sees`, which begins a module;
@@ -6695,11 +6665,11 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~1
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~20,8
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~4,2,21
-	C~~S~Instantiable, @unchecked Sendable~public~10,22,23
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~108,148,117,2850
 	C~~M~Instantiable, @unchecked Sendable~public~24
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~25,26
+	C~~Root~Instantiable, @unchecked Sendable~public~108,157,127
 	C~~Fill2~Instantiable, P, @unchecked Sendable~public~27
-	C~~Mid~Instantiable, @unchecked Sendable~public~28,29
+	C~~Mid~Instantiable, @unchecked Sendable~public~142,156,2926
 	R~public struct Token: Sendable { public init() {} }
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~30,3,31,22
 	C~~M~Instantiable, @unchecked Sendable~public~30
@@ -6711,10 +6681,10 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~M~Instantiable, @unchecked Sendable~public~34,4,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~10,35
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~36,6
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~37,0,31
-	C~~M~Instantiable, @unchecked Sendable~public~37,5
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~38,39,40
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~5,41
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: any LeafP, anyBBuilder: ErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, secondBuilder: Instantiator<Second>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.secondBuilder = secondBuilder^        self.engine = engine^    }^^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let secondBuilder: Instantiator<Second>^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: any LeafP, a: A, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let leaf0: any LeafP^    @Instantiated public let a: A^    @Instantiated public let reader: Reader^}
+	C~~B~Instantiable, @unchecked Sendable~public~142,132,153
 	M~Feature~~
 	R~public protocol Need0: Sendable {}^public protocol Need1: Sendable {}
 	C~~Theme~Instantiable, @unchecked Sendable~public~
@@ -7086,12 +7056,12 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class Leaf: LeafBase, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(stamp: Stamp = Stamp()) {^        self.stamp = stamp^    }^}
 	R~public final class AnyC: Sendable {^    public init(_ value: C) { self.value = value }^    public let value: C^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyCBuilder: SendableErasedInstantiator<(), AnyC>, leaf: LeafBase?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated(fulfilledByType: "Leaf", onlyIfAvailable: true) public let leaf: LeafBase?^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, leaf: Instantiator<LeafBase>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "Leaf") public let leaf: Instantiator<LeafBase>^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: LeafBase?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf?.self, onlyIfAvailable: true) public let renamed: LeafBase?^}
+	C~~C~Instantiable, @unchecked Sendable~public~142,132
+	C~~B~Instantiable, @unchecked Sendable~public~148,3089,153,124
+	C~~Mid~Instantiable, @unchecked Sendable~public~171,2848,6528
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^    }^^    @Instantiated public let mid: Mid^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, otherBuilder: Instantiator<A>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.otherBuilder = otherBuilder^        self.reader = reader^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~112,56
+	C~~B~Instantiable, @unchecked Sendable~public~108,2916,132,161,117
 	C~~Token~Instantiable, @unchecked Sendable~public~
 	C~~A~Instantiable, @unchecked Sendable~public~113
 	C~~B~Instantiable, @unchecked Sendable~public~108,114,115,116,117
@@ -7118,13 +7088,13 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~Root~Instantiable~public~127
 	C~~Mid~Instantiable~public~81,128,129
 	R~@Instantiable^public final class Leaf: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<A>^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: ErasedInstantiator<(), AnyLeaf>, b: B, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: ErasedInstantiator<(), AnyLeaf>^    @Instantiated public let b: B^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(c: C, anyABuilder: SendableErasedInstantiator<(), AnyA>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.anyABuilder = anyABuilder^        self.second = second^    }^^    @Instantiated public let c: C^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let second: Second^}
+	C~~Mid~Instantiable, @unchecked Sendable~public~119,129,6560,2970
+	C~~A~Instantiable, @unchecked Sendable~public~81,120,161,2850
 	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, anyABuilder: SendableErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: (any AbsentP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: (any AbsentP)?^}
-	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: ErasedInstantiator<(), AnyLeaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), AnyLeaf>).self, onlyIfAvailable: true) public let renamed: ErasedInstantiator<(), AnyLeaf>?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: A, otherBuilder: Instantiator<A>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.otherBuilder = otherBuilder^        self.reader = reader^    }^^    @Instantiated public let a: A^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~130,56
+	C~~C~Instantiable, @unchecked Sendable~public~116,2960
+	C~~Mid~Instantiable, @unchecked Sendable~public~110,116
+	C~~A~Instantiable, @unchecked Sendable~public~312,2916,6539,124
 	R~@Instantiable^public final class Leaf: LeafBase, Instantiable {^    public let stamp: Stamp^    public init(stamp: Stamp = Stamp()) {^        self.stamp = stamp^    }^}
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(b: B, leaf: LazilyInstantiated<LeafBase>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.leaf = leaf^    }^^    @Instantiated public let b: B^    @Instantiated(fulfilledByType: "Leaf") public let leaf: LazilyInstantiated<LeafBase>^}
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(c: C, aBuilder: Instantiator<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.aBuilder = aBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let c: C^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
@@ -7133,12 +7103,12 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^    }^^    @Instantiated public let mid: Mid^}
 	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, anyBBuilder: ErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~131,56
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, leaf: Instantiator<Leaf>?, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.readerBuilder = readerBuilder^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyCBuilder: SendableErasedInstantiator<(), AnyC>, aBuilder: Instantiator<A>, twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.aBuilder = aBuilder^        self.twin = twin^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated public let aBuilder: Instantiator<A>^    @Received public let twin: Leaf?^}
+	C~~B~Instantiable, @unchecked Sendable~public~142,6526,153,6538
+	C~~C~Instantiable, @unchecked Sendable~public~142,2966
 	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, leaf: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let leaf: Leaf^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: Instantiator<Leaf>?^}
+	C~~Second~Instantiable, @unchecked Sendable~public~6568
 	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(midBuilder: Instantiator<Mid>, twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.midBuilder = midBuilder^        self.twin = twin^    }^^    @Instantiated public let midBuilder: Instantiator<Mid>^    @Instantiated(onlyIfAvailable: true) public let twin: Leaf?^}
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~169,6539,56
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^        self.second = second^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let second: Second^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~132,56
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, leaf: [Int], reader: Reader, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.reader = reader^        self.engine = engine^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Forwarded public let leaf: [Int]^    @Instantiated public let reader: Reader^    @Instantiated public let engine: Engine^}
@@ -7193,27 +7163,27 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Reader~Instantiable, @unchecked Sendable~public~143
 	C~~Second~Instantiable, @unchecked Sendable~public~144
 	C~~Mid~Instantiable, @unchecked Sendable~public~142,121
-	R~@Instantiable^public final class Leaf: Instantiable {^    @MainActor public init(token: Token?) {^        self.token = token^    }^^    @Received(onlyIfAvailable: true) public let token: Token?^}
-	R~@Instantiable^public final class Token: Instantiable {^    @MainActor public init() {^    }^}
+	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(leaf: any LeafP, bBuilder: Instantiator<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.reader = reader^    }^^    public static func mock(leaf: any LeafP, bBuilder: Instantiator<B>, reader: Reader) -> A { A(leaf: leaf, bBuilder: bBuilder, reader: reader) }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let reader: Reader^}
+	R~@Instantiable(fulfillingAdditionalTypes: [LeafP.self])^public final class B: LeafP, Instantiable {^    public let stamp: Stamp^    public init(stamp: Stamp = Stamp()) {^        self.stamp = stamp^    }^}
 	R~public final class AnyC {^    public init(_ value: C) { self.value = value }^    public let value: C^}
-	R~@Instantiable^public final class A: Instantiable {^    @MainActor public init(leaf: Leaf, anyBBuilder: ErasedInstantiator<(), AnyB>) {^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: Leaf.self) public let leaf: Leaf^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^}
-	R~@Instantiable^public final class B: Instantiable {^    @MainActor public init(token: Token, anyCBuilder: ErasedInstantiator<(), AnyC>, twin: Leaf) {^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Received public let twin: Leaf^}
-	R~@Instantiable^public final class C: Instantiable {^    @MainActor public init(aBuilder: Instantiator<A>) {^        self.aBuilder = aBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<A>^}
-	R~@Instantiable(mockAttributes: "@MainActor", generateDependencyTree: true)^public final class Root: Instantiable {^    @MainActor public init(token: Token, twin: Leaf, leaf0: Leaf, midBuilder: Instantiator<Mid>) {^        self.token = token^        self.twin = twin^        self.leaf0 = leaf0^        self.midBuilder = midBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let twin: Leaf^    @Instantiated public let leaf0: Leaf^    @Instantiated public let midBuilder: Instantiator<Mid>^}
-	R~@Instantiable^public final class Mid: Instantiable {^    @MainActor public init(aBuilder: Instantiator<A>, leaf: Leaf) {^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received public let leaf: Leaf^}
-	C~~A~Instantiable, @unchecked Sendable~public~145,146
+	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(renamed: (any LeafP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (any LeafP).self, onlyIfAvailable: true) public let renamed: (any LeafP)?^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(leaf0: LazilyInstantiated<any LeafP>, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.midBuilder = midBuilder^    }^^    @Instantiated public let leaf0: LazilyInstantiated<any LeafP>^    @Instantiated public let midBuilder: Instantiator<Mid>^}
+	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, leaf: (any LeafP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(onlyIfAvailable: true) public let leaf: (any LeafP)?^}
+	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~108,119,2990,2850
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,127,2982
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2976,120,2908,124
 	C~~B~Instantiable, @unchecked Sendable~public~147
-	C~~C~Instantiable, @unchecked Sendable~public~148,149
-	C~~Second~Instantiable, @unchecked Sendable~public~149
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~106,129,117
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~150,56
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: LazilyInstantiated<B>, leaf: SendableLazilyInstantiated<AnyLeaf>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated public let b: LazilyInstantiated<B>^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: SendableLazilyInstantiated<AnyLeaf>^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(c: LazilyInstantiated<C>, leaf: SendableLazilyInstantiated<AnyLeaf>?, twin: SendableLazilyInstantiated<AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let c: LazilyInstantiated<C>^    @Received(onlyIfAvailable: true) public let leaf: SendableLazilyInstantiated<AnyLeaf>?^    @Received public let twin: SendableLazilyInstantiated<AnyLeaf>^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, leaf: Instantiator<AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: Instantiator<AnyLeaf>^}
+	C~~B~Instantiable, @unchecked Sendable~public~139,163,2975
+	C~~Root~Instantiable, @unchecked Sendable~public~111,127
+	C~~Mid~Instantiable, @unchecked Sendable~public~81,171,129
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~111,120
+	C~~B~Instantiable, @unchecked Sendable~public~108,140,139,2975
+	C~~C~Instantiable, @unchecked Sendable~public~148,2908
+	C~~Root~Instantiable, @unchecked Sendable~public~108,2976,17
 	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<AnyLeaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: SendableLazilyInstantiated<AnyLeaf>?^}
 	R~@Instantiable^public final class Deep: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.engine = engine^    }^^    @Instantiated public let engine: Engine^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(mid: Mid, twin: SendableLazilyInstantiated<AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.twin = twin^    }^^    @Instantiated public let mid: Mid^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let twin: SendableLazilyInstantiated<AnyLeaf>^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^        self.second = second^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let second: Second^}
+	C~~Mid~Instantiable, @unchecked Sendable~public~106,113,161
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~108,2976,336
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~151,56
 	C~~A~Instantiable, @unchecked Sendable~public~109,124
 	C~~B~Instantiable, @unchecked Sendable~public~152,153
@@ -7303,10 +7273,10 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class Leaf: Instantiable {^    public let stamp: Stamp^    public init(stamp: Stamp = Stamp()) {^        self.stamp = stamp^    }^}
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.engine = engine^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let engine: Engine^}
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(cBuilder: Instantiator<C>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.cBuilder = cBuilder^        self.engine = engine^    }^^    @Instantiated public let cBuilder: Instantiator<C>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, leaf: LazilyInstantiated<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Received public let leaf: LazilyInstantiated<Leaf>?^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: any AP, leaf: LazilyInstantiated<any LeafP>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: any AP^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<any LeafP>?^}
 	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf>?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(mid: Mid, leaf: LazilyInstantiated<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.leaf = leaf^    }^^    @Instantiated public let mid: Mid^    @Instantiated(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf>?^}
-	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, other: A, leaf: LazilyInstantiated<Leaf>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.other = other^        self.leaf = leaf^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let other: A^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
+	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, b: LazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated public let b: LazilyInstantiated<B>^}
+	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: LeafAlias^}
 	R~@Instantiable^public final class Leaf: LeafQ, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(stamp: Stamp = Stamp()) {^        self.stamp = stamp^    }^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<any LeafQ>, anyBBuilder: ErasedInstantiator<(), AnyB>, anyCBuilder: ErasedInstantiator<(), AnyC>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.anyCBuilder = anyCBuilder^        self.deep = deep^    }^^    @Instantiated(fulfilledByType: "Leaf") public let leaf: LazilyInstantiated<any LeafQ>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<A>^}
@@ -10529,23 +10499,23 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(mid: Mid, leaf: LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.leaf = leaf^    }^^    @Instantiated public let mid: Mid^    @Instantiated public let leaf: LeafP^}
 	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, anyBBuilder: ErasedInstantiator<(), AnyB>, leaf: LazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~140,336
-	C~~B~Instantiable, @unchecked Sendable~public~3005,115,128
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf0: LeafAlias, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf0 = leaf0^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf0: LeafAlias^    @Instantiated public let mid: Mid^}
 	C~~C~Instantiable, @unchecked Sendable~public~128
 	C~~Reader~Instantiable, @unchecked Sendable~public~3006
-	C~~Second~Instantiable, @unchecked Sendable~public~3006
-	C~~Mid~Instantiable, @unchecked Sendable~public~148,146,161,117
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3007,56
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, b: SendableLazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated public let b: SendableLazilyInstantiated<B>^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: SendableLazilyInstantiated<C>, anyABuilder: SendableErasedInstantiator<(), AnyA>, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Received public let twin: LeafAlias^}
+	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: LeafAlias, anyABuilder: SendableErasedInstantiator<(), AnyA>, renamed: LeafAlias?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.anyABuilder = anyABuilder^        self.renamed = renamed^    }^^    @Instantiated public let leaf0: LeafAlias^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self, onlyIfAvailable: true) public let renamed: LeafAlias?^}
 	R~@Instantiable^public final class Leaf: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<A>^}
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(b: B, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^    }^^    @Instantiated public let b: B^}
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf, aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.aBuilder = aBuilder^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated public let aBuilder: Instantiator<A>^}
 	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, otherBuilder: Instantiator<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.otherBuilder = otherBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	R~public final class AnyLeaf {^    public init(_ value: Leaf) { self.value = value }^    public let value: Leaf^}
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, leaf: Leaf?, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(cBuilder: Instantiator<C>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.cBuilder = cBuilder^    }^^    @Instantiated public let cBuilder: Instantiator<C>^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, twin: LeafAlias, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.twin = twin^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let twin: LeafAlias^    @Instantiated public let mid: Mid^}
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<A>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let reader: Reader^}
 	R~@Instantiable^public final class Second: Instantiable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<any LeafP>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<any LeafP>?^}
-	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(leaf: ErasedInstantiator<(), AnyLeaf>, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.mid = mid^    }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: ErasedInstantiator<(), AnyLeaf>^    @Instantiated public let mid: Mid^}
-	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<any LeafP>, a: LazilyInstantiated<A>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.a = a^        self.second = second^    }^^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let second: Second^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3008,336
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6581,140,56
+	C~~B~Instantiable, @unchecked Sendable~public~128,117
+	C~generateDependencyTree: true~A~Instantiable~public~109,111,2850
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^    }^^    @Instantiated public let bBuilder: Instantiator<B>^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(cBuilder: Instantiator<C>, leaf: Leaf, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.engine = engine^    }^^    @Instantiated public let cBuilder: Instantiator<C>^    @Received public let leaf: Leaf^    @Instantiated public let engine: Engine^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, leaf: SendableLazilyInstantiated<Leaf>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.leaf = leaf^        self.second = second^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let second: Second^}
@@ -10557,9 +10527,9 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: A?, anyABuilder: SendableErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^    }^^    @Instantiated(onlyIfAvailable: true) public let leaf: A?^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<A>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: SendableLazilyInstantiated<A>?^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2985,336,56
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: Leaf?, leaf: Leaf?, b: SendableLazilyInstantiated<B>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.leaf = leaf^        self.b = b^        self.engine = engine^    }^^    @Instantiated public let twin: Leaf?^    @Forwarded public let leaf: Leaf?^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(c: SendableLazilyInstantiated<C>, leaf: Leaf?, twin: Leaf?, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.leaf = leaf^        self.twin = twin^        self.engine = engine^    }^^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^    @Received public let twin: Leaf?^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, renamed: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.renamed = renamed^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf?.self) public let renamed: Leaf?^}
+	C~~B~Instantiable~public~108,152
+	C~~Root~Instantiable~public~108,127
+	C~~Mid~Instantiable~public~128,157,161,117
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: SendableInstantiator<B>, twin: any LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.twin = twin^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let twin: any LeafP^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, reader: Reader, twin: any LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.reader = reader^        self.twin = twin^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^    @Received public let twin: any LeafP^}
@@ -10625,30 +10595,30 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,31,2
 	C~~M~Instantiable, @unchecked Sendable~public~
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~29
-	C~~S~Instantiable, @unchecked Sendable~public~34,0,31
-	C~~M~Instantiable, @unchecked Sendable~public~34,4
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~5,23
+	C~~A~Instantiable~public~2970,120
+	C~~B~Instantiable~public~108,139,128,141
+	C~~C~Instantiable~public~128,163
+	C~generateDependencyTree: true~Root~Instantiable~public~108,138,6560,127
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,31
-	C~~M~Instantiable, @unchecked Sendable~public~4,41
+	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafP, b: SendableLazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Instantiated public let b: SendableLazilyInstantiated<B>^}
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~4,3
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~26
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,24
-	C~~M~Instantiable, @unchecked Sendable~public~23
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: Leaf, c: SendableLazilyInstantiated<C>, readerBuilder: Instantiator<Reader>, twin: LeafP, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.c = c^        self.readerBuilder = readerBuilder^        self.twin = twin^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: Leaf^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Received public let twin: LeafP^    @Instantiated public let engine: Engine^}
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~1,22
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~5,40
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~26,2
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~31
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~39
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~34,26
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,7,13
+	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, twin: LeafP, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.twin = twin^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let twin: LeafP^    @Instantiated public let mid: Mid^}
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~40
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,1,41
-	C~~M~Instantiable, @unchecked Sendable~public~41
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: LeafP, a: LazilyInstantiated<A>, otherBuilder: Instantiator<A>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.a = a^        self.otherBuilder = otherBuilder^        self.second = second^    }^^    @Instantiated public let leaf0: LeafP^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let second: Second^}
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2982,2992,108,336
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~0
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3022,10,7
-	C~~M~Instantiable, @unchecked Sendable~public~3022
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~18,41
+	C~fulfillingAdditionalTypes: [LeafP.self]~A~LeafP, Instantiable, @unchecked Sendable~public~312
+	C~~B~Instantiable, @unchecked Sendable~public~2987,142,117,124
+	C~~Reader~Instantiable, @unchecked Sendable~public~6576
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3023,6
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3024,0,24,12
 	C~~M~Instantiable, @unchecked Sendable~public~5,2
@@ -10676,7 +10646,7 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3026,4
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,1
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3
-	C~~M~Instantiable, @unchecked Sendable~public~11
+	C~~Second~Instantiable, @unchecked Sendable~public~170
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,11,2
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,2
 	C~~M~Instantiable, @unchecked Sendable~public~7
@@ -10687,10 +10657,10 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~4,8
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,7
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,11
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~3,23
+	C~~Mid~Instantiable, @unchecked Sendable~public~2990,2982,148,156,121
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~24,22
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~3029,18,41
-	C~~Mid~Instantiable, @unchecked Sendable~public~3030,39
+	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<any AP>, readerBuilder: Instantiator<Reader>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.readerBuilder = readerBuilder^        self.second = second^    }^^    @Instantiated public let a: SendableLazilyInstantiated<any AP>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let second: Second^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(cBuilder: SendableInstantiator<C>, leaf: SendableInstantiator<Leaf>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.engine = engine^    }^^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let leaf: SendableInstantiator<Leaf>^    @Instantiated public let engine: Engine^}
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,11,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3,40
 	C~~S~Instantiable, @unchecked Sendable~public~3,7,33,2,3024
@@ -10716,9 +10686,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~40,35
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,22,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~5
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,11,23
-	C~~M~Instantiable, @unchecked Sendable~public~37
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~38,3028
+	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, leaf: LazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
+	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, anyBBuilder: ErasedInstantiator<(), AnyB>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
+	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(token: Token, leaf: LazilyInstantiated<any LeafP>, secondBuilder: Instantiator<Second>, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.secondBuilder = secondBuilder^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^    @Instantiated public let secondBuilder: Instantiator<Second>^    @Received public let twin: LeafAlias^}
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3035,10,33
 	C~~M~Instantiable, @unchecked Sendable~public~1,2
 	C~~Mid~Instantiable, @unchecked Sendable~public~20
@@ -10727,12 +10697,12 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3036,2
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~37,1,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~38,35
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,31,13
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~4,41
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(token: Token, twin: LeafAlias, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.twin = twin^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let twin: LeafAlias^    @Instantiated public let mid: Mid^}
+	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf0: LeafAlias, a: A, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let leaf0: LeafAlias^    @Instantiated public let a: A^    @Instantiated public let reader: Reader^}
 	C~~S~Instantiable, @unchecked Sendable~public~9,10,24,2
 	C~~M~Instantiable, @unchecked Sendable~public~9,5
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~14
-	C~~S~Instantiable, @unchecked Sendable~public~24,41
+	C~generateDependencyTree: true~A~Instantiable~public~111,146,117
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~29,5
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,7,12
 	C~~M~Instantiable, @unchecked Sendable~public~3037
@@ -10745,7 +10715,7 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0
 	C~~M~Instantiable, @unchecked Sendable~public~31,2
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,7
-	C~generateDependencyTree: true~M~Instantiable, @unchecked Sendable~public~31,4
+	C~fulfillingAdditionalTypes: [LeafP.self]~B~LeafP, Instantiable~public~147,124
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,22,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~8,39
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~34,4
@@ -10767,18 +10737,18 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~M~Instantiable, @unchecked Sendable~public~4,2
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,22
 	C~~M~Instantiable, @unchecked Sendable~public~31
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3037,0,11,22
-	C~~M~Instantiable, @unchecked Sendable~public~3037,5
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3038,3028
+	C~~C~Instantiable~public~3090,119
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~146,3089,124
+	C~~Mid~Instantiable, @unchecked Sendable~public~148,6527
 	C~~S~Instantiable, @unchecked Sendable~public~7,2
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~31,22
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,11,41
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~7,41
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~5,30
+	C~generateDependencyTree: true~A~Instantiable~public~146,132
+	C~~B~Instantiable~public~147,111,117,2967
+	C~~Reader~Instantiable~public~2981
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,7,22,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~40,10
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,1,23
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~10,39
+	C~generateDependencyTree: true~Root~Instantiable~public~116,109,121,2968
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2968,111,336,56
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~16,10,11,13
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~19,5
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3036
@@ -10793,15 +10763,15 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,7,33
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,1,2,13
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3028,39
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~4,23
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~1,23
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: B, leaf: Leaf, renamed: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.leaf = leaf^        self.renamed = renamed^    }^^    @Instantiated public let b: B^    @Instantiated public let leaf: Leaf^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) public let renamed: Leaf^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: C, anyABuilder: SendableErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: C^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^}
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~11
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~39,8
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3024,0,2
 	C~~M~Instantiable, @unchecked Sendable~public~3024,31,2
 	C~~S~Instantiable, @unchecked Sendable~public~0,11,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3028,4
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,11,23
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, other: A, leaf: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.other = other^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let other: A^    @Instantiated public let leaf: Leaf^}
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,1
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,11,12
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,31
@@ -10809,10 +10779,10 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3022,26
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,24,22
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3,3022
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~25,10,11
-	C~~M~Instantiable, @unchecked Sendable~public~25
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~28
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~26,41
+	C~~B~Instantiable, @unchecked Sendable~public~108,147,121
+	C~~C~Instantiable, @unchecked Sendable~public~3013,142
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~110,109,152
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~2997,171,121
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,24
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3034
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3033,26,2
@@ -10821,8 +10791,8 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~M~Instantiable, @unchecked Sendable~public~3039,24,2
 	C~~Mid~Instantiable, @unchecked Sendable~public~19,3028,3
 	C~~S~Instantiable, @unchecked Sendable~public~24,22,2
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3033,10,11,41
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3034,3026
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafP, bBuilder: SendableInstantiator<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Instantiated public let bBuilder: SendableInstantiator<B>^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: SendableLazilyInstantiated<Leaf>, readerBuilder: Instantiator<Reader>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.readerBuilder = readerBuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let engine: Engine^}
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~8,35
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3022,18
 	C~~M~Instantiable, @unchecked Sendable~public~25,7
@@ -10830,36 +10800,36 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~S~Instantiable, @unchecked Sendable~public~11,2
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~9,0,24,12
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~14,35,3
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,1,22,23
+	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: SendableLazilyInstantiated<Leaf>^}
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~19,8,4
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~16,4
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,24,2,13
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3040
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,7,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~10,3
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~24,33
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~25,4,41
-	C~~Mid~Instantiable, @unchecked Sendable~public~28,3026
-	C~~S~Instantiable, @unchecked Sendable~public~3,7
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: LeafP, anyABuilder: SendableErasedInstantiator<(), AnyA>, anyBBuilder: SendableErasedInstantiator<(), AnyB>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^        self.second = second^    }^^    @Instantiated public let leaf0: LeafP^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated public let second: Second^}
+	C~~B~Instantiable, @unchecked Sendable~public~108,142,2926,124
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,81,127
+	C~~Mid~Instantiable, @unchecked Sendable~public~110,142
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~0,8
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~11,22
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~11,12,23
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2848,118,3000
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~1,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~4,35
-	C~~S~Instantiable, @unchecked Sendable~public~3041,7,41
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3042
+	C~~B~Instantiable, @unchecked Sendable~public~114,3001
+	C~~A~Instantiable, @unchecked Sendable~public~3073,109,152
 	C~~M~Instantiable, @unchecked Sendable~public~25,5
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~28,8,0
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,7,22,2
 	C~generateDependencyTree: true~M~Instantiable, @unchecked Sendable~public~5
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~9,3
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~14,8,39
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,31,22
+	C~~B~Instantiable, @unchecked Sendable~public~106,3092,3075,124
+	C~~C~Instantiable, @unchecked Sendable~public~106,137
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~331,17
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~10,40
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~38,39
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~37,18
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,33,41
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~4,3024
+	C~~Mid~Instantiable, @unchecked Sendable~public~81,128
+	C~~Root~Instantiable, @unchecked Sendable~public~3095,127
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3039,0,22,2
 	C~~Mid~Instantiable, @unchecked Sendable~public~19,29
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10
@@ -10869,14 +10839,14 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,11,34
 	C~~M~Instantiable, @unchecked Sendable~public~2,34
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~7,22,2
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,24,41
+	C~~Mid~Instantiable, @unchecked Sendable~public~116,121,2980
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,24,2,13
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~9,3,1,2
 	C~~M~Instantiable, @unchecked Sendable~public~9,5,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~14,3026,5
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,11
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~24,23
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~5,8
+	C~~A~Instantiable~public~146,111,124
+	C~~B~Instantiable~public~108,147,116,111,6492,124
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3026,35
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~7,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~14,39,5
@@ -10897,11 +10867,11 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,11
 	C~~M~Instantiable, @unchecked Sendable~public~9,7,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~14,3,35
-	C~~S~Instantiable, @unchecked Sendable~public~11,12,23
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,31,41
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,11,12,3039,13
-	C~~M~Instantiable, @unchecked Sendable~public~3039
-	C~~S~Instantiable, @unchecked Sendable~public~7
+	C~generateDependencyTree: true~Root~Instantiable~public~108,119,111,117
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: ErasedInstantiator<(), AnyC>, leaf: Leaf, twin: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let leaf: Leaf^    @Received public let twin: Leaf^}
+	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, leaf: LazilyInstantiated<Leaf>, renamed: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.leaf = leaf^        self.renamed = renamed^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) public let renamed: Leaf^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, midBuilder: Instantiator<Mid>, twin: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.midBuilder = midBuilder^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let midBuilder: Instantiator<Mid>^    @Instantiated public let twin: Leaf^}
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, other: A, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.other = other^        self.second = second^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let other: A^    @Instantiated public let second: Second^}
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,11,22
 	C~~S~Instantiable, @unchecked Sendable~public~0,31,13
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,31,2,13
@@ -10912,8 +10882,8 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3041,4
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3028,40
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,31,33,2
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,23
-	C~~M~Instantiable, @unchecked Sendable~public~11,4
+	C~~B~Instantiable, @unchecked Sendable~public~108,140,2940,117,3080
+	C~~Mid~Instantiable, @unchecked Sendable~public~6580,6581,148,146,161
 	C~~M~Instantiable, @unchecked Sendable~public~37,24
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~38,3
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3024,1,12
@@ -10932,29 +10902,29 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~M~Instantiable, @unchecked Sendable~public~31,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3028,5
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,1,12,2
-	C~~M~Instantiable, @unchecked Sendable~public~5,41
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3030
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~3029,5
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3081,336
+	C~~A~Instantiable, @unchecked Sendable~public~2848,110,124
+	C~~B~Instantiable, @unchecked Sendable~public~108,2914,110,121,124
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~0,31,22,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~39,4
 	C~~S~Instantiable, @unchecked Sendable~public~10,31,2
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~35,8
+	C~~Second~Instantiable, @unchecked Sendable~public~2901
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3039,11,2,13
-	C~~M~Instantiable, @unchecked Sendable~public~7,41
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,128,2852,107,117
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3037,10,24,2
 	C~generateDependencyTree: true~M~Instantiable, @unchecked Sendable~public~3037,4
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3038,29
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~7,30
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>, leaf: @escaping @Sendable () -> Void, engine: Engine) {^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.engine = engine^    }^^    public static func mock(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>, leaf: @escaping @Sendable () -> Void, engine: Engine) -> A { A(bBuilder: bBuilder, cBuilder: cBuilder, leaf: leaf, engine: engine) }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Forwarded public let leaf: @Sendable () -> Void^    @Instantiated public let engine: Engine^}
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~11,12
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~3,41
+	C~~B~Instantiable, @unchecked Sendable~public~116,2985,121
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,31,13
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~29,4
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3039,3,1,2
 	C~~M~Instantiable, @unchecked Sendable~public~3039,4,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~19,4
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,31,22,13
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~8,3
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~15,23
+	C~~Reader~Instantiable, @unchecked Sendable~public~6584
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~128,2852,117
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~172,336,56
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,1,12
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~39,40
 	C~~M~Instantiable, @unchecked Sendable~public~7,2
@@ -10963,15 +10933,15 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~M~Instantiable, @unchecked Sendable~public~9
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~14,0,5
 	C~~S~Instantiable, @unchecked Sendable~public~31,2
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~11,12,41
+	C~~A~Instantiable, @unchecked Sendable~public~3273,2848,2914
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~1,12,2
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3030,8,5
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~3029,18
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3028,8
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~24,22,13
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~15,34
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~10,24,23
-	C~~M~Instantiable, @unchecked Sendable~public~5,23
+	C~~B~Instantiable, @unchecked Sendable~public~3811,124
+	C~~Mid~Instantiable, @unchecked Sendable~public~337,161
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~18,3039
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~39,0
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~3034,8
@@ -10982,13 +10952,13 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~M~Instantiable, @unchecked Sendable~public~34,11
 	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~29,39
 	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,24,2
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3,31,41
-	C~generateDependencyTree: true~Top~Instantiable, @unchecked Sendable~public~35,39
-	C~~Fill~Instantiable, V, @unchecked Sendable~public~3022,3027
+	C~~A~Instantiable, @unchecked Sendable~public~2848,2990,124
+	C~~B~Instantiable, @unchecked Sendable~public~108,2982,6582,124
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,171,117
 	C~~Fill~Instantiable, V, @unchecked Sendable~public~5,2,3024
-	C~generateDependencyTree: true~S~Instantiable, @unchecked Sendable~public~3029,10,1,23
-	C~~M~Instantiable, @unchecked Sendable~public~3029,23
-	C~~Mid~Instantiable, @unchecked Sendable~public~3030,8
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2982,132,56
+	C~~A~Instantiable~public~6580,120,161,124
+	C~~Reader~Instantiable~public~6495
 	C~~Cell~Instantiable, @unchecked Sendable~~73,64
 	C~generateDependencyTree: true~Screen~Instantiable, @unchecked Sendable~~43,64,75
 	C~~OtherPanel~Instantiable, @unchecked Sendable~~3046
@@ -11317,13 +11287,13 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Reader~Instantiable, @unchecked Sendable~public~3067
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~119,120,121
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2994,56
-	C~fulfillingAdditionalTypes: [LeafP.self]~Leaf~LeafQ, LeafP, Instantiable, @unchecked Sendable~public~
-	C~~A~Instantiable, @unchecked Sendable~public~2848,3058
-	C~~B~Instantiable, @unchecked Sendable~public~2914,106
-	C~~C~Instantiable, @unchecked Sendable~public~106,3068
+	C~generateDependencyTree: true~Root~Instantiable~public~6581,127
+	C~~Mid~Instantiable~public~119,129,2999
+	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(token: Token, aBuilder: Instantiator<A>, reader: Reader, leaf: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.reader = reader^        self.leaf = leaf^    }^^    @Instantiated public let token: Token^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^    @Received public let leaf: Leaf^}
+	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(token: Token, leaf: Leaf?, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.midBuilder = midBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(onlyIfAvailable: true) public let leaf: Leaf?^    @Instantiated public let midBuilder: Instantiator<Mid>^}
 	C~~Reader~Instantiable, @unchecked Sendable~public~3069
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~106,121
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3070,56
+	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<any LeafP>, a: LazilyInstantiated<A>, otherBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.a = a^        self.otherBuilder = otherBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^}
 	C~~A~Instantiable~public~2852,2850
 	C~~B~Instantiable~public~2940,119
 	C~~C~Instantiable~public~119,3071
@@ -11376,19 +11346,19 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Second~Instantiable, @unchecked Sendable~public~3012
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~3000,127
 	C~~Mid~Instantiable, @unchecked Sendable~public~114,116,109
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>?, b: B, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^        self.deep = deep^    }^^    @Instantiated(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?^    @Instantiated public let b: B^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(c: C, aBuilder: Instantiator<A>, twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.aBuilder = aBuilder^        self.twin = twin^    }^^    @Instantiated public let c: C^    @Instantiated public let aBuilder: Instantiator<A>^    @Received public let twin: Leaf?^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, leaf: Instantiator<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: Leaf?, anyABuilder: SendableErasedInstantiator<(), AnyA>, otherBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^    }^^    @Instantiated(onlyIfAvailable: true) public let twin: Leaf?^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^}
+	C~~B~Instantiable, @unchecked Sendable~public~139,117,124
+	C~~Mid~Instantiable, @unchecked Sendable~public~171,129,81,121
+	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<any AP>, leaf: @escaping @Sendable () -> Void, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: SendableLazilyInstantiated<any AP>^    @Forwarded public let leaf: @Sendable () -> Void^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, cBuilder: SendableInstantiator<C>, a: A, readerBuilder: Instantiator<Reader>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.cBuilder = cBuilder^        self.a = a^        self.readerBuilder = readerBuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let a: A^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let engine: Engine^}
 	C~~A~Instantiable, @unchecked Sendable~public~2848,124
 	C~~B~Instantiable, @unchecked Sendable~public~106,161
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public init(renamed: @escaping SendableHandler) {^        self.renamed = renamed^        self.renamedMade = renamed()^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: SendableHandler.self) public let renamed: SendableHandler^    public let renamedMade: Mark^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public init(leaf: @escaping SendableHandler, a: A, otherBuilder: Instantiator<A>) {^        self.leaf = leaf^        self.a = a^        self.otherBuilder = otherBuilder^        self.leafMade = leaf()^    }^^    @Forwarded public let leaf: SendableHandler^    @Instantiated public let a: A^    @Instantiated public let otherBuilder: Instantiator<A>^    public let leafMade: Mark^}
-	R~@Instantiable^public final class Leaf: LeafBase, Instantiable, @unchecked Sendable {^    public override init() {^        super.init()^    }^}
-	C~~A~Instantiable, @unchecked Sendable~public~2860,2848,117
+	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: (@Sendable () -> Void)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (@Sendable () -> Void).self, onlyIfAvailable: true) public let renamed: (@Sendable () -> Void)?^}
+	C~generateDependencyTree: true~A~Instantiable~public~109,124
 	C~~B~Instantiable, @unchecked Sendable~public~2914
-	C~~C~Instantiable, @unchecked Sendable~public~112,142
-	C~~Reader~Instantiable, @unchecked Sendable~public~3072
+	C~~B~Instantiable~public~108,161,117
+	C~~Root~Instantiable~public~108,2849,127
 	C~~Mid~Instantiable, @unchecked Sendable~public~119,129,121
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2860,56
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: LazilyInstantiated<B>, c: LazilyInstantiated<C>, reader: Reader, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.c = c^        self.reader = reader^        self.engine = engine^    }^^    @Instantiated public let b: LazilyInstantiated<B>^    @Instantiated public let c: LazilyInstantiated<C>^    @Instantiated public let reader: Reader^    @Instantiated public let engine: Engine^}
@@ -11399,9 +11369,9 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.reader = reader^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated public let reader: Reader^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: @escaping Handler, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^        self.renamedMade = renamed()^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Handler.self) public let renamed: Handler^    public let renamedMade: Mark^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: @escaping Handler, a: SendableLazilyInstantiated<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.a = a^        self.leafMade = leaf()^    }^^    @Forwarded public let leaf: Handler^    @Instantiated public let a: SendableLazilyInstantiated<A>^    public let leafMade: Mark^}
-	C~~A~Instantiable~public~3073,3074,120
-	C~~B~Instantiable~public~139,148,3075
-	C~~C~Instantiable~public~148,2999
+	C~~Mid~Instantiable~public~81,119,120
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3094,336
+	R~@Instantiable^public final class A: Instantiable {^    public init(bBuilder: Instantiator<B>, engine: Engine) {^        self.bBuilder = bBuilder^        self.engine = engine^    }^^    public static func mock(bBuilder: Instantiator<B>, engine: Engine) -> A { A(bBuilder: bBuilder, engine: engine) }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let engine: Engine^}
 	C~~Second~Instantiable~public~2999
 	C~~Mid~Instantiable~public~119,117
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(anyBBuilder: ErasedInstantiator<(), AnyB>, anyLeaf: AnyLeaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.anyLeaf = anyLeaf^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, erasedToConcreteExistential: true) public let anyLeaf: AnyLeaf^}
@@ -11428,9 +11398,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~B~Instantiable, @unchecked Sendable~public~147,162
 	C~~Reader~Instantiable, @unchecked Sendable~public~2960,3083
 	C~~Mid~Instantiable, @unchecked Sendable~public~142,312
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>?, c: LazilyInstantiated<C>, anyABuilder: SendableErasedInstantiator<(), AnyA>, twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.c = c^        self.anyABuilder = anyABuilder^        self.twin = twin^    }^^    @Instantiated(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?^    @Instantiated public let c: LazilyInstantiated<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Received public let twin: Leaf?^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyABuilder: SendableErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: Leaf?, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.mid = mid^    }^^    @Instantiated(onlyIfAvailable: true) public let twin: Leaf?^    @Instantiated public let mid: Mid^}
+	C~~B~Instantiable~public~2987,116,3084
+	C~~Second~Instantiable~public~6530
+	C~generateDependencyTree: true~Root~Instantiable~public~6553,6554,148,146,117
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: A, b: B, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.b = b^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let a: A^    @Instantiated public let b: B^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: Instantiator<B>, b: LazilyInstantiated<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let twin: Instantiator<B>^    @Instantiated public let b: LazilyInstantiated<B>^    @Instantiated public let reader: Reader^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(c: LazilyInstantiated<C>, aBuilder: Instantiator<A>, twin: Instantiator<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.aBuilder = aBuilder^        self.twin = twin^    }^^    @Instantiated public let c: LazilyInstantiated<C>^    @Instantiated public let aBuilder: Instantiator<A>^    @Received public let twin: Instantiator<B>^}
@@ -11475,15 +11445,15 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<any Note, AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<any Note, AnyA>^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: any Note, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: any Note^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<any Note, AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<any Note, AnyA>^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: SendableInstantiator<B>, leaf: Instantiator<Leaf>?, readerBuilder: Instantiator<Reader>, second: Second, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.readerBuilder = readerBuilder^        self.second = second^        self.engine = engine^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let second: Second^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^    }^^    @Received public let twin: Leaf?^}
-	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: Instantiator<Leaf>?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(mid: Mid, twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.twin = twin^    }^^    @Instantiated public let mid: Mid^    @Instantiated(onlyIfAvailable: true) public let twin: Leaf?^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, otherBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf?>, bBuilder: SendableInstantiator<B>, readerBuilder: Instantiator<Reader>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.readerBuilder = readerBuilder^        self.engine = engine^    }^^    @Instantiated(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf?>^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, cBuilder: SendableInstantiator<C>, twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.cBuilder = cBuilder^        self.twin = twin^    }^^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Received public let twin: Leaf?^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf?>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: LazilyInstantiated<Leaf?>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: Leaf?, a: LazilyInstantiated<A>, b: LazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.a = a^        self.b = b^    }^^    @Instantiated(onlyIfAvailable: true) public let twin: Leaf?^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let b: LazilyInstantiated<B>^}
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~110,312
+	C~~B~Instantiable, @unchecked Sendable~public~81,116
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~132,336,56
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~120,139,161,2908,124
+	C~~B~Instantiable, @unchecked Sendable~public~128
+	C~~Mid~Instantiable, @unchecked Sendable~public~3273,106,113
+	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<any AP>, leaf0: SendableLazilyInstantiated<Leaf>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf0 = leaf0^        self.reader = reader^    }^^    @Instantiated public let a: LazilyInstantiated<any AP>^    @Instantiated public let leaf0: SendableLazilyInstantiated<Leaf>^    @Instantiated public let reader: Reader^}
+	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: Leaf.self) public let leaf: Leaf^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: LazilyInstantiated<A>, leaf: Instantiator<Leaf>, twin: SendableLazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let leaf: Instantiator<Leaf>^    @Received public let twin: SendableLazilyInstantiated<Leaf>^}
 	C~~A~Instantiable, @unchecked Sendable~public~312,2916,107
 	C~~C~Instantiable, @unchecked Sendable~public~148,107
 	C~~Mid~Instantiable, @unchecked Sendable~public~148,161
@@ -11512,9 +11482,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~113,2960
 	C~~B~Instantiable, @unchecked Sendable~public~108,115
 	C~~Mid~Instantiable, @unchecked Sendable~public~81,128,129
-	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(anyBBuilder: ErasedInstantiator<(), AnyB>, leaf: LazilyInstantiated<Leaf?>, reader: Reader, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.reader = reader^        self.engine = engine^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf?>^    @Instantiated public let reader: Reader^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.engine = engine^    }^^    @Instantiated public let leaf: Instantiator<Leaf>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf?>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: LazilyInstantiated<Leaf?>^}
+	C~~A~Instantiable, @unchecked Sendable~public~2848,161,163,124
+	C~~B~Instantiable, @unchecked Sendable~public~108,2914,331,124
+	C~~C~Instantiable, @unchecked Sendable~public~142,110
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: A.Mode^    public init(bBuilder: SendableInstantiator<B>, leaf: any LeafP, reader: Reader, stamp: A.Mode = .fast) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.reader = reader^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated public let reader: Reader^}
 	R~@Instantiable(fulfillingAdditionalTypes: [LeafP.self])^public final class B: LeafP, Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: B.Mode^    public init(stamp: B.Mode = .fast) {^        self.stamp = stamp^    }^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Reader.Mode^    public init(renamed: any LeafP, stamp: Reader.Mode = .fast) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (any LeafP).self) public let renamed: any LeafP^}
@@ -11608,10 +11578,10 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Reader.Mode^    public init(leaf: LazilyInstantiated<Leaf>?, stamp: Reader.Mode = .fast) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf>?^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Root.Mode^    public init(midBuilder: Instantiator<Mid>, stamp: Root.Mode = .fast) {^        self.stamp = stamp^        self.midBuilder = midBuilder^    }^^    @Instantiated public let midBuilder: Instantiator<Mid>^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Mid.Mode^    public init(a: LazilyInstantiated<A>, b: LazilyInstantiated<B>, readerBuilder: Instantiator<Reader>, stamp: Mid.Mode = .fast) {^        self.stamp = stamp^        self.a = a^        self.b = b^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let b: LazilyInstantiated<B>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>?, b: SendableLazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Instantiated(onlyIfAvailable: true) public let leaf: Instantiator<Leaf>?^    @Instantiated public let b: SendableLazilyInstantiated<B>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(c: SendableLazilyInstantiated<C>, aBuilder: SendableInstantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.aBuilder = aBuilder^    }^^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Instantiated public let aBuilder: SendableInstantiator<A>^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, aBuilder: SendableInstantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.aBuilder = aBuilder^    }^^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let aBuilder: SendableInstantiator<A>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~109,140,161,117
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,17,2992
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~108,2992,336,56
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: B, c: C, leaf: LazilyInstantiated<any LeafP>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.c = c^        self.leaf = leaf^    }^^    @Instantiated public let b: B^    @Instantiated public let c: C^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^}
 	C~~A~Instantiable, @unchecked Sendable~public~113,3079
 	C~~B~Instantiable, @unchecked Sendable~public~151,115,3077,124
 	C~~C~Instantiable, @unchecked Sendable~public~116,2863
@@ -11629,9 +11599,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Reader~Instantiable~public~3097
 	C~~Mid~Instantiable~public~119,129,161
 	C~~A~Instantiable, @unchecked Sendable~public~113,2850
-	C~~Reader~Instantiable, @unchecked Sendable~public~3098
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~127,3074
-	C~~Mid~Instantiable, @unchecked Sendable~public~148,146,121,3098
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, second: Second, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.second = second^        self.engine = engine^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let second: Second^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
+	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyBBuilder: ErasedInstantiator<(), AnyB>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(leaf: (Int, String), b: B, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^        self.engine = engine^    }^^    @Forwarded public let leaf: (Int, String)^    @Instantiated public let b: B^    @Instantiated public let engine: Engine^}
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(reader: Reader, secondBuilder: Instantiator<Second>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.reader = reader^        self.secondBuilder = secondBuilder^        self.engine = engine^    }^^    @Instantiated public let reader: Reader^    @Instantiated public let secondBuilder: Instantiator<Second>^    @Instantiated public let engine: Engine^}
 	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(leaf: (Int, String), stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: (Int, String)^}
@@ -11642,9 +11612,9 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public class Second: Instantiable, @unchecked Sendable {^    public init(renamed: (any LeafP)?) {^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (any LeafP).self, onlyIfAvailable: true) public let renamed: (any LeafP)?^}
 	R~@Instantiable(generateDependencyTree: true)^public class Root: Instantiable, @unchecked Sendable {^    public init(leaf: LazilyInstantiated<any LeafP>, midBuilder: Instantiator<Mid>) {^        self.leaf = leaf^        self.midBuilder = midBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^    @Instantiated public let midBuilder: Instantiator<Mid>^}
 	R~@Instantiable^public class Mid: Instantiable, @unchecked Sendable {^    public init(a: SendableLazilyInstantiated<A>, b: SendableLazilyInstantiated<B>, leaf: LazilyInstantiated<any LeafP>?, second: Second) {^        self.a = a^        self.b = b^        self.leaf = leaf^        self.second = second^    }^^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<any LeafP>?^    @Instantiated public let second: Second^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: SendableLazilyInstantiated<AnyLeaf>, leaf: SendableLazilyInstantiated<AnyLeaf>, b: LazilyInstantiated<B>, renamed: AnyLeaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.leaf = leaf^        self.b = b^        self.renamed = renamed^    }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let twin: SendableLazilyInstantiated<AnyLeaf>^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: SendableLazilyInstantiated<AnyLeaf>^    @Instantiated public let b: LazilyInstantiated<B>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: AnyLeaf.self) public let renamed: AnyLeaf^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<AnyLeaf>, twin: SendableLazilyInstantiated<AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: Instantiator<AnyLeaf>^    @Received public let twin: SendableLazilyInstantiated<AnyLeaf>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, other: A, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.other = other^        self.second = second^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let other: A^    @Instantiated public let second: Second^}
+	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(token: Token, leaf: Leaf, anyCBuilder: ErasedInstantiator<(), AnyC>, a: A, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.anyCBuilder = anyCBuilder^        self.a = a^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let a: A^}
+	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(a: A, renamed: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.renamed = renamed^    }^^    @Instantiated public let a: A^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) public let renamed: Leaf^}
+	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(token: Token, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let mid: Mid^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, leaf: any Note, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Forwarded public let leaf: any Note^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: any Note, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (any Note).self) public let renamed: any Note^}
@@ -11696,9 +11666,9 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(midBuilder: Instantiator<Mid>, leaf0: any LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.midBuilder = midBuilder^        self.leaf0 = leaf0^    }^^    @Instantiated public let midBuilder: Instantiator<Mid>^    @Instantiated public let leaf0: any LeafP^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, anyBBuilder: ErasedInstantiator<(), AnyB>, leaf: any LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Received public let leaf: any LeafP^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~107,3009,56
-	C~~A~Instantiable~public~146
-	C~~B~Instantiable~public~147,116,161
-	C~~C~Instantiable~public~116,3099
+	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyABuilder: ErasedInstantiator<(), AnyA>, anyBBuilder: ErasedInstantiator<(), AnyB>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: SendableLazilyInstantiated<B>, c: SendableLazilyInstantiated<C>, leaf: LeafAlias, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.c = c^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated public let twin: LeafAlias^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, aBuilder: SendableInstantiator<A>, leaf: LazilyInstantiated<Leaf>, second: Second, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.leaf = leaf^        self.second = second^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let second: Second^    @Received public let twin: LeafAlias^}
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(b: B, c: C, leaf: (any AbsentP)?, stamp: @escaping @Sendable () -> Stamp = { Stamp() }) {^        self.stamp = stamp()^        self.b = b^        self.c = c^        self.leaf = leaf^    }^^    @Instantiated public let b: B^    @Instantiated public let c: C^    @Instantiated(onlyIfAvailable: true) public let leaf: (any AbsentP)?^}
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, stamp: @escaping @Sendable () -> Stamp = { Stamp() }) {^        self.stamp = stamp()^        self.anyABuilder = anyABuilder^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
 	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, leaf: (any AbsentP)?, stamp: @escaping @Sendable () -> Stamp = { Stamp() }) {^        self.stamp = stamp()^        self.anyABuilder = anyABuilder^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Received(onlyIfAvailable: true) public let leaf: (any AbsentP)?^}
@@ -13887,14 +13857,14 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable(generateDependencyTree: true)^public final class YA: Instantiable, @unchecked Sendable {^    public let stamp: YStamp^    public init(leaf: LazilyInstantiated<YLeaf>, bBuilder: Instantiator<YB>, second: YSecond, stamp: YStamp = YStamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.second = second^    }^^    @Instantiated public let leaf: LazilyInstantiated<YLeaf>^    @Instantiated public let bBuilder: Instantiator<YB>^    @Instantiated public let second: YSecond^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3112,3160,194,56
 	C~~XA~Instantiable, @unchecked Sendable~public~3337,230
-	C~~XB~Instantiable, @unchecked Sendable~public~199,3399,3182
-	C~~XReader~Instantiable, @unchecked Sendable~public~3539
-	C~generateDependencyTree: true~XRoot~Instantiable, @unchecked Sendable~public~199,203,3540
-	C~~XMid~Instantiable, @unchecked Sendable~public~285,3132,250
-	R~@Instantiable^public final class YA: Instantiable, @unchecked Sendable {^    public let stamp: YStamp^    public init(token: YToken, aBuilder: Instantiator<YA>, leaf: YLeaf?, engine: YEngine, stamp: YStamp = YStamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.leaf = leaf^        self.engine = engine^    }^^    @Instantiated public let token: YToken^    @Instantiated public let aBuilder: Instantiator<YA>^    @Received(onlyIfAvailable: true) public let leaf: YLeaf?^    @Instantiated public let engine: YEngine^}
-	R~@Instantiable^public final class YReader: Instantiable, @unchecked Sendable {^    public let stamp: YStamp^    public init(renamed: YLeaf?, stamp: YStamp = YStamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: YLeaf?.self, onlyIfAvailable: true) public let renamed: YLeaf?^}
-	R~@Instantiable^public final class YRoot: Instantiable, @unchecked Sendable {^    public let stamp: YStamp^    public init(token: YToken, leaf0: YLeaf?, midBuilder: Instantiator<YMid>, stamp: YStamp = YStamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf0 = leaf0^        self.midBuilder = midBuilder^    }^^    @Instantiated public let token: YToken^    @Instantiated(onlyIfAvailable: true) public let leaf0: YLeaf?^    @Instantiated public let midBuilder: Instantiator<YMid>^}
-	R~@Instantiable^public final class YMid: Instantiable, @unchecked Sendable {^    public let stamp: YStamp^    public init(leaf: YLeaf?, aBuilder: SendableInstantiator<YA>, reader: YReader, stamp: YStamp = YStamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.aBuilder = aBuilder^        self.reader = reader^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: YLeaf?.self) public let leaf: YLeaf?^    @Instantiated public let aBuilder: SendableInstantiator<YA>^    @Instantiated public let reader: YReader^}
+	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(c: C, aBuilder: Instantiator<A>, leaf: (any AbsentP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let c: C^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated(onlyIfAvailable: true) public let leaf: (any AbsentP)?^}
+	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, renamed: (any AbsentP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.renamed = renamed^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: ((any AbsentP)?).self, onlyIfAvailable: true) public let renamed: (any AbsentP)?^}
+	C~fulfillingAdditionalTypes: [LeafP.self]~Leaf~LeafP, Instantiable~public~148,2983
+	C~~A~Instantiable~public~108,119,132,121,2850
+	C~~Reader~Instantiable~public~2879
+	C~~Mid~Instantiable~public~116,111
+	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyBBuilder: SendableErasedInstantiator<(), AnyB>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.engine = engine^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: SendableErasedInstantiator<(), AnyC>, anyABuilder: ErasedInstantiator<(), AnyA>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.anyABuilder = anyABuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated public let engine: Engine^}
 	C~generateDependencyTree: true~YS4~Instantiable, @unchecked Sendable~public~3123,3509,185
 	C~~YSecond~Instantiable, @unchecked Sendable~public~3227
 	C~generateDependencyTree: true~YS2~Instantiable, @unchecked Sendable~public~3201,3509,3202
@@ -14040,12 +14010,12 @@ extension GraphFuzzerCrossModuleAbove {
 	C~fulfillingAdditionalTypes: [YNeed0.self]~YProvider0~Instantiable, YNeed0, @unchecked Sendable~public~3335
 	C~generateDependencyTree: true~XS3~Instantiable, @unchecked Sendable~public~241,3247
 	C~generateDependencyTree: true~XS1~Instantiable, @unchecked Sendable~public~3230
-	C~generateDependencyTree: true~YA~Instantiable, @unchecked Sendable~public~3138,3145,3549,3121
-	C~~YB~Instantiable, @unchecked Sendable~public~213,3549
-	C~~YReader~Instantiable, @unchecked Sendable~public~3550
-	C~~YSecond~Instantiable, @unchecked Sendable~public~3551
-	C~~YRoot~Instantiable, @unchecked Sendable~public~244,3169,3552,185
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3553,257,194,56
+	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyABuilder: ErasedInstantiator<(), AnyA>, renamed: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^        self.renamed = renamed^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) public let renamed: Leaf?^}
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, anyBBuilder: ErasedInstantiator<(), AnyB>, renamed: LeafAlias?, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.renamed = renamed^        self.engine = engine^    }^^    public static func mock(leaf: LeafAlias, anyBBuilder: ErasedInstantiator<(), AnyB>, renamed: LeafAlias?, engine: Engine) -> A { A(leaf: leaf, anyBBuilder: anyBBuilder, renamed: renamed, engine: engine) }^^    @Instantiated public let leaf: LeafAlias^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self, onlyIfAvailable: true) public let renamed: LeafAlias?^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: ErasedInstantiator<(), AnyC>, anyABuilder: ErasedInstantiator<(), AnyA>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.anyABuilder = anyABuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>, anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: SendableLazilyInstantiated<A>, b: SendableLazilyInstantiated<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Instantiated public let reader: Reader^}
+	C~~A~Instantiable, @unchecked Sendable~public~312,2916,137
 	R~@Instantiable^public final class XA: Instantiable, @unchecked Sendable {^    public init(twin: (any XAbsentP)?, leaf: (any XAbsentP)?, bBuilder: SendableInstantiator<XB>, cBuilder: SendableInstantiator<XC>, deep: XDeep) {^        self.twin = twin^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.deep = deep^    }^^    public static func mock(twin: (any XAbsentP)?, leaf: (any XAbsentP)?, bBuilder: SendableInstantiator<XB>, cBuilder: SendableInstantiator<XC>, deep: XDeep) -> XA { XA(twin: twin, leaf: leaf, bBuilder: bBuilder, cBuilder: cBuilder, deep: deep) }^^    @Instantiated(onlyIfAvailable: true) public let twin: (any XAbsentP)?^    @Instantiated(onlyIfAvailable: true) public let leaf: (any XAbsentP)?^    @Instantiated public let bBuilder: SendableInstantiator<XB>^    @Instantiated public let cBuilder: SendableInstantiator<XC>^    @Instantiated public let deep: XDeep^}
 	C~~XB~Instantiable, @unchecked Sendable~public~205,268,284
 	C~~XC~Instantiable, @unchecked Sendable~public~205,3554
@@ -15112,12 +15082,12 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~270,3659
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~192,3676
 	C~generateDependencyTree: true~XS2~Instantiable, @unchecked Sendable~public~241,3197,3253
-	R~@Instantiable^public final class XA: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(anyBBuilder: ErasedInstantiator<(), XAnyB>, leaf: SendableErasedInstantiator<(), XAnyLeaf>, deep: XDeep, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated(fulfilledByType: "XB", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), XAnyB>^    @Instantiated(fulfilledByType: "XLeaf", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), XAnyLeaf>^    @Instantiated public let deep: XDeep^}
-	R~@Instantiable^public final class XB: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(token: XToken, anyCBuilder: ErasedInstantiator<(), XAnyC>, anyABuilder: ErasedInstantiator<(), XAnyA>, leaf: Instantiator<XLeaf>, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.anyABuilder = anyABuilder^        self.leaf = leaf^    }^^    @Instantiated public let token: XToken^    @Instantiated(fulfilledByType: "XC", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), XAnyC>^    @Instantiated(fulfilledByType: "XA", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), XAnyA>^    @Instantiated public let leaf: Instantiator<XLeaf>^}
-	R~@Instantiable^public final class XC: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(anyABuilder: ErasedInstantiator<(), XAnyA>, leaf: Instantiator<XLeaf>?, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.leaf = leaf^    }^^    @Instantiated(fulfilledByType: "XA", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), XAnyA>^    @Received(onlyIfAvailable: true) public let leaf: Instantiator<XLeaf>?^}
-	R~@Instantiable^public final class XReader: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(renamed: SendableErasedInstantiator<(), XAnyLeaf>?, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), XAnyLeaf>).self, onlyIfAvailable: true) public let renamed: SendableErasedInstantiator<(), XAnyLeaf>?^}
-	R~@Instantiable^public final class XMid: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(a: XA, reader: XReader, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let a: XA^    @Instantiated public let reader: XReader^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~199,3677,56
+	C~~B~Instantiable, @unchecked Sendable~public~81,128,161,2998,124
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~2997,17
+	C~~Mid~Instantiable, @unchecked Sendable~public~110,128,129
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~146,140
+	C~~B~Instantiable, @unchecked Sendable~public~108,147,140,117,2958
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,127,2959
 	C~~XLeaf~XLeafBase, Instantiable, @unchecked Sendable~public~3286
 	R~@Instantiable^open class XA: Instantiable, @unchecked Sendable {^    public init(b: SendableLazilyInstantiated<XB>, leaf: XLeafBase) {^        self.b = b^        self.leaf = leaf^    }^^    @Instantiated public let b: SendableLazilyInstantiated<XB>^    @Instantiated(fulfilledByType: "XLeaf") public let leaf: XLeafBase^}
 	C~~XB~Instantiable, @unchecked Sendable~public~199,3399,230
@@ -15674,10 +15644,10 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~XRoot~Instantiable, @unchecked Sendable~public~3454,3196
 	C~~SecondRoot~Instantiable, @unchecked Sendable~public~3745,3707
 	C~generateDependencyTree: true~SecondRoot~Instantiable, @unchecked Sendable~public~3732,3746
-	R~@Instantiable(generateDependencyTree: true)^public final class XMid: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(a: SendableLazilyInstantiated<any XAP>, b: SendableLazilyInstantiated<any XBP>, reader: XReader, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.a = a^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let a: SendableLazilyInstantiated<any XAP>^    @Instantiated public let b: SendableLazilyInstantiated<any XBP>^    @Instantiated public let reader: XReader^}
-	R~@Instantiable(fulfillingAdditionalTypes: [XAP.self])^public final class XA: XAP, Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(bBuilder: Instantiator<XB>, leaf: SendableErasedInstantiator<(), XAnyLeaf>, renamed: SendableErasedInstantiator<(), XAnyLeaf>, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.renamed = renamed^    }^^    @Instantiated public let bBuilder: Instantiator<XB>^    @Instantiated(fulfilledByType: "XLeaf", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), XAnyLeaf>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), XAnyLeaf>).self) public let renamed: SendableErasedInstantiator<(), XAnyLeaf>^}
-	R~@Instantiable(fulfillingAdditionalTypes: [XBP.self])^public final class XB: XBP, Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(leaf: Instantiator<XLeaf>, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Instantiated public let leaf: Instantiator<XLeaf>^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3747,56,291
+	C~~Mid~Instantiable, @unchecked Sendable~public~119,2854
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~108,2959,336,56
+	C~generateDependencyTree: true~Mid~Instantiable~public~114,2969,117
+	C~~Second~Instantiable~public~3012
 	C~generateDependencyTree: true~SecondRoot~Instantiable, @unchecked Sendable~public~3739,3748
 	C~~SecondRoot~Instantiable, @unchecked Sendable~public~3700,305
 	C~~XA~Instantiable, @unchecked Sendable~public~256,3337,230,267
@@ -15985,11 +15955,11 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class XReader: Instantiable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Mode^    public init(leaf: ErasedInstantiator<(), XAnyLeaf>, stamp: XReader.Mode = .fast) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: ErasedInstantiator<(), XAnyLeaf>^}
 	R~@Instantiable^final class XRoot: Instantiable {^    enum Mode: Sendable { case fast, slow }^    let stamp: Mode^    init(anyABuilder: ErasedInstantiator<(), XAnyA>, stamp: XRoot.Mode = .fast) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^    }^^    @Instantiated(fulfilledByType: "XA", erasedToConcreteExistential: true) let anyABuilder: ErasedInstantiator<(), XAnyA>^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3143,56,291
-	R~@Instantiable^public final class XA: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(leaf: ErasedInstantiator<(), XAnyLeaf>, bBuilder: SendableInstantiator<XB>, engine: XEngine, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.engine = engine^    }^^    public static func mock(leaf: ErasedInstantiator<(), XAnyLeaf>, bBuilder: SendableInstantiator<XB>, engine: XEngine) -> XA { XA(leaf: leaf, bBuilder: bBuilder, engine: engine) }^^    @Instantiated(fulfilledByType: "XLeaf", erasedToConcreteExistential: true) public let leaf: ErasedInstantiator<(), XAnyLeaf>^    @Instantiated public let bBuilder: SendableInstantiator<XB>^    @Instantiated public let engine: XEngine^}
-	R~@Instantiable^public final class XB: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(token: XToken, leaf: Instantiator<XLeaf>, cBuilder: SendableInstantiator<XC>, secondBuilder: Instantiator<XSecond>, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.cBuilder = cBuilder^        self.secondBuilder = secondBuilder^    }^^    @Instantiated public let token: XToken^    @Instantiated public let leaf: Instantiator<XLeaf>^    @Instantiated public let cBuilder: SendableInstantiator<XC>^    @Instantiated public let secondBuilder: Instantiator<XSecond>^}
-	R~@Instantiable^public final class XSecond: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(leaf: Instantiator<XLeaf>, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: Instantiator<XLeaf>^}
-	R~@Instantiable^public final class XMid: Instantiable, @unchecked Sendable {^    public let stamp: XStamp^    public init(aBuilder: Instantiator<XA>, other: XA, readerBuilder: Instantiator<XReader>, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.other = other^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let aBuilder: Instantiator<XA>^    @Instantiated public let other: XA^    @Instantiated public let readerBuilder: Instantiator<XReader>^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3677,199,56,291
+	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable~public~119,161
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: LazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, aBuilder: Instantiator<A>, leaf: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let token: Token^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyABuilder: SendableErasedInstantiator<(), AnyA>, otherBuilder: Instantiator<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
+	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^}
 	R~@Instantiable^public final class XA: Instantiable {^    public let stamp: XStamp^    public init(b: LazilyInstantiated<XB>, leaf: any XLeafP, reader: XReader, engine: XEngine, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.b = b^        self.leaf = leaf^        self.reader = reader^        self.engine = engine^    }^^    @Instantiated public let b: LazilyInstantiated<XB>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any XLeafP).self) public let leaf: any XLeafP^    @Instantiated public let reader: XReader^    @Instantiated public let engine: XEngine^}
 	R~@Instantiable^public final class XRoot: Instantiable {^    public let stamp: XStamp^    public init(midBuilder: Instantiator<XMid>, leaf0: LazilyInstantiated<any XLeafP>, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.midBuilder = midBuilder^        self.leaf0 = leaf0^    }^^    @Instantiated public let midBuilder: Instantiator<XMid>^    @Instantiated public let leaf0: LazilyInstantiated<any XLeafP>^}
 	R~@Instantiable^public final class XMid: Instantiable {^    public let stamp: XStamp^    public init(aBuilder: Instantiator<XA>, leaf: SendableLazilyInstantiated<XB>?, stamp: XStamp = XStamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<XA>^    @Received(onlyIfAvailable: true) public let leaf: SendableLazilyInstantiated<XB>?^}
@@ -20853,11 +20823,11 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Mode^    public init(leaf: SendableLazilyInstantiated<Leaf>, stamp: Reader.Mode = .fast) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: SendableLazilyInstantiated<Leaf>^}
 	R~@Instantiable^public final class Deep: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Mode^    public init(engine: Engine, stamp: Deep.Mode = .fast) {^        self.stamp = stamp^        self.engine = engine^    }^^    @Instantiated public let engine: Engine^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public enum Mode: Sendable { case fast, slow }^    public let stamp: Mode^    public init(token: Token, leaf: SendableLazilyInstantiated<Leaf>, a: LazilyInstantiated<A>, stamp: Root.Mode = .fast) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.a = a^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let a: LazilyInstantiated<A>^}
-	R~public enum Space {^@Instantiable^public final class Leaf: Instantiable, LeafQ, @unchecked Sendable {^    public init() {^    }^}^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: A, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.second = second^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: A^    @Instantiated public let second: Second^}
 	C~~A~Instantiable, @unchecked Sendable~public~2848
-	C~~B~Instantiable, @unchecked Sendable~public~6495,121
-	C~~Reader~Instantiable, @unchecked Sendable~public~3085
-	R~@Instantiable(fulfillingAdditionalTypes: [LeafQ.self])^public final class Space.Leaf: Instantiable, LeafQ, @unchecked Sendable {^    public init() {}^}
+	C~~A~Instantiable, @unchecked Sendable~public~108,142,140,161,117
+	C~~Mid~Instantiable, @unchecked Sendable~public~171,114
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, b: SendableLazilyInstantiated<B>, second: Second, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^        self.second = second^        self.engine = engine^    }^^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Instantiated public let second: Second^    @Instantiated public let engine: Engine^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: ErasedInstantiator<(), AnyB>, leaf: any Note, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Forwarded public let leaf: any Note^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: (any Note)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Boxed @Received(onlyIfAvailable: true) public var leaf: (any Note)?^}
@@ -21019,18 +20989,18 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~B~Instantiable, @unchecked Sendable~public~161
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public init(renamed: any Note) {^        self.renamed = renamed^    }^^    public static func mock(renamed: any Note) -> Reader { Reader(renamed: renamed) }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (any Note).self) public let renamed: any Note^}
 	C~mockAttributes: "@MainActor", generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~2856
-	R~@Instantiable^public final class Leaf: Instantiable {^    @MainActor package init(token: Token?) {^        self.token = token^    }^^    @MainActor package static func mock(token: Token?) -> Leaf { Leaf(token: token) }^^    @Received(onlyIfAvailable: true) package let token: Token?^}
-	R~@Instantiable^package final class Token: Instantiable {^    @MainActor package init() {^    }^}
-	R~@Instantiable^package final class A: Instantiable {^    @MainActor package init(anyBBuilder: ErasedInstantiator<(), AnyB>, reader: Reader) {^        self.anyBBuilder = anyBBuilder^        self.reader = reader^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) package let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated package let reader: Reader^}
-	R~@Instantiable^package final class B: Instantiable {^    @MainActor package init(token: Token) {^        self.token = token^    }^^    @Instantiated package let token: Token^}
-	R~@Instantiable^package final class Reader: Instantiable {^    @MainActor package init(leaf: AnyLeaf) {^        self.leaf = leaf^    }^^    @Received package let leaf: AnyLeaf^}
-	R~@Instantiable(mockAttributes: "@MainActor", generateDependencyTree: true)^public final class Root: Instantiable {^    @MainActor package init(token: Token, leaf: AnyLeaf, a: LazilyInstantiated<A>) {^        self.token = token^        self.leaf = leaf^        self.a = a^    }^^    @Instantiated package let token: Token^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: AnyLeaf^    @Instantiated package let a: LazilyInstantiated<A>^}
-	R~public final class Box<Value> {^    @MainActor public init() {^    }^}
-	R~@Instantiable^extension Box: Instantiable {^    @MainActor public static func instantiate() -> Box<Int> {^        Box<Int>()^    }^}
-	R~@Instantiable(mockAttributes: "@MainActor", generateDependencyTree: true)^public final class A: Instantiable {^    @MainActor public init(leaf: Box<Int>?, anyBBuilder: ErasedInstantiator<(), AnyB>, deep: Deep) {^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Received(onlyIfAvailable: true) public let leaf: Box<Int>?^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable {^    @MainActor public init() {^    }^}
-	R~@Instantiable^public final class Deep: Instantiable {^    @MainActor public init(engine: Engine) {^        self.engine = engine^    }^^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Root: Instantiable {^    @MainActor public init(leaf: Box<Int>?, aBuilder: Instantiator<A>) {^        self.leaf = leaf^        self.aBuilder = aBuilder^    }^^    @Instantiated(onlyIfAvailable: true) public let leaf: Box<Int>?^    @Instantiated public let aBuilder: Instantiator<A>^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: SendableLazilyInstantiated<C>, anyABuilder: SendableErasedInstantiator<(), AnyA>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, b: LazilyInstantiated<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let b: LazilyInstantiated<B>^    @Instantiated public let reader: Reader^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<any AP>, b: LazilyInstantiated<any BP>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let a: LazilyInstantiated<any AP>^    @Instantiated public let b: LazilyInstantiated<any BP>^    @Instantiated public let reader: Reader^}
+	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(leaf: LeafP?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: LeafP?^}
+	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable {^    public let stamp: Stamp^    public init(leaf: any LeafP, anyBBuilder: ErasedInstantiator<(), AnyB>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Instantiated public let leaf: any LeafP^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
+	R~@Instantiable(fulfillingAdditionalTypes: [BP.self])^public final class B: BP, Instantiable {^    public let stamp: Stamp^    public init(anyCBuilder: ErasedInstantiator<(), AnyC>, a: A, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.a = a^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let a: A^}
+	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(a: A, leaf: (any LeafP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: A^    @Received(onlyIfAvailable: true) public let leaf: (any LeafP)?^}
+	R~@Instantiable^public final class A: Instantiable {^    public init(twin: LazilyInstantiated<any LeafP>, leaf: any LeafP, bBuilder: Instantiator<B>, engine: Engine) {^        self.twin = twin^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.engine = engine^    }^^    public static func mock(twin: LazilyInstantiated<any LeafP>, leaf: any LeafP, bBuilder: Instantiator<B>, engine: Engine) -> A { A(twin: twin, leaf: leaf, bBuilder: bBuilder, engine: engine) }^^    @Instantiated public let twin: LazilyInstantiated<any LeafP>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let engine: Engine^}
+	C~~B~Instantiable~public~108,147,144,2975,124
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~107,2977,56
+	C~generateDependencyTree: true~Mid~Instantiable, @unchecked Sendable~public~6583,2952,117
+	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~2970,2852
 	R~@Instantiable^open class A: Instantiable, @unchecked Sendable {^    public init(b: B, leaf: any Note, deep: Deep) {^        self.b = b^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated public let b: B^    @Forwarded public let leaf: any Note^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^package final class A: Instantiable {^    package enum Mode: Sendable { case fast, slow }^    let stamp: Mode^    @MainActor package init(leaf: @escaping Handler, bBuilder: Instantiator<B>, stamp: A.Mode = .fast) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.leafMade = leaf()^    }^^    @MainActor package static func mock(leaf: @escaping Handler, bBuilder: Instantiator<B>) -> A { A(leaf: leaf, bBuilder: bBuilder) }^^    @Forwarded package let leaf: Handler^    @Instantiated package let bBuilder: Instantiator<B>^    package let leafMade: Mark^}
 	R~@Instantiable^package class B: Instantiable {^    package enum Mode: Sendable { case fast, slow }^    let stamp: Mode^    @MainActor package init(renamed: @escaping Handler, anyABuilder: ErasedInstantiator<Handler, AnyA>, second: Second, stamp: B.Mode = .fast) {^        self.stamp = stamp^        self.renamed = renamed^        self.anyABuilder = anyABuilder^        self.second = second^        self.renamedMade = renamed()^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Handler.self) package let renamed: Handler^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) package let anyABuilder: ErasedInstantiator<Handler, AnyA>^    @Instantiated package let second: Second^    package let renamedMade: Mark^}
@@ -21662,8 +21632,8 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, leaf: LazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
 	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(token: Token, a: A, b: B, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.b = b^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: A^    @Instantiated public let b: B^}
-	C~~A~Instantiable, @unchecked Sendable~public~113,115,2994
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6530,56
+	C~~B~Instantiable, @unchecked Sendable~public~110,148,121
+	C~~B~Instantiable, @unchecked Sendable~public~115,148,163,124
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyCBuilder: SendableErasedInstantiator<(), AnyC>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.reader = reader^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated public let reader: Reader^}
 	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: A, renamed: SendableErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.renamed = renamed^    }^^    @Instantiated public let a: A^    @Received(fulfilledByDependencyNamed: "anyBBuilder", ofType: (SendableErasedInstantiator<(), AnyB>).self) public let renamed: SendableErasedInstantiator<(), AnyB>^}
@@ -21864,13 +21834,13 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Root~Instantiable, @unchecked Sendable~public~142,121
 	C~~B~Instantiable, @unchecked Sendable~public~6491,161
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~81,2961,56
-	C~fulfillingAdditionalTypes: [LeafP.self], generateDependencyTree: true~A~LeafP, Instantiable, @unchecked Sendable~public~312,124
+	C~~Mid~Instantiable, @unchecked Sendable~public~2970,6560,142,312
 	C~~B~Instantiable, @unchecked Sendable~public~142,153
 	C~~Reader~Instantiable, @unchecked Sendable~public~2981
-	C~~Second~Instantiable, @unchecked Sendable~public~6553
-	C~~Root~Instantiable, @unchecked Sendable~public~17,2979
-	C~~Mid~Instantiable, @unchecked Sendable~public~106,172,161
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6554,336
+	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, bBuilder: SendableInstantiator<B>, renamed: LeafAlias, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.renamed = renamed^        self.engine = engine^    }^^    @Instantiated public let leaf: LeafAlias^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self) public let renamed: LeafAlias^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: Instantiator<Leaf>, cBuilder: SendableInstantiator<C>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.cBuilder = cBuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: Instantiator<Leaf>^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(b: LazilyInstantiated<B>, leaf: Leaf?, engine: Engine) {^        self.b = b^        self.leaf = leaf^        self.engine = engine^    }^^    public static func mock(b: LazilyInstantiated<B>, leaf: Leaf?, engine: Engine) -> A { A(b: b, leaf: leaf, engine: engine) }^^    @Instantiated public let b: LazilyInstantiated<B>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^    @Instantiated public let engine: Engine^}
+	C~~B~Instantiable, @unchecked Sendable~public~2940,153,124
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~110,146,147
 	C~~B~Instantiable, @unchecked Sendable~public~108,116,6536
 	C~~Root~Instantiable, @unchecked Sendable~public~108,6535,17
@@ -22514,8 +22484,8 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~312,135,6601
 	C~~B~Instantiable, @unchecked Sendable~public~2916,6602
 	C~~Reader~Instantiable, @unchecked Sendable~public~6603
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~127,6604
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~135,6604,56
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~127,23
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~135,23,56
 	C~~B~Instantiable, @unchecked Sendable~public~108,115,116
 	C~~C~Instantiable, @unchecked Sendable~public~116,111
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,116,129,121
@@ -22528,13 +22498,13 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~113,3000
 	C~~A~Instantiable, @unchecked Sendable~public~157,120
 	C~~Mid~Instantiable, @unchecked Sendable~public~171,161
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~6605,127
-	C~~Mid~Instantiable, @unchecked Sendable~public~6606,142,156
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~41,127
+	C~~Mid~Instantiable, @unchecked Sendable~public~112,142,156
 	C~~A~Instantiable, @unchecked Sendable~public~312,3095
 	C~~B~Instantiable, @unchecked Sendable~public~2916,128,2966
-	C~~Reader~Instantiable, @unchecked Sendable~public~6607
+	C~~Reader~Instantiable, @unchecked Sendable~public~130
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~148,146,161
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6608,56
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~145,56
 	C~~B~Instantiable, @unchecked Sendable~public~108,2914,107
 	C~~A~Instantiable, @unchecked Sendable~public~113,3011
 	C~~B~Instantiable, @unchecked Sendable~public~115,128
@@ -22549,8 +22519,8 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~3017,2852
 	C~~B~Instantiable, @unchecked Sendable~public~108,2940,106
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2849,108,56
-	C~~A~Instantiable, @unchecked Sendable~public~2852,6609
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~6610,129,161
+	C~~A~Instantiable, @unchecked Sendable~public~2852,149
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~150,129,161
 	C~~A~Instantiable, @unchecked Sendable~public~2970,120
 	C~~B~Instantiable, @unchecked Sendable~public~108,139,2998
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,2997,6583,127
@@ -22562,10 +22532,10 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~C~Instantiable~public~6548
 	C~~Reader~Instantiable~public~2965
 	C~~Mid~Instantiable~public~148,146,161
-	C~~A~Instantiable, @unchecked Sendable~public~6611,2973,2848
-	C~~B~Instantiable, @unchecked Sendable~public~2914,3075
-	C~~C~Instantiable, @unchecked Sendable~public~6491
-	C~~Mid~Instantiable, @unchecked Sendable~public~3093,161
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~127,3017
+	C~~Mid~Instantiable, @unchecked Sendable~public~171,2848,81
+	C~~B~Instantiable, @unchecked Sendable~public~2940,2998
+	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<any AP>, leaf: @escaping @Sendable () -> Void, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: LazilyInstantiated<any AP>^    @Forwarded public let leaf: @Sendable () -> Void^}
 	C~~B~Instantiable, @unchecked Sendable~public~116,2926,162
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~123,127
 	C~~A~Instantiable~public~2976,120
@@ -22579,9 +22549,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~B~Instantiable, @unchecked Sendable~public~108,2916,106,81,153
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,17,114
 	C~~Mid~Instantiable, @unchecked Sendable~public~142,156,3012
-	C~~A~Instantiable, @unchecked Sendable~public~2973,120
-	C~~B~Instantiable, @unchecked Sendable~public~139,3075
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~6611,17
+	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: LazilyInstantiated<B>, renamed: (@Sendable () -> Void)?, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.renamed = renamed^        self.deep = deep^    }^^    @Instantiated public let b: LazilyInstantiated<B>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (@Sendable () -> Void).self, onlyIfAvailable: true) public let renamed: (@Sendable () -> Void)?^    @Instantiated public let deep: Deep^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: LazilyInstantiated<C>, anyABuilder: SendableErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: LazilyInstantiated<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^}
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: SendableInstantiator<B>, leaf: LeafP, twin: LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Instantiated public let twin: LeafP^}
 	C~~B~Instantiable~public~108,2940,148,331
 	C~generateDependencyTree: true~Root~Instantiable~public~108,119,129,161
 	C~~A~Instantiable~public~3009,107,120
@@ -22604,8 +22574,8 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~113,107,3009
 	C~~B~Instantiable, @unchecked Sendable~public~108,115,106,6558
 	C~~C~Instantiable, @unchecked Sendable~public~106,81
-	C~~A~Instantiable, @unchecked Sendable~public~2852,3095,6612
-	C~~B~Instantiable, @unchecked Sendable~public~2940,148,6613
+	C~~A~Instantiable, @unchecked Sendable~public~2852,3095,3007
+	C~~B~Instantiable, @unchecked Sendable~public~2940,148,3008
 	C~~C~Instantiable, @unchecked Sendable~public~148,3095
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~17,134
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6544,134,56
@@ -22623,7 +22593,7 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~109,152,161
 	C~~B~Instantiable, @unchecked Sendable~public~148,135,6602
 	C~~Reader~Instantiable, @unchecked Sendable~public~6601
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~106,129,6604
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~106,129,23
 	C~~Leaf~Instantiable~public~148
 	C~~A~Instantiable~public~146,140,3000
 	C~~B~Instantiable~public~147,128,140,161,3001
@@ -22650,9 +22620,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~120,110,161
 	C~~B~Instantiable, @unchecked Sendable~public~108,142,110
 	C~~Mid~Instantiable, @unchecked Sendable~public~148,156,114
-	C~~A~Instantiable~public~2849,2852
-	C~~B~Instantiable~public~2940,148
-	C~~C~Instantiable~public~2849,148
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, cBuilder: SendableInstantiator<C>, leaf: Instantiator<Leaf>, readerBuilder: Instantiator<Reader>, twin: LeafP, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.readerBuilder = readerBuilder^        self.twin = twin^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let leaf: Instantiator<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Received public let twin: LeafP^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: Instantiator<Leaf>^}
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, otherBuilder: Instantiator<A>, leaf0: LeafP, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^        self.leaf0 = leaf0^        self.second = second^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let leaf0: LeafP^    @Instantiated public let second: Second^}
 	C~~A~Instantiable, @unchecked Sendable~public~148,2849
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~171,161
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2864,56
@@ -22682,10 +22652,10 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~B~Instantiable, @unchecked Sendable~public~108,128,110
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,119,120,161
 	C~~B~Instantiable, @unchecked Sendable~public~142,3017,161
-	C~~Reader~Instantiable, @unchecked Sendable~public~6614
+	C~~Reader~Instantiable, @unchecked Sendable~public~3068
 	C~~Mid~Instantiable, @unchecked Sendable~public~119,117
 	C~fulfillingAdditionalTypes: [LeafAlias.self]~B~LeafP, Instantiable, @unchecked Sendable~public~121
-	C~~Reader~Instantiable, @unchecked Sendable~public~6615
+	C~~Reader~Instantiable, @unchecked Sendable~public~3070
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~6581,17
 	C~~Mid~Instantiable, @unchecked Sendable~public~6580,171,2848
 	C~~A~Instantiable, @unchecked Sendable~public~120,2962
@@ -22701,10 +22671,10 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(anyCBuilder: ErasedInstantiator<(), AnyC>, a: A, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.a = a^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let a: A^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(midBuilder: Instantiator<Mid>, leaf: LazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.midBuilder = midBuilder^        self.leaf = leaf^    }^^    @Instantiated public let midBuilder: Instantiator<Mid>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
 	C~~A~Instantiable~public~6501,2867
-	C~~A~Instantiable, @unchecked Sendable~public~109,3017,124
-	C~~B~Instantiable, @unchecked Sendable~public~148,81,117
-	C~~Mid~Instantiable, @unchecked Sendable~public~142,312,161
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3008,56
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, anyCBuilder: SendableErasedInstantiator<(), AnyC>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.anyCBuilder = anyCBuilder^        self.engine = engine^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated public let engine: Engine^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
+	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^    }^^    @Received public let a: LazilyInstantiated<A>^}
+	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: A, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^    }^^    @Received public let a: A^}
 	C~generateDependencyTree: true~Mid~Instantiable~public~2969,6560,117
 	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable~public~146,2970
 	C~~B~Instantiable~public~108,148,140,121,141
@@ -22755,17 +22725,17 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, leaf: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^}
 	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf>?^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<Leaf?, AnyA>, otherBuilder: Instantiator<A>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^        self.second = second^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<Leaf?, AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let second: Second^}
-	C~~A~Instantiable, @unchecked Sendable~public~2848,6614,124
+	C~~A~Instantiable, @unchecked Sendable~public~2848,3068,124
 	C~~B~Instantiable, @unchecked Sendable~public~2914,119,161,3015
 	C~~C~Instantiable, @unchecked Sendable~public~119,3017
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~17,3016
 	C~~A~Instantiable, @unchecked Sendable~public~120,124
 	C~~B~Instantiable, @unchecked Sendable~public~139,148,3785,124
-	C~~C~Instantiable, @unchecked Sendable~public~148,6616
+	C~~C~Instantiable, @unchecked Sendable~public~148,3072
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2994,120,139
 	C~~B~Instantiable, @unchecked Sendable~public~119,124
 	C~~C~Instantiable, @unchecked Sendable~public~6528,119
-	C~~Reader~Instantiable, @unchecked Sendable~public~6617
+	C~~Reader~Instantiable, @unchecked Sendable~public~3074
 	C~~Second~Instantiable, @unchecked Sendable~public~2965
 	C~~Mid~Instantiable, @unchecked Sendable~public~128,2852,161,117
 	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: any AP, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let a: any AP^    @Instantiated public let reader: Reader^}
@@ -22832,9 +22802,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3009,111,336,56
 	C~~B~Instantiable, @unchecked Sendable~public~108,81,153,124
 	C~~Mid~Instantiable, @unchecked Sendable~public~2974,6559,116,121
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, leaf: Leaf?, renamed: Leaf?, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.renamed = renamed^        self.deep = deep^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Forwarded public let leaf: Leaf?^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf?.self, onlyIfAvailable: true) public let renamed: Leaf?^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf?.self, onlyIfAvailable: true) public let renamed: Leaf?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, readerBuilder: Instantiator<Reader>, twin: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.readerBuilder = readerBuilder^        self.twin = twin^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let twin: Leaf?^}
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~128,56
+	C~~A~Instantiable, @unchecked Sendable~public~113,6595
+	C~~B~Instantiable, @unchecked Sendable~public~115,2966,121
 	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, leaf: LazilyInstantiated<Leaf>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.reader = reader^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let reader: Reader^}
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>, second: Second, twin: (any AbsentP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.second = second^        self.twin = twin^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let second: Second^    @Received public let twin: (any AbsentP)?^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(a: A, leaf: (any AbsentP)?, twin: (any AbsentP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let a: A^    @Instantiated(onlyIfAvailable: true) public let leaf: (any AbsentP)?^    @Instantiated(onlyIfAvailable: true) public let twin: (any AbsentP)?^}
@@ -22848,7 +22818,7 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~Mid~Instantiable, @unchecked Sendable~public~2973,106,113
 	C~~A~Instantiable, @unchecked Sendable~public~109,152,6535
 	C~~B~Instantiable, @unchecked Sendable~public~106,6536
-	C~~C~Instantiable, @unchecked Sendable~public~106,2849,6618
+	C~~C~Instantiable, @unchecked Sendable~public~106,2849,3098
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3018,6535,56
 	C~~B~Instantiable, @unchecked Sendable~public~108,106,111,153,124
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,142,121
@@ -22895,11 +22865,11 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~B~Instantiable, @unchecked Sendable~public~108,162
 	C~~Root~Instantiable, @unchecked Sendable~public~108,127,81,123
 	C~~Mid~Instantiable, @unchecked Sendable~public~128,2852,121,163
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: SendableErasedInstantiator<(), AnyC>, aBuilder: Instantiator<A>, second: Second, twin: LeafP, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.aBuilder = aBuilder^        self.second = second^        self.twin = twin^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let second: Second^    @Received public let twin: LeafP^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: LeafP?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafP.self, onlyIfAvailable: true) public let renamed: LeafP?^}
-	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, mid: Mid, leaf0: LeafP, twin: LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.mid = mid^        self.leaf0 = leaf0^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let mid: Mid^    @Instantiated public let leaf0: LeafP^    @Instantiated public let twin: LeafP^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, otherBuilder: Instantiator<A>, leaf: LeafP, renamed: LeafP?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^        self.leaf = leaf^        self.renamed = renamed^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafP.self, onlyIfAvailable: true) public let renamed: LeafP?^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3013,2992,336
+	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: SendableInstantiator<B>, leaf: SendableLazilyInstantiated<Leaf>, readerBuilder: Instantiator<Reader>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.readerBuilder = readerBuilder^        self.second = second^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let second: Second^}
+	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, cBuilder: SendableInstantiator<C>, anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.cBuilder = cBuilder^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
+	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: SendableLazilyInstantiated<Leaf>^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: A, otherBuilder: Instantiator<A>, leaf: LazilyInstantiated<any LeafP>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.otherBuilder = otherBuilder^        self.leaf = leaf^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: A^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^}
+	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
 	R~@Instantiable(fulfillingAdditionalTypes: [LeafP.self])^public final class Leaf: LeafP, Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, token: Token, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.token = token^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received public let token: Token^}
 	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(b: B, c: C, leaf: LazilyInstantiated<Leaf>?, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.c = c^        self.leaf = leaf^        self.engine = engine^    }^^    @Instantiated public let b: B^    @Instantiated public let c: C^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<Leaf>?^    @Instantiated public let engine: Engine^}
 	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(token: Token, anyABuilder: ErasedInstantiator<(), AnyA>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyABuilder = anyABuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated public let engine: Engine^}
@@ -22907,10 +22877,10 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf: @escaping @Sendable () -> Void, anyABuilder: ErasedInstantiator<(), AnyA>, anyBBuilder: ErasedInstantiator<(), AnyB>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^        self.readerBuilder = readerBuilder^    }^^    @Forwarded public let leaf: @Sendable () -> Void^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~140,108,336
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~134,146,2980,124
-	C~~B~Instantiable, @unchecked Sendable~public~3095,6613
+	C~~B~Instantiable, @unchecked Sendable~public~3095,3008
 	C~~Reader~Instantiable, @unchecked Sendable~public~2980
 	C~~Mid~Instantiable, @unchecked Sendable~public~171,2848,161
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6608,134,336
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~145,134,336
 	C~~B~Instantiable, @unchecked Sendable~public~148,3017,117,124
 	C~~Root~Instantiable, @unchecked Sendable~public~171,129,3017,161
 	C~~A~Instantiable, @unchecked Sendable~public~2852,2867,117,124
@@ -22996,9 +22966,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~C~Instantiable, @unchecked Sendable~public~2971,128
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~123,17
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2971,111,56
-	C~~A~Instantiable, @unchecked Sendable~public~6619,120
+	C~~A~Instantiable, @unchecked Sendable~public~3099,120
 	C~~B~Instantiable, @unchecked Sendable~public~81,142,153
-	C~~Mid~Instantiable, @unchecked Sendable~public~6620,119,121
+	C~~Mid~Instantiable, @unchecked Sendable~public~3540,119,121
 	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: LazilyInstantiated<B>, c: LazilyInstantiated<C>, leaf: any LeafP, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.c = c^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated public let b: LazilyInstantiated<B>^    @Instantiated public let c: LazilyInstantiated<C>^    @Instantiated public let leaf: any LeafP^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.second = second^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let second: Second^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableErasedInstantiator<(), AnyB>, bBuilder: SendableInstantiator<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^    }^^    public static func mock(leaf: SendableErasedInstantiator<(), AnyB>, bBuilder: SendableInstantiator<B>) -> A { A(leaf: leaf, bBuilder: bBuilder) }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyB>^    @Instantiated public let bBuilder: SendableInstantiator<B>^}
@@ -23089,7 +23059,7 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~146,3073,2850
 	C~~B~Instantiable, @unchecked Sendable~public~108,147,140,117,3075
 	C~~C~Instantiable, @unchecked Sendable~public~128,2999
-	C~~Mid~Instantiable, @unchecked Sendable~public~171,129,6620,6619
+	C~~Mid~Instantiable, @unchecked Sendable~public~171,129,3540,3099
 	C~~A~Instantiable, @unchecked Sendable~public~2848,6595
 	C~~B~Instantiable, @unchecked Sendable~public~2914,161
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: ErasedInstantiator<(), AnyC>, a: LazilyInstantiated<A>, leaf: SendableLazilyInstantiated<Leaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let a: LazilyInstantiated<A>^    @Received(onlyIfAvailable: true) public let leaf: SendableLazilyInstantiated<Leaf>?^}
@@ -23143,11 +23113,11 @@ extension GraphFuzzerCrossModuleAbove {
 	C~fulfillingAdditionalTypes: [BP.self]~B~BP, Instantiable~public~132,147,3080,124
 	C~~C~Instantiable~public~128,2879
 	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3081,140,56
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: SendableErasedInstantiator<(), AnyB>, anyBBuilder: SendableErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.anyBBuilder = anyBBuilder^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let twin: SendableErasedInstantiator<(), AnyB>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableErasedInstantiator<(), AnyB>, anyCBuilder: SendableErasedInstantiator<(), AnyC>, anyABuilder: SendableErasedInstantiator<(), AnyA>, twin: SendableErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyCBuilder = anyCBuilder^        self.anyABuilder = anyABuilder^        self.twin = twin^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyB>^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Received public let twin: SendableErasedInstantiator<(), AnyB>^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableErasedInstantiator<(), AnyB>, anyABuilder: SendableErasedInstantiator<(), AnyA>, renamed: SendableErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^        self.renamed = renamed^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyB>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (SendableErasedInstantiator<(), AnyB>).self) public let renamed: SendableErasedInstantiator<(), AnyB>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.second = second^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let second: Second^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6530,134,56
+	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.mid = mid^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated public let mid: Mid^}
+	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, reader: Reader, leaf: LazilyInstantiated<any LeafP>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.reader = reader^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<any LeafP>?^}
+	C~~B~Instantiable, @unchecked Sendable~public~81,142,166,124
+	C~~Mid~Instantiable, @unchecked Sendable~public~2970,6560,128,2852
+	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~2848,132
 	R~@Instantiable^public final class A: Instantiable {^    public init(token: Token, leaf: LeafP, aBuilder: Instantiator<A>, reader: Reader, engine: Engine) {^        self.token = token^        self.leaf = leaf^        self.aBuilder = aBuilder^        self.reader = reader^        self.engine = engine^    }^^    public static func mock(token: Token, leaf: LeafP, aBuilder: Instantiator<A>, reader: Reader, engine: Engine) -> A { A(token: token, leaf: leaf, aBuilder: aBuilder, reader: reader, engine: engine) }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: LeafP^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^    @Instantiated public let engine: Engine^}
 	C~~Reader~Instantiable~public~6507
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~146,147
@@ -23157,9 +23127,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~17,6559,3009
 	C~~A~Instantiable, @unchecked Sendable~public~2867,109,166,2850
 	C~~Mid~Instantiable, @unchecked Sendable~public~3088,121
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(twin: Leaf?, leaf: Leaf?, bBuilder: SendableInstantiator<B>, engine: Engine) {^        self.twin = twin^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.engine = engine^    }^^    public static func mock(twin: Leaf?, leaf: Leaf?, bBuilder: SendableInstantiator<B>, engine: Engine) -> A { A(twin: twin, leaf: leaf, bBuilder: bBuilder, engine: engine) }^^    @Instantiated public let twin: Leaf?^    @Forwarded public let leaf: Leaf?^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let engine: Engine^}
-	C~~B~Instantiable, @unchecked Sendable~public~6491,161,3075
-	C~~Mid~Instantiable, @unchecked Sendable~public~148,117
+	C~fulfillingAdditionalTypes: [BP.self]~B~BP, Instantiable, @unchecked Sendable~public~142,140
+	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2848,114,3000
+	C~~B~Instantiable, @unchecked Sendable~public~108,140,121,153,3001
 	C~~B~Instantiable, @unchecked Sendable~public~106,3089,153,124
 	C~~Second~Instantiable, @unchecked Sendable~public~3089
 	C~~Mid~Instantiable, @unchecked Sendable~public~171,6528
@@ -23204,9 +23174,9 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~140,2848,124
 	C~~B~Instantiable, @unchecked Sendable~public~108,140,2914,166,124
 	C~~Mid~Instantiable, @unchecked Sendable~public~148,156,117
-	C~~A~Instantiable, @unchecked Sendable~public~312,3005,6621
+	C~~A~Instantiable, @unchecked Sendable~public~312,3005,3549
 	C~~C~Instantiable, @unchecked Sendable~public~106,2987
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6622,56
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3550,56
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, anyCBuilder: SendableErasedInstantiator<(), AnyC>, leaf: Instantiator<Leaf>, renamed: Instantiator<Leaf>?) {^        self.anyBBuilder = anyBBuilder^        self.anyCBuilder = anyCBuilder^        self.leaf = leaf^        self.renamed = renamed^    }^^    public static func mock(anyBBuilder: SendableErasedInstantiator<(), AnyB>, anyCBuilder: SendableErasedInstantiator<(), AnyC>, leaf: Instantiator<Leaf>, renamed: Instantiator<Leaf>?) -> A { A(anyBBuilder: anyBBuilder, anyCBuilder: anyCBuilder, leaf: leaf, renamed: renamed) }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated public let leaf: Instantiator<Leaf>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Instantiator<Leaf>.self, onlyIfAvailable: true) public let renamed: Instantiator<Leaf>?^}
 	C~~B~Instantiable, @unchecked Sendable~public~116,132,124
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~119,120,161
@@ -23215,7 +23185,7 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~Root~Instantiable~public~148,156,121
 	C~fulfillingAdditionalTypes: [LeafP.self]~A~LeafP, Instantiable, @unchecked Sendable~public~114,312,2916,2850
 	C~~B~Instantiable, @unchecked Sendable~public~111,116,153
-	C~~Reader~Instantiable, @unchecked Sendable~public~6623
+	C~~Reader~Instantiable, @unchecked Sendable~public~3551
 	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~116,129,121
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~138,146,147
 	C~~B~Instantiable, @unchecked Sendable~public~108,119,153,141
@@ -23240,14 +23210,14 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2852,124
 	C~~B~Instantiable, @unchecked Sendable~public~2940,2966
 	C~~Second~Instantiable, @unchecked Sendable~public~6531
-	C~~Root~Instantiable, @unchecked Sendable~public~171,2848,6624,6606,161,117
+	C~~Root~Instantiable, @unchecked Sendable~public~171,2848,3552,112,161,117
 	C~generateDependencyTree: true~Mid~Instantiable~public~2952,117
 	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable~public~146,123
 	C~~B~Instantiable~public~116,81,161,162,124
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~312,161,2850
 	C~~B~Instantiable, @unchecked Sendable~public~108,2916,110
 	C~~Second~Instantiable, @unchecked Sendable~public~3092
-	C~~Mid~Instantiable, @unchecked Sendable~public~148,6620,6619,117
+	C~~Mid~Instantiable, @unchecked Sendable~public~148,3540,3099,117
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: ErasedInstantiator<(), AnyB>, leaf: SendableLazilyInstantiated<Leaf>, twin: SendableErasedInstantiator<(), AnyLeaf>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.twin = twin^        self.engine = engine^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let twin: SendableErasedInstantiator<(), AnyLeaf>^    @Instantiated public let engine: Engine^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: ErasedInstantiator<(), AnyC>, a: LazilyInstantiated<A>, leaf: SendableLazilyInstantiated<Leaf>?, twin: SendableErasedInstantiator<(), AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.a = a^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let a: LazilyInstantiated<A>^    @Received(onlyIfAvailable: true) public let leaf: SendableLazilyInstantiated<Leaf>?^    @Received public let twin: SendableErasedInstantiator<(), AnyLeaf>^}
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Leaf?, anyBBuilder: ErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^    }^^    @Instantiated(onlyIfAvailable: true) public let leaf: Leaf?^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^}
@@ -23260,11 +23230,11 @@ extension GraphFuzzerCrossModuleAbove {
 	C~~A~Instantiable, @unchecked Sendable~public~2973,2852,161,2850
 	C~~B~Instantiable, @unchecked Sendable~public~3093
 	C~~Mid~Instantiable, @unchecked Sendable~public~6491,129,117
-	C~~B~Instantiable, @unchecked Sendable~public~2916,6625,124
+	C~~B~Instantiable, @unchecked Sendable~public~2916,3553,124
 	C~~C~Instantiable, @unchecked Sendable~public~106,3005
 	C~~Reader~Instantiable, @unchecked Sendable~public~2978
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~127,6626
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2979,6626,56
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~127,3677
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2979,3677,56
 	C~generateDependencyTree: true~A~Instantiable~public~132,120,139
 	C~~B~Instantiable~public~108,140,128,121,153
 	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: any LeafP, bBuilder: Instantiator<B>, second: Second, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.second = second^        self.engine = engine^    }^^    @Instantiated public let leaf: any LeafP^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let second: Second^    @Instantiated public let engine: Engine^}
@@ -23282,17 +23252,17 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: SendableInstantiator<Leaf>, cBuilder: Instantiator<C>, renamed: SendableInstantiator<Leaf>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.cBuilder = cBuilder^        self.renamed = renamed^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: SendableInstantiator<Leaf>^    @Instantiated public let cBuilder: Instantiator<C>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: SendableInstantiator<Leaf>.self) public let renamed: SendableInstantiator<Leaf>^    @Instantiated public let engine: Engine^}
 	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<any LeafP>, aBuilder: SendableInstantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.aBuilder = aBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^    @Instantiated public let aBuilder: SendableInstantiator<A>^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.bBuilder = bBuilder^        self.reader = reader^    }^^    @Instantiated public let token: Token^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let reader: Reader^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(leaf: SendableErasedInstantiator<(), AnyLeaf>, anyBBuilder: SendableErasedInstantiator<(), AnyB>, deep: Deep) {^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    public static func mock(leaf: SendableErasedInstantiator<(), AnyLeaf>, anyBBuilder: SendableErasedInstantiator<(), AnyB>, deep: Deep) -> A { A(leaf: leaf, anyBBuilder: anyBBuilder, deep: deep) }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyLeaf>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
-	C~~B~Instantiable, @unchecked Sendable~public~115,142
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6627,56
+	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~3073,109,161,137
+	C~~B~Instantiable, @unchecked Sendable~public~331,106,3075
+	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, leaf: Instantiator<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Received public let leaf: Instantiator<Leaf>^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: ErasedInstantiator<(), AnyLeaf>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: ErasedInstantiator<(), AnyLeaf>?^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(mid: Mid, leaf: ErasedInstantiator<(), AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.leaf = leaf^    }^^    @Instantiated public let mid: Mid^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: ErasedInstantiator<(), AnyLeaf>^}
 	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<A>, otherBuilder: Instantiator<A>, reader: Reader, renamed: ErasedInstantiator<(), AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.otherBuilder = otherBuilder^        self.reader = reader^        self.renamed = renamed^    }^^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (ErasedInstantiator<(), AnyLeaf>).self) public let renamed: ErasedInstantiator<(), AnyLeaf>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, leaf: Leaf?, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyCBuilder: SendableErasedInstantiator<(), AnyC>, aBuilder: Instantiator<A>, twin: LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.aBuilder = aBuilder^        self.twin = twin^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated public let aBuilder: Instantiator<A>^    @Received public let twin: LeafP^}
-	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(mid: Mid, leaf0: LeafP, twin: LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.leaf0 = leaf0^        self.twin = twin^    }^^    @Instantiated public let mid: Mid^    @Instantiated public let leaf0: LeafP^    @Instantiated public let twin: LeafP^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<A>, otherBuilder: Instantiator<A>, leaf: LeafP, renamed: LeafP?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.otherBuilder = otherBuilder^        self.leaf = leaf^        self.renamed = renamed^    }^^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafP.self, onlyIfAvailable: true) public let renamed: LeafP?^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2992,3013,336
+	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(mid: Mid, leaf: SendableInstantiator<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.leaf = leaf^    }^^    @Instantiated public let mid: Mid^    @Instantiated public let leaf: SendableInstantiator<Leaf>^}
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(bBuilder: Instantiator<B>, leaf: (any AbsentP)?) {^        self.bBuilder = bBuilder^        self.leaf = leaf^    }^^    public static func mock(bBuilder: Instantiator<B>, leaf: (any AbsentP)?) -> A { A(bBuilder: bBuilder, leaf: leaf) }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Received(onlyIfAvailable: true) public let leaf: (any AbsentP)?^}
+	C~~B~Instantiable, @unchecked Sendable~public~81,121,162
+	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~106,123
+	C~~A~Instantiable, @unchecked Sendable~public~109,152
 	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~2848,114
 	C~~B~Instantiable, @unchecked Sendable~public~108,2914,119,117
 	C~~C~Instantiable, @unchecked Sendable~public~119,111
@@ -23364,7 +23334,7 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: B, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.deep = deep^    }^^    @Instantiated public let b: B^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: LazilyInstantiated<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^    }^^    @Received public let aBuilder: LazilyInstantiated<A>^}
 	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.reader = reader^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let reader: Reader^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6628,56
+	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3747,56
 	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: SendableInstantiator<B>, leaf: any LeafP, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.deep = deep^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated public let deep: Deep^}
 	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, cBuilder: SendableInstantiator<C>, leaf: SendableLazilyInstantiated<Leaf>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let mid: Mid^}
@@ -23403,11 +23373,11 @@ extension GraphFuzzerCrossModuleAbove {
 	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(leaf: (any LeafP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: (any LeafP)?^}
 	R~@Instantiable^public final class Second: Instantiable {^    public let stamp: Stamp^    public init(leaf: Instantiator<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: Instantiator<B>^}
 	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(a: A, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.second = second^    }^^    @Instantiated public let a: A^    @Instantiated public let second: Second^}
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(twin: SendableErasedInstantiator<(), AnyLeaf>, anyBBuilder: ErasedInstantiator<(), AnyB>, leaf: Instantiator<Leaf>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.twin = twin^        self.anyBBuilder = anyBBuilder^        self.leaf = leaf^        self.engine = engine^    }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let twin: SendableErasedInstantiator<(), AnyLeaf>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Received public let leaf: Instantiator<Leaf>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyCBuilder: ErasedInstantiator<(), AnyC>, twin: SendableErasedInstantiator<(), AnyLeaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.twin = twin^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Received public let twin: SendableErasedInstantiator<(), AnyLeaf>^}
-	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableErasedInstantiator<(), AnyLeaf>, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.midBuilder = midBuilder^    }^^    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) public let leaf: SendableErasedInstantiator<(), AnyLeaf>^    @Instantiated public let midBuilder: Instantiator<Mid>^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>, a: SendableLazilyInstantiated<A>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.a = a^        self.second = second^    }^^    @Instantiated public let leaf: Instantiator<Leaf>^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let second: Second^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6627,336
+	C~~B~Instantiable, @unchecked Sendable~public~108,106,132,153
+	C~~C~Instantiable, @unchecked Sendable~public~106,110
+	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
+	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: (any AbsentP)?, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.midBuilder = midBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(onlyIfAvailable: true) public let leaf: (any AbsentP)?^    @Instantiated public let midBuilder: Instantiator<Mid>^}
+	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>, a: SendableLazilyInstantiated<A>, otherBuilder: Instantiator<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.a = a^        self.otherBuilder = otherBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	C~generateDependencyTree: true~Mid~Instantiable, @unchecked Sendable~public~2952,121
 	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~107,120,124
 	C~~B~Instantiable, @unchecked Sendable~public~110,153,124
@@ -23422,292 +23392,10 @@ extension GraphFuzzerCrossModuleAbove {
 	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~113,115,2850
 	C~~Mid~Instantiable, @unchecked Sendable~public~2867,171,129,121
 	C~fulfillingAdditionalTypes: [LeafP.self, LeafAlias.self]~Leaf~LeafP, Instantiable, @unchecked Sendable~public~148,2956
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~108,148,117,2850
-	C~~Root~Instantiable, @unchecked Sendable~public~108,157,127
-	C~~Mid~Instantiable, @unchecked Sendable~public~142,156,2926
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~3005,312,2916
-	C~~B~Instantiable, @unchecked Sendable~public~3005,142,6629
-	C~~Mid~Instantiable, @unchecked Sendable~public~106,113,117
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3007,336,56
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: any LeafP, anyBBuilder: ErasedInstantiator<(), AnyB>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, secondBuilder: Instantiator<Second>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.secondBuilder = secondBuilder^        self.engine = engine^    }^^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let secondBuilder: Instantiator<Second>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: any LeafP, a: A, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let leaf0: any LeafP^    @Instantiated public let a: A^    @Instantiated public let reader: Reader^}
-	C~~B~Instantiable, @unchecked Sendable~public~142,132,153
-	C~~C~Instantiable, @unchecked Sendable~public~142,132
-	C~~B~Instantiable, @unchecked Sendable~public~148,3089,153,124
-	C~~Mid~Instantiable, @unchecked Sendable~public~171,2848,6528
-	C~~B~Instantiable, @unchecked Sendable~public~108,2916,132,161,117
-	C~~Mid~Instantiable, @unchecked Sendable~public~119,129,6560,2970
-	C~~A~Instantiable, @unchecked Sendable~public~81,120,161,2850
-	C~~C~Instantiable, @unchecked Sendable~public~116,2960
-	C~~Mid~Instantiable, @unchecked Sendable~public~110,116
-	C~~A~Instantiable, @unchecked Sendable~public~312,2916,6539,124
-	C~~B~Instantiable, @unchecked Sendable~public~142,6526,153,6538
-	C~~C~Instantiable, @unchecked Sendable~public~142,2966
-	C~~Second~Instantiable, @unchecked Sendable~public~6568
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~169,6539,56
-	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(leaf: any LeafP, bBuilder: Instantiator<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.reader = reader^    }^^    public static func mock(leaf: any LeafP, bBuilder: Instantiator<B>, reader: Reader) -> A { A(leaf: leaf, bBuilder: bBuilder, reader: reader) }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let reader: Reader^}
-	R~@Instantiable(fulfillingAdditionalTypes: [LeafP.self])^public final class B: LeafP, Instantiable {^    public let stamp: Stamp^    public init(stamp: Stamp = Stamp()) {^        self.stamp = stamp^    }^}
-	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(renamed: (any LeafP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (any LeafP).self, onlyIfAvailable: true) public let renamed: (any LeafP)?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(leaf0: LazilyInstantiated<any LeafP>, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.midBuilder = midBuilder^    }^^    @Instantiated public let leaf0: LazilyInstantiated<any LeafP>^    @Instantiated public let midBuilder: Instantiator<Mid>^}
-	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, leaf: (any LeafP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(onlyIfAvailable: true) public let leaf: (any LeafP)?^}
-	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~108,119,2990,2850
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,127,2982
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2976,120,2908,124
-	C~~B~Instantiable, @unchecked Sendable~public~139,163,2975
-	C~~Root~Instantiable, @unchecked Sendable~public~111,127
-	C~~Mid~Instantiable, @unchecked Sendable~public~81,171,129
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~111,120
-	C~~B~Instantiable, @unchecked Sendable~public~108,140,139,2975
-	C~~C~Instantiable, @unchecked Sendable~public~148,2908
-	C~~Root~Instantiable, @unchecked Sendable~public~108,2976,17
-	C~~Mid~Instantiable, @unchecked Sendable~public~106,113,161
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~108,2976,336
-	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: any AP, leaf: LazilyInstantiated<any LeafP>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: any AP^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<any LeafP>?^}
-	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, b: LazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated public let b: LazilyInstantiated<B>^}
-	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: LeafAlias^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf0: LeafAlias, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf0 = leaf0^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf0: LeafAlias^    @Instantiated public let mid: Mid^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, b: SendableLazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated public let b: SendableLazilyInstantiated<B>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: SendableLazilyInstantiated<C>, anyABuilder: SendableErasedInstantiator<(), AnyA>, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Received public let twin: LeafAlias^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: LeafAlias, anyABuilder: SendableErasedInstantiator<(), AnyA>, renamed: LeafAlias?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.anyABuilder = anyABuilder^        self.renamed = renamed^    }^^    @Instantiated public let leaf0: LeafAlias^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self, onlyIfAvailable: true) public let renamed: LeafAlias?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, twin: LeafAlias, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.twin = twin^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let twin: LeafAlias^    @Instantiated public let mid: Mid^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<A>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let reader: Reader^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~6581,140,56
-	C~~B~Instantiable, @unchecked Sendable~public~128,117
-	C~generateDependencyTree: true~A~Instantiable~public~109,111,2850
-	C~~B~Instantiable~public~108,152
-	C~~Root~Instantiable~public~108,127
-	C~~Mid~Instantiable~public~128,157,161,117
-	C~~A~Instantiable~public~2970,120
-	C~~B~Instantiable~public~108,139,128,141
-	C~~C~Instantiable~public~128,163
-	C~generateDependencyTree: true~Root~Instantiable~public~108,138,6560,127
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafP, b: SendableLazilyInstantiated<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Instantiated public let b: SendableLazilyInstantiated<B>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: Leaf, c: SendableLazilyInstantiated<C>, readerBuilder: Instantiator<Reader>, twin: LeafP, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.c = c^        self.readerBuilder = readerBuilder^        self.twin = twin^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: Leaf^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Received public let twin: LeafP^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, twin: LeafP, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.twin = twin^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let twin: LeafP^    @Instantiated public let mid: Mid^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: LeafP, a: LazilyInstantiated<A>, otherBuilder: Instantiator<A>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.a = a^        self.otherBuilder = otherBuilder^        self.second = second^    }^^    @Instantiated public let leaf0: LeafP^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let second: Second^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2982,2992,108,336
-	C~fulfillingAdditionalTypes: [LeafP.self]~A~LeafP, Instantiable, @unchecked Sendable~public~312
-	C~~B~Instantiable, @unchecked Sendable~public~2987,142,117,124
-	C~~Reader~Instantiable, @unchecked Sendable~public~6576
-	C~~Second~Instantiable, @unchecked Sendable~public~170
-	C~~Mid~Instantiable, @unchecked Sendable~public~2990,2982,148,156,121
-	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<any AP>, readerBuilder: Instantiator<Reader>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.readerBuilder = readerBuilder^        self.second = second^    }^^    @Instantiated public let a: SendableLazilyInstantiated<any AP>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let second: Second^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(cBuilder: SendableInstantiator<C>, leaf: SendableInstantiator<Leaf>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.engine = engine^    }^^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let leaf: SendableInstantiator<Leaf>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, leaf: LazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
-	R~@Instantiable^public final class A: Instantiable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, anyBBuilder: ErasedInstantiator<(), AnyB>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(token: Token, leaf: LazilyInstantiated<any LeafP>, secondBuilder: Instantiator<Second>, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.secondBuilder = secondBuilder^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^    @Instantiated public let secondBuilder: Instantiator<Second>^    @Received public let twin: LeafAlias^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(token: Token, twin: LeafAlias, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.twin = twin^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let twin: LeafAlias^    @Instantiated public let mid: Mid^}
-	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf0: LeafAlias, a: A, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.a = a^        self.reader = reader^    }^^    @Instantiated public let leaf0: LeafAlias^    @Instantiated public let a: A^    @Instantiated public let reader: Reader^}
-	C~generateDependencyTree: true~A~Instantiable~public~111,146,117
-	C~fulfillingAdditionalTypes: [LeafP.self]~B~LeafP, Instantiable~public~147,124
-	C~~C~Instantiable~public~3090,119
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~146,3089,124
-	C~~Mid~Instantiable, @unchecked Sendable~public~148,6527
-	C~generateDependencyTree: true~A~Instantiable~public~146,132
-	C~~B~Instantiable~public~147,111,117,2967
-	C~~Reader~Instantiable~public~2981
-	C~generateDependencyTree: true~Root~Instantiable~public~116,109,121,2968
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2968,111,336,56
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: B, leaf: Leaf, renamed: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.leaf = leaf^        self.renamed = renamed^    }^^    @Instantiated public let b: B^    @Instantiated public let leaf: Leaf^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) public let renamed: Leaf^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: C, anyABuilder: SendableErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: C^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, other: A, leaf: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.other = other^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let other: A^    @Instantiated public let leaf: Leaf^}
-	C~~B~Instantiable, @unchecked Sendable~public~108,147,121
-	C~~C~Instantiable, @unchecked Sendable~public~3013,142
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~110,109,152
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~2997,171,121
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafP, bBuilder: SendableInstantiator<B>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^    }^^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Instantiated public let bBuilder: SendableInstantiator<B>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: SendableLazilyInstantiated<Leaf>, readerBuilder: Instantiator<Reader>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.readerBuilder = readerBuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: SendableLazilyInstantiated<Leaf>^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf0: LeafP, anyABuilder: SendableErasedInstantiator<(), AnyA>, anyBBuilder: SendableErasedInstantiator<(), AnyB>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf0 = leaf0^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^        self.second = second^    }^^    @Instantiated public let leaf0: LeafP^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated public let second: Second^}
-	C~~B~Instantiable, @unchecked Sendable~public~108,142,2926,124
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,81,127
-	C~~Mid~Instantiable, @unchecked Sendable~public~110,142
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2848,118,3000
-	C~~B~Instantiable, @unchecked Sendable~public~114,3001
-	C~~A~Instantiable, @unchecked Sendable~public~3073,109,152
-	C~~B~Instantiable, @unchecked Sendable~public~106,3092,3075,124
-	C~~C~Instantiable, @unchecked Sendable~public~106,137
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~331,17
-	C~~Mid~Instantiable, @unchecked Sendable~public~81,128
-	C~~Root~Instantiable, @unchecked Sendable~public~3095,127
-	C~~Mid~Instantiable, @unchecked Sendable~public~116,121,2980
-	C~~A~Instantiable~public~146,111,124
-	C~~B~Instantiable~public~108,147,116,111,6492,124
-	C~generateDependencyTree: true~Root~Instantiable~public~108,119,111,117
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: ErasedInstantiator<(), AnyC>, leaf: Leaf, twin: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let leaf: Leaf^    @Received public let twin: Leaf^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, leaf: LazilyInstantiated<Leaf>, renamed: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.leaf = leaf^        self.renamed = renamed^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) public let renamed: Leaf^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, midBuilder: Instantiator<Mid>, twin: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.midBuilder = midBuilder^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let midBuilder: Instantiator<Mid>^    @Instantiated public let twin: Leaf^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(aBuilder: SendableInstantiator<A>, other: A, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.other = other^        self.second = second^    }^^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let other: A^    @Instantiated public let second: Second^}
-	C~~B~Instantiable, @unchecked Sendable~public~108,140,2940,117,3080
-	C~~Mid~Instantiable, @unchecked Sendable~public~6580,6581,148,146,161
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3081,336
-	C~~A~Instantiable, @unchecked Sendable~public~2848,110,124
-	C~~B~Instantiable, @unchecked Sendable~public~108,2914,110,121,124
-	C~~Second~Instantiable, @unchecked Sendable~public~2901
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,128,2852,107,117
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>, leaf: @escaping @Sendable () -> Void, engine: Engine) {^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.engine = engine^    }^^    public static func mock(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>, leaf: @escaping @Sendable () -> Void, engine: Engine) -> A { A(bBuilder: bBuilder, cBuilder: cBuilder, leaf: leaf, engine: engine) }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Forwarded public let leaf: @Sendable () -> Void^    @Instantiated public let engine: Engine^}
-	C~~B~Instantiable, @unchecked Sendable~public~116,2985,121
-	C~~Reader~Instantiable, @unchecked Sendable~public~6584
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~128,2852,117
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~172,336,56
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~113,2850
-	C~~B~Instantiable, @unchecked Sendable~public~115,148,117,2991
-	C~~Root~Instantiable, @unchecked Sendable~public~17,2982,2992
-	C~~Mid~Instantiable, @unchecked Sendable~public~106,129,2990,6542
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~81,2992,336
-	C~~A~Instantiable, @unchecked Sendable~public~3273,2848,2914
-	C~~B~Instantiable, @unchecked Sendable~public~3811,124
-	C~~Mid~Instantiable, @unchecked Sendable~public~337,161
-	C~~A~Instantiable, @unchecked Sendable~public~2848,2990,124
-	C~~B~Instantiable, @unchecked Sendable~public~108,2982,6582,124
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,171,117
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~2982,132,56
-	C~~A~Instantiable~public~6580,120,161,124
-	C~~Reader~Instantiable~public~6630
-	C~generateDependencyTree: true~Root~Instantiable~public~6581,127
-	C~~Mid~Instantiable~public~119,129,2999
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(token: Token, aBuilder: Instantiator<A>, reader: Reader, leaf: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.reader = reader^        self.leaf = leaf^    }^^    @Instantiated public let token: Token^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^    @Received public let leaf: Leaf^}
-	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(token: Token, leaf: Leaf?, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.midBuilder = midBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(onlyIfAvailable: true) public let leaf: Leaf?^    @Instantiated public let midBuilder: Instantiator<Mid>^}
-	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<any LeafP>, a: LazilyInstantiated<A>, otherBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.a = a^        self.otherBuilder = otherBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^}
-	C~~B~Instantiable, @unchecked Sendable~public~139,117,124
-	C~~Mid~Instantiable, @unchecked Sendable~public~171,129,81,121
-	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<any AP>, leaf: @escaping @Sendable () -> Void, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: SendableLazilyInstantiated<any AP>^    @Forwarded public let leaf: @Sendable () -> Void^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, cBuilder: SendableInstantiator<C>, a: A, readerBuilder: Instantiator<Reader>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.cBuilder = cBuilder^        self.a = a^        self.readerBuilder = readerBuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let a: A^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(renamed: (@Sendable () -> Void)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.renamed = renamed^    }^^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (@Sendable () -> Void).self, onlyIfAvailable: true) public let renamed: (@Sendable () -> Void)?^}
-	C~generateDependencyTree: true~A~Instantiable~public~109,124
-	C~~B~Instantiable~public~108,161,117
-	C~~Root~Instantiable~public~108,2849,127
-	C~~Mid~Instantiable~public~81,119,120
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~3094,336
-	R~@Instantiable^public final class A: Instantiable {^    public init(bBuilder: Instantiator<B>, engine: Engine) {^        self.bBuilder = bBuilder^        self.engine = engine^    }^^    public static func mock(bBuilder: Instantiator<B>, engine: Engine) -> A { A(bBuilder: bBuilder, engine: engine) }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let engine: Engine^}
-	C~~B~Instantiable~public~2987,116,3084
-	C~~Second~Instantiable~public~6631
-	C~generateDependencyTree: true~Root~Instantiable~public~6632,6633,148,146,117
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~110,312
-	C~~B~Instantiable, @unchecked Sendable~public~81,116
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~132,336,56
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~120,139,161,2908,124
-	C~~B~Instantiable, @unchecked Sendable~public~128
-	C~~Mid~Instantiable, @unchecked Sendable~public~3273,106,113
-	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<any AP>, leaf0: SendableLazilyInstantiated<Leaf>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf0 = leaf0^        self.reader = reader^    }^^    @Instantiated public let a: LazilyInstantiated<any AP>^    @Instantiated public let leaf0: SendableLazilyInstantiated<Leaf>^    @Instantiated public let reader: Reader^}
-	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: Leaf.self) public let leaf: Leaf^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: LazilyInstantiated<A>, leaf: Instantiator<Leaf>, twin: SendableLazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let leaf: Instantiator<Leaf>^    @Received public let twin: SendableLazilyInstantiated<Leaf>^}
-	C~~A~Instantiable, @unchecked Sendable~public~2848,161,163,124
-	C~~B~Instantiable, @unchecked Sendable~public~108,2914,331,124
-	C~~C~Instantiable, @unchecked Sendable~public~142,110
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~109,140,161,117
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,17,2992
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~108,2992,336,56
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: B, c: C, leaf: LazilyInstantiated<any LeafP>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.c = c^        self.leaf = leaf^    }^^    @Instantiated public let b: B^    @Instantiated public let c: C^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, second: Second, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.second = second^        self.engine = engine^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let second: Second^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: SendableLazilyInstantiated<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyBBuilder: ErasedInstantiator<(), AnyB>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(token: Token, leaf: Leaf, anyCBuilder: ErasedInstantiator<(), AnyC>, a: A, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.anyCBuilder = anyCBuilder^        self.a = a^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let a: A^}
-	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(a: A, renamed: Leaf, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.renamed = renamed^    }^^    @Instantiated public let a: A^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) public let renamed: Leaf^}
-	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(token: Token, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.mid = mid^    }^^    @Instantiated public let token: Token^    @Instantiated public let mid: Mid^}
-	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyABuilder: ErasedInstantiator<(), AnyA>, anyBBuilder: ErasedInstantiator<(), AnyB>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^        self.anyBBuilder = anyBBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: SendableLazilyInstantiated<B>, c: SendableLazilyInstantiated<C>, leaf: LeafAlias, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.c = c^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafAlias.self) public let leaf: LeafAlias^    @Instantiated public let twin: LeafAlias^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, aBuilder: SendableInstantiator<A>, leaf: LazilyInstantiated<Leaf>, second: Second, twin: LeafAlias, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.leaf = leaf^        self.second = second^        self.twin = twin^    }^^    @Instantiated public let token: Token^    @Instantiated public let aBuilder: SendableInstantiator<A>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let second: Second^    @Received public let twin: LeafAlias^}
-	R~@Instantiable^public final class B: Instantiable {^    public let stamp: Stamp^    public init(c: C, aBuilder: Instantiator<A>, leaf: (any AbsentP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.c = c^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let c: C^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated(onlyIfAvailable: true) public let leaf: (any AbsentP)?^}
-	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, renamed: (any AbsentP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.renamed = renamed^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: ((any AbsentP)?).self, onlyIfAvailable: true) public let renamed: (any AbsentP)?^}
-	C~fulfillingAdditionalTypes: [LeafP.self]~Leaf~LeafP, Instantiable~public~148,2983
-	C~~A~Instantiable~public~108,119,132,121,2850
-	C~~Reader~Instantiable~public~2879
-	C~~Mid~Instantiable~public~116,111
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyBBuilder: SendableErasedInstantiator<(), AnyB>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.engine = engine^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: SendableErasedInstantiator<(), AnyC>, anyABuilder: ErasedInstantiator<(), AnyA>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.anyABuilder = anyABuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Leaf, anyABuilder: ErasedInstantiator<(), AnyA>, renamed: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^        self.renamed = renamed^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) public let renamed: Leaf?^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, anyBBuilder: ErasedInstantiator<(), AnyB>, renamed: LeafAlias?, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.renamed = renamed^        self.engine = engine^    }^^    public static func mock(leaf: LeafAlias, anyBBuilder: ErasedInstantiator<(), AnyB>, renamed: LeafAlias?, engine: Engine) -> A { A(leaf: leaf, anyBBuilder: anyBBuilder, renamed: renamed, engine: engine) }^^    @Instantiated public let leaf: LeafAlias^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self, onlyIfAvailable: true) public let renamed: LeafAlias?^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyCBuilder: ErasedInstantiator<(), AnyC>, anyABuilder: ErasedInstantiator<(), AnyA>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyCBuilder = anyCBuilder^        self.anyABuilder = anyABuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class C: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>, anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: SendableLazilyInstantiated<A>, b: SendableLazilyInstantiated<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Instantiated public let reader: Reader^}
-	C~~A~Instantiable, @unchecked Sendable~public~312,2916,137
-	C~~B~Instantiable, @unchecked Sendable~public~81,128,161,2998,124
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~2997,17
-	C~~Mid~Instantiable, @unchecked Sendable~public~110,128,129
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~146,140
-	C~~B~Instantiable, @unchecked Sendable~public~108,147,140,117,2958
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~108,127,2959
-	C~~Mid~Instantiable, @unchecked Sendable~public~119,2854
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~108,2959,336,56
-	C~generateDependencyTree: true~Mid~Instantiable~public~114,2969,117
-	C~~Second~Instantiable~public~3012
-	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable~public~119,161
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, leaf: LazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^        self.leaf = leaf^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, aBuilder: Instantiator<A>, leaf: Leaf?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.aBuilder = aBuilder^        self.leaf = leaf^    }^^    @Instantiated public let token: Token^    @Instantiated public let aBuilder: Instantiator<A>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyABuilder: SendableErasedInstantiator<(), AnyA>, otherBuilder: Instantiator<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
-	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.cBuilder = cBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let cBuilder: Instantiator<C>^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: A, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.second = second^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: A^    @Instantiated public let second: Second^}
-	C~~A~Instantiable, @unchecked Sendable~public~108,142,140,161,117
-	C~~Mid~Instantiable, @unchecked Sendable~public~171,114
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, b: SendableLazilyInstantiated<B>, second: Second, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.b = b^        self.second = second^        self.engine = engine^    }^^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let b: SendableLazilyInstantiated<B>^    @Instantiated public let second: Second^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: SendableLazilyInstantiated<C>, anyABuilder: SendableErasedInstantiator<(), AnyA>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: SendableLazilyInstantiated<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, b: LazilyInstantiated<B>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let b: LazilyInstantiated<B>^    @Instantiated public let reader: Reader^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<any AP>, b: LazilyInstantiated<any BP>, reader: Reader, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.b = b^        self.reader = reader^    }^^    @Instantiated public let a: LazilyInstantiated<any AP>^    @Instantiated public let b: LazilyInstantiated<any BP>^    @Instantiated public let reader: Reader^}
-	R~@Instantiable^public final class Reader: Instantiable {^    public let stamp: Stamp^    public init(leaf: LeafP?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received(onlyIfAvailable: true) public let leaf: LeafP?^}
-	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable {^    public let stamp: Stamp^    public init(leaf: any LeafP, anyBBuilder: ErasedInstantiator<(), AnyB>, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.anyBBuilder = anyBBuilder^        self.deep = deep^    }^^    @Instantiated public let leaf: any LeafP^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: ErasedInstantiator<(), AnyB>^    @Instantiated public let deep: Deep^}
-	R~@Instantiable(fulfillingAdditionalTypes: [BP.self])^public final class B: BP, Instantiable {^    public let stamp: Stamp^    public init(anyCBuilder: ErasedInstantiator<(), AnyC>, a: A, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyCBuilder = anyCBuilder^        self.a = a^    }^^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: ErasedInstantiator<(), AnyC>^    @Instantiated public let a: A^}
-	R~@Instantiable^public final class C: Instantiable {^    public let stamp: Stamp^    public init(a: A, leaf: (any LeafP)?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: A^    @Received(onlyIfAvailable: true) public let leaf: (any LeafP)?^}
-	R~@Instantiable^public final class A: Instantiable {^    public init(twin: LazilyInstantiated<any LeafP>, leaf: any LeafP, bBuilder: Instantiator<B>, engine: Engine) {^        self.twin = twin^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.engine = engine^    }^^    public static func mock(twin: LazilyInstantiated<any LeafP>, leaf: any LeafP, bBuilder: Instantiator<B>, engine: Engine) -> A { A(twin: twin, leaf: leaf, bBuilder: bBuilder, engine: engine) }^^    @Instantiated public let twin: LazilyInstantiated<any LeafP>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: (any LeafP).self) public let leaf: any LeafP^    @Instantiated public let bBuilder: Instantiator<B>^    @Instantiated public let engine: Engine^}
-	C~~B~Instantiable~public~108,147,144,2975,124
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~107,2977,56
-	C~generateDependencyTree: true~Mid~Instantiable, @unchecked Sendable~public~6583,2952,117
-	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~2970,2852
-	C~~B~Instantiable, @unchecked Sendable~public~110,148,121
-	C~~B~Instantiable, @unchecked Sendable~public~115,148,163,124
-	C~~Mid~Instantiable, @unchecked Sendable~public~2970,6560,142,312
-	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LeafAlias, bBuilder: SendableInstantiator<B>, renamed: LeafAlias, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.bBuilder = bBuilder^        self.renamed = renamed^        self.engine = engine^    }^^    @Instantiated public let leaf: LeafAlias^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: LeafAlias.self) public let renamed: LeafAlias^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: Instantiator<Leaf>, cBuilder: SendableInstantiator<C>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.cBuilder = cBuilder^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let leaf: Instantiator<Leaf>^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(b: LazilyInstantiated<B>, leaf: Leaf?, engine: Engine) {^        self.b = b^        self.leaf = leaf^        self.engine = engine^    }^^    public static func mock(b: LazilyInstantiated<B>, leaf: Leaf?, engine: Engine) -> A { A(b: b, leaf: leaf, engine: engine) }^^    @Instantiated public let b: LazilyInstantiated<B>^    @Received(onlyIfAvailable: true) public let leaf: Leaf?^    @Instantiated public let engine: Engine^}
-	C~~B~Instantiable, @unchecked Sendable~public~2940,153,124
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~127,3017
-	C~~Mid~Instantiable, @unchecked Sendable~public~171,2848,81
-	C~~B~Instantiable, @unchecked Sendable~public~2940,2998
-	R~@Instantiable(generateDependencyTree: true)^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<any AP>, leaf: @escaping @Sendable () -> Void, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.leaf = leaf^    }^^    @Instantiated public let a: LazilyInstantiated<any AP>^    @Forwarded public let leaf: @Sendable () -> Void^}
-	R~@Instantiable(fulfillingAdditionalTypes: [AP.self])^public final class A: AP, Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(b: LazilyInstantiated<B>, renamed: (@Sendable () -> Void)?, deep: Deep, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.b = b^        self.renamed = renamed^        self.deep = deep^    }^^    @Instantiated public let b: LazilyInstantiated<B>^    @Received(fulfilledByDependencyNamed: "leaf", ofType: (@Sendable () -> Void).self, onlyIfAvailable: true) public let renamed: (@Sendable () -> Void)?^    @Instantiated public let deep: Deep^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, c: LazilyInstantiated<C>, anyABuilder: SendableErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.c = c^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let c: LazilyInstantiated<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: SendableInstantiator<B>, leaf: LeafP, twin: LeafP, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.twin = twin^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Received(fulfilledByDependencyNamed: "leaf0", ofType: LeafP.self) public let leaf: LeafP^    @Instantiated public let twin: LeafP^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, cBuilder: SendableInstantiator<C>, leaf: Instantiator<Leaf>, readerBuilder: Instantiator<Reader>, twin: LeafP, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.cBuilder = cBuilder^        self.leaf = leaf^        self.readerBuilder = readerBuilder^        self.twin = twin^        self.engine = engine^    }^^    @Instantiated public let token: Token^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated public let leaf: Instantiator<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Received public let twin: LeafP^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: Instantiator<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: Instantiator<Leaf>^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyABuilder: SendableErasedInstantiator<(), AnyA>, otherBuilder: Instantiator<A>, leaf0: LeafP, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^        self.otherBuilder = otherBuilder^        self.leaf0 = leaf0^        self.second = second^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: SendableErasedInstantiator<(), AnyA>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let leaf0: LeafP^    @Instantiated public let second: Second^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(anyBBuilder: SendableErasedInstantiator<(), AnyB>, anyCBuilder: SendableErasedInstantiator<(), AnyC>, engine: Engine, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyBBuilder = anyBBuilder^        self.anyCBuilder = anyCBuilder^        self.engine = engine^    }^^    @Instantiated(fulfilledByType: "B", erasedToConcreteExistential: true) public let anyBBuilder: SendableErasedInstantiator<(), AnyB>^    @Instantiated(fulfilledByType: "C", erasedToConcreteExistential: true) public let anyCBuilder: SendableErasedInstantiator<(), AnyC>^    @Instantiated public let engine: Engine^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let a: LazilyInstantiated<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
-	R~@Instantiable^public final class Reader: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: LazilyInstantiated<A>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^    }^^    @Received public let a: LazilyInstantiated<A>^}
-	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(a: A, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.a = a^    }^^    @Received public let a: A^}
-	C~isRoot: true~TopApp~Instantiable, @unchecked Sendable~public~128,56
-	C~~A~Instantiable, @unchecked Sendable~public~113,6595
-	C~~B~Instantiable, @unchecked Sendable~public~115,2966,121
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: SendableInstantiator<B>, leaf: SendableLazilyInstantiated<Leaf>, readerBuilder: Instantiator<Reader>, second: Second, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^        self.readerBuilder = readerBuilder^        self.second = second^    }^^    @Instantiated public let bBuilder: SendableInstantiator<B>^    @Instantiated public let leaf: SendableLazilyInstantiated<Leaf>^    @Instantiated public let readerBuilder: Instantiator<Reader>^    @Instantiated public let second: Second^}
-	R~@Instantiable^public final class B: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, cBuilder: SendableInstantiator<C>, anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.cBuilder = cBuilder^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated public let cBuilder: SendableInstantiator<C>^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
-	R~@Instantiable^public final class Second: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: SendableLazilyInstantiated<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^    }^^    @Received public let leaf: SendableLazilyInstantiated<Leaf>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, a: A, otherBuilder: Instantiator<A>, leaf: LazilyInstantiated<any LeafP>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.a = a^        self.otherBuilder = otherBuilder^        self.leaf = leaf^    }^^    @Instantiated public let token: Token^    @Instantiated public let a: A^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let leaf: LazilyInstantiated<any LeafP>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable {^    public let stamp: Stamp^    public init(anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.anyABuilder = anyABuilder^    }^^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
-	R~@Instantiable^public final class Root: Instantiable {^    public let stamp: Stamp^    public init(leaf: Leaf, mid: Mid, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.mid = mid^    }^^    @Instantiated public let leaf: Leaf^    @Instantiated public let mid: Mid^}
-	R~@Instantiable^public final class Mid: Instantiable {^    public let stamp: Stamp^    public init(aBuilder: Instantiator<A>, reader: Reader, leaf: LazilyInstantiated<any LeafP>?, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.aBuilder = aBuilder^        self.reader = reader^        self.leaf = leaf^    }^^    @Instantiated public let aBuilder: Instantiator<A>^    @Instantiated public let reader: Reader^    @Received(onlyIfAvailable: true) public let leaf: LazilyInstantiated<any LeafP>?^}
-	C~~B~Instantiable, @unchecked Sendable~public~81,142,166,124
-	C~~Mid~Instantiable, @unchecked Sendable~public~2970,6560,128,2852
-	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~2848,132
-	C~fulfillingAdditionalTypes: [BP.self]~B~BP, Instantiable, @unchecked Sendable~public~142,140
-	C~generateDependencyTree: true~A~Instantiable, @unchecked Sendable~public~2848,114,3000
-	C~~B~Instantiable, @unchecked Sendable~public~108,140,121,153,3001
-	C~fulfillingAdditionalTypes: [AP.self]~A~AP, Instantiable, @unchecked Sendable~public~3073,109,161,137
-	C~~B~Instantiable, @unchecked Sendable~public~331,106,3075
-	R~@Instantiable(generateDependencyTree: true)^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(bBuilder: Instantiator<B>, leaf: Instantiator<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.bBuilder = bBuilder^        self.leaf = leaf^    }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Received public let leaf: Instantiator<Leaf>^}
-	R~@Instantiable^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(mid: Mid, leaf: SendableInstantiator<Leaf>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.mid = mid^        self.leaf = leaf^    }^^    @Instantiated public let mid: Mid^    @Instantiated public let leaf: SendableInstantiator<Leaf>^}
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public init(bBuilder: Instantiator<B>, leaf: (any AbsentP)?) {^        self.bBuilder = bBuilder^        self.leaf = leaf^    }^^    public static func mock(bBuilder: Instantiator<B>, leaf: (any AbsentP)?) -> A { A(bBuilder: bBuilder, leaf: leaf) }^^    @Instantiated public let bBuilder: Instantiator<B>^    @Received(onlyIfAvailable: true) public let leaf: (any AbsentP)?^}
-	C~~B~Instantiable, @unchecked Sendable~public~81,121,162
-	C~generateDependencyTree: true~Root~Instantiable, @unchecked Sendable~public~106,123
-	C~~A~Instantiable, @unchecked Sendable~public~109,152
-	C~~B~Instantiable, @unchecked Sendable~public~108,106,132,153
-	C~~C~Instantiable, @unchecked Sendable~public~106,110
-	R~@Instantiable^public final class A: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, anyABuilder: ErasedInstantiator<(), AnyA>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.anyABuilder = anyABuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(fulfilledByType: "A", erasedToConcreteExistential: true) public let anyABuilder: ErasedInstantiator<(), AnyA>^}
-	R~@Instantiable(generateDependencyTree: true)^public final class Root: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(token: Token, leaf: (any AbsentP)?, midBuilder: Instantiator<Mid>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.token = token^        self.leaf = leaf^        self.midBuilder = midBuilder^    }^^    @Instantiated public let token: Token^    @Instantiated(onlyIfAvailable: true) public let leaf: (any AbsentP)?^    @Instantiated public let midBuilder: Instantiator<Mid>^}
-	R~@Instantiable^public final class Mid: Instantiable, @unchecked Sendable {^    public let stamp: Stamp^    public init(leaf: LazilyInstantiated<Leaf>, a: SendableLazilyInstantiated<A>, otherBuilder: Instantiator<A>, readerBuilder: Instantiator<Reader>, stamp: Stamp = Stamp()) {^        self.stamp = stamp^        self.leaf = leaf^        self.a = a^        self.otherBuilder = otherBuilder^        self.readerBuilder = readerBuilder^    }^^    @Instantiated public let leaf: LazilyInstantiated<Leaf>^    @Instantiated public let a: SendableLazilyInstantiated<A>^    @Instantiated public let otherBuilder: Instantiator<A>^    @Instantiated public let readerBuilder: Instantiator<Reader>^}
 	"""
 
 	/// The apps, one a line: the numbers of their declarations in `declarationTable`, in order. A line's index is its seed.
-	/// The first 355 hold every value each of the matrix's kits gives its apps; the rest follow in the set's order. A
+	/// The first 370 hold every value each of the matrix's kits gives its apps; the rest follow in the set's order. A
 	/// new app goes at the end, so that the seeds of the others stay.
 	static let list = """
 	0 1 2 3 4 5 6 7 8 9 10
@@ -23715,10 +23403,8 @@ extension GraphFuzzerCrossModuleAbove {
 	0 15 1 2 16 17 18 19 5 20 21 22 8 9 10
 	0 1 2 23 17 24 5 25 26 27 8 9 10
 	0 1 2 28 5 29 30 8 9 10
-	0 15 1 2 31 17 32 5 25 33 34 35 8 9 10
 	0 15 1 36 37 38 5 39 40 22 8 41 42
 	0 15 1 2 36 43 17 44 5 45 26 22 8 9 41 46
-	0 1 2 47 48 5 49 50 8 9 10
 	51 52 53 54 55 56 57 58 59 60 61 62 63 64 65
 	51 52 53 54 66 56 67 58 59 68 61 69 70 64 71
 	51 72 53 73 74 58 59 75 76 77 64 78
@@ -23758,65 +23444,43 @@ extension GraphFuzzerCrossModuleAbove {
 	51 52 99 58 120 59 141 158 159 125 126 160 161
 	162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180
 	181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200 201 202 203
-	204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226
-	227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245
-	246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268
 	269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286
 	287 288 289 290 291 292 293 294 295 296 297 298 299
-	300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317
-	318 319 320 321 322 323 324 325 326 327 328 329 330 331
 	318 332 319 322 333 334 335 336 337 329 338
 	318 321 322 339 340 341 342 343 344 329 330 345
 	318 346 347 348 322 349 350 351 352 353 354 329 355
-	318 356 357 322 358 359 360 361 362 329 363
 	318 364 321 322 339 323 365 366 367 368 369 329 330 331
 	318 321 322 370 371 372 373 374 329 330 331
 	318 322 349 375 376 377 378 379 380 329 381
-	318 382 383 384 385 386 387 329 388
 	318 389 390 321 322 391 392 393 394 327 395 329 330 331
 	318 396 322 339 397 398 399 400 401 329 402 331
-	318 403 404 405 406 407 408 409 410 411 329 412
 	318 413 321 322 339 414 415 393 416 327 417 329 330 331
-	318 418 419 322 323 420 339 421 422 423 424 425 426 329 427
 	318 396 428 339 323 420 429 430 431 432 433 434 435 436 329 402 437
 	318 389 390 322 323 420 438 439 440 441 425 442 329 443
 	318 444 445 446 447 448 449 450 451 452 329 330 331
-	318 396 453 322 389 339 454 455 456 457 458 459 436 329 460
 	318 418 461 322 349 447 462 463 464 465 466 467 329 468
-	318 390 322 323 420 469 470 471 472 473 474 475 329 476
 	318 446 322 349 477 478 464 479 480 481 329 330 331
 	318 396 482 483 322 484 485 486 487 488 329 402 331
-	318 339 323 489 490 491 329 492
 	318 403 493 321 322 494 495 496 497 498 499 500 329 330 331
 	318 323 339 420 501 502 503 504 505 506 329 507
-	318 508 403 509 322 510 511 512 513 425 514 329 515
 	318 19 321 323 420 516 517 518 519 520 521 329 330 522
 	318 403 523 323 524 525 526 527 519 528 329 412
-	318 529 530 447 531 532 533 534 535 536 329 522
-	318 19 339 537 538 539 540 541 329 542
-	318 389 390 321 322 543 544 545 546 547 548 549 329 330 550
-	318 319 320 321 551 552 553 554 555 556 557 329 330 331
 	318 558 559 321 323 560 561 562 556 563 329 330 331
 	318 346 347 564 565 322 349 447 566 567 568 569 570 571 329 572
 	318 346 322 349 447 531 573 574 575 576 577 578 329 579
 	318 580 581 349 447 582 583 584 585 586 329 587 588 589
 	318 346 322 590 591 592 593 329 594
-	318 595 596 321 339 323 597 598 599 600 601 602 329 330 522
-	318 603 446 322 349 604 605 606 607 608 329 330 331
 	318 446 322 349 609 610 611 612 613 614 329 330 331
 	318 615 616 322 447 349 531 617 618 619 620 621 622 329 623 331
 	318 396 321 339 624 625 626 627 628 519 629 329 402 330 630
 	318 558 631 446 322 632 633 634 466 635 436 329 330 331
-	318 636 446 322 349 637 638 639 640 641 642 329 330 331
 	318 444 643 321 322 339 323 420 644 645 646 647 547 425 648 329 330 331
 	649 650 651 652 653 654 655 656 657 658 659 660 661 662 663 664 665 666 667 668
 	318 650 669 670 671 672 673 674 675 676 677 678 679 680 681 682 683 684 685 686 329 687 688 689
 	318 690 691 692 693 694 695 696 697 698 679 699 700 701 702 703 704 329 705 706 707
 	708 709 650 651 710 711 712 713 714 715 716 717 718 719 720 721 722 723 724 725 726 727 728 686 729 730
-	649 731 670 671 732 733 734 735 656 736 737 738 739 740 741 684 742 666 667 687 688 743
 	649 721 723 744 656 690 691 745 693 694 695 746 747 748 749 750 751 752 753 754 755 667 331
 	649 756 670 757 758 759 656 760 761 762 763 764 765 766 667 767 331
-	649 768 769 770 771 772 773 774 775 656 776 777 667 778
 	318 671 672 779 780 781 782 783 784 785 329 688 786
 	649 787 788 789 790 791 792 793 656 794 795 796 667 688 767 331
 	649 650 651 671 672 797 798 799 800 656 801 802 803 667 688 804
@@ -23847,7 +23511,6 @@ extension GraphFuzzerCrossModuleAbove {
 	1049 946 1115 1116 1117 1118 1119 1120 1057 1121 1122 1123 1124 1125 1126 1127 1062 962 963
 	318 1014 918 1128 1129 1130 1131 1132 1133 1134 1135 1136 1137 1138 1139 1140 1141 1142 1143 1144 1145 1146 1147 1148 1149 1150 1151 1152 1153 1154 1155 1156 1157 1158 1159 1160 1161 1162 1163 1164 1165 1166 1167 1168 1169 1170 1171 1172 1173 1174 1175 1176 1177 1178 1179 1180 1181 1182 1183 329 1063 1184 1185
 	708 946 1186 1187 1188 1189 1190 1191 927 1192 1193 930 1194 1195 1196 1197 944 962 1198
-	318 917 1199 1200 1201 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212 1213 1214 1215 1216 1217 1218 1219 1220 1221 1222 1223 1224 1225 1226 1227 1228 1229 1230 1231 1232 1233 1234 1235 1236 1237 1238 1239 1240 1241 1242 1243 1244 1245 1246 1247 1248 1249 1250 1251 1252 1253 1254 1255 1256 1257 1258 1259 1260 1261 1262 1263 1264 1265 1266 1267 1268 1269 1270 1271 1272 1273 1274 1275 329 1012 1276
 	1049 1014 946 918 1277 1278 1279 1280 1281 1282 1283 1284 1285 1286 1287 1057 1288 1289 1290 1291 1292 1293 1294 1295 1296 1297 1298 1299 1300 1301 1302 1303 1304 1305 1306 1307 1062 962 1184 1308
 	708 1014 917 1309 1310 1311 1312 1313 1314 1315 1316 927 1317 1318 1319 1320 930 1321 1322 1323 1324 1325 1326 1327 1328 1329 1330 1331 1332 1333 1334 1335 1336 1337 1338 1339 944 1012 1184 1340
 	318 1014 917 918 1341 1342 1343 1344 1345 1346 1347 1348 1349 1350 1351 1352 1353 1354 1355 1356 1357 1358 1359 329 1063 1012 1184 1360
@@ -23857,15 +23520,12 @@ extension GraphFuzzerCrossModuleAbove {
 	318 946 1420 1421 1422 1423 1424 1425 1426 1427 1428 1429 1430 1431 1432 329 962 1433
 	318 917 1434 1435 1436 1437 1438 1439 1440 1441 1442 1443 1444 1445 1446 1447 1448 1449 1450 1451 1452 1453 1454 1455 1456 1457 1458 329 1012 1459
 	708 1014 917 1460 1461 1462 1463 1464 1465 1466 1467 1468 927 1469 1470 1471 930 1472 1473 1474 1475 1476 1477 1478 1479 944 1184 1480
-	318 1014 1481 1482 1483 1484 1485 1486 1487 1488 1489 1490 1491 1492 1493 1494 1495 1496 1497 1498 1499 1500 1501 1502 1503 1504 1505 1506 329 1184 1507
 	318 946 1508 1509 1510 1511 1512 1513 1514 1515 1516 1517 1518 1519 1520 1521 1522 1523 1524 1525 1526 1527 1528 1529 329 962 963
 	1049 870 918 1530 1531 1532 1533 1534 1535 1536 1537 1538 1539 1540 1541 1542 1543 1544 1545 1546 1547 1548 1549 1550 1057 1551 1552 1553 1554 1555 1556 1557 1558 1559 1560 1561 1562 1563 1564 1565 1566 1567 1568 1569 1570 1571 1572 1573 1574 1575 1576 1577 1578 1579 1062 871 1063 1580
 	318 917 1581 1582 1583 1584 1585 1586 1587 1588 1589 1590 1591 1592 1593 1594 1595 1596 1597 1598 1599 1600 1601 1602 1603 1604 1605 1606 1607 1608 329 1012 1609
 	1049 870 917 1610 1611 1612 1613 1614 1615 1616 1617 1618 1619 1620 1621 1622 1623 1624 1625 1626 1057 1627 1628 1629 1630 1631 1632 1633 1634 1635 1636 1637 1638 1639 1640 1641 1642 1643 1644 1645 1646 1647 1648 1649 1650 1651 1062 871 331
-	318 1014 917 918 1652 1653 1654 1655 1656 1657 1658 1659 1660 1661 1662 1663 1664 329 1184 1665
 	1049 870 1014 918 1666 1667 1668 1669 1670 1671 1672 1673 1057 1674 1675 1676 1677 1678 1679 1680 1681 1682 1683 1684 1685 1686 1687 1688 1689 1690 1691 1692 1693 1694 1695 1696 1697 1698 1699 1700 1701 1702 1703 1704 1705 1706 1707 1062 871 945
 	708 870 1014 917 918 1708 1709 1710 1711 1712 1713 1714 927 1715 1716 1717 1718 1719 930 1720 1721 1722 1723 1724 1725 1726 944 871 1063 1184 1727
-	318 917 946 1728 1729 1730 1731 1732 1733 1734 1735 1736 1737 1738 1739 1740 1741 1742 1743 329 962 1012 1744
 	1049 946 1745 1746 1747 1748 1749 1750 1751 1752 1753 1754 1490 1755 1756 1757 1057 1758 1759 1760 1761 1062 962 1762
 	318 918 1763 1764 1765 1766 1767 1768 1769 1770 1771 1772 1773 1774 1775 1776 1777 1778 1779 1780 1781 1782 1783 1784 1785 1786 1787 1788 1789 1790 329 1063 1791
 	318 870 918 1792 1793 1794 1795 1796 1797 1798 1799 1800 1801 1802 1803 1804 1805 1806 1807 1808 1809 1810 1811 1812 1813 1814 1815 1816 1817 1818 1819 1820 1821 1822 1823 1824 1825 1826 1827 1828 1829 1830 1831 1832 1833 1834 1835 1836 1837 1838 1839 1840 1841 329 871 945
@@ -23884,7 +23544,6 @@ extension GraphFuzzerCrossModuleAbove {
 	708 1014 946 918 2245 2246 2247 2248 2249 2250 2251 927 2252 2253 2254 2255 2256 2257 930 2258 2259 2260 2261 2262 2263 2264 2265 2266 2267 2268 2269 2270 2271 2272 2273 2274 2275 2276 2277 2278 944 962 1063 1184 2279
 	708 1014 917 946 2280 2281 2282 2283 927 2284 2285 2286 930 2287 2288 2289 944 962 1012 1184 2290
 	1049 946 2291 2292 2293 2294 2295 2296 2297 2298 2299 2300 2301 2302 2303 1057 2304 2305 2306 2307 1062 962 2308
-	708 870 946 2309 2310 2311 2312 2313 2314 2315 927 2316 2317 930 2318 2319 2320 2321 2322 2323 2324 2325 2326 2327 2328 2329 2330 2331 2332 2333 2334 2335 2336 944 871 962 2337
 	708 870 1014 917 946 2338 2339 2340 2341 2342 2343 927 2344 2345 930 2346 2347 2348 2349 2350 2351 944 871 945
 	1049 870 1014 2352 2353 2354 2355 2356 2357 1057 2358 2359 2360 2361 2362 2363 2364 2365 2366 2367 2368 2369 2370 2371 2372 2373 2374 2375 2376 2377 2378 2379 2380 2381 2382 2383 2384 2385 2386 2387 2388 2389 2390 2391 2392 2393 2394 2395 2396 2397 2398 2399 2400 2401 2402 2403 2404 2405 1062 871 1184 2406
 	318 1014 946 918 2407 2408 2409 2410 2411 2412 2413 2414 2415 2416 2417 2418 2419 2420 2421 2422 2423 2424 2425 2426 2427 2428 2429 2430 2431 2432 2433 2434 2435 2436 2437 2438 2439 2440 2441 2442 2443 2444 2445 329 1184 2446
@@ -23896,41 +23555,29 @@ extension GraphFuzzerCrossModuleAbove {
 	708 870 1014 946 2632 2633 2634 2635 2636 2637 2638 2639 927 2640 2641 2642 2643 2644 2645 930 2646 2647 2648 2649 2650 2651 2652 2653 2654 2655 2656 2657 2658 2659 2660 2661 2662 2663 2664 2665 2666 2667 2668 2669 2670 2671 2672 2673 2674 2675 2676 2677 2678 2679 2680 2681 2682 2683 2684 2685 2686 2687 2688 2689 2690 2691 2692 2693 2694 2695 2696 2697 2698 2699 2700 2701 2702 2703 2704 2705 2706 2707 2708 2709 2710 2711 2712 2713 2714 2715 2716 2717 2718 2719 2720 2721 2722 2723 2724 2725 2726 2727 2728 2729 2730 2731 2732 2733 2734 2735 2736 2737 2738 2739 2740 2741 2742 2743 2744 2745 2746 2747 2748 2749 2750 2751 2752 2753 2754 2755 2756 2757 2758 2759 2760 2761 944 871 962 1184 2762
 	708 870 1014 946 918 2763 2764 2765 2766 2767 2768 2769 2770 2771 2772 954 2773 2774 2775 2776 2777 2778 2779 2780 2781 2782 2783 2784 2785 2786 2787 2788 2789 961 871 962 1063 1184 2790
 	318 870 1014 917 918 2791 2792 2793 2794 2795 2796 2797 2798 2799 2800 2801 2802 2803 2804 2805 2806 2807 2808 2809 2810 2811 2812 2813 2814 2815 2816 2817 2818 2819 2820 2821 2822 2823 2824 329 871 1063 1012 2825
-	318 870 1014 917 918 2826 2827 2828 2829 2830 2798 2831 2832 2833 2834 2835 2836 1140 2837 2838 2839 2840 2841 2842 2843 2844 2845 2846 2847 2848 2849 2850 2851 2852 2853 2854 2855 2856 2857 2858 329 871 1184 1012 1063 2859
 	708 1014 2860 2861 2862 2863 2864 2865 2866 2867 2868 2869 927 2870 2871 2872 2873 2874 2875 2876 2877 2878 1316 2879 930 2880 2881 2882 2883 2884 2885 2886 2887 2888 2889 2890 2891 2892 2893 2894 2895 944 1184 1507
 	318 1014 946 918 2896 2897 2898 2899 2900 2901 2902 2903 2904 2905 2906 2907 2908 2909 2910 2911 2912 2913 2914 2915 2916 2917 2918 2919 2920 2921 2922 2923 2924 2925 2926 2927 2928 2929 2930 2931 2932 2933 2934 2935 2936 2937 329 1184 1063 2938
 	318 1014 917 918 2939 2940 2941 2942 2943 2944 2945 2946 2947 2948 2949 2950 329 1012 1063 2951
-	1049 1014 917 918 2952 2953 2954 2955 2956 2957 2958 2959 2960 2961 2962 2963 2964 2965 2966 1057 2967 2968 2969 2970 2971 2972 2973 2974 2975 2976 2977 2978 2979 2980 2981 2982 2983 2984 1062 1184 1063 1012 2985
 	1049 870 917 2986 2987 2988 2989 2990 2991 2559 2992 2993 2994 2995 2996 2997 2998 2999 3000 3001 3002 3003 3004 3005 3006 1057 3007 3008 3009 3010 3011 3012 3013 3014 3015 3016 3017 3018 3019 3020 3021 3022 3023 3024 3025 3026 3027 3028 3029 3030 3031 3032 3033 3034 3035 3036 3037 3038 3039 3040 3041 3042 3043 3044 3045 3046 3047 3048 3049 3050 3051 3052 1062 871 945
 	1049 917 946 918 3053 3054 1442 3055 3056 3057 3058 3059 3060 3061 3062 3063 3064 3065 3066 3067 1057 3068 3069 3070 3071 3072 3073 3074 3075 3076 1062 962 1063 3077
 	318 1014 917 946 3078 3079 3080 3081 3082 3083 3084 3085 3086 3087 3088 3089 3090 3091 3092 3093 3094 3095 3096 3097 3098 3099 3100 3101 3102 3103 3104 3105 3106 3107 3108 3109 3110 3111 3112 3113 3114 3115 3116 3117 3118 3119 3120 3121 3122 3123 3124 3125 3126 3127 3128 329 962 1012 1184 3129
 	708 917 3130 3131 3132 3133 3134 3135 3136 927 3137 3138 3139 930 3140 3141 3142 3143 944 1012 1459
 	872 364 3144 3145 3146 3147 3148 3149 3150 3151 3152 3153 331
-	872 3154 3145 3155 3156 3157 3158 3159 3153 331
 	872 321 3160 428 3161 3162 3163 3164 3165 628 3166 436 3167 330 331
 	318 403 321 3168 3169 3170 3171 3172 3173 329 330 331
-	872 3174 322 321 3175 3145 3176 3177 3178 864 3151 3179 3153 330 331
-	872 3180 322 3144 3162 3181 3182 3183 3184 3150 3167 331
 	318 403 322 321 3144 3185 3186 3187 3188 3189 3190 3191 622 329 330 3192
 	318 3193 3194 3195 3196 864 436 329 3197
 	872 322 321 3198 3199 3200 3162 3201 3202 3203 3204 3190 3205 3167 330 331
-	3206 403 3207 3162 3208 3209 3210 3150 3167 331
 	318 364 321 3211 3212 3213 3214 628 3215 909 3216 864 329 330 331
 	3206 3217 3145 3218 3219 3220 3221 3222 3150 622 3158 3223 622 3153 331
 	3206 321 3224 3145 3225 3226 3227 3228 909 864 521 3151 3229 521 3153 330 331
-	872 3230 321 3231 3145 3232 3233 3234 3235 3236 864 909 3216 3151 3237 3153 330 331
 	872 3238 3239 3145 3240 3241 3242 3243 3244 864 3151 3245 3153 331
-	3206 322 321 3246 3145 3247 3248 3249 436 3158 3250 436 3153 330 331
 	872 322 321 3251 3162 3252 3253 3254 3255 547 3256 864 622 3167 330 331
 	872 322 321 3257 3258 3259 3260 3261 3188 3162 3262 3167 330 331
-	872 3263 3264 3145 3265 3266 864 3151 3267 3153 331
 	318 403 3268 3269 3270 3271 3272 909 329 3273
-	3206 3274 322 321 3275 3162 3276 3277 3278 3279 864 909 622 3167 330 331
 	872 403 508 321 3280 3281 3282 628 622 3162 3283 622 3167 330 331
 	318 321 3284 3285 3286 3287 628 3288 864 329 330 331
-	318 444 3289 3290 3291 3292 3293 3150 329 331
 	318 321 3144 3294 3295 3296 3297 3298 909 3161 354 329 330 331
-	318 322 321 3299 3300 3301 3302 3303 3304 3305 329 330 331
 	3306 3307 19 3308 3309 3310 3311 3312 3313 3314 3315 3316 522
 	3317 3318 19 3319 3320 3321 3322 3323 3324 3325 3326 3327 3328 3329 3330 522
 	649 3331 19 3332 3333 3334 3335 3336 3337 3338 3339 3340 3341 3342 3343 3344 3345 3346 3347 3348 476
@@ -23955,7 +23602,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 3435 3456 3458 3438 3459 19 3460 329 388
 	318 319 320 321 323 339 420 3461 3462 3463 3464 556 3465 329 330 331
 	318 3435 3456 3437 3448 3439 19 3466 329 522
-	3398 319 320 321 322 3467 3468 3404 3469 3470 440 3471 547 327 3406 330 331
 	318 3435 3456 3437 3448 3472 3473 19 3466 329 522
 	318 3435 3474 3475 3457 3439 19 3440 329 522
 	318 3435 3456 3437 3476 3439 19 3440 329 522
@@ -23966,7 +23612,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 3399 319 321 339 323 3491 3492 3493 3423 329 330 3446
 	318 558 631 321 3494 3495 3496 3483 3497 329 330 3192
 	318 3498 319 428 339 3499 3500 3402 3432 3501 3502 329 3503
-	318 319 320 446 322 349 3504 3505 464 3506 3507 480 3508 329 330 331
 	318 319 320 446 349 3509 3510 3234 3511 451 3512 329 330 331
 	318 3399 319 3513 3514 3515 3516 519 3517 329 3518
 	318 3435 3456 3519 3520 3439 19 3449 329 522
@@ -23987,7 +23632,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 3435 3456 3437 3567 3439 19 3440 329 522
 	318 3435 3555 3568 3448 3439 19 3466 329 522
 	318 3412 332 319 322 3569 3570 3415 480 3571 329 3434
-	318 319 320 321 322 339 323 3572 3573 327 3574 329 330 331
 	318 3399 319 321 3575 3576 431 3577 3578 3493 3579 329 330 3580
 	318 3435 3456 3581 3582 3583 19 3449 329 476
 	318 3435 3584 3437 3457 3439 19 3440 329 522
@@ -24001,10 +23645,8 @@ extension GraphFuzzerCrossModuleAbove {
 	318 446 322 349 3622 3623 3624 480 3625 329 330 3626
 	318 403 347 3627 321 323 339 3628 3629 886 628 3630 329 330 3192
 	318 403 3631 428 321 3575 3632 431 886 3633 3634 329 330 3192
-	318 403 396 321 322 323 3635 3636 3637 3638 3639 329 330 3273
 	318 3640 3641 553 3642 519 3643 329 3644
 	318 3645 3646 349 3647 3648 3234 3649 3650 3651 3652 329 3653
-	3398 346 3654 446 3559 3655 3656 3404 447 531 3657 3658 3659 3236 3537 3406 330 388
 	318 396 390 322 339 323 3660 3661 3662 473 3663 3664 329 402 3192
 	318 615 339 3665 538 3666 3596 519 3667 329 623 331
 	318 3294 446 3668 3669 3426 451 3670 329 330 331
@@ -24045,13 +23687,10 @@ extension GraphFuzzerCrossModuleAbove {
 	3398 403 339 3851 3852 3853 3854 3404 556 629 3406 3855
 	318 3856 428 3857 3858 553 3325 3849 3422 3717 329 476
 	318 346 3859 446 322 349 447 3860 3861 640 3761 3862 3863 329 330 3864
-	318 323 420 339 429 3865 3866 3867 3868 556 3869 329 3870
 	318 3871 322 3872 3873 640 466 3874 329 3391
-	318 346 3859 446 322 3875 349 3876 3877 3624 3878 3768 3879 3880 329 330 3881
 	3398 390 321 322 339 3882 3883 3776 3723 3404 3884 3406 330 331
 	318 390 322 339 3885 3886 3887 3888 329 3735
 	318 322 339 3486 3889 3890 3891 3751 329 3892
-	318 453 321 322 3893 3894 3895 327 3896 329 330 331
 	318 403 3840 322 339 323 3897 3898 3899 3900 327 3901 329 3902
 	318 396 321 322 339 3903 3904 3905 3906 329 402 330 3907
 	3398 403 3603 3544 321 322 3467 3908 3909 3404 323 420 3910 3911 3912 547 3609 3406 330 388
@@ -24060,20 +23699,100 @@ extension GraphFuzzerCrossModuleAbove {
 	318 396 428 339 3919 3920 3402 3619 3921 3922 329 402 331
 	318 396 428 323 339 420 3923 3924 3925 3926 434 3927 329 402 331
 	3398 403 3840 322 3928 3929 3930 3404 425 3931 3406 3932
-	318 19 321 389 323 420 3933 3934 3935 3936 3937 3938 329 330 3939
 	318 3593 321 339 323 3940 3941 3402 3942 628 3483 3943 329 330 3944
 	3398 396 428 321 3467 3908 3945 3404 323 420 339 3946 3947 3948 628 434 3406 402 330 437
 	3398 346 3699 446 3949 3950 3702 3951 3404 3952 3953 3406 623 330 522
 	318 3412 446 349 447 531 3954 3955 3452 3956 3957 329 402 330 331
-	0 1 2 3958 3959 5 3960 40 8 9 10
-	0 1 2 36 3961 3962 5 3963 3964 8 9 10
-	0 1 2 3965 17 3966 5 3967 3968 8 9 10
-	0 1 2 3969 17 3970 5 3960 3968 8 9 10
+	204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226
+	227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245
+	246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268
+	300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317
+	318 356 357 322 358 359 360 361 362 329 363
+	318 382 383 384 385 386 387 329 388
+	318 508 403 509 322 510 511 512 513 425 514 329 515
+	318 319 320 321 551 552 553 554 555 556 557 329 330 331
+	318 917 1199 1200 1201 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212 1213 1214 1215 1216 1217 1218 1219 1220 1221 1222 1223 1224 1225 1226 1227 1228 1229 1230 1231 1232 1233 1234 1235 1236 1237 1238 1239 1240 1241 1242 1243 1244 1245 1246 1247 1248 1249 1250 1251 1252 1253 1254 1255 1256 1257 1258 1259 1260 1261 1262 1263 1264 1265 1266 1267 1268 1269 1270 1271 1272 1273 1274 1275 329 1012 1276
+	318 870 1014 917 918 2826 2827 2828 2829 2830 2798 2831 2832 2833 2834 2835 2836 1140 2837 2838 2839 2840 2841 2842 2843 2844 2845 2846 2847 2848 2849 2850 2851 2852 2853 2854 2855 2856 2857 2858 329 871 1184 1012 1063 2859
+	872 3180 322 3144 3162 3181 3182 3183 3184 3150 3167 331
+	3206 403 3207 3162 3208 3209 3210 3150 3167 331
+	3206 3274 322 321 3275 3162 3276 3277 3278 3279 864 909 622 3167 330 331
+	318 444 3289 3290 3291 3292 3293 3150 329 331
+	318 322 321 3299 3300 3301 3302 3303 3304 3305 329 330 331
 	0 15 1 2 3971 17 5 3972 3973 34 8 9 10
+	0 15 1 2 4101 4250 5 4251 4073 22 8 9 10
+	0 1 2 4277 17 4278 5 4279 3968 8 9 10
+	318 389 390 322 323 420 339 4589 4590 3547 4591 546 4592 329 4593
+	318 364 339 323 4617 4618 3213 4619 556 4620 329 4621 4622
+	318 396 19 4643 4644 4645 432 4646 3717 329 402 437
+	318 403 339 323 420 4647 4648 4649 4650 4651 329 4652
+	318 3871 446 322 349 4663 4664 4665 3768 4666 329 330 522
+	318 323 4800 4801 4802 4803 556 4804 329 4805
+	318 403 523 4820 3241 4821 886 519 4822 354 329 522
+	318 418 461 322 4839 4840 4841 4842 4843 480 4844 329 4726
+	318 3586 428 321 339 323 420 4892 4893 4894 4895 622 329 330 331
+	318 319 320 321 322 339 5018 5019 3547 327 5020 329 330 331
+	318 446 349 5106 5107 5108 451 5109 329 330 3626
+	318 756 671 672 805 806 807 808 809 810 811 812 5118 5119 658 659 5406 6220 6221 6222 6223 6012 6224 5337 329 767 688 706 331
+	318 650 5997 670 671 7527 6362 6084 6339 7528 6202 7529 329 688 331
+	318 1014 917 946 10886 10887 10888 10889 10890 10891 10892 10893 10894 10895 10896 10897 10898 10899 10900 10901 10902 10903 10904 10905 10906 10907 10908 10909 10910 10911 10912 10913 10914 10915 10916 10917 10918 10919 329 1012 962 1184 10920
+	708 1014 946 918 10970 10971 10972 10973 10974 10975 10976 954 10977 10978 10979 10980 10981 10982 10983 10984 10985 961 1184 962 1063 10986
+	708 1014 918 11005 11006 11007 2042 11008 927 11009 930 11010 11011 11012 11013 11014 11015 944 1063 11016
+	318 870 917 12017 12018 12019 12020 12021 12022 12023 12024 12025 12026 12027 12028 12029 12030 12031 12032 12033 12034 12035 12036 12037 12038 12039 12040 12041 12042 12043 12044 329 871 331
+	318 946 918 13895 13896 13897 13898 13899 13900 13901 13902 13903 13904 13905 13906 13907 13908 13909 13910 13911 13912 13913 13914 13915 13916 13917 13918 13919 13920 329 962 1063 13921
+	318 870 1014 946 918 13974 13975 13976 13977 13978 13979 13980 13981 13982 13983 13984 13985 13986 13987 13988 13989 13990 13991 13992 13993 13994 13995 13996 13997 13998 13999 14000 14001 14002 14003 14004 14005 14006 14007 329 871 1184 962 14008
+	872 403 321 14138 3646 3145 14139 14140 14141 3151 14131 3153 330 331
+	872 321 4828 14154 14155 864 3162 14126 3167 330 331
+	318 403 321 14166 14167 4960 3426 14141 14168 3236 14169 909 3216 329 330 331
+	318 418 322 321 419 14235 14236 14237 14238 14239 3150 329 330 331
+	872 403 322 3185 14240 14241 14242 14243 3150 3162 14244 3167 331
+	872 19 14245 14246 3150 3162 14247 3167 331
+	872 321 19 3145 14252 538 3935 3325 14253 3151 14254 3153 330 331
+	872 322 321 14265 3162 14266 14267 14268 14269 14270 3167 330 331
+	318 321 3645 14282 14283 3646 14284 329 330 331
+	318 14285 14286 14287 4755 3646 14288 909 329 3551
+	872 322 321 14265 3145 14314 14315 864 909 3158 14316 3153 330 331
+	3206 3180 321 3162 14323 14324 14325 14326 3150 3167 330 331
+	318 3144 19 3529 14348 4749 14349 3161 329 14350
+	318 444 14388 14389 3195 14390 14391 329 14392
+	3398 3418 3419 3544 321 322 3467 14740 3404 339 14741 14742 3694 14743 3406 330 331
+	318 319 320 321 322 14771 4728 393 14772 547 327 14773 329 330 331
+	318 319 320 321 14787 14788 3935 5041 628 556 10219 329 330 331
+	318 319 320 321 339 323 14825 14826 3479 14827 3483 14828 329 330 3192
+	318 403 3840 322 4952 14958 14959 14960 14961 329 412
+	318 390 322 339 14977 14978 14979 3608 3663 14980 329 3597
+	3398 14992 616 446 322 14993 14994 14995 14996 3768 3404 14997 3406 330 331
+	318 615 321 339 323 420 15129 15130 3925 628 15131 15132 329 330 623 15133
+	318 3593 323 420 339 15158 4563 3925 15159 15160 15161 329 3197
+	318 19 321 389 15186 15187 3935 15188 519 15177 329 330 15189
+	3398 403 3603 3544 322 339 15226 15227 3637 3404 15089 15228 3406 412
+	318 322 447 349 14931 15387 15388 15389 329 15390
+	3398 403 3840 321 322 3467 3908 15451 3404 15452 15453 3695 15454 15455 3406 330 331
+	3398 403 396 523 321 3467 3908 16077 4641 3404 16078 16079 3866 15358 519 3406 402 330 3391
+	318 319 320 321 322 323 324 325 326 327 328 329 330 331
+	318 403 404 405 406 407 408 409 410 411 329 412
+	318 339 323 489 490 491 329 492
+	318 595 596 321 339 323 597 598 599 600 601 602 329 330 522
+	318 603 446 322 349 604 605 606 607 608 329 330 331
+	649 731 670 671 732 733 734 735 656 736 737 738 739 740 741 684 742 666 667 687 688 743
+	649 768 769 770 771 772 773 774 775 656 776 777 667 778
+	318 1014 1481 1482 1483 1484 1485 1486 1487 1488 1489 1490 1491 1492 1493 1494 1495 1496 1497 1498 1499 1500 1501 1502 1503 1504 1505 1506 329 1184 1507
+	318 1014 917 918 1652 1653 1654 1655 1656 1657 1658 1659 1660 1661 1662 1663 1664 329 1184 1665
+	318 917 946 1728 1729 1730 1731 1732 1733 1734 1735 1736 1737 1738 1739 1740 1741 1742 1743 329 962 1012 1744
+	708 870 946 2309 2310 2311 2312 2313 2314 2315 927 2316 2317 930 2318 2319 2320 2321 2322 2323 2324 2325 2326 2327 2328 2329 2330 2331 2332 2333 2334 2335 2336 944 871 962 2337
+	1049 1014 917 918 2952 2953 2954 2955 2956 2957 2958 2959 2960 2961 2962 2963 2964 2965 2966 1057 2967 2968 2969 2970 2971 2972 2973 2974 2975 2976 2977 2978 2979 2980 2981 2982 2983 2984 1062 1184 1063 1012 2985
+	872 3154 3145 3155 3156 3157 3158 3159 3153 331
+	872 3174 322 321 3175 3145 3176 3177 3178 864 3151 3179 3153 330 331
+	872 3230 321 3231 3145 3232 3233 3234 3235 3236 864 909 3216 3151 3237 3153 330 331
+	3206 322 321 3246 3145 3247 3248 3249 436 3158 3250 436 3153 330 331
+	872 3263 3264 3145 3265 3266 864 3151 3267 3153 331
+	3398 319 320 321 322 3467 3468 3404 3469 3470 440 3471 547 327 3406 330 331
+	318 319 320 446 322 349 3504 3505 464 3506 3507 480 3508 329 330 331
+	318 319 320 321 322 339 323 3572 3573 327 3574 329 330 331
+	318 403 396 321 322 323 3635 3636 3637 3638 3639 329 330 3273
+	3398 346 3654 446 3559 3655 3656 3404 447 531 3657 3658 3659 3236 3537 3406 330 388
+	318 19 321 389 323 420 3933 3934 3935 3936 3937 3938 329 330 3939
+	0 1 2 3958 3959 5 3960 40 8 9 10
 	0 1 36 3974 17 5 3975 3976 8 41 46
-	0 1 2 3977 3970 5 3978 14 8 9 10
-	0 1 2 3979 17 3980 5 3981 26 8 9 10
-	0 1 2 36 3982 17 3983 5 39 3984 8 9 41 3985
 	0 15 1 2 3986 17 3987 5 3988 26 22 8 9 10
 	0 1 2 3989 3959 5 3990 3991 8 9 10
 	0 15 1 2 3992 3959 5 3993 7 22 8 9 10
@@ -24085,15 +23804,11 @@ extension GraphFuzzerCrossModuleAbove {
 	0 1 2 4006 5 3978 4007 8 9 10
 	0 15 1 2 4008 5 4009 4007 22 8 9 10
 	0 1 2 4010 17 4 5 4005 26 8 9 10
-	0 1 2 4011 4012 5 3978 3964 8 9 10
 	0 1 2 4013 12 5 3995 40 8 9 10
 	0 1 2 4014 4015 5 4016 7 8 9 10
 	0 15 1 2 4017 12 5 4018 7 34 8 9 10
 	0 1 2 4019 12 5 4020 7 8 9 10
-	0 1 2 4021 3970 5 39 7 8 9 10
-	0 1 2 4022 3959 5 4020 4023 8 9 10
 	0 1 2 4019 12 5 4005 7 8 9 10
-	0 15 1 2 4024 17 5 25 4025 22 4026 8 9 10
 	0 1 2 4027 12 4001 5 4028 4002 8 9 10
 	0 15 1 2 4029 4030 5 25 7 22 4031 8 9 10
 	0 1 2 3994 19 5 4032 4033 8 9 10
@@ -24110,19 +23825,15 @@ extension GraphFuzzerCrossModuleAbove {
 	0 1 2 4046 19 5 4047 4007 8 9 10
 	0 1 2 4048 3959 5 4049 7 8 9 10
 	0 15 1 2 4050 32 5 4051 7 22 8 9 10
-	0 1 2 4052 17 4053 5 4054 26 8 9 10
 	0 15 1 2 4055 4056 5 25 40 22 4057 8 9 10
 	0 1 2 4058 4059 4001 5 3995 4060 8 9 10
 	0 1 2 4061 5 4062 40 8 9 10
-	0 1 2 4063 3959 5 3993 4064 8 9 10
 	0 1 2 4065 4066 19 5 4067 3991 8 9 10
-	0 1 2 4068 17 5 4069 26 8 9 10
 	0 15 1 2 4070 4071 5 4072 4073 22 8 9 10
 	0 1 2 4074 4036 4001 5 3990 4002 8 9 10
 	0 15 1 2 4075 17 4076 5 4077 26 22 8 9 10
 	0 1 2 4078 17 4079 5 3995 3968 8 9 10
 	0 1 2 4080 12 5 3960 3991 8 9 10
-	0 1 2 4078 4081 5 3975 3964 8 9 10
 	0 15 1 2 4082 17 4079 5 4083 26 22 8 9 10
 	0 1 2 3997 5 3993 4007 8 9 10
 	0 1 2 4027 3959 5 4028 7 8 9 10
@@ -24137,13 +23848,9 @@ extension GraphFuzzerCrossModuleAbove {
 	0 15 1 2 4098 4036 5 3975 40 22 8 9 10
 	0 15 1 2 4099 4100 5 3990 7 22 8 9 10
 	0 15 1 2 4101 4102 5 4020 4007 22 8 9 10
-	0 15 1 2 4103 4104 5 4105 50 34 8 9 10
 	0 1 2 4106 17 5 3975 3968 8 9 10
 	0 15 1 2 4107 17 5 3978 3999 34 8 9 10
-	0 1 2 4108 17 3980 5 4051 26 8 9 10
-	0 1 2 36 4109 5 3963 4110 8 9 10
 	0 15 1 2 4111 17 3959 5 4112 3968 22 8 9 10
-	0 1 2 4113 4036 4001 5 4114 4002 8 9 10
 	0 1 2 4115 12 4001 5 4116 4117 8 9 10
 	0 1 2 4118 3959 5 4051 7 8 9 10
 	0 15 1 2 4119 4120 19 5 4121 40 22 8 9 10
@@ -24152,26 +23859,20 @@ extension GraphFuzzerCrossModuleAbove {
 	0 15 1 2 4126 17 3987 5 39 3968 22 8 9 10
 	0 1 2 4127 3959 5 3981 40 8 9 10
 	0 1 2 4011 4056 5 4128 40 8 9 10
-	0 1 2 4090 5 3975 4129 8 9 10
-	0 1 2 4130 17 5 3990 26 8 9 10
 	0 1 2 4131 17 5 4132 3999 8 9 10
 	0 1 2 4133 4134 5 3988 7 8 9 10
 	0 1 2 4058 17 12 5 3990 26 8 9 10
 	0 1 2 4135 3987 4001 5 4136 4117 8 9 10
 	0 1 2 3969 17 4036 5 3967 3999 8 9 10
-	0 1 2 36 4137 17 3970 5 3978 3976 8 9 41 46
 	0 1 2 4138 3959 5 3978 4007 8 9 10
-	0 15 1 2 4044 17 5 3995 3984 22 8 9 10
 	0 15 1 2 4139 17 3959 5 4005 3973 22 8 9 10
 	0 1 36 4140 17 4141 5 4051 4142 8 41 3985
 	0 15 1 36 4143 3959 5 3990 4144 34 8 41 3985
-	0 1 2 4145 17 4146 5 4147 4148 8 9 10
 	0 1 2 4149 17 3959 19 5 4150 4151 8 9 10
 	0 1 2 4152 5 3978 40 8 9 10
 	0 1 2 4153 4154 5 25 7 4155 8 9 10
 	0 15 1 2 4156 17 5 3993 3968 22 8 9 10
 	0 1 2 4131 17 5 3993 3973 8 9 10
-	0 1 2 4157 17 3980 19 5 4158 26 8 9 10
 	0 15 1 2 4098 17 12 5 4159 26 22 8 9 10
 	0 15 1 36 4024 17 5 3978 4160 34 8 41 3985
 	0 1 2 4011 4161 5 4162 4073 8 9 10
@@ -24179,38 +23880,26 @@ extension GraphFuzzerCrossModuleAbove {
 	0 1 2 4090 17 5 4051 3999 8 9 10
 	0 1 2 4013 3959 5 3960 40 8 9 10
 	0 15 1 2 4164 17 3959 19 5 4165 3973 22 8 9 10
-	0 15 1 2 4166 17 3970 5 4132 26 22 8 9 10
 	0 1 2 4152 5 4167 4168 8 9 10
 	0 1 2 4169 17 4100 5 3967 4170 8 9 10
 	0 1 2 4027 12 4001 5 3995 4002 8 9 10
 	0 1 2 4171 3959 5 4172 7 8 9 10
-	0 15 1 2 4173 5 25 4174 22 4175 8 9 10
-	0 1 2 4176 3980 5 4159 40 8 9 10
 	0 1 2 4058 17 12 5 4177 26 8 9 10
 	0 15 1 2 4178 17 5 3995 3973 34 8 9 10
-	0 15 1 2 4179 17 5 3975 3968 22 8 9 10
 	0 1 2 4180 5 4181 40 8 9 10
-	0 1 2 4182 17 19 5 4183 26 8 9 10
 	0 1 2 4140 17 4184 5 4185 3999 8 9 10
 	0 15 1 2 4186 4187 5 4051 40 34 8 9 10
-	0 1 2 4188 17 4015 19 5 4189 4148 8 9 10
-	0 15 1 2 4190 3959 5 4051 4129 22 8 9 10
 	0 1 2 11 17 3959 5 4191 3973 8 9 10
 	0 15 1 2 4186 17 12 5 4192 4193 34 8 9 10
-	0 15 1 2 4194 4102 5 25 4195 22 4031 8 9 10
 	0 15 1 2 4196 4154 5 25 40 34 4197 8 9 10
 	0 1 2 4198 17 4102 5 4051 3973 8 9 10
 	0 15 1 2 4199 17 5 4051 4200 22 8 9 10
 	0 15 1 36 4201 5 4051 7 34 8 41 3985
 	0 1 2 36 4202 4203 5 3995 40 8 9 41 46
 	0 15 1 2 4204 17 5 3975 3968 22 8 9 10
-	0 1 2 3974 5 3990 4064 8 9 10
-	0 1 2 4205 3980 5 4051 7 8 9 10
 	0 1 2 4206 17 4036 5 13 4170 8 9 10
 	0 1 2 4207 4208 19 5 4209 14 8 9 10
 	0 1 2 4210 3959 4001 5 3967 4060 8 9 10
-	0 1 2 4211 17 5 4212 3968 8 9 10
-	0 1 2 36 4003 3983 5 4213 4064 8 9 41 3985
 	0 1 2 4214 5 4213 7 8 9 10
 	0 1 2 4131 19 5 4215 4216 8 9 10
 	0 15 1 2 4143 17 3959 5 3960 3999 22 8 9 10
@@ -24224,10 +23913,6 @@ extension GraphFuzzerCrossModuleAbove {
 	0 1 2 4019 4100 5 3993 7 8 9 10
 	0 1 2 4230 17 4100 5 4159 26 8 9 10
 	0 15 1 2 4082 4231 19 5 4232 14 22 8 9 10
-	0 15 1 2 4233 5 4049 40 22 8 9 10
-	0 1 2 4234 4037 19 5 4228 7 8 9 10
-	0 15 1 2 4235 4236 5 4218 50 22 8 9 10
-	0 1 2 4237 17 5 3993 4148 8 9 10
 	0 15 1 36 4238 17 4086 5 3993 3968 22 8 41 46
 	0 1 2 28 5 4009 4007 8 9 10
 	0 1 2 4152 5 3960 40 8 9 10
@@ -24236,39 +23921,27 @@ extension GraphFuzzerCrossModuleAbove {
 	0 1 2 4243 3959 19 5 4244 4245 8 9 10
 	0 1 2 4010 3959 5 4246 4097 8 9 10
 	0 15 1 2 4247 3959 5 3960 40 22 8 9 10
-	0 1 2 4248 17 4249 5 3960 26 8 9 10
-	0 15 1 2 4101 4250 5 4251 4073 22 8 9 10
 	0 15 1 2 4252 17 5 4253 3973 22 8 9 10
 	0 1 2 4254 17 5 3972 26 8 9 10
 	0 1 36 4011 17 4255 5 3978 26 8 41 46
 	0 1 2 4152 5 3978 7 8 9 10
-	0 1 2 4078 32 5 3993 50 8 9 10
 	0 1 2 4019 17 3959 5 4256 26 8 9 10
 	0 1 2 4257 17 3959 5 4258 3968 8 9 10
 	0 15 1 2 4259 17 4036 5 4016 3973 22 8 9 10
 	0 15 1 2 4260 19 5 4261 4007 34 8 9 10
 	0 1 2 4019 17 4036 5 3981 26 8 9 10
 	0 15 1 2 4262 12 19 5 4263 4264 22 8 9 10
-	0 1 2 4149 3980 5 4112 40 8 9 10
 	0 1 2 4198 17 4265 5 4266 26 8 9 10
 	0 15 1 2 4267 17 3959 5 3960 26 22 8 9 10
 	0 1 2 4131 17 5 3990 3973 8 9 10
-	0 1 2 3969 4268 5 4269 4270 8 9 10
 	0 1 2 4127 17 12 5 13 21 8 9 10
 	0 15 1 2 4271 3959 5 4272 7 34 8 9 10
 	0 1 2 4273 12 5 4016 14 8 9 10
-	0 15 1 2 4107 5 4274 4064 22 8 9 10
 	0 1 2 4275 5 4116 40 8 9 10
-	0 1 2 4094 4276 5 3975 3991 8 9 10
-	0 1 2 4277 17 4278 5 4279 3968 8 9 10
-	0 1 2 36 4280 5 3963 4064 8 9 10
 	0 15 1 2 4281 5 3990 4223 22 8 9 10
-	0 15 1 2 4224 3959 5 3990 4282 34 8 9 10
 	0 1 2 4283 17 4100 5 4159 4170 8 9 10
 	0 1 2 4222 4004 5 4284 4097 8 9 10
-	0 15 1 2 4101 4095 5 3960 3964 22 8 9 10
 	0 1 2 4285 4286 5 4287 7 8 9 10
-	0 15 1 2 4288 17 4141 5 4289 4290 34 8 9 10
 	0 15 1 2 4143 17 4141 5 6 3973 34 8 9 10
 	0 1 2 4149 3987 5 4005 40 8 9 10
 	0 15 1 2 4291 12 5 3993 14 22 8 9 10
@@ -24278,7 +23951,6 @@ extension GraphFuzzerCrossModuleAbove {
 	0 15 1 36 4294 3959 5 3978 40 22 8 41 46
 	0 15 1 2 4295 4296 19 5 4297 4223 22 8 9 10
 	0 1 2 4298 17 5 3960 3968 8 9 10
-	0 15 1 2 4299 5 3993 7 22 8 9 10
 	0 1 2 4210 3959 5 3981 4223 8 9 10
 	0 1 2 3974 5 3995 4007 8 9 10
 	0 15 1 2 4300 17 5 4301 4302 22 8 9 10
@@ -24286,7 +23958,6 @@ extension GraphFuzzerCrossModuleAbove {
 	0 1 2 4039 4004 5 4303 7 8 9 10
 	0 15 1 36 4304 17 5 4051 4305 34 8 41 46
 	0 1 2 4022 17 3959 5 3990 3973 8 9 10
-	0 1 2 4306 4307 5 39 40 8 9 10
 	0 1 2 4014 17 4265 5 4287 4308 8 9 10
 	0 1 2 3965 4 5 4309 7 8 9 10
 	0 1 2 4298 19 5 4310 4311 8 9 10
@@ -24295,10 +23966,7 @@ extension GraphFuzzerCrossModuleAbove {
 	0 1 36 4078 4315 5 4316 7 8 41 46
 	0 1 2 4074 4036 5 3960 40 8 9 10
 	0 1 2 36 4317 17 3959 5 3993 4142 8 9 41 3985
-	0 1 2 4318 3980 4001 5 4319 4117 8 9 10
-	0 1 2 36 3969 3970 4001 5 4246 4320 8 9 41 3985
 	0 1 2 4222 4036 5 4253 4321 8 9 10
-	0 1 2 4322 4323 5 25 7 4324 8 9 10
 	0 1 2 4138 17 12 5 4005 26 8 9 10
 	79 52 131 4325 104 4326 81 4327 4328 83 59 4329 69 4330 86 71
 	87 52 53 91 114 55 93 4331 4332 95 59 4333 76 150 98 65
@@ -24426,23 +24094,17 @@ extension GraphFuzzerCrossModuleAbove {
 	318 321 322 4571 4572 3188 4573 4574 4575 329 330 331
 	318 580 4576 339 323 4577 4578 553 4579 556 3815 329 587 588 4580
 	318 444 4581 339 4582 4583 4584 4585 4586 4587 329 4588
-	318 389 390 322 323 420 339 4589 4590 3547 4591 546 4592 329 4593
 	318 636 322 447 531 4594 4595 4596 4597 4598 329 522
 	318 508 403 4599 4582 4600 4601 4602 4603 519 3480 329 4604
 	318 319 320 321 322 339 4605 4556 4606 327 4607 329 330 331
 	318 3825 428 4608 4609 4610 886 4611 329 363
 	318 446 322 4612 4613 4614 4615 4616 329 330 331
-	318 364 339 323 4617 4618 3213 4619 556 4620 329 4621 4622
 	318 319 320 446 349 4623 4624 3234 4625 451 4626 329 330 331
 	318 446 322 447 531 4627 4628 464 4629 466 4630 521 329 330 331
 	318 396 322 339 4631 4632 4633 4634 4635 329 402 331
 	318 444 643 321 322 4636 4637 4568 4638 327 395 329 330 331
 	318 403 3631 428 339 4639 4640 3935 4641 434 4642 354 329 3391
-	318 396 19 4643 4644 4645 432 4646 3717 329 402 437
-	318 403 339 323 420 4647 4648 4649 4650 4651 329 4652
-	318 444 403 4653 339 4654 4655 4656 4657 4658 329 4659
 	318 446 349 4660 4661 4662 3236 451 3652 354 329 330 331
-	318 3871 446 322 349 4663 4664 4665 3768 4666 329 330 522
 	318 4667 4668 323 420 4669 4670 4671 4672 4673 329 3391
 	318 446 322 4674 638 464 4675 4676 354 329 330 331
 	318 364 322 339 4677 645 512 367 368 327 4678 329 4621 4622
@@ -24454,18 +24116,14 @@ extension GraphFuzzerCrossModuleAbove {
 	318 321 322 339 4697 4698 4699 4700 4701 4702 4703 329 330 331
 	318 508 403 509 322 323 339 421 3253 4704 4705 329 515
 	318 396 321 4706 4707 4708 4709 628 4710 4711 329 330 402 331
-	318 390 321 322 339 4712 4713 4714 547 4715 329 330 331
 	318 319 320 321 339 4716 4717 4718 556 4719 329 330 331
-	318 418 4720 339 4721 4722 4723 4724 3243 556 4725 329 4726
 	318 319 320 321 322 339 4727 4728 393 4729 327 4730 329 330 331
 	318 319 320 321 322 339 4731 4732 3547 4733 327 4734 329 330 331
-	318 3294 349 447 531 4735 4736 4737 4738 3537 4739 329 3391
 	318 389 636 322 349 447 4740 4741 4742 4743 467 329 4744 4745
 	318 389 403 523 339 4746 4747 4748 4749 4750 4751 528 329 550
 	318 346 347 4752 349 4753 4754 4755 4756 4757 622 329 522
 	318 319 320 321 322 323 420 324 4758 3776 4729 327 4759 329 330 331
 	318 389 19 4760 4761 3866 4762 556 4763 329 443
-	318 390 322 339 3671 4764 4765 3662 4766 4767 329 476
 	318 396 322 4768 4769 512 457 4770 436 329 402 437
 	318 349 4694 4771 4772 4773 3684 521 329 3718
 	318 615 3646 349 4774 4775 3234 4776 3512 622 329 623 331
@@ -24476,17 +24134,11 @@ extension GraphFuzzerCrossModuleAbove {
 	318 389 19 339 4788 4789 4790 4791 4792 4793 329 550
 	318 3856 428 321 339 4794 4795 3325 3422 4796 622 329 330 331
 	318 396 322 4797 4798 3727 4799 329 402 437
-	318 323 4800 4801 4802 4803 556 4804 329 4805
 	318 364 321 322 339 4806 4807 4808 4809 425 4810 329 330 331
-	318 390 321 322 339 4811 4812 472 4813 4814 4815 329 330 331
-	318 390 321 322 4816 4817 512 4818 4819 329 330 331
-	318 403 523 4820 3241 4821 886 519 4822 354 329 522
 	318 321 323 420 4823 4824 4825 4826 4827 329 330 331
 	318 4828 339 4829 4830 3925 4831 4832 329 4833
 	318 4834 565 446 322 349 447 4835 4836 4837 4838 329 330 331
-	318 418 461 322 4839 4840 4841 4842 4843 480 4844 329 4726
 	318 615 428 323 420 4845 4846 3935 434 4847 329 623 331
-	318 636 446 322 349 447 4848 4849 4850 466 467 329 330 331
 	318 403 322 4851 4852 4853 4854 4855 329 355
 	318 444 4856 446 322 349 4857 4858 3624 4859 4860 329 330 331
 	318 346 4861 446 4862 4863 4864 4865 4866 329 330 355
@@ -24494,7 +24146,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 403 4875 4876 4877 4878 505 4879 329 412
 	318 322 4880 4881 4882 4883 4884 329 4885
 	318 4886 322 4887 4888 4889 4890 4891 329 522
-	318 3586 428 321 339 323 420 4892 4893 4894 4895 622 329 330 331
 	318 322 323 420 339 4896 4897 4898 4899 4900 329 3644
 	318 4886 322 389 339 323 4901 4902 4633 4903 4904 329 4905
 	318 508 346 4906 322 349 447 531 4907 4908 4909 4910 466 467 329 4604
@@ -24506,14 +24157,11 @@ extension GraphFuzzerCrossModuleAbove {
 	318 322 339 323 420 4927 4928 496 4929 4930 4931 329 4932
 	318 418 403 4933 322 4934 4935 3776 4936 329 355
 	318 403 4937 322 4938 4939 4940 4941 4942 4943 329 3391
-	318 390 322 4944 4945 4946 3662 4947 329 476
 	318 389 19 321 323 420 4948 4949 4950 4951 329 330 550
 	318 418 419 322 339 4952 4953 4954 4955 4956 4957 329 4726
 	318 418 4958 349 447 531 4959 4960 4961 4962 451 4963 329 4726
-	318 19 321 323 420 4964 4563 3866 4965 628 4966 4967 329 330 331
 	318 446 322 349 4968 4969 4970 4971 466 4972 329 330 331
 	318 403 4875 321 323 420 4973 4974 4825 4975 4976 4977 329 330 331
-	318 389 390 322 4978 4979 546 4980 329 550
 	318 364 321 322 4981 4982 4983 368 547 425 475 329 330 4621 4622
 	318 403 396 3840 322 339 4934 4984 4985 457 425 4986 436 329 402 331
 	318 319 320 321 4987 4988 553 4989 556 4990 329 330 331
@@ -24523,10 +24171,8 @@ extension GraphFuzzerCrossModuleAbove {
 	318 322 5004 5005 5006 425 4787 329 507
 	318 321 322 339 323 5007 5008 5009 5010 327 5011 329 330 331
 	318 323 420 339 5012 5013 5014 5015 5016 5017 329 594
-	318 319 320 321 322 339 5018 5019 3547 327 5020 329 330 331
 	318 5021 3646 446 5022 5023 5024 5025 436 329 330 5026
 	318 403 3840 322 339 323 420 5027 5028 393 5029 5030 436 329 5031
-	318 3294 5032 5033 5034 3709 451 4696 329 476
 	318 3412 322 349 5035 5036 5037 5038 5039 329 402 331
 	318 319 320 321 323 420 5040 4563 3866 5041 556 5042 329 330 331
 	318 364 339 323 420 5043 5044 3935 5045 556 4620 329 4621 4622
@@ -24543,7 +24189,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 321 322 5092 5093 393 373 547 327 5094 329 330 331
 	318 319 320 446 447 531 349 5095 5096 3234 5097 5098 451 5099 329 330 331
 	318 322 349 447 5100 5101 5102 5103 5104 5105 329 381
-	318 446 349 5106 5107 5108 451 5109 329 330 3626
 	649 5110 5111 5112 656 5113 5114 5115 5116 5117 5118 5119 659 5120 5121 5122 5123 5124 5125 5126 5127 667 706 5128
 	3306 5129 5130 5131 5132 5133 5134 5135 5136 756 695 672 797 5137 5138 808 811 5139 5140 5127 5141 767 814
 	649 815 695 5142 656 817 5143 5144 737 699 5145 5146 5147 5148 5149 5150 5151 5152 667 5153
@@ -24643,7 +24288,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 6185 6186 6187 6188 6189 6190 6191 6192 5558 6193 6194 5562 5563 5564 5565 755 329 331
 	3306 5769 6195 6196 6197 5133 6198 6199 5136 695 6200 6201 811 6202 6203 6204 6205 6206 6207 666 5141 6208
 	649 769 6209 6210 6211 6212 5799 775 656 6213 5344 5329 5330 723 658 6214 6215 6216 6217 6218 755 667 705 6219
-	318 756 671 672 805 806 807 808 809 810 811 812 5118 5119 658 659 5406 6220 6221 6222 6223 6012 6224 5337 329 767 688 706 331
 	649 5574 670 5594 672 6225 6226 6227 6228 6229 6041 6230 6231 6232 656 6233 6234 666 667 6235
 	649 6236 6237 5867 5907 6238 656 6239 6240 6241 6242 6243 775 6244 5309 667 707
 	649 5115 5345 5119 723 5347 5670 6245 656 650 6014 850 671 769 672 6246 6247 5313 6248 6249 6250 6251 658 6252 6253 6254 6255 5540 667 688 706 331
@@ -24766,7 +24410,6 @@ extension GraphFuzzerCrossModuleAbove {
 	1049 5449 695 7202 5381 6320 5383 7203 5507 5388 5845 5394 6029 7204 721 5256 698 679 7205 7206 7207 6313 7208 5335 7209 686 5400 706 5219
 	708 6804 713 6625 6626 6627 6628 7210 7211 6805 7212 715 6630 6807 7213 718 7214 7215 6203 7216 6206 7217 755 729 6985
 	318 7113 769 7218 6006 6861 5274 7219 5930 5688 723 679 7220 5932 5933 7090 5935 5936 666 329 7221
-	318 5710 670 672 7222 7223 6338 7224 5255 7225 7226 5687 5688 698 723 7227 7228 7229 7230 5491 329 706 5219
 	1049 6578 721 5256 7231 7232 5381 5173 5383 7233 5568 5393 5388 5511 5394 756 671 797 832 7234 7235 7236 808 7237 5303 7238 7239 7240 5337 5400 688 767 6772
 	708 5386 5129 7241 713 7242 715 769 7243 7244 7245 7246 718 5274 7247 6973 7248 5337 729 7249
 	318 7250 6158 788 769 789 5529 7251 7252 7253 7254 7255 7256 6145 659 5406 7257 7258 6852 7259 6833 7260 5337 329 688 331
@@ -24787,7 +24430,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 731 850 671 769 7354 7355 7356 854 6862 855 856 5129 698 699 7357 7358 5265 684 7359 5540 329 687 688 706 5741
 	1049 5129 6368 5177 5723 5381 5258 5383 5110 5111 5971 5567 5568 5388 6661 7360 6416 7361 5243 5180 5394 6664 6665 6372 5152 5400 7362
 	3306 5769 5770 5133 7363 5136 7364 7365 7366 7367 7368 7369 7370 7371 6190 7372 7373 6206 5740 5337 5141 331
-	649 695 7374 5252 7375 5325 656 5248 699 7376 7377 741 7378 7379 7380 5152 667 7381
 	318 756 671 7382 7383 7384 810 811 7385 5485 5129 5919 5920 5921 5307 5922 5491 329 767 688 5752
 	649 6177 5118 5347 7386 656 650 5310 671 769 797 832 7387 7388 6544 7116 6722 6056 7389 658 7390 7391 7392 7393 5399 667 688 7394
 	3306 6578 5129 7395 7396 7397 5133 5574 670 671 672 7398 7399 5577 6284 810 7400 6141 5244 5983 5984 5245 5246 5136 765 7401 7402 6585 5127 5141 688 331
@@ -24811,7 +24453,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 690 5432 5570 5571 5435 695 5572 7516 329 5262
 	318 6269 769 7517 7518 6211 7519 5799 7520 7521 329 7522
 	318 650 7523 769 672 7524 7525 7131 5315 5274 7526 766 329 5321
-	318 650 5997 670 671 7527 6362 6084 6339 7528 6202 7529 329 688 331
 	318 690 6146 745 5781 5435 695 6961 7530 329 5262
 	318 650 5997 670 7531 7532 7533 5658 7528 6202 7534 329 7535
 	318 690 691 5433 6295 7536 695 5436 7537 329 6021
@@ -25056,7 +24697,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 6129 5299 671 769 672 797 832 8441 8442 5313 8443 6862 8444 8445 329 688 331
 	708 709 695 6494 5379 5820 713 6495 6496 715 6498 718 6500 720 8446 729 5262
 	708 5449 695 6300 713 8447 5254 5326 715 5324 717 718 719 5459 7596 729 5262
-	318 7424 850 671 769 5594 797 832 672 8448 8449 8450 8451 6862 6723 8452 7884 329 688 8453
 	318 7008 8454 8455 8456 781 7011 670 8457 8405 329 8458
 	649 695 671 797 672 8172 8173 656 8459 8460 7684 667 688 331
 	318 650 5310 769 797 672 8461 6092 5314 8462 7579 329 5262
@@ -25236,7 +24876,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 690 5432 5433 5571 8506 6727 695 5572 857 9003 329 821
 	708 5449 695 9004 5379 5820 713 9005 7263 715 9006 6027 6028 718 9007 7749 819 9008 729 5262
 	708 709 695 6494 5379 5820 713 6495 6496 715 6498 718 6500 720 819 9009 729 821
-	649 650 5310 769 5594 757 758 9010 8360 656 9011 9012 5274 828 8720 667 9013
 	318 690 8193 5433 5571 5435 695 6961 819 9014 329 821
 	649 6733 850 671 769 757 7881 6018 656 797 672 832 7882 7883 5313 6722 7175 819 9015 667 688 331
 	649 5206 671 5583 656 9016 5138 9017 810 8082 839 9018 667 688 9019
@@ -25343,7 +24982,6 @@ extension GraphFuzzerCrossModuleAbove {
 	1049 709 695 8199 5255 5762 5381 5763 5383 8200 5388 7778 5394 657 720 857 8739 5400 5262
 	318 671 672 779 780 781 782 783 784 8654 9166 329 688 9315
 	649 5951 9316 9317 9318 775 6482 656 9319 828 8858 667 9320
-	318 6733 850 671 769 5594 9321 9322 7356 7427 9323 855 9324 819 8757 329 688 9325
 	649 5415 788 769 9326 5417 5418 656 9327 9328 828 8870 667 688 8985
 	649 6269 671 6270 656 6272 6273 6274 6275 6276 819 9329 667 688 8955
 	318 6380 6381 6382 6383 6384 6385 6386 6387 8654 9110 329 8753
@@ -25817,13 +25455,10 @@ extension GraphFuzzerCrossModuleAbove {
 	318 1014 10826 10827 10828 10829 10830 2037 10831 10832 10833 10834 10835 10836 10837 10838 10839 10840 10841 10842 10843 10844 10845 10846 10847 10848 10849 10850 329 1184 10851
 	708 917 918 10852 10853 10854 10855 10856 10857 10858 927 10859 10860 930 10861 10862 944 1063 1012 10863
 	318 1014 946 918 10864 10865 10866 10867 10868 10869 10870 10871 10872 10873 10874 10875 10876 10877 10878 10879 10880 10881 10882 10883 10884 329 1063 962 1184 10885
-	318 1014 917 946 10886 10887 10888 10889 10890 10891 10892 10893 10894 10895 10896 10897 10898 10899 10900 10901 10902 10903 10904 10905 10906 10907 10908 10909 10910 10911 10912 10913 10914 10915 10916 10917 10918 10919 329 1012 962 1184 10920
 	708 917 918 10921 10922 10923 10924 10925 10926 927 10927 10928 930 10929 10930 10931 2942 10932 10933 944 1063 1012 10863
 	708 1014 10934 10935 10936 10937 10938 10939 10940 10941 954 10942 10943 10944 10945 10946 10947 10948 10949 10950 10951 10952 10953 10954 961 1184 10955
 	318 918 10956 10957 10958 10959 10960 10961 10962 10963 10964 10965 10966 10967 10968 10969 329 1063 2125
-	708 1014 946 918 10970 10971 10972 10973 10974 10975 10976 954 10977 10978 10979 10980 10981 10982 10983 10984 10985 961 1184 962 1063 10986
 	318 918 10987 10988 10989 10990 10991 10992 10993 10994 10995 10996 10997 10998 10999 11000 11001 11002 11003 329 1063 11004
-	708 1014 918 11005 11006 11007 2042 11008 927 11009 930 11010 11011 11012 11013 11014 11015 944 1063 11016
 	708 870 946 11017 11018 11019 11020 927 11021 11022 930 11023 11024 11025 11026 11027 11028 944 871 962 11029
 	708 917 946 918 11030 11031 11032 11033 11034 954 11035 11036 11037 11038 11039 11040 11041 11042 11043 11044 11045 11046 11047 11048 1333 11049 11050 961 1012 1063 962 11051
 	1049 917 11052 11053 11054 11055 11056 11057 11058 11059 11060 11061 11062 11063 11064 11065 11066 11067 1057 11068 11069 11070 11071 11072 1062 1012 11073
@@ -25876,7 +25511,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 870 1014 917 918 11966 11967 11968 11969 11970 11971 11972 11973 11974 11975 11976 11977 11978 11979 11980 11981 11982 329 871 945
 	1049 1014 917 11983 11984 11985 11986 11987 11988 11989 11990 11991 11992 1057 11993 11994 11995 11996 11997 11998 11999 1062 1184 1012 12000
 	1049 1014 917 918 12001 12002 12003 11117 12004 12005 12006 12007 12008 12009 12010 12011 12012 12013 1057 12014 12015 1062 1063 1012 1184 12016
-	318 870 917 12017 12018 12019 12020 12021 12022 12023 12024 12025 12026 12027 12028 12029 12030 12031 12032 12033 12034 12035 12036 12037 12038 12039 12040 12041 12042 12043 12044 329 871 331
 	1049 917 12045 12046 12047 12048 12049 12050 1057 12051 12052 12053 12054 12055 12056 12057 12058 12059 12060 12061 12062 12063 12064 12065 1062 1012 12066
 	318 1014 12067 12068 12069 12070 12071 12072 12073 12074 12075 12076 329 1184 12077
 	318 918 12078 12079 12080 12081 12082 12083 12084 12085 12086 12087 12088 12089 12090 12091 12092 12093 12094 12095 12096 12097 12098 12099 329 1063 2125
@@ -25972,12 +25606,10 @@ extension GraphFuzzerCrossModuleAbove {
 	1049 917 946 918 13841 13842 13843 13844 13845 13846 13847 1057 13848 13849 13850 13851 13852 13853 13854 13855 13856 13857 11606 13858 13859 13860 13861 13862 13863 1452 13864 13865 13866 13867 13868 13869 13870 1062 962 1012 1744
 	708 870 917 946 918 13871 13872 13873 13874 13875 927 13876 13877 13878 930 13879 13880 13881 944 871 1063 2125
 	318 946 918 13882 13883 13884 13885 13886 13887 13888 13889 13890 13891 13892 13893 329 1063 962 13894
-	318 946 918 13895 13896 13897 13898 13899 13900 13901 13902 13903 13904 13905 13906 13907 13908 13909 13910 13911 13912 13913 13914 13915 13916 13917 13918 13919 13920 329 962 1063 13921
 	318 918 13922 13923 13924 13925 13926 13927 13928 11117 13929 13930 13931 13932 13933 13934 13935 13936 13937 329 1063 13938
 	318 870 918 13939 2881 13940 13941 13942 13943 13944 13945 13946 13947 13948 13949 13950 13951 329 871 1063 11708
 	318 918 13952 13953 13954 13955 13956 13957 13958 13959 13960 11166 329 1063 2125
 	318 946 13961 13962 13963 13964 13965 12574 13966 13967 13968 13969 13970 13971 13972 13973 13489 329 962 963
-	318 870 1014 946 918 13974 13975 13976 13977 13978 13979 13980 13981 13982 13983 13984 13985 13986 13987 13988 13989 13990 13991 13992 13993 13994 13995 13996 13997 13998 13999 14000 14001 14002 14003 14004 14005 14006 14007 329 871 1184 962 14008
 	708 917 946 14009 14010 14011 14012 14013 14014 14015 954 14016 14017 14018 14019 14020 14021 14022 14023 14024 2838 14025 14026 14027 14028 961 1012 962 14029
 	1049 870 917 14030 14031 14032 14033 14034 14035 14036 14037 14038 1057 14039 14040 14041 14042 14043 14044 14045 14046 14047 14048 14049 14050 14051 14052 14053 14054 14055 14056 14057 14058 14059 14060 14061 1062 871 945
 	1049 917 14062 14063 14064 14065 14066 14067 14068 14069 14070 1057 14071 14072 14073 14074 14075 14076 14077 14078 14079 14080 14081 14082 14083 14084 14085 14086 1062 1012 1459
@@ -25987,17 +25619,13 @@ extension GraphFuzzerCrossModuleAbove {
 	3206 321 3294 3145 14123 14124 14125 864 3158 14126 3153 330 331
 	872 14127 3646 14128 3145 14129 14130 909 3151 14131 3153 331
 	318 322 14132 14133 14134 14135 14136 14137 14128 329 331
-	872 403 321 14138 3646 3145 14139 14140 14141 3151 14131 3153 330 331
 	318 321 14142 14143 14144 14145 3646 14146 864 3161 329 330 14147
 	872 418 14148 14149 14150 14151 14152 521 3162 14153 521 3167 331
-	872 321 4828 14154 14155 864 3162 14126 3167 330 331
 	3206 444 321 3289 3162 14156 14157 14158 14159 14160 3167 330 331
 	318 418 14161 14162 3195 14163 14164 329 14165
-	318 403 321 14166 14167 4960 3426 14141 14168 3236 14169 909 3216 329 330 331
 	3206 14170 3145 14171 14172 14173 14174 14175 3158 14176 3153 331
 	318 14177 14178 14179 14180 14181 521 329 14182
 	872 321 3144 14183 14184 3162 14185 14186 14187 14188 864 3167 330 331
-	872 444 14189 3145 14190 14191 14192 3158 9687 3153 14193 331
 	3206 364 322 321 3144 3145 14194 14195 14196 547 909 436 3158 374 436 3153 330 331
 	872 403 508 322 3144 14197 3162 14198 14199 3776 14200 14201 3167 14202
 	872 321 14203 14204 3145 14205 14206 14207 14208 909 3151 14209 3153 330 331
@@ -26007,44 +25635,31 @@ extension GraphFuzzerCrossModuleAbove {
 	872 403 321 904 3162 14223 14224 3234 14225 14226 3236 14227 909 3216 864 3167 330 331
 	872 403 322 14228 3544 3145 14229 14230 3695 864 3151 14231 3153 331
 	318 4828 14232 14233 14234 329 3597
-	318 418 322 321 419 14235 14236 14237 14238 14239 3150 329 330 331
-	872 403 322 3185 14240 14241 14242 14243 3150 3162 14244 3167 331
-	872 19 14245 14246 3150 3162 14247 3167 331
 	318 322 321 390 14248 14249 393 14250 547 14251 3161 329 330 331
-	872 321 19 3145 14252 538 3935 3325 14253 3151 14254 3153 330 331
 	318 321 14255 14256 14257 14258 14259 329 330 331
 	318 14260 14261 14262 14263 14184 14264 329 3551
-	872 322 321 14265 3162 14266 14267 14268 14269 14270 3167 330 331
 	318 322 3251 14271 14272 14273 622 329 3779
 	872 418 14274 3145 3819 14275 14276 864 3151 14277 3153 331
 	318 322 321 3144 14278 14279 14280 3190 14281 329 330 331
-	318 321 3645 14282 14283 3646 14284 329 330 331
-	318 14285 14286 14287 4755 3646 14288 909 329 3551
 	872 321 3294 3145 14289 14290 3151 14291 3153 330 331
 	318 403 321 3144 14292 14293 14294 14295 14296 14258 14297 909 329 330 331
 	872 3274 364 321 3145 14298 14299 14300 864 3158 14301 3153 330 331
 	872 321 14302 3162 14303 14304 14305 14306 14296 14307 909 3216 3167 330 331
 	872 322 321 3144 14308 3162 14309 14310 14311 864 622 3167 330 331
 	872 321 3144 19 3162 3281 3195 14312 628 14313 521 3167 330 331
-	872 322 321 14265 3145 14314 14315 864 909 3158 14316 3153 330 331
 	872 321 3144 3294 3145 14317 449 14318 3236 3151 14319 3153 330 331
 	872 418 14320 3145 14321 538 553 14322 9921 3158 556 3153 331
-	3206 3180 321 3162 14323 14324 14325 14326 3150 3167 330 331
 	872 322 321 636 3161 3145 14327 14328 14329 14330 909 3151 14331 3153 330 331
 	872 321 3193 3162 14332 14333 553 628 14334 864 3167 330 331
 	3206 3586 428 3162 14335 14336 3402 14337 14338 14339 864 3167 3944
 	872 403 508 321 14340 3646 3162 14341 14287 14342 14343 521 3167 330 14344
 	3206 321 3144 14345 14346 14347 3649 3236 3646 909 3162 14343 3167 330 331
-	318 3144 19 3529 14348 4749 14349 3161 329 14350
 	872 364 321 14351 14352 14353 628 864 3162 14354 3167 330 331
-	872 14355 14356 3161 3145 14357 14358 14359 3157 3151 14360 3153 331
-	318 321 14361 14362 14363 14364 14365 14366 909 329 330 3192
 	318 364 321 14367 881 553 5045 628 3215 329 330 331
 	872 3180 3145 14368 14369 14370 3150 3151 14371 3153 331
 	318 14372 14373 14374 14375 14376 14377 909 864 14378 329 331
 	318 3238 14379 14380 14381 14382 14383 864 329 3192
 	872 14384 14385 3145 14386 449 3151 14387 3153 331
-	318 444 14388 14389 3195 14390 14391 329 14392
 	872 418 14320 14393 14394 3162 14395 3167 331
 	872 321 19 3161 3145 14396 14397 14398 3158 14254 3153 330 331
 	872 444 14399 14400 14401 3162 14402 14403 14404 3167 587 331
@@ -26159,7 +25774,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 558 631 446 447 531 14729 4960 3702 14730 3236 14731 14732 329 330 3192
 	318 332 319 446 322 349 447 632 14733 14734 14735 467 329 330 3518
 	318 3498 319 3544 322 339 14736 14737 3547 14738 3609 14739 329 3407
-	3398 3418 3419 3544 321 322 3467 14740 3404 339 14741 14742 3694 14743 3406 330 331
 	318 558 631 321 322 339 14744 14745 3547 3548 14746 329 330 331
 	318 319 320 321 323 420 14747 3241 3935 4564 628 556 14727 329 330 331
 	318 319 320 446 322 349 447 14748 14749 14750 480 14751 329 330 331
@@ -26172,14 +25786,12 @@ extension GraphFuzzerCrossModuleAbove {
 	318 558 631 321 339 14765 14766 4918 329 330 331
 	318 3435 3456 14767 3582 3583 19 3460 329 476
 	318 332 319 447 14768 14769 14770 4696 329 3434
-	318 319 320 321 322 14771 4728 393 14772 547 327 14773 329 330 331
 	3398 558 631 321 322 3467 3908 14774 3404 14775 14776 3776 3548 327 3406 330 331
 	318 3435 3555 3437 3438 14777 19 14778 329 3391
 	318 3399 319 322 323 14779 14780 14781 425 14782 329 3407
 	318 3435 3456 3458 3448 3439 19 3460 329 522
 	318 3435 3456 3437 3448 3439 19 3449 329 522
 	3398 319 320 321 323 420 339 14783 14784 14785 14786 3404 556 4763 3406 330 331
-	318 319 320 321 14787 14788 3935 5041 628 556 10219 329 330 331
 	318 319 320 321 14789 14790 554 3483 14791 329 330 3192
 	318 319 320 321 339 323 14792 14793 519 14794 329 330 331
 	318 3399 319 322 323 420 14795 14796 14797 14798 425 14799 329 3518
@@ -26194,7 +25806,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 319 320 321 322 323 339 14818 14819 14820 547 327 14821 329 330 331
 	318 332 319 446 447 531 14822 14823 3426 14824 3537 3652 329 330 3434
 	318 3435 3456 14767 3438 3439 19 3460 329 522
-	318 319 320 321 339 323 14825 14826 3479 14827 3483 14828 329 330 3192
 	318 319 320 321 339 14800 14829 14830 14831 329 330 331
 	318 3435 3555 3437 14832 14833 19 3440 329 522
 	318 3435 3456 3437 14834 3439 19 3440 329 522
@@ -26258,19 +25869,15 @@ extension GraphFuzzerCrossModuleAbove {
 	318 321 323 14825 3195 4803 14950 14951 329 330 3192
 	318 396 339 3529 14952 14953 433 556 14954 329 402 331
 	318 615 14955 14956 14546 556 14957 329 623 331
-	318 403 3840 322 4952 14958 14959 14960 14961 329 412
 	318 403 14962 428 339 14963 14964 3402 9678 14965 14966 329 3551
 	3398 615 322 3467 3908 14967 3404 14968 14969 393 3744 425 3406 623 522
 	318 19 339 3857 14381 3325 556 4793 329 522
 	318 19 321 389 14970 14971 3935 3165 628 556 14972 329 330 331
 	318 403 14973 321 339 14974 14975 553 3325 628 556 3423 329 330 331
 	318 3593 321 4716 14976 553 3818 519 3717 329 330 3391
-	318 390 322 339 14977 14978 14979 3608 3663 14980 329 3597
 	318 321 14981 14381 553 14982 14983 329 330 3192
 	318 321 339 14984 14985 14986 519 14943 329 330 331
 	318 346 14987 3646 447 531 14988 14989 3426 3690 14990 14991 329 3864
-	3398 14992 616 446 322 14993 14994 14995 14996 3768 3404 14997 3406 330 331
-	3398 396 339 323 420 14998 3241 3935 432 3404 519 435 3406 14999
 	318 321 322 339 323 420 15000 15001 15002 15003 547 327 15004 329 330 331
 	318 396 322 339 15005 15006 15007 425 15008 329 402 3417
 	318 321 322 339 15009 15010 3694 15011 15012 425 15013 329 330 331
@@ -26304,7 +25911,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 321 339 15116 15117 3925 15118 15119 329 330 331
 	318 403 3631 428 323 15120 15121 15122 15123 329 15124
 	318 3593 339 15125 15126 3818 15127 15128 329 3391
-	318 615 321 339 323 420 15129 15130 3925 628 15131 15132 329 330 623 15133
 	318 403 523 321 323 420 15134 15135 3935 15136 15137 329 330 15138
 	318 396 428 339 15139 15140 15141 15142 329 402 3907
 	318 453 321 322 339 323 420 15143 15061 393 3723 15144 15145 329 330 3192
@@ -26312,7 +25918,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 403 3840 322 15150 15151 3695 3806 3931 329 3786
 	318 390 322 15152 14780 15153 15154 329 522
 	318 19 321 15155 15156 3935 886 3849 628 15157 329 330 331
-	318 3593 323 420 339 15158 4563 3925 15159 15160 15161 329 3197
 	318 446 447 531 349 15162 15163 3234 15164 3236 14731 15165 329 330 15166
 	318 3586 428 321 339 15167 15140 3925 3818 628 3422 3517 329 330 3391
 	3398 321 322 323 420 421 15168 512 15169 3404 425 15170 3406 330 331
@@ -26321,17 +25926,14 @@ extension GraphFuzzerCrossModuleAbove {
 	318 3593 339 323 15178 3195 886 3596 3483 15179 329 3597
 	318 19 321 339 323 420 15180 15181 3935 14546 15127 556 15182 329 330 522
 	318 321 339 15183 15184 553 556 15185 329 330 331
-	318 19 321 389 15186 15187 3935 15188 519 15177 329 330 15189
 	318 349 3819 15190 3234 15191 15192 451 15193 329 15194
 	318 321 323 420 339 15195 4563 3402 15196 15197 329 330 3192
 	318 3593 339 14232 15198 3325 556 3480 329 15199
-	318 403 321 339 15200 15201 15202 15203 15204 15205 329 330 15206
 	318 3825 428 389 339 15207 15208 431 9678 15209 15210 329 15211
 	318 19 321 339 323 420 15212 3482 3925 3325 15213 15214 329 330 3192
 	318 396 321 15215 15216 431 627 15217 556 15218 329 402 330 15219
 	318 396 322 339 15220 15221 393 15222 15223 329 402 437
 	318 396 321 551 15224 15225 556 15218 329 330 331
-	3398 403 3603 3544 322 339 15226 15227 3637 3404 15089 15228 3406 412
 	318 403 523 339 15229 15230 3402 3356 15231 15232 329 3698
 	318 321 14800 15233 15234 556 15235 329 330 331
 	318 396 321 339 15236 15237 3402 15023 556 15238 329 330 331
@@ -26378,7 +25980,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 3412 446 447 531 15375 15376 3702 15377 15378 329 330 402 331
 	318 403 14973 321 323 420 339 15379 15380 15381 15358 15382 329 330 412
 	3398 346 3654 3559 3707 15383 4755 3404 447 531 15384 15385 15386 451 3406 522
-	318 322 447 349 14931 15387 15388 15389 329 15390
 	318 3593 321 323 420 15391 561 15392 3215 329 330 331
 	318 321 322 339 15393 15394 15395 15396 15397 329 330 3192
 	318 403 396 347 3627 323 420 15398 3241 15399 432 556 15400 329 402 437
@@ -26398,7 +25999,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 19 321 339 9688 14896 9758 15443 329 330 3192
 	318 396 322 15444 15445 512 457 425 15446 329 402 437
 	318 615 322 447 531 15447 15448 464 15449 15450 329 623 3864
-	3398 403 3840 321 322 3467 3908 15451 3404 15452 15453 3695 15454 15455 3406 330 331
 	318 349 15456 15457 15458 15370 15459 329 15460
 	318 19 321 339 323 420 15461 15309 15462 15463 519 14954 329 330 331
 	318 321 322 339 15464 4556 15465 547 327 15466 329 330 331
@@ -26535,14 +26135,12 @@ extension GraphFuzzerCrossModuleAbove {
 	318 396 3825 428 323 420 339 15887 15888 3925 15889 15890 329 363
 	318 403 347 15609 339 15891 15892 3402 3828 519 15893 329 476
 	318 447 531 349 15894 4960 15895 15896 3537 15897 329 3644
-	318 403 523 339 15898 15899 15900 15202 556 15901 329 412
 	318 19 3529 15902 15903 4783 329 388
 	318 346 15520 3646 349 447 531 15904 15905 15906 4755 15907 329 522
 	318 403 15125 15908 3935 3854 15909 519 528 329 3855
 	318 396 428 323 420 429 15910 3935 15911 3602 329 402 331
 	318 403 3787 428 339 3529 15912 3925 15202 3596 434 15099 329 15838
 	318 396 428 15125 3164 15913 15914 329 402 331
-	318 403 523 323 420 15915 15916 553 15202 15917 14727 329 412
 	318 15621 3646 349 3819 15918 3452 4755 15919 329 522
 	318 346 15367 447 531 15920 15921 15922 3709 3537 15923 329 476
 	318 396 3825 428 339 15924 15925 3925 3926 15926 329 402 331
@@ -26567,7 +26165,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 323 420 339 15977 15978 15979 15980 14831 329 15219
 	318 15723 428 339 14190 15981 15982 3828 434 15331 329 3616
 	318 396 3825 428 323 15983 15984 9758 3422 15985 329 402 331
-	318 3412 3294 3875 349 447 15986 15987 15988 14899 451 15829 329 460
 	318 3593 389 15989 15844 15990 329 15991
 	318 3825 428 339 15992 15883 3590 4641 14568 15993 329 5026
 	318 3825 428 339 15714 15994 14947 15995 329 15996
@@ -26588,7 +26185,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 396 339 323 16029 16030 16031 14943 329 402 331
 	3398 636 446 322 3559 16032 14996 3761 3404 447 531 16033 16034 5065 16035 3406 330 331
 	318 3412 3294 349 16036 14899 451 15931 329 402 437
-	3398 403 14973 321 389 16037 16038 15202 3356 3404 519 16039 3406 330 16040
 	3398 5021 3646 3559 16041 4738 3404 16042 16043 3822 16044 3406 5026
 	318 403 523 321 16045 16046 3818 16047 329 330 3273
 	318 403 15540 3544 322 16048 14230 16049 3695 3777 3696 16050 329 16051
@@ -26600,7 +26196,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 3741 3544 322 339 16068 473 3609 16069 329 3616
 	318 403 3840 322 16070 16071 3776 3744 16072 329 16073
 	318 3586 428 323 420 339 16074 16075 3925 4641 14338 3422 16076 329 3391
-	3398 403 396 523 321 3467 3908 16077 4641 3404 16078 16079 3866 15358 519 3406 402 330 3391
 	318 5021 3646 446 16080 16081 16082 16083 16084 329 330 331
 	318 19 321 339 16085 886 628 519 16086 329 330 331
 	3398 3752 3544 321 322 339 16087 14230 16088 16089 547 3404 3609 16090 3406 330 5026
@@ -26624,7 +26219,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 19 321 389 16157 16158 15188 16159 3483 16160 329 330 3192
 	318 403 3840 322 339 323 16161 16162 16163 473 16164 16069 329 16165
 	318 403 3787 428 321 14190 16166 913 14568 3422 16167 329 330 331
-	318 390 321 322 323 16168 4812 16169 547 16170 329 330 522
 	318 3412 636 322 16171 16172 14996 3761 16173 329 402 331
 	318 346 3412 3654 3646 446 349 16174 16175 16176 14899 16177 329 330 16178
 	318 3586 428 321 339 323 420 16179 15627 16180 3818 14965 16181 329 330 3864
@@ -26642,7 +26236,6 @@ extension GraphFuzzerCrossModuleAbove {
 	318 396 3825 428 321 323 16219 16220 9758 433 16221 329 330 16222
 	318 3741 3544 322 339 323 420 16223 16224 16225 3608 16226 329 16227
 	318 403 15748 428 15290 16228 4657 16229 16230 329 3735
-	318 403 3840 3544 321 322 339 323 420 15576 16231 512 16232 16233 16234 329 330 16235
 	318 346 16236 616 446 322 349 447 16237 16238 3624 15697 16239 16240 329 330 16241
 	318 321 323 16242 16243 16244 3493 16245 329 330 16246
 	318 3825 428 321 3281 16212 16213 9758 3356 628 3422 16214 329 330 16215
@@ -26713,12 +26306,10 @@ extension GraphFuzzerCrossModuleAbove {
 	318 14992 616 446 322 349 16468 16469 15696 3614 15698 3768 16470 16471 329 330 3616
 	318 403 523 339 3792 16472 4657 3483 16473 329 3786
 	3398 346 347 4752 446 3559 3707 16474 16449 3404 16475 16476 16477 451 3406 330 16478
-	318 396 322 323 420 339 16479 16480 16481 3727 16482 329 16483
 	318 346 3654 3646 446 16484 16485 3690 16386 15193 329 330 412
 	318 403 523 321 16486 16487 16488 4657 527 15197 329 330 3192
 	3398 403 523 321 339 323 420 16489 15250 431 15251 3404 16490 15253 3406 330 355
 	318 3856 428 321 339 16491 15473 3818 628 3422 16492 329 330 3391
-	318 3593 321 339 16493 16494 3325 3936 556 16495 329 330 3391
 	3398 321 339 4746 16496 3925 16497 3404 519 16498 3406 330 331
 	318 403 15243 321 322 339 16499 3607 3663 16500 329 330 3192
 	3398 403 15540 3544 322 3467 16501 3637 3404 16502 16503 16504 3723 3609 3406 15838
@@ -26755,9 +26346,7 @@ extension GraphFuzzerCrossModuleAbove {
 	318 403 321 322 16611 3674 16260 16261 329 330 3192
 	318 403 523 321 339 16612 16613 15357 3936 628 3483 16614 329 330 3698
 	318 403 15540 3544 321 322 3882 16615 16616 15040 16617 329 330 16215
-	318 19 321 389 323 420 16618 16619 553 3828 628 519 3643 329 330 16620
 	318 390 321 322 389 323 420 339 324 14885 3547 16621 16622 16623 329 330 331
-	318 403 3840 321 322 323 420 16624 16625 512 547 16626 16627 329 330 16628
 	3398 403 396 523 428 3467 16555 15202 3404 339 16629 16630 16631 433 434 3406 402 412
 	318 3719 3544 321 322 339 323 16632 16633 3745 16634 16635 329 330 331
 	318 615 321 339 16636 16637 16638 16639 4763 329 330 623 16640
@@ -26790,100 +26379,97 @@ extension GraphFuzzerCrossModuleAbove {
 	318 346 3654 447 531 16724 16725 16726 3649 16727 329 3698
 	318 14992 616 322 349 16728 3614 16729 16730 16731 329 16732
 	3398 346 322 447 531 16733 16734 16735 16736 16737 3404 480 16738 3406 3644
-	318 390 321 322 389 323 420 16739 16740 512 16453 16741 16742 329 330 16743
 	3398 403 523 321 3467 16744 9758 3404 323 16745 16746 14253 556 3406 330 388
 	318 19 16747 16648 15399 519 520 329 522
 	318 321 322 339 323 420 16748 371 393 16749 16750 16751 329 330 3192
 	318 403 347 15503 428 339 323 16752 16753 553 3818 14253 434 16754 329 16478
 	318 396 3593 321 323 420 16755 15772 431 432 628 3483 16756 329 330 3192
-	318 403 347 16757 428 321 16758 15358 628 16759 16760 329 330 3273
-	318 339 323 16761 16762 553 3868 519 16763 329 16764
-	3398 403 3840 321 322 323 16765 16766 3749 3608 3404 327 16767 3406 330 355
-	318 19 3521 16768 16769 3828 14338 519 16245 329 476
-	318 321 323 420 14843 16770 3935 16497 519 16771 329 330 331
-	318 3825 428 321 339 3281 16772 553 3828 14338 628 3422 16773 329 330 331
-	318 19 321 323 420 16774 3212 16775 886 628 519 16776 329 330 331
-	318 321 339 323 16777 16778 16779 15868 16780 16545 329 330 16781
-	318 346 322 16782 16783 16784 16785 16786 329 355
-	3398 403 3787 428 321 3467 16555 886 3404 339 16787 628 16788 3406 330 363
-	318 403 523 321 323 420 16789 16790 3935 16791 16792 329 330 3864
-	318 403 15748 428 339 323 420 16793 16794 16795 9758 16796 16797 329 16798
-	3398 403 347 16052 3544 322 3467 16799 3404 339 16800 3605 16801 16802 3406 412
-	318 403 347 16052 3544 322 339 16803 16804 16805 3887 16806 16807 329 16808
-	318 19 321 339 323 420 16179 16809 3866 3818 3936 3483 16181 329 330 3864
-	318 346 347 16117 3646 446 349 16810 16811 3234 3822 3823 3236 16812 16813 329 330 3551
-	318 5021 3646 447 531 16814 16815 16816 16817 5025 329 5026
-	318 403 15540 3544 321 322 16818 16819 512 3607 3674 16820 16821 329 330 16822
-	318 403 321 16823 16824 16825 16826 519 16827 329 330 331
+	318 403 347 16757 428 321 31 15358 628 33 35 329 330 3273
+	3398 403 3840 321 322 323 47 48 3749 3608 3404 327 49 3406 330 355
+	318 19 3521 50 422 3828 14338 519 16245 329 476
+	318 321 323 420 14843 423 3935 16497 519 424 329 330 331
+	318 3825 428 321 339 3281 427 553 3828 14338 628 3422 454 329 330 331
+	318 19 321 323 420 455 3212 458 886 628 519 459 329 330 331
+	318 321 339 323 460 469 470 15868 472 16545 329 330 474
+	318 346 322 529 530 532 533 534 329 355
+	3398 403 3787 428 321 3467 16555 886 3404 339 535 628 536 3406 330 363
+	318 403 523 321 323 420 537 539 3935 540 541 329 330 3864
+	318 403 15748 428 339 323 420 542 543 544 9758 545 548 329 549
+	3398 403 347 16052 3544 322 3467 639 3404 339 641 3605 642 3865 3406 412
+	318 403 347 16052 3544 322 339 3868 3869 3870 3887 3876 3877 329 3879
+	318 19 321 339 323 420 16179 3880 3866 3818 3936 3483 16181 329 330 3864
+	318 346 347 16117 3646 446 349 3881 3893 3234 3822 3823 3236 3894 3895 329 330 3551
+	318 5021 3646 447 531 3961 3962 3963 3964 5025 329 5026
+	318 403 15540 3544 321 322 3966 3970 512 3607 3674 3977 3979 329 330 3980
+	318 403 321 3982 3983 3984 4012 519 4023 329 330 331
 	3398 396 390 321 322 3467 16501 457 3404 339 15496 425 3406 330 402 437
-	3398 390 321 322 3467 16828 3887 16453 3404 15429 16829 16830 327 3406 330 3391
-	318 346 3412 347 16693 616 446 322 447 16831 16832 3415 3878 3768 16833 16834 329 330 15838
-	318 346 446 349 16835 16836 16837 15164 3951 14731 15923 329 330 3192
-	318 321 16838 3195 14950 16839 329 330 15486
-	318 346 3654 16840 16841 3702 16842 3690 16843 329 16844
-	318 615 3544 322 339 16845 16846 3694 3609 16847 329 623 331
-	3398 403 14973 428 3792 16848 16849 15294 3404 3422 14957 3406 3932
-	3398 19 339 16850 15672 3925 4641 14568 3404 16851 3406 3391
-	318 403 15540 3544 321 322 339 323 16852 16853 16854 16089 3609 16855 329 330 16215
-	318 3825 428 321 15749 16856 15264 16857 16858 329 330 331
-	3398 396 16859 16860 3404 556 4587 3406 402 437
-	318 19 321 339 16861 16862 16863 16864 16865 329 330 331
-	318 321 339 323 9688 16534 3925 15105 16866 16867 329 330 3192
-	318 346 3654 3646 446 349 16868 16869 3702 3951 16870 329 330 331
-	318 3719 3544 321 322 323 420 339 14818 16871 16872 16453 547 16873 16874 329 330 3391
-	318 403 347 15503 428 339 16058 16875 3925 15638 3936 15508 16876 329 16877
-	318 403 3787 428 321 339 16878 16879 3925 3325 16880 16881 329 330 331
-	318 19 321 339 16882 15224 553 886 15806 329 330 522
-	318 396 3792 16883 16884 433 16885 329 16886
-	318 403 523 321 339 323 420 16887 16888 3935 14568 628 16889 16890 329 330 16891
-	318 19 321 339 16892 16893 15096 3325 556 16894 329 330 522
-	318 403 15748 428 321 16895 16896 14338 16897 329 330 16898
-	318 346 347 4752 446 349 447 16899 3658 16900 16901 16902 329 330 3391
-	318 346 16417 616 322 16903 14996 16904 16905 329 15054
-	318 403 3699 321 323 420 3491 16906 3866 15070 15251 3483 16907 329 330 623 3705 3786
-	3398 3544 321 322 3467 16908 3404 15429 16909 3776 16910 15089 3406 330 331
-	318 3645 3646 446 3875 349 447 16911 16912 3649 3650 16913 16914 329 330 16915
-	318 446 16916 16917 16918 16919 329 330 331
-	318 3593 16920 16921 3828 556 16010 329 16922
-	318 19 321 339 323 420 16923 16924 3866 3818 3483 16925 329 330 3864
+	3398 390 321 322 3467 4025 3887 16453 3404 15429 4026 4052 327 3406 330 3391
+	318 346 3412 347 16693 616 446 322 447 4053 4054 3415 3878 3768 4063 4064 329 330 15838
+	318 346 446 349 4068 4081 4103 15164 3951 14731 15923 329 330 3192
+	318 321 4104 3195 14950 4105 329 330 15486
+	318 346 3654 4108 4109 3702 4110 3690 4113 329 4114
+	318 615 3544 322 339 4129 4130 3694 3609 4137 329 623 331
+	3398 403 14973 428 3792 4145 4146 15294 3404 3422 14957 3406 3932
+	3398 19 339 4147 15672 3925 4641 14568 3404 4148 3406 3391
+	318 403 15540 3544 321 322 339 323 4157 4158 4166 16089 3609 4173 329 330 16215
+	318 3825 428 321 15749 4174 15264 4175 4176 329 330 331
+	3398 396 4179 4182 3404 556 4587 3406 402 437
+	318 19 321 339 4183 4188 4189 4190 4194 329 330 331
+	318 321 339 323 9688 16534 3925 15105 4195 4205 329 330 3192
+	318 346 3654 3646 446 349 4211 4212 3702 3951 4233 329 330 331
+	318 3719 3544 321 322 323 420 339 14818 4234 4235 16453 547 4236 4237 329 330 3391
+	318 403 347 15503 428 339 16058 4248 3925 15638 3936 15508 4249 329 4268
+	318 403 3787 428 321 339 4269 4270 3925 3325 4274 4276 329 330 331
+	318 19 321 339 4280 15224 553 886 15806 329 330 522
+	318 396 3792 4282 4288 433 4289 329 4290
+	318 19 321 339 4299 4306 15096 3325 556 4307 329 330 522
+	318 403 15748 428 321 4318 4319 14338 4320 329 330 4322
+	318 346 347 4752 446 349 447 4323 3658 4324 4653 4654 329 330 3391
+	318 346 16417 616 322 4655 14996 4656 4659 329 15054
+	318 403 3699 321 323 420 3491 4712 3866 15070 15251 3483 4713 329 330 623 3705 3786
+	3398 3544 321 322 3467 4714 3404 15429 4715 3776 4720 15089 3406 330 331
+	318 3645 3646 446 3875 349 447 4721 4723 3649 3650 4724 4735 329 330 4736
+	318 446 4737 4764 4765 4766 329 330 331
+	318 3593 4811 4812 3828 556 16010 329 4813
+	318 19 321 339 323 420 4814 4815 3866 3818 3483 4816 329 330 3864
 	3398 3593 321 339 16593 16594 15463 14253 628 3404 519 16595 3406 330 388
-	3398 3719 3544 322 3467 16926 15040 3404 16927 16928 440 16674 3406 388
-	318 3586 428 321 16929 16930 16931 3942 434 15949 329 330 522
-	318 403 15748 428 339 16932 3789 886 3936 16933 15359 329 16934
-	318 403 3840 321 322 339 16935 16936 3694 3662 3783 425 16937 329 330 476
-	318 3412 615 616 446 322 349 447 531 16938 16939 16940 3415 3768 16941 16942 329 623 330 3192
-	318 403 347 16052 3544 322 339 323 16943 16944 393 3607 16453 3609 16256 329 16146
-	318 3412 322 15100 16945 16946 3762 14936 329 402 3192
-	318 346 16947 3646 446 349 16948 16949 3236 3712 16950 329 330 331
-	318 3741 3544 321 322 323 420 339 16951 16952 16953 3662 16703 15064 329 330 3551
-	318 403 347 16052 3544 321 322 323 420 339 16954 16955 16956 3695 16957 329 330 355
-	3398 19 321 16958 16959 3866 3325 3404 16960 16961 3406 330 331
-	318 3825 428 339 16962 16963 16145 16569 16964 16965 329 16966
-	3398 3412 3559 16967 16968 3404 349 16969 14899 451 3406 402 331
-	318 3752 3544 322 339 16970 16971 471 3744 16972 329 363
-	3398 403 15540 3544 322 3467 16501 3637 3404 16973 16974 3776 3723 3609 3406 15838
-	318 396 3586 428 16975 886 3356 434 16976 329 402 331
-	318 403 15540 3544 321 322 339 16977 16978 3606 15574 3723 3609 16979 329 330 363
-	3398 346 3859 446 322 3559 3707 16980 16981 3404 447 531 16982 16983 16984 3768 480 3406 330 3932
-	318 346 3654 3646 446 349 16985 16986 16176 14221 15919 329 330 16987
-	3398 403 523 3467 16988 15358 3404 16989 16990 3325 519 3406 412
-	3398 19 321 323 420 429 16991 3935 3404 556 16992 3406 330 331
-	3398 403 347 16052 3544 321 322 3467 16104 15778 3404 16993 16994 440 3609 3406 330 355
-	318 19 321 389 339 16995 16996 3925 14568 16997 16998 329 330 331
-	318 3593 339 323 3812 16999 3814 3325 3493 16797 329 3816
-	3398 3544 321 322 3467 17000 3404 339 17001 17002 3694 547 15089 3406 330 331
-	3398 403 15540 3544 321 322 339 17003 17004 512 17005 16134 3404 3609 17006 3406 330 3616
-	318 321 322 323 420 17007 17008 440 17009 17010 425 15803 329 330 17011
-	3398 323 420 17012 17013 553 3642 15365 3404 556 16533 3406 594
-	318 403 15590 3544 322 339 17014 17015 3547 15040 17016 17017 329 3830
-	318 346 3412 3699 322 349 17018 3415 17019 17020 329 623 3192
-	318 19 321 14448 17021 519 17022 329 330 331
-	3398 19 3467 3908 16077 3325 3404 17023 17024 556 3406 522
-	3398 396 3856 428 339 17025 17026 4641 3936 3404 434 3423 3406 402 331
-	3398 19 3467 3587 3404 339 17027 17028 3325 519 3406 522
-	318 453 322 17029 15780 15516 17030 16979 329 3944
-	318 396 615 339 17031 17032 14546 17033 329 623 402 437
-	318 3825 428 339 17034 17035 17036 3828 14338 434 16245 329 3616
-	3398 396 3719 3544 322 339 17037 3722 3404 17038 17039 3406 402 331
+	3398 3719 3544 322 3467 4817 15040 3404 4818 4819 440 16674 3406 388
+	318 3586 428 321 4848 4849 4850 3942 434 15949 329 330 522
+	318 403 15748 428 339 4944 3789 886 3936 4945 15359 329 4946
+	318 403 3840 321 322 339 4947 4965 3694 3662 3783 425 4966 329 330 476
+	318 3412 615 616 446 322 349 447 531 4967 4978 4979 3415 3768 4980 5032 329 623 330 3192
+	318 403 347 16052 3544 322 339 323 5033 5034 393 3607 16453 3609 16256 329 16146
+	318 3412 322 15100 7223 7224 3762 14936 329 402 3192
+	318 346 7225 3646 446 349 7226 7227 3236 3712 7228 329 330 331
+	318 3741 3544 321 322 323 420 339 7229 7230 7376 3662 16703 15064 329 330 3551
+	318 403 347 16052 3544 321 322 323 420 339 7377 7378 7379 3695 7380 329 330 355
+	3398 19 321 7381 8448 3866 3325 3404 8449 8450 3406 330 331
+	318 3825 428 339 8451 8452 16145 16569 8453 9010 329 9011
+	3398 3412 3559 9012 9013 3404 349 9321 14899 451 3406 402 331
+	318 3752 3544 322 339 9322 9323 471 3744 9324 329 363
+	3398 403 15540 3544 322 3467 16501 3637 3404 9325 14189 3776 3723 3609 3406 15838
+	318 396 3586 428 14191 886 3356 434 14192 329 402 331
+	318 403 15540 3544 321 322 339 14193 14355 3606 15574 3723 3609 14356 329 330 363
+	3398 346 3859 446 322 3559 3707 14357 14358 3404 447 531 14359 14360 14361 3768 480 3406 330 3932
+	318 346 3654 3646 446 349 14362 14363 16176 14221 15919 329 330 14364
+	3398 403 523 3467 14365 15358 3404 14366 14998 3325 519 3406 412
+	3398 19 321 323 420 429 14999 3935 3404 556 15200 3406 330 331
+	3398 403 347 16052 3544 321 322 3467 16104 15778 3404 15203 15204 440 3609 3406 330 355
+	318 19 321 389 339 15205 15206 3925 14568 15898 15899 329 330 331
+	318 3593 339 323 3812 15900 3814 3325 3493 548 329 3816
+	3398 3544 321 322 3467 15901 3404 339 15915 15916 3694 547 15089 3406 330 331
+	3398 403 15540 3544 321 322 339 15917 15986 512 15987 16134 3404 3609 15988 3406 330 3616
+	318 321 322 323 420 16037 16038 440 16039 16040 425 15803 329 330 16168
+	3398 323 420 16169 16170 553 3642 15365 3404 556 16533 3406 594
+	318 403 15590 3544 322 339 16231 16232 3547 15040 16233 16234 329 3830
+	318 346 3412 3699 322 349 16235 3415 16479 16480 329 623 3192
+	318 19 321 14448 16481 519 16482 329 330 331
+	3398 19 3467 3908 16077 3325 3404 16483 16493 556 3406 522
+	3398 396 3856 428 339 16494 16495 4641 3936 3404 434 3423 3406 402 331
+	3398 19 3467 3587 3404 339 16618 16619 3325 519 3406 522
+	318 453 322 16620 15780 15516 16624 14356 329 3944
+	318 396 615 339 16625 16626 14546 16627 329 623 402 437
+	318 3825 428 339 16628 16739 16740 3828 14338 434 16245 329 3616
+	3398 396 3719 3544 322 339 16741 3722 3404 16742 16743 3406 402 331
 	"""
 }
