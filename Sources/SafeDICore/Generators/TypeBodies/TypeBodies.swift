@@ -1214,17 +1214,23 @@ struct TypeBodies: Sendable {
 		if handsOverridesInLoops {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = loopsOfTypes()
+			let hasPublicMock = roots.contains { bodies[$0].isPublicMock }
 			var rowsCapturedByBuilders = rowsCapturedByBuilders()
-			for (row, secondRow) in splitRowsLeftToOverrides() where rowsCapturedByBuilders.contains(row) {
-				rowsCapturedByBuilders.insert(RowOfBody(body: row.body, row: Int(secondRow)))
+			func noteSecondRows(_ secondRows: [RowOfBody: Int32]) {
+				for (row, secondRow) in secondRows where rowsCapturedByBuilders.contains(row) {
+					rowsCapturedByBuilders.insert(RowOfBody(body: row.body, row: Int(secondRow)))
+				}
+			}
+			noteSecondRows(splitRowsLeftToOverrides())
+			if hasPublicMock {
+				noteSecondRows(splitRowsPassedOnInLoops(loops))
 			}
 			let optionalRowsByBody = bodies.map(optionalRows(of:))
 			let entries = entries(intoLoops: loops)
-			let (rowsHandedThroughEntries, rowsRead) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
-			let hasPublicMock = roots.contains { bodies[$0].isPublicMock }
+			let (rowsHandedThroughEntries, rowsRead, rowsPassedOnInLoops) = rowsHandedThroughEntries(entries, intoLoops: loops, optionalRowsByBody: optionalRowsByBody)
 			var rowsNotHandedOn = [RowOfBody]()
 			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above, isHanded, isHiddenFromReader) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
+				for (call, row, above, isHanded, isHiddenFromReader) in rowsLeftToOverrides(ofBody: index, handedInLoopsAmong: loops, through: entries, rowsHandedThroughEntries: rowsHandedThroughEntries, rowsRead: rowsRead, rowsPassedOnInLoops: rowsPassedOnInLoops, rowsCapturedByBuilders: rowsCapturedByBuilders, optionalRowsByBody: optionalRowsByBody) {
 					guard isHanded else {
 						bodies[index].calls[call].answers[row] = .nothing
 						bodies[index].calls[call].forms[row] = []
@@ -1499,6 +1505,51 @@ struct TypeBodies: Sendable {
 		guard !rowsLeftOut.isEmpty else { return [:] }
 		let rowsHidden = rowsHidden(optionalRowsByBody: optionalRowsByBody)
 		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden)
+	}
+
+	/// Splits each row of a type in a loop of `loops` that both a reader outside the loop, or the type itself, reads and the
+	/// type passes on in the loop, where a type of the loop needs the label in another form: a public mock may hand the one a
+	/// value and the other `nil` (`rowsLeftToOverrides(ofBody:…)`). The work grows with the bodies' reads, what their calls hand
+	/// and the types' dependencies.
+	/// - Returns: The second row of each row split, which the loop passes on.
+	private mutating func splitRowsPassedOnInLoops(_ loops: [Int]) -> [RowOfBody: Int32] {
+		var labelsHiddenByLoop = [Int: Set<String>]()
+		for index in bodies.indices where !bodies[index].isRoot {
+			let callsInLoop = bodies[index].calls.filter { loops[Int($0.body)] == loops[index] }
+			guard !callsInLoop.isEmpty else { continue }
+			labelsHiddenByLoop[loops[index], default: []].formUnion(labelsHidden(by: bodies[index], from: callsInLoop))
+		}
+		var rowsByBody = [Int: [Int]]()
+		var rowsReadBeside = Set<RowOfBody>()
+		var steps = 0
+		for index in bodies.indices where !bodies[index].isRoot {
+			guard let labels = labelsHiddenByLoop[loops[index]], !labels.isEmpty else { continue }
+			let body = bodies[index]
+			var readRows = Set<Int>()
+			var passedRows = Set<Int>()
+			var calledRows = [(row: Int, called: RowOfBody)]()
+			steps += body.reads.count
+			for case let .row(row) in body.reads.lazy.map(\.answer) {
+				readRows.insert(Int(row))
+			}
+			for call in body.calls {
+				steps += call.answers.count
+				for case let (calledRow, .row(row)) in call.answers.enumerated() {
+					if loops[Int(call.body)] == loops[index] {
+						passedRows.insert(Int(row))
+					} else {
+						readRows.insert(Int(row))
+						calledRows.append((Int(row), RowOfBody(body: Int(call.body), row: calledRow)))
+					}
+				}
+			}
+			let rows = readRows.intersection(passedRows).filter { !body.rows[$0].isRequired && labels.contains(values[Int(body.rows[$0].value)].property.label) }
+			guard !rows.isEmpty else { continue }
+			rowsByBody[index] = rows.sorted()
+			rowsReadBeside.formUnion(calledRows.lazy.filter { rows.contains($0.row) }.map(\.called))
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return splitRows(rowsByBody, exceptFor: rowsReadBeside)
 	}
 
 	/// Splits each of `rowsByBody`, which a caller answers with `nil` though not every type beneath the body gets `nil`, in

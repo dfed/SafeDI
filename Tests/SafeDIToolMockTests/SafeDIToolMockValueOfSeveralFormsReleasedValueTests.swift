@@ -885,6 +885,57 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// In a loop of plain builders, `Ring1` or `Ring2` needs the label as a builder. A reader beneath that type gets `nil`, and one
+	/// above it gets the `Mark` that the public mock takes. In a later round the type that the loop’s builder builds gives its
+	/// own reader `nil`, and hands the `Mark` on to `Ring1`, which the mock hands it in the first round too. So does published
+	/// SafeDI 2.4.6. `print` writes a word per round: the readers of `Screen`, `Ring1` and `Ring2`.
+	@Test(arguments: [
+		(needing: "Ring1", closedAt: "Screen", printed: "100 000 000"),
+		(needing: "Ring1", closedAt: "Ring1", printed: "100 00 00"),
+		(needing: "Ring2", closedAt: "Screen", printed: "110 010 010"),
+		(needing: "Ring2", closedAt: "Ring1", printed: "110 00 00"),
+	], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderBeneathTypeNeedingLabelAsBuilderNothing_whenPlainBuilderClosesLoop(form: (needing: String, closedAt: String, printed: String), reversesProperties: Bool) async throws {
+		let reader = [("@Instantiated", "reader", "Reader")]
+		func needed(by type: String) -> [(String, String, String)] {
+			form.needing == type ? [("@Received", "mark", "Instantiator<Mark>")] : []
+		}
+		let startsAtScreen = form.closedAt == "Screen"
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: reader + [
+					("@Instantiated", "ring1", "Ring1"),
+				]),
+				FixtureType("Ring1", properties: needed(by: "Ring1") + reader + [
+					("@Instantiated", "ring2", "Ring2"),
+				]),
+				FixtureType("Ring2", properties: needed(by: "Ring2") + reader + [
+					("@Instantiated", "againBuilder", "Instantiator<\(form.closedAt)>"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let mark = Mark()
+			let screen = Screen.mock(mark_Mark: mark)
+			let next = screen.ring1.ring2.againBuilder.instantiate()
+			let last = next.\(startsAtScreen ? "ring1." : "")ring2.againBuilder.instantiate()
+			func marks(_ ring1: Ring1, _ mark: Mark) -> String {
+				(ring1.reader.mark === mark ? "1" : "0") + (ring1.ring2.reader.mark === mark ? "1" : "0")
+			}
+			func marks(_ screen: Screen, _ mark: Mark) -> String {
+				(screen.reader.mark === mark ? "1" : "0") + marks(screen.ring1, mark)
+			}
+			print(marks(screen, mark), marks(next, mark), marks(last, mark))
+			""",
+			printed: form.printed,
+		)
+	}
+
 	/// The same, but `Alarm` stands beside the folder, which then needs nothing in another form and gets the `Mark`.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
