@@ -73,9 +73,18 @@ struct RootCode {
 	/// Whether the type of `body`, one of its calls or an alias reads the constant of each item. A mock root binds members of
 	/// a loop that only their mates read, which make each again. The work grows with what the body's calls hand over, which
 	/// the root writes.
+	///
+	/// The type reads the item of exactly the property a dependency declares, or, where there is none, the item of the
+	/// property's other form (`UnbuiltMockRoot.loopMembersBoundNowhere(of:inWorld:)`). A label alone doesn't tell: a mock may
+	/// take `x: X` and build a loop member `x: Instantiator<X>`.
 	private static func areItemsReadByName(in body: TypeBody) -> [Bool] {
-		let dependencyCount = body.scope.instantiable.dependencies.count
-		var areRead = body.items.map { $0.dependency < dependencyCount }
+		let dependencies = body.scope.instantiable.dependencies
+		let properties = Set(body.items.map(\.property))
+		var areRead = body.items.map { item in
+			guard item.dependency < dependencies.count else { return false }
+			let declared = dependencies[Int(item.dependency)].property
+			return properties.contains(declared) ? item.property == declared : item.property.asUnwrappedProperty == declared.asUnwrappedProperty
+		}
 		for answer in body.calls.flatMap(\.answers) + body.reads.map(\.answer) {
 			if case let .item(item) = answer {
 				areRead[Int(item)] = true
