@@ -29,11 +29,26 @@ struct SeamPlaceWays {
 	///   - signatures: The signature of each library type whose initializer the module calls or generates, which tells the
 	///     places of the library's own tree from the properties the library builds.
 	init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], signatures: [SeamSignature]) {
+		self.init(
+			instantiables: instantiables,
+			viewInstantiablesByModuleName: viewInstantiablesByModuleName,
+			holesByLibrary: signatures.reduce(into: [:]) { $0[$1.seamType] = $1.holes },
+			callsLibraries: true,
+		)
+	}
+
+	/// The ways to the places of the public mocks a module's mocks call. A mock builds the types of its tree itself, the
+	/// mocked type and a library's again too, and calls no more than another module's public mock. The declarations are
+	/// production's: a way through what a mock builds with a fake alone is not among them.
+	/// - Parameter holesByPublicMock: The places each public mock's builders reach (`PublicMockCall.holes`).
+	init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByPublicMock: [TypeDescription: [SeamSignature.Hole]]) {
+		self.init(instantiables: instantiables, viewInstantiablesByModuleName: viewInstantiablesByModuleName, holesByLibrary: holesByPublicMock, callsLibraries: false)
+	}
+
+	private init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], holesByLibrary: [TypeDescription: [SeamSignature.Hole]], callsLibraries: Bool) {
 		self.instantiables = instantiables
-		var holesByPlaceByLibrary = [TypeDescription: [Place: [SeamSignature.Hole]]]()
-		for signature in signatures {
-			holesByPlaceByLibrary[signature.seamType] = Dictionary(grouping: signature.holes, by: Place.init)
-		}
+		calledPublicMocksByPublicMock = callsLibraries ? nil : holesByLibrary.mapValues { Set($0.map(\.scopeSeamType)) }
+		let holesByPlaceByLibrary = holesByLibrary.mapValues { Dictionary(grouping: $0, by: Place.init) }
 		self.holesByPlaceByLibrary = holesByPlaceByLibrary
 		var viewInstantiableByType = [TypeDescription: Instantiable]()
 		for instantiable in viewInstantiablesByModuleName.sorted(by: { $0.key < $1.key }).flatMap(\.value) where !instantiable.mockOnly {
@@ -368,6 +383,26 @@ struct SeamPlaceWays {
 	/// The holes of each library, of which one place can have several: one in each of its two scope enums.
 	private let holesByPlaceByLibrary: [TypeDescription: [Place: [SeamSignature.Hole]]]
 	private let viewInstantiableByType: [TypeDescription: Instantiable]
+	/// The public mocks whose places each public mock hands on, itself among them: the ones its tree calls that matter to a
+	/// way. `nil` for libraries, whose trees call each library they lead to.
+	private let calledPublicMocksByPublicMock: [TypeDescription: Set<TypeDescription>]?
+
+	/// The library, or public mock, whose tree builds what `instantiable`, which the tree of `builder` leads to on a way of
+	/// `library`, instantiates.
+	private func treeBuilding(_ instantiable: Instantiable, ledToBy builder: TypeDescription, inTreeOf library: TypeDescription?) -> TypeDescription {
+		let isCalled = if let calledPublicMocksByPublicMock {
+			library.flatMap { calledPublicMocksByPublicMock[$0] }?.contains(instantiable.concreteInstantiable) == true
+		} else {
+			instantiable.generatesDependencyTree
+		}
+		return isCalled ? instantiable.concreteInstantiable : builder
+	}
+
+	/// Whether a way of a library, or of a public mock, can lead through that type again: a library's tree calls its
+	/// initializer there, whose call has places of its own, and a mock builds the type again.
+	private var waysLeadThroughRootAgain: Bool {
+		calledPublicMocksByPublicMock != nil
+	}
 
 	private func instantiable(fulfilling type: TypeDescription) -> Instantiable? {
 		DependencyTreeGenerator.productionInstantiable(fulfilling: type, in: instantiables) ?? viewInstantiableByType[type]
@@ -389,7 +424,7 @@ struct SeamPlaceWays {
 				stop.seamType
 			}
 			let built = instantiable(fulfilling: dependency.asInstantiatedType).map { fulfilling in
-				Stop(type: fulfilling.concreteInstantiable, seamType: fulfilling.generatesDependencyTree ? fulfilling.concreteInstantiable : builderOfFulfilling)
+				Stop(type: fulfilling.concreteInstantiable, seamType: treeBuilding(fulfilling, ledToBy: builderOfFulfilling, inTreeOf: library))
 			}
 			return Step(
 				owner: stop,
@@ -403,15 +438,15 @@ struct SeamPlaceWays {
 	}
 
 	/// The properties on a way to the place of `hole` through one that builds `declaration`, none building a declaration
-	/// another of them builds (`closedWay(to:through:among:)`), and none building the library itself: that calls its
-	/// initializer again, and the call's places have ways of their own.
+	/// another of them builds (`closedWay(to:through:among:)`), and none building a library itself: that calls its
+	/// initializer again, and the call's places have ways of their own (`waysLeadThroughRootAgain`).
 	private func steps(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration) -> [Step]? {
 		let start = Stop(type: hole.scopeSeamType, seamType: hole.scopeSeamType)
 		let place = Place(hole)
 		let isPlace = { (step: Step) in step.place == place }
 		let buildsDeclaration = { (step: Step) in !step.isPlace && step.identity == declaration }
 		guard let nearest = walk(from: start, inTreeOf: start, avoiding: [declaration], until: buildsDeclaration).wayToEnd,
-		      let built = nearest.last?.stop, built != start
+		      let built = nearest.last?.stop, waysLeadThroughRootAgain || built != start
 		else { return nil }
 		if let onward = walk(from: built, inTreeOf: start, avoiding: Set(nearest.map(\.identity)), until: isPlace).wayToEnd {
 			return nearest + onward
@@ -435,7 +470,7 @@ struct SeamPlaceWays {
 	private func placesOnShortestWay(through declaration: ScopeGenerator.BuiltDeclaration, inTreeOf library: TypeDescription) -> Set<Place> {
 		let start = Stop(type: library, seamType: library)
 		guard let nearest = walk(from: start, inTreeOf: start, avoiding: [declaration], until: { !$0.isPlace && $0.identity == declaration }).wayToEnd,
-		      let built = nearest.last?.stop, built != start
+		      let built = nearest.last?.stop, waysLeadThroughRootAgain || built != start
 		else { return [] }
 		return Set(walk(from: built, inTreeOf: start, avoiding: Set(nearest.map(\.identity))).stepsByStop.values.joined().filter(\.isPlace).map(\.place))
 	}
@@ -510,8 +545,8 @@ struct SeamPlaceWays {
 
 	/// Walks from `start` through the tree of `library`, the nearest stops first and the properties of each in declaration
 	/// order, until one that `isEnd` accepts: the one search for a shortest way, whose ties go to what is declared first.
-	/// It leads through no place of `library`, builds that library nowhere, and builds no declaration of `avoided`. Each
-	/// type once.
+	/// It leads through no place of `library`, builds that library nowhere unless it is a public mock's type
+	/// (`waysLeadThroughRootAgain`), and builds no declaration of `avoided`. Each type once.
 	private func walk(
 		from start: Stop,
 		inTreeOf library: Stop,
@@ -519,7 +554,7 @@ struct SeamPlaceWays {
 		until isEnd: (Step) -> Bool = { _ in false },
 	) -> Walk {
 		var walk = Walk(start: start)
-		var visited: Set = [start, library]
+		var visited: Set = waysLeadThroughRootAgain ? [start] : [start, library]
 		var next = 0
 		while next < walk.stops.count {
 			let stop = walk.stops[next]

@@ -42,6 +42,7 @@ extension DependencyTreeGenerator {
 	func mockRootsFromParameterFacts(
 		_ promotedMockRoots: [(instantiable: Instantiable, promoted: PromotedMockRoot, isDeclaredInCurrentModule: Bool)],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+		placeWays: SeamPlaceWays?,
 		publicMockContext: PublicMockContext?,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
@@ -62,7 +63,7 @@ extension DependencyTreeGenerator {
 			// Once the module's trees throw, nothing reads its mocks.
 			try Task.checkCancellation()
 			do {
-				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: haveFillFindings[position], recordFacts: &recordFacts, worldAnswersFold: &worldAnswersFold)
+				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: haveFillFindings[position], placeWays: placeWays, recordFacts: &recordFacts, worldAnswersFold: &worldAnswersFold)
 				// An internal mock takes one builder for the places of one hole type that its calls pass up, so what those places
 				// forward is compared, as where a root is named from its own world.
 				if let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: root.instantiable, places: root.promoted.scopeTreeChecks.passedUpPlacesToCompare, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
@@ -132,7 +133,7 @@ extension DependencyTreeGenerator {
 	/// caller answers a fill's read depends on the route to the call. Asked only of a root the module's declarations find
 	/// something of (`MockParameterFacts.haveFillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`). A world
 	/// that declines to judge its fills leaves them to the declarations of this root alone, whose routes are all its own.
-	private func validateFills(ofMockRoot promoted: PromotedMockRoot, recordFacts: inout TypeFactsRecordFacts.ByRecord) throws {
+	private func validateFills(ofMockRoot promoted: PromotedMockRoot, placeWays: SeamPlaceWays?, recordFacts: inout TypeFactsRecordFacts.ByRecord) throws {
 		let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
 		let recorded: FillFindingsFromFacts.Recorded? = switch FillFindingsFromFacts.report(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
 		case let .findings(recorded):
@@ -141,7 +142,7 @@ extension DependencyTreeGenerator {
 			MockParameterFacts(roots: [promoted.worldRoot], recordFacts: &recordFacts).fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)[0]
 		}
 		if let recorded {
-			try Self.validateFills(of: [.facts(recorded)], callerModule: seams.currentModule)
+			try Self.validateFills(of: [.facts(recorded.namingShortestWays(readFrom: placeWays))], callerModule: seams.currentModule)
 		}
 	}
 
@@ -178,6 +179,7 @@ extension DependencyTreeGenerator {
 		erasedInstantiatorErrors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		mayHoldFillFindings: Bool,
+		placeWays: SeamPlaceWays?,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> NamedMockRoot {
@@ -189,7 +191,7 @@ extension DependencyTreeGenerator {
 		// Before a public mock's builders, which are read as if every fill could be made: a fill that builds again what the
 		// called library is building leaves a place those builders cannot name.
 		if mayHoldFillFindings {
-			try validateFills(ofMockRoot: promoted, recordFacts: &recordFacts)
+			try validateFills(ofMockRoot: promoted, placeWays: placeWays, recordFacts: &recordFacts)
 		}
 		let isPublicMock = instantiable.generateMock == .public
 		let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: isPublicMock ? [] : promoted.surfacedByPublicMockCalls)

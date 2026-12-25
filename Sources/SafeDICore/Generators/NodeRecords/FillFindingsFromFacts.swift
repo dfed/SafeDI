@@ -107,6 +107,17 @@ enum FillFindingsFromFacts {
 				recorded.map { Recorded(findings: findings, seamTreeReceives: $0.seamTreeReceives) }
 			}
 		}
+
+		/// These findings of one mock root's fills, named alike: a mock root's error stands alone. As they are where the mocks'
+		/// calls fill no place (`placeWays` is `nil`).
+		func namingShortestWays(readFrom placeWays: SeamPlaceWays?) -> Recorded {
+			guard let placeWays else { return self }
+			var closedWays = DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays(placeWays: placeWays)
+			return Recorded(
+				findings: findings.sorted { $0.precedesInSourceOrder($1) }.map { $0.namingShortestWay(readFrom: &closedWays) },
+				seamTreeReceives: seamTreeReceives,
+			)
+		}
 	}
 
 	/// The findings of `world`'s fills, where the world answers every finding its root's tree would report and finds one:
@@ -638,7 +649,7 @@ enum FillFindingsFromFacts {
 	}
 
 	/// The node of each fill `call` passes, by the key of the place it fills, as `FillFacts.of(call:in:levelsOfCallingTree:)`
-	/// finds it, or `nil` where two of its fills have one key.
+	/// finds it, or `nil` where two declarations fill places of one key.
 	private static func fillNodesByKey(of call: DeclarationID, in world: some FillJudgeWorld) -> [String: DeclarationID]? {
 		let holeArguments = world.holeArguments(of: call)
 		let edges = world.edges(from: call)
@@ -648,7 +659,9 @@ enum FillFindingsFromFacts {
 			// Neither subscript can trap: the world makes a fill of each `.fill` among this call's `holeArguments`, recording its
 			// index there as `holeIndex` (`TypeFactsGraph`), and `fillIndices(ofEdgesIn:)` returns only fills whose edge is
 			// among `edges`.
-			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return nil }
+			// Both builders of a public mock can lead to one place, whose two fills have one key and are one declaration of the world.
+			let node = edges[Int(worldFill.edge)]
+			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], [nil, node].contains(fillNodeByKey.updateValue(node, forKey: ScopeGenerator.fillKey(of: hole))) else { return nil }
 		}
 		return fillNodeByKey
 	}
