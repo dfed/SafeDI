@@ -85,7 +85,8 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	/// 1, 10 and 100 mocks of a module each build the same eight library types of another module, four at plain places and
 	/// four beneath a thread-safe builder. The eight types are bound once for the module, so each mock adds eight steps:
 	/// three bind its own type, and five put it in the order of the module's types, one for it and two for each of its two
-	/// children.
+	/// children. The module that declares the eight types binds them for their own trees in 42 steps, however many mocks
+	/// other modules have.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_bindsSharedTypesOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
@@ -100,7 +101,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			bindings.append(workTotals.recorded.filter { $0.step == .bindingTypeBodies }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(bindings == [34, 106, 826])
+		#expect(bindings == [76, 148, 868])
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same four library types of another module beneath a thread-safe
