@@ -54,10 +54,10 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
-		withKnownIssue("Where layers lead back to the first, a library’s walk enters a type once for each set of the loop’s types that it’s building above, until the list of places is written once per type (piece 3’s landing 4b).") {
-			#expect(stepsThatGrowFaster == [])
-		} when: {
-			library == .leadingBackToTheFirstLayer
+		#expect(stepsThatGrowFaster == library.stepsThatGrowFasterThanTheLayers)
+		for step in stepsThatGrowFaster {
+			let counts = work.map { $0[step, default: 0] }
+			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue)")
 		}
 	}
 
@@ -72,6 +72,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
 			#expect(growsByAsMuch)
 		}
+		#expect(Double(sizes[2] - sizes[1]) <= library.mostGrowthForTwoFurtherLayers * Double(sizes[1] - sizes[0]))
 	}
 
 	@Test(arguments: LayeredLibrary.allCases)
@@ -117,9 +118,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [4, 8, 16])
-		// The run asks for the ways of the place four times, however many there are, and makes each but the first, with at most
-		// one declaration for each screen.
-		#expect(work == zip(4...6, listedPlaces).map { screens, places in 4 * screens * (places - 1) })
+		// The run asks for the ways of the place twice, however many there are, and makes each but the first, with at most one
+		// declaration for each screen.
+		#expect(work == zip(4...6, listedPlaces).map { screens, places in 2 * screens * (places - 1) })
 	}
 
 	@Test
@@ -128,6 +129,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// On the way through one screen, the screens before it are built already and those after it aren't yet, so each way
 		// tells the others' labels in another combination, and the declarations it lacks as built after another sibling.
 		var workOfApps = [Int]()
+		var workOfLibraries = [[GenerationWork.Step: Int]]()
 		var factsOfOtherWays = [Int]()
 		var moduleInfoBytes = [Int]()
 		for screens in [8, 16, 32] {
@@ -149,7 +151,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 				],
 				dependencies: ["Feature"],
 			)
-			let workOfLibrary = try await countedWork(of: [library])[.findingSeamWays, default: 0]
+			let allWorkOfLibrary = try await countedWork(of: [library])
+			workOfLibraries.append(allWorkOfLibrary)
+			let workOfLibrary = allWorkOfLibrary[.findingSeamWays, default: 0]
 			try await workOfApps.append(countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary)
 			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
@@ -160,6 +164,17 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// The app's run makes a hole of the place for each way, since each way declares `panel` in another type, but copies
 		// what a way holds of the other screens for one of them alone.
 		#expect(workOfApps.allSatisfy { $0 > 0 })
+		#expect(factsOfOtherWays.allSatisfy { $0 > 0 })
+		// The library's run looks at each screen's label on the way through each other, screens times screens, as 2.4.6's did,
+		// and hands the place on each way the screens built before it, one by one.
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = workOfLibraries.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
+		}
+		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
+		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
+		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps[2] - workOfApps[1] <= 2 * (workOfApps[1] - workOfApps[0]))
 		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
@@ -210,6 +225,32 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 			"two library types over the same layers"
 		case .leadingBackToTheFirstLayer:
 			"layers that lead back to the first"
+		}
+	}
+
+	/// The steps of the library's run that grow by more for each further layer, which end once the list of places is written
+	/// once per type (piece 3’s landing 4b).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	var stepsThatGrowFasterThanTheLayers: [GenerationWork.Step] {
+		switch self {
+		case .underTwoLibraryTypes:
+			[.comparingFormsOfSeamWays]
+		case .leadingBackToTheFirstLayer:
+			// The walk enters a type once for each set of the loop’s types that it’s building above.
+			[.namingEntriesApart, .namingSeamBuilders, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType]
+		}
+	}
+
+	/// How many times as much two further layers may add to a step that grows faster than the layers, and to the module info, as
+	/// the two layers before them.
+	var mostGrowthForTwoFurtherLayers: Double {
+		switch self {
+		case .underTwoLibraryTypes:
+			// Each layer tells the labels of the layers above it, so what is added grows with the layers.
+			1.25
+		case .leadingBackToTheFirstLayer:
+			// Two further layers lead to each place in twice as many sets of the loop’s types, over a longer way.
+			2.75
 		}
 	}
 
