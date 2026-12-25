@@ -424,7 +424,7 @@ public struct GenerationWork: Sendable {
 		/// the labels handed there and the properties on the way to it.
 		case readingLevelsRecords
 		/// Listing, in a library's file, the labels out of a place's reach that no level on the way there says
-		/// (`LevelsRecord.labelsNotSaid(of:librariesBeneath:)`): each label the signature says a way to the place declares and
+		/// (`LevelsRecord.labelsNotSaid(of:libraries:)`): each label the signature says a way to the place declares and
 		/// doesn't hand on.
 		case listingLabelsOutOfReach
 		/// Finding what the calls inside a seam call's fills hide from each fill

@@ -30,18 +30,18 @@ extension LevelsRecord {
 	/// Work: each level's members once for each time what reaches the level changes, which each label a level is handed does
 	/// at most once for each form of it, with the labels the member itself says and those in which two ways differ; and for each
 	/// place the labels it is handed and the way there.
-	/// - Parameter librariesBeneath: What the files of at least the libraries the record names (`librariesBeneath`), and of
-	///   those they name in turn, say.
+	/// - Parameter librariesBeneath: What the files of at least the libraries the record names, and of those they name in turn,
+	///   say.
 	func placesHandedToCallers(librariesBeneath: LibrariesBeneath) -> (holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum]) {
-		var reader = LevelsRecordReader(self, librariesBeneath: librariesBeneath)
+		var reader = LevelsRecordReader(self, libraries: librariesBeneath.named(by: self))
 		let holes = reader.holes()
 		return (holes, reader.scopeEnums(holding: holes))
 	}
 
 	/// `labels`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), without those that the levels on the ways to
 	/// the place, the libraries beneath and the record's own place say are out of its reach.
-	func labelsNotSaid(of labels: [String: LabelsOutOfReach], librariesBeneath: LibrariesBeneath) -> [String: LabelsOutOfReach] {
-		var reader = LevelsRecordReader(self, librariesBeneath: librariesBeneath)
+	func labelsNotSaid(of labels: [String: LabelsOutOfReach], libraries: LibrariesNamed) -> [String: LabelsOutOfReach] {
+		var reader = LevelsRecordReader(self, libraries: libraries)
 		return reader.labelsNotSaid(of: labels)
 	}
 
@@ -62,28 +62,28 @@ extension LevelsRecord {
 }
 
 /// What the files of the libraries of modules beneath say of the labels out of a place's reach, which the record of a library
-/// that calls them leaves out (`LevelsRecord.librariesBeneath`).
+/// that calls them leaves out.
 struct LibrariesBeneath: Sendable {
-	/// The labels each level of a library withholds.
-	private var labelsWithheldByLevel = [SeamSignature.ScopeEnum.Key: [String]]()
-	/// By library, the labels its record or one beneath it lists at a place it hands on, by the case of the place.
-	private var labelsListedByLibrary = [TypeDescription: [String: LevelsRecord.LabelsOutOfReach]]()
-	private var recordByLibrary = [TypeDescription: LevelsRecord]()
-
-	func holds(_ library: TypeDescription) -> Bool {
-		labelsListedByLibrary[library] != nil
+	func holds(_ library: LevelsRecord.Library) -> Bool {
+		file(of: library) != nil
 	}
 
 	/// Adds what `record`, that of `library`, says. The libraries it names are held before it.
-	mutating func add(_ record: LevelsRecord, of library: TypeDescription) {
+	mutating func add(_ record: LevelsRecord, of library: LevelsRecord.Library) {
 		var labelsListed = [String: LevelsRecord.LabelsOutOfReach]()
-		let librariesListingLabels = record.librariesBeneath.filter { labelsListedByLibrary[$0]?.isEmpty == false }
+		var labelsWithheld = [SeamSignature.ScopeEnum.Key: [String]]()
+		// What the record names and does not list is its own module's.
+		var moduleNames = Dictionary((record.librariesCalled + record.librariesBeneath).map { ($0.type, $0.moduleName) }, uniquingKeysWith: { first, _ in first })
+		let librariesListingLabels = record.librariesCalled.filter { file(of: $0)?.labelsListed.isEmpty == false }
 		// Places of one call hide the same labels, whose storage the reader of the file shares, and then share one value here.
 		var ofLastPlace: (place: LevelsRecord.Place, labels: LevelsRecord.LabelsOutOfReach)?
 		for level in record.levels {
 			GenerationWork.record(level.members.count, by: .readingLevelsRecords)
-			if !level.labelsWithheld.isEmpty {
-				labelsWithheldByLevel[level.key] = level.labelsWithheld
+			if !level.labelsWithheld.isEmpty, level.key.seamType == library.type {
+				labelsWithheld[level.key] = level.labelsWithheld
+			}
+			for type in [level.key.seamType] + level.members.compactMap(\.kind.libraryCalled) where moduleNames[type] == nil {
+				moduleNames[type] = library.moduleName
 			}
 			for member in level.members {
 				guard case let .place(place?) = member.kind, !librariesListingLabels.isEmpty || !place.labelsWithheld.isEmpty || !place.labelsReplaced.isEmpty || !place.wrappersHiddenByFields.isEmpty else { continue }
@@ -102,38 +102,83 @@ struct LibrariesBeneath: Sendable {
 				ofLastPlace = (place, labels)
 			}
 		}
-		labelsListedByLibrary[library] = labelsListed
-		recordByLibrary[library] = record
+		files[library.moduleName, default: [:]][library.type] = File(record: record, labelsWithheld: labelsWithheld, labelsListed: labelsListed, moduleNames: moduleNames)
 	}
 
-	/// The labels out of reach at the places that the builder whose root level is `key` leads to, which a caller that fills
-	/// them hides from its own places beneath the fills. A library whose places another fills in turn is read once, however
-	/// many lead to it, for the names its own file says.
-	func labelsHidden(atPlacesOf key: SeamSignature.ScopeEnum.Key) -> Set<String> {
-		var labels = Set<String>()
-		var read: Set = [key]
-		var pending = [key]
-		while let key = pending.popLast() {
-			guard let record = recordByLibrary[key.seamType] else { continue }
-			var reader = LevelsRecordReader(record, librariesBeneath: LibrariesBeneath())
-			let (ownLabels, caseKeys, filled) = reader.labelsHidden(atPlacesOf: key)
-			labels.formUnion(ownLabels)
-			for caseKey in caseKeys {
-				labels.formUnion(labelsListed(atPlaceOf: caseKey, by: [key.seamType]).withheld)
-			}
-			pending += filled.filter { read.insert($0).inserted }
+	/// The libraries `record` names, each of which is held.
+	func named(by record: LevelsRecord) -> LibrariesNamed {
+		LibrariesNamed(called: record.librariesCalled, beneath: record.librariesBeneath, files: self)
+	}
+
+	/// The libraries a record of `signature` can name in place of what their files say: those held whose levels or places the
+	/// signature's levels name, and whose files say something. A run that calls the signature's library reads the file of each
+	/// library named, so one that says nothing costs it a file for nothing. A type two modules declare that both lead to is not one of them, since a level is known by its
+	/// type's name, so the record itself says what those levels withhold.
+	/// - Parameter moduleNameOfLibrary: The module that declares a library of another module that the signature's module calls,
+	///   or `nil` for one of its own.
+	func named(by signature: SeamSignature, moduleNameOfLibrary: (TypeDescription) -> String?) -> LibrariesNamed {
+		var typesNamed = [TypeDescription]()
+		var found = Set<TypeDescription>()
+		var typesCalledByLibrary = [TypeDescription: [TypeDescription]]()
+		let keys = Set(signature.scopeEnums.map(\.key))
+		var typesFilled = Set<TypeDescription>()
+		for scopeEnum in signature.scopeEnums {
+			typesFilled.formUnion(scopeEnum.cases.compactMap { enumCase in
+				if case let .fill(innerKey, _, _, _, _) = enumCase.kind, !keys.contains(innerKey) { innerKey.seamType } else { nil }
+			})
+			let typesCalled = scopeEnum.cases.compactMap(\.kind.libraryCalled)
+			GenerationWork.record(1 + scopeEnum.cases.count, by: .readingLevelsRecords)
+			typesCalledByLibrary[scopeEnum.key.seamType, default: []] += typesCalled
+			typesNamed += ([scopeEnum.key.seamType] + typesCalled).filter { found.insert($0).inserted }
 		}
-		return labels
+		var declaringModuleByType = [TypeDescription: DeclaringModule]()
+		func add(_ module: DeclaringModule, of type: TypeDescription) {
+			declaringModuleByType[type] = declaringModuleByType[type].map { $0 == module ? $0 : .several } ?? module
+		}
+		var called = [LevelsRecord.Library]()
+		var librariesOfModule = [signature.seamType]
+		var reached = Set(librariesOfModule)
+		while let library = librariesOfModule.popLast() {
+			add(.own, of: library)
+			for type in typesCalledByLibrary[library] ?? [] where reached.insert(type).inserted {
+				if let moduleName = moduleNameOfLibrary(type) {
+					let library = LevelsRecord.Library(moduleName: moduleName, type: type)
+					called.append(library)
+					add(.other(moduleName), of: type)
+					for (type, moduleName) in file(of: library)?.moduleNames ?? [:] where found.contains(type) {
+						GenerationWork.record(1, by: .readingLevelsRecords)
+						add(.other(moduleName), of: type)
+					}
+				} else {
+					librariesOfModule.append(type)
+				}
+			}
+		}
+		func isNamed(_ library: LevelsRecord.Library) -> Bool {
+			// What a library whose places a level fills hides there follows from its levels, not from its labels alone.
+			file(of: library).map { $0.saysLabels || typesFilled.contains(library.type) } == true && declaringModuleByType[library.type] == .other(library.moduleName)
+		}
+		called = called.filter(isNamed)
+		let typesOfCalled = Set(called.map(\.type))
+		return LibrariesNamed(
+			called: called,
+			beneath: typesNamed.compactMap { type in
+				guard case let .other(moduleName) = declaringModuleByType[type] else { return nil }
+				let library = LevelsRecord.Library(moduleName: moduleName, type: type)
+				return isNamed(library) && !typesOfCalled.contains(type) ? library : nil
+			},
+			files: self,
+		)
 	}
 
-	/// The labels `level` withholds, as its own library's file says.
-	func labelsWithheld(by level: SeamSignature.ScopeEnum.Key) -> [String] {
-		labelsWithheldByLevel[level] ?? []
+	/// What the file of `library` says.
+	fileprivate func file(of library: LevelsRecord.Library) -> File? {
+		files[library.moduleName]?[library.type]
 	}
 
 	/// The labels one of `libraries` lists at the place whose case is `caseKey`.
-	func labelsListed(atPlaceOf caseKey: String, by libraries: [TypeDescription]) -> LevelsRecord.LabelsOutOfReach {
-		let listed = libraries.compactMap { labelsListedByLibrary[$0]?[caseKey] }
+	fileprivate func labelsListed(atPlaceOf caseKey: String, by libraries: [LevelsRecord.Library]) -> LevelsRecord.LabelsOutOfReach {
+		let listed = libraries.compactMap { file(of: $0)?.labelsListed[caseKey] }
 		guard var labels = listed.first else { return LevelsRecord.LabelsOutOfReach() }
 		for ofLibrary in listed.dropFirst() {
 			labels.withheld.formUnion(ofLibrary.withheld)
@@ -142,13 +187,100 @@ struct LibrariesBeneath: Sendable {
 		}
 		return labels
 	}
+
+	/// What the file of one library says.
+	fileprivate struct File {
+		let record: LevelsRecord
+		/// The labels each of the library's own levels withholds.
+		let labelsWithheld: [SeamSignature.ScopeEnum.Key: [String]]
+		/// The labels the record or one beneath it lists at a place the library hands on, by the case of the place.
+		let labelsListed: [String: LevelsRecord.LabelsOutOfReach]
+		/// The module that declares each library type the record's levels name.
+		let moduleNames: [TypeDescription: String]
+
+		var saysLabels: Bool {
+			!labelsWithheld.isEmpty || labelsListed.contains { $0.value.count > 0 }
+		}
+	}
+
+	/// By the name of the library's module, then by its type: Swift looks up each new type of key once per run, which costs
+	/// more than the second look-up.
+	private var files = [String: [TypeDescription: File]]()
+
+	/// Which module declares a library type that a signature's levels name.
+	private enum DeclaringModule: Equatable {
+		case own
+		case other(String)
+		case several
+	}
+}
+
+/// The libraries of modules beneath that one record names, with what their files say.
+struct LibrariesNamed {
+	/// None, for a record that says everything itself.
+	init() {
+		self.init(called: [], beneath: [], files: LibrariesBeneath())
+	}
+
+	fileprivate init(called: [LevelsRecord.Library], beneath: [LevelsRecord.Library], files: LibrariesBeneath) {
+		self.called = called
+		self.beneath = beneath
+		self.files = files
+		libraryByType = Dictionary((called + beneath).map { ($0.type, $0) }, uniquingKeysWith: { first, _ in first })
+	}
+
+	/// See `LevelsRecord.librariesCalled`.
+	let called: [LevelsRecord.Library]
+	/// See `LevelsRecord.librariesBeneath`.
+	let beneath: [LevelsRecord.Library]
+
+	/// The library the record means by `type`, or `nil` where the record itself says what the type's levels withhold.
+	func library(_ type: TypeDescription) -> LevelsRecord.Library? {
+		libraryByType[type]
+	}
+
+	/// The labels `level` withholds, as its own library's file says.
+	fileprivate func labelsWithheld(by level: SeamSignature.ScopeEnum.Key) -> [String] {
+		library(level.seamType).flatMap { files.file(of: $0)?.labelsWithheld[level] } ?? []
+	}
+
+	/// The labels a library that the record's own levels call lists at the place whose case is `caseKey`.
+	fileprivate func labelsListed(atPlaceOf caseKey: String) -> LevelsRecord.LabelsOutOfReach {
+		files.labelsListed(atPlaceOf: caseKey, by: called)
+	}
+
+	/// The labels out of reach at the places that the builder whose root level is `key` leads to, which a caller that fills
+	/// them hides from its own places beneath the fills. A library whose places another fills in turn is read once, however
+	/// many lead to it.
+	fileprivate func labelsHidden(atPlacesOf key: SeamSignature.ScopeEnum.Key) -> Set<String> {
+		var labels = Set<String>()
+		var levelsRead = [String: Set<SeamSignature.ScopeEnum.Key>]()
+		var pending = [library(key.seamType).map { (library: $0, key: key) }].compactMap(\.self)
+		while let level = pending.popLast() {
+			guard let record = files.file(of: level.library)?.record, levelsRead[level.library.moduleName, default: []].insert(level.key).inserted else { continue }
+			let librariesOfRecord = files.named(by: record)
+			var reader = LevelsRecordReader(record, libraries: librariesOfRecord, readsFills: false)
+			let (ownLabels, caseKeys, filled) = reader.labelsHidden(atPlacesOf: level.key)
+			labels.formUnion(ownLabels)
+			for caseKey in caseKeys {
+				labels.formUnion(files.labelsListed(atPlaceOf: caseKey, by: [level.library]).withheld)
+			}
+			pending += filled.compactMap { key in librariesOfRecord.library(key.seamType).map { (library: $0, key: key) } }
+		}
+		return labels
+	}
+
+	private let files: LibrariesBeneath
+	private let libraryByType: [TypeDescription: LevelsRecord.Library]
 }
 
 /// Reads the places a record's levels lead to (`LevelsRecord.placesHandedToCallers()`).
 private struct LevelsRecordReader {
-	init(_ record: LevelsRecord, librariesBeneath: LibrariesBeneath) {
+	/// - Parameter readsFills: Whether to read what the libraries whose places a level fills hide there. A caller that reads
+	///   those libraries itself passes `false`.
+	init(_ record: LevelsRecord, libraries: LibrariesNamed, readsFills: Bool = true) {
 		self.record = record
-		self.librariesBeneath = librariesBeneath
+		self.libraries = libraries
 		var indexByKey = [SeamSignature.ScopeEnum.Key: Int]()
 		for (index, level) in record.levels.enumerated() where indexByKey[level.key] == nil {
 			indexByKey[level.key] = index
@@ -158,7 +290,7 @@ private struct LevelsRecordReader {
 		var labelsWithheldByLevel = [Set<String>]()
 		var ofLastLevel = (own: [String](), beneath: [String](), labels: Set<String>())
 		for level in record.levels {
-			let beneath = librariesBeneath.labelsWithheld(by: level.key)
+			let beneath = libraries.labelsWithheld(by: level.key)
 			if level.labelsWithheld.isEmpty, beneath.isEmpty {
 				labelsWithheldByLevel.append([])
 			} else {
@@ -170,10 +302,10 @@ private struct LevelsRecordReader {
 		}
 		self.labelsWithheldByLevel = labelsWithheldByLevel
 		var labelsHiddenByFill = [SeamSignature.ScopeEnum.Key: Set<String>]()
-		for level in record.levels {
+		for level in record.levels where readsFills {
 			for member in level.members {
 				if case let .fill(innerKey, _, _, _, _) = member.kind, indexByKey[innerKey] == nil, labelsHiddenByFill[innerKey] == nil {
-					labelsHiddenByFill[innerKey] = librariesBeneath.labelsHidden(atPlacesOf: innerKey)
+					labelsHiddenByFill[innerKey] = libraries.labelsHidden(atPlacesOf: innerKey)
 				}
 			}
 		}
@@ -245,7 +377,8 @@ private struct LevelsRecordReader {
 	/// numbers, the cases of the places, and the root levels of the libraries whose places those levels fill without a level
 	/// of theirs in the record.
 	mutating func labelsHidden(atPlacesOf key: SeamSignature.ScopeEnum.Key) -> (labels: [String], caseKeys: [String], filled: [SeamSignature.ScopeEnum.Key]) {
-		guard let through = throughCalledLibrary(of: key) else { return ([], [], []) }
+		readCalledLibraries(of: [key])
+		guard let through = throughCalledLibraryByKey[key] else { return ([], [], []) }
 		var caseKeys = [String]()
 		var filled = [SeamSignature.ScopeEnum.Key]()
 		for reachedLevel in through.reached.levels {
@@ -267,7 +400,7 @@ private struct LevelsRecordReader {
 		return (through.forms.all.filter(\.forms.isHidden).map { labels[$0.number] }, caseKeys, filled)
 	}
 
-	/// See `LevelsRecord.labelsNotSaid(of:librariesBeneath:)`.
+	/// See `LevelsRecord.labelsNotSaid(of:libraries:)`.
 	mutating func labelsNotSaid(of labels: [String: LevelsRecord.LabelsOutOfReach]) -> [String: LevelsRecord.LabelsOutOfReach] {
 		var remaining = labels
 		let reached = reachedFromBuilders()
@@ -280,7 +413,7 @@ private struct LevelsRecordReader {
 				guard var ofPlace = remaining[caseKey] else { continue }
 				GenerationWork.record(1 + ofPlace.count, by: .listingLabelsOutOfReach)
 				let forms = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)
-				let listed = librariesBeneath.labelsListed(atPlaceOf: caseKey, by: record.librariesBeneath)
+				let listed = libraries.labelsListed(atPlaceOf: caseKey)
 				// The levels hand on what a passing-up library's own levels bind too, which the place doesn't carry: the value is
 				// there, and is not the one a fill may read.
 				ofPlace.replaced.formUnion(ofPlace.withheldWithoutField.filter { label in
@@ -298,7 +431,7 @@ private struct LevelsRecordReader {
 
 	/// The levels as a call reads them, each place's case with the sites of its `holes`, or, where the library's own tree fills
 	/// it on every way, with the site on the shortest way from its library's root level.
-	func scopeEnums(holding holes: [SeamSignature.Hole]) -> [SeamSignature.ScopeEnum] {
+	mutating func scopeEnums(holding holes: [SeamSignature.Hole]) -> [SeamSignature.ScopeEnum] {
 		var sitesByMember = [String: [SeamSignature.Hole.Site]]()
 		for hole in holes {
 			sitesByMember[hole.fillCaseKey, default: []].append(hole.site)
@@ -314,7 +447,7 @@ private struct LevelsRecordReader {
 					switch member.kind {
 					case .place:
 						let sites = sitesByMember[level.fillCaseKey(of: member)]
-						kind = .place(sites: sites ?? [siteOfFilledPlace(MemberOfLevel(level: index, member: position)) ?? SeamSignature.Hole.Site(seamType: level.key.seamType, path: [member.property])])
+						kind = .place(sites: sites ?? [siteOfFilledPlace(member: position, ofLevelAt: index) ?? SeamSignature.Hole.Site(seamType: level.key.seamType, path: [member.property])])
 					case let .nested(key, type, isIndirect):
 						kind = .nested(enumKey: key, enumType: type, isIndirect: isIndirect)
 					case let .inner(key, type, isIndirect):
@@ -629,20 +762,15 @@ private struct LevelsRecordReader {
 		let numbersHiddenOnSomeWay: [Int]
 	}
 
-	fileprivate struct MemberOfLevel: Hashable {
-		let level: Int
-		let member: Int
-	}
-
 	private let record: LevelsRecord
-	private let librariesBeneath: LibrariesBeneath
+	private let libraries: LibrariesNamed
 	private let indexByKey: [SeamSignature.ScopeEnum.Key: Int]
 	/// By the level's index: what its own record says, or that of the library beneath whose level it is.
 	private let labelsWithheldByLevel: [Set<String>]
 	/// `labelsWithheldByLevel`, as forms.
 	private let formsWithheldByLevel: [FormsByLabel]
 	/// By the root level of a library whose places a level fills, where the record holds no level of that library: what its
-	/// own file and those beneath it hide there (`LibrariesBeneath.labelsHidden(atPlacesOf:)`).
+	/// own file and those beneath it hide there (`LibrariesNamed.labelsHidden(atPlacesOf:)`).
 	private let labelsHiddenByFill: [SeamSignature.ScopeEnum.Key: Set<String>]
 	/// `labelsHiddenByFill`, as forms.
 	private let formsHiddenByFill: [SeamSignature.ScopeEnum.Key: FormsByLabel]
@@ -694,23 +822,71 @@ private struct LevelsRecordReader {
 	private var labelsReplacedAtLastPlace: (own: [String], listed: Set<String>, labels: Set<String>, sorted: [String])?
 	/// Those of the last place: places of one call share them.
 	private var labelsNotHandedAtLastPlace: LabelsNotHanded?
-	private var formsByMember = [MemberOfLevel: FormsByLabel]()
+	private var formsByMember = [Int: [Int: FormsByLabel]]()
 	/// By the number of the first label a member binds, or -1 for one that binds none, the last forms built for such a member:
 	/// many levels bind the same.
 	private var formsByFirstNumber = [Int: (labelsBoundLater: Set<String>, fields: [Field], forms: FormsByLabel)]()
 	/// What the last member whose forms were built binds and hides.
 	private var formsOfLastMember: FormsOfMember?
 	private var throughCalledLibraryByKey = [SeamSignature.ScopeEnum.Key: ThroughCalledLibrary]()
+	private var wayToNearestPlaceByKey = [SeamSignature.ScopeEnum.Key: Way]()
 	/// Where a walk of a called library's levels meets each of their places first.
-	private var filledPlaces = [MemberOfLevel: (key: SeamSignature.ScopeEnum.Key, index: Int)]()
+	private var filledPlaces = [Int: [Int: (key: SeamSignature.ScopeEnum.Key, index: Int)]]()
 
 	private mutating func reachedFromBuilders() -> ReachedLevels {
-		levelsReached(from: record.builders.enumerated().compactMap { builder, taken in
+		let openings = record.builders.enumerated().compactMap { builder, taken in
 			indexByKey[taken.enumKey].map { Opening(level: $0, isSendable: taken.enumKey.isSendable, builder: builder) }
-		})
+		}
+		readCalledLibraries(of: rootLevelsFilled(beneath: openings.map(\.level)))
+		return levelsReached(from: openings)
 	}
 
-	/// The levels `starts` lead to, `starts` first, each once for each root level of its library that leads there.
+	/// The root levels of the libraries whose places the levels beneath `levels` fill, each once, in the order a walk of the
+	/// levels meets them.
+	private func rootLevelsFilled(beneath levels: [Int]) -> [SeamSignature.ScopeEnum.Key] {
+		var filled = [SeamSignature.ScopeEnum.Key]()
+		var found = Set<SeamSignature.ScopeEnum.Key>()
+		var pending = levels
+		var reached = Set(levels)
+		var next = 0
+		while next < pending.count {
+			let level = record.levels[pending[next]]
+			next += 1
+			GenerationWork.record(level.members.count, by: .readingLevelsRecords)
+			for member in level.members {
+				if case let .fill(innerKey, _, _, _, _) = member.kind, indexByKey[innerKey] != nil, found.insert(innerKey).inserted {
+					filled.append(innerKey)
+				}
+				if let held = member.kind.levelHeld.flatMap({ indexByKey[$0] }), reached.insert(held).inserted {
+					pending.append(held)
+				}
+			}
+		}
+		return filled
+	}
+
+	/// Reads what the libraries whose root levels are `keys` hand on (`throughCalledLibraryByKey`), those whose places their
+	/// own levels fill before each. It holds the libraries it is in the midst of in a list, never on the stack of a thread,
+	/// which many libraries that each fill the next would use up.
+	private mutating func readCalledLibraries(of keys: [SeamSignature.ScopeEnum.Key]) {
+		var opened = [(key: SeamSignature.ScopeEnum.Key?, filled: ArraySlice<SeamSignature.ScopeEnum.Key>)]()
+		opened.append((nil, keys[...]))
+		while var last = opened.popLast() {
+			if let key = last.filled.popFirst() {
+				opened.append(last)
+				if throughCalledLibraryByKey[key] == nil, let level = indexByKey[key] {
+					// A call inside a fill that opens the same library again adds nothing its first opening doesn't.
+					throughCalledLibraryByKey[key] = ThroughCalledLibrary(reached: ReachedLevels(), place: nil, fieldsOnShortestWay: [], forms: FormsByLabel(labelCount: labels.count), labelsHidden: [], formsHidden: FormsByLabel(labelCount: labels.count), numbersHiddenOnSomeWay: [])
+					opened.append((key, rootLevelsFilled(beneath: [level])[...]))
+				}
+			} else if let key = last.key, let level = indexByKey[key] {
+				throughCalledLibraryByKey[key] = throughCalledLibrary(of: key, at: level)
+			}
+		}
+	}
+
+	/// The levels `starts` lead to, `starts` first, each once for each root level of its library that leads there. The
+	/// libraries whose places those levels fill are read before (`readCalledLibraries(of:)`).
 	private mutating func levelsReached(from starts: [Opening]) -> ReachedLevels {
 		var reached = ReachedLevels()
 		var indexByOpening = [Int: Int]()
@@ -736,7 +912,7 @@ private struct LevelsRecordReader {
 				guard let key = member.kind.levelHeld, let level = indexByKey[key] else { continue }
 				var forms = adding(position, ofLevelAt: opening.level, to: formsInLevel)
 				if case let .fill(innerKey, innerType, _, _, _) = member.kind {
-					if let through = throughCalledLibrary(of: innerKey) {
+					if let through = throughCalledLibraryByKey[innerKey] {
 						forms = Self.beneath(through, passingValues: innerType != nil, of: forms)
 					} else if let hidden = formsHiddenByFill[innerKey] {
 						forms = forms.beneath(hidden)
@@ -772,59 +948,48 @@ private struct LevelsRecordReader {
 		return reached
 	}
 
-	/// What a called library's levels hand on beneath the root level of `key` to its places.
-	private mutating func throughCalledLibrary(of key: SeamSignature.ScopeEnum.Key) -> ThroughCalledLibrary? {
-		if let known = throughCalledLibraryByKey[key] {
-			return known
-		} else if let level = indexByKey[key] {
-			// A call inside a fill that opens the same library again adds nothing its first opening doesn't.
-			throughCalledLibraryByKey[key] = ThroughCalledLibrary(reached: ReachedLevels(), place: nil, fieldsOnShortestWay: [], forms: FormsByLabel(labelCount: labels.count), labelsHidden: [], formsHidden: FormsByLabel(labelCount: labels.count), numbersHiddenOnSomeWay: [])
-			let reached = levelsReached(from: [Opening(level: level, isSendable: key.isSendable, builder: 0)])
-			var nearest: (index: Int, member: Int)?
-			var forms: FormsByLabel?
-			for (index, reachedLevel) in reached.levels.enumerated() {
-				let formsInLevel = withholding(labelsOfLevelAt: reachedLevel.opening.level, from: reachedLevel.forms)
-				GenerationWork.record(record.levels[reachedLevel.opening.level].members.count, by: .readingLevelsRecords)
-				for (position, member) in record.levels[reachedLevel.opening.level].members.enumerated() {
-					guard case .place = member.kind else { continue }
-					var formsOfPlace = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)
-					formsOfPlace.bindDeferredFieldsInFill(ofPlaceHandedUp: record.levels[reachedLevel.opening.level].key.seamType != key.seamType)
-					nearest = nearest ?? (index, position)
-					if forms?.formUnion(formsOfPlace) == nil {
-						forms = formsOfPlace
-					}
-					let memberOfLevel = MemberOfLevel(level: reachedLevel.opening.level, member: position)
-					if filledPlaces[memberOfLevel] == nil {
-						filledPlaces[memberOfLevel] = (key, index)
-					}
+	/// What a called library's levels hand on beneath `level`, the root level of `key`, to its places.
+	private mutating func throughCalledLibrary(of key: SeamSignature.ScopeEnum.Key, at level: Int) -> ThroughCalledLibrary {
+		let reached = levelsReached(from: [Opening(level: level, isSendable: key.isSendable, builder: 0)])
+		var nearest: (index: Int, member: Int)?
+		var forms: FormsByLabel?
+		for (index, reachedLevel) in reached.levels.enumerated() {
+			let formsInLevel = withholding(labelsOfLevelAt: reachedLevel.opening.level, from: reachedLevel.forms)
+			GenerationWork.record(record.levels[reachedLevel.opening.level].members.count, by: .readingLevelsRecords)
+			for (position, member) in record.levels[reachedLevel.opening.level].members.enumerated() {
+				guard case .place = member.kind else { continue }
+				var formsOfPlace = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)
+				formsOfPlace.bindDeferredFieldsInFill(ofPlaceHandedUp: record.levels[reachedLevel.opening.level].key.seamType != key.seamType)
+				nearest = nearest ?? (index, position)
+				if forms?.formUnion(formsOfPlace) == nil {
+					forms = formsOfPlace
+				}
+				if filledPlaces[reachedLevel.opening.level]?[position] == nil {
+					filledPlaces[reachedLevel.opening.level, default: [:]][position] = (key, index)
 				}
 			}
-			// A fill binds a value of the called library's parameter from that library's level: the value is no parameter of the
-			// library whose tree fills the place.
-			var formsForFills = FormsByLabel(labelCount: labels.count)
-			for (number, var ofLabel) in forms?.all ?? [] {
-				ofLabel.fields = ofLabel.fields.map { $0.boundFromParameter(false) }
-				formsForFills[number] = ofLabel
-			}
-			let hidden = formsForFills.all.filter(\.forms.isHidden)
-			let numbersHidden = hidden.filter(\.forms.fields.isEmpty).map(\.number)
-			let through = ThroughCalledLibrary(
-				reached: reached,
-				place: nearest,
-				fieldsOnShortestWay: nearest.map { nearest in
-					let isHandedUp = record.levels[reached.levels[nearest.index].opening.level].key.seamType != key.seamType
-					return fieldsOnShortestWay(toMember: nearest.member, ofLevelAt: nearest.index, in: reached).compactMap { $0.boundInFill(ofPlaceHandedUp: isHandedUp)?.boundFromParameter(false) }
-				} ?? [],
-				forms: formsForFills,
-				labelsHidden: Set(numbersHidden.map { labels[$0] }),
-				formsHidden: FormsByLabel(numbersHidden.map { ($0, .hidden) }, labelCount: labels.count),
-				numbersHiddenOnSomeWay: hidden.filter { !$0.forms.fields.isEmpty }.map(\.number),
-			)
-			throughCalledLibraryByKey[key] = through
-			return through
-		} else {
-			return nil
 		}
+		// A fill binds a value of the called library's parameter from that library's level: the value is no parameter of the
+		// library whose tree fills the place.
+		var formsForFills = FormsByLabel(labelCount: labels.count)
+		for (number, var ofLabel) in forms?.all ?? [] {
+			ofLabel.fields = ofLabel.fields.map { $0.boundFromParameter(false) }
+			formsForFills[number] = ofLabel
+		}
+		let hidden = formsForFills.all.filter(\.forms.isHidden)
+		let numbersHidden = hidden.filter(\.forms.fields.isEmpty).map(\.number)
+		return ThroughCalledLibrary(
+			reached: reached,
+			place: nearest,
+			fieldsOnShortestWay: nearest.map { nearest in
+				let isHandedUp = record.levels[reached.levels[nearest.index].opening.level].key.seamType != key.seamType
+				return fieldsOnShortestWay(toMember: nearest.member, ofLevelAt: nearest.index, in: reached).compactMap { $0.boundInFill(ofPlaceHandedUp: isHandedUp)?.boundFromParameter(false) }
+			} ?? [],
+			forms: formsForFills,
+			labelsHidden: Set(numbersHidden.map { labels[$0] }),
+			formsHidden: FormsByLabel(numbersHidden.map { ($0, .hidden) }, labelCount: labels.count),
+			numbersHiddenOnSomeWay: hidden.filter { !$0.forms.fields.isEmpty }.map(\.number),
+		)
 	}
 
 	/// `forms` for the members of the level at `index` of the record, without the labels the level withholds.
@@ -840,8 +1005,7 @@ private struct LevelsRecordReader {
 	/// What the member at `position` of the level at `index` of the record binds and hides, worked out once, so that ways
 	/// which lead through it share it.
 	private mutating func formsBound(byMemberAt position: Int, ofLevelAt index: Int) -> FormsByLabel {
-		let member = MemberOfLevel(level: index, member: position)
-		if let known = formsByMember[member] {
+		if let known = formsByMember[index]?[position] {
 			return known
 		} else {
 			let values = record.levels[index].members[position].values
@@ -865,7 +1029,7 @@ private struct LevelsRecordReader {
 				formsByFirstNumber[firstNumber] = (labelsBoundLater, fields, forms)
 				formsOfLastMember = FormsOfMember(numbersHidden: numbersHidden, fields: fields, forms: forms)
 			}
-			formsByMember[member] = forms
+			formsByMember[index, default: [:]][position] = forms
 			return forms
 		}
 	}
@@ -923,11 +1087,11 @@ private struct LevelsRecordReader {
 
 	/// The site of a place that the library's own tree fills on every way, on the shortest way from the root level of the
 	/// library that holds it.
-	private func siteOfFilledPlace(_ place: MemberOfLevel) -> SeamSignature.Hole.Site? {
-		guard let (key, index) = filledPlaces[place], let through = throughCalledLibraryByKey[key] else { return nil }
+	private mutating func siteOfFilledPlace(member position: Int, ofLevelAt level: Int) -> SeamSignature.Hole.Site? {
+		guard let (key, index) = filledPlaces[level]?[position], let through = throughCalledLibraryByKey[key] else { return nil }
 		return SeamSignature.Hole.Site(
-			seamType: record.levels[place.level].key.seamType,
-			path: way(toMember: place.member, ofLevelAt: index, in: through.reached).declaredPath.map(\.property),
+			seamType: record.levels[level].key.seamType,
+			path: way(toMember: position, ofLevelAt: index, in: through.reached).declaredPath.map(\.property),
 		)
 	}
 
@@ -947,8 +1111,47 @@ private struct LevelsRecordReader {
 		var firstLibrary: TypeDescription?
 	}
 
+	/// The way to the nearest place of the called library whose root level is `key`, worked out once, after those of the
+	/// libraries that fills on it lead through.
+	private mutating func wayToNearestPlace(of key: SeamSignature.ScopeEnum.Key) -> Way? {
+		var pending = [key]
+		var opened = Set<SeamSignature.ScopeEnum.Key>()
+		while let last = pending.last {
+			if wayToNearestPlaceByKey[last] == nil, let through = throughCalledLibraryByKey[last], let place = through.place {
+				if opened.insert(last).inserted {
+					pending += fills(onWayToMember: place.member, ofLevelAt: place.index, in: through.reached).filter { wayToNearestPlaceByKey[$0] == nil && !opened.contains($0) }
+					continue
+				}
+				wayToNearestPlaceByKey[last] = way(toMember: place.member, ofLevelAt: place.index, in: through.reached, throughFills: wayToNearestPlaceByKey)
+			}
+			pending.removeLast()
+		}
+		return wayToNearestPlaceByKey[key]
+	}
+
+	/// The root levels of the libraries whose places the shortest way to a member fills.
+	private func fills(onWayToMember position: Int, ofLevelAt index: Int, in reached: ReachedLevels) -> [SeamSignature.ScopeEnum.Key] {
+		var fills = [SeamSignature.ScopeEnum.Key]()
+		var step: (index: Int, member: Int)? = (index, position)
+		while let current = step {
+			if case let .fill(innerKey, _, _, _, _) = record.levels[reached.levels[current.index].opening.level].members[current.member].kind {
+				fills.append(innerKey)
+			}
+			step = reached.levels[current.index].parent
+		}
+		return fills
+	}
+
 	/// The shortest way to the member at `position` of the level at `index` of `reached`.
-	private func way(toMember position: Int, ofLevelAt index: Int, in reached: ReachedLevels) -> Way {
+	private mutating func way(toMember position: Int, ofLevelAt index: Int, in reached: ReachedLevels) -> Way {
+		let fills = fills(onWayToMember: position, ofLevelAt: index, in: reached)
+		let wayThroughFill = Dictionary(fills.compactMap { key in wayToNearestPlace(of: key).map { (key, $0) } }, uniquingKeysWith: { first, _ in first })
+		return way(toMember: position, ofLevelAt: index, in: reached, throughFills: wayThroughFill)
+	}
+
+	/// The shortest way, where `wayThroughFill` holds the way to the nearest place of each library that a fill on it leads
+	/// through.
+	private func way(toMember position: Int, ofLevelAt index: Int, in reached: ReachedLevels, throughFills wayThroughFill: [SeamSignature.ScopeEnum.Key: Way]) -> Way {
 		var steps = [(index: Int, member: Int)]()
 		var step: (index: Int, member: Int)? = (index, position)
 		while let current = step {
@@ -979,8 +1182,7 @@ private struct LevelsRecordReader {
 				way.route.append(member.routeStep)
 				way.append(level: indexByKey[innerKey].map { record.levels[$0] }, builtBy: nil)
 				way.stack = []
-				if let through = throughCalledLibraryByKey[innerKey], let place = through.place {
-					let inner = self.way(toMember: place.member, ofLevelAt: place.index, in: through.reached)
+				if let inner = wayThroughFill[innerKey] {
 					way.declaredPath += inner.passedUpRoute + inner.declaredPath
 					way.typesToOwner += inner.typesToOwner
 					way.stack = inner.stack
@@ -1001,7 +1203,7 @@ private struct LevelsRecordReader {
 		let caseKey = level.fillCaseKey(of: member)
 		let fields = fieldsOnShortestWay(toMember: position, ofLevelAt: index, in: reached)
 		let forms = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel).all
-		let labelsListed = librariesBeneath.labelsListed(atPlaceOf: caseKey, by: record.librariesBeneath)
+		let labelsListed = libraries.labelsListed(atPlaceOf: caseKey)
 		let labelsReplaced: (own: [String], listed: Set<String>, labels: Set<String>, sorted: [String])
 		if let labelsReplacedAtLastPlace, labelsReplacedAtLastPlace.own == place.labelsReplaced, labelsReplacedAtLastPlace.listed == labelsListed.replaced {
 			labelsReplaced = labelsReplacedAtLastPlace
@@ -1162,11 +1364,29 @@ extension LevelsRecord.Member {
 	}
 }
 
+extension SeamSignature.ScopeEnum.Case.Kind {
+	/// The library the case calls, or whose places it fills.
+	fileprivate var libraryCalled: TypeDescription? {
+		switch self {
+		case .place, .nested: nil
+		case let .inner(key, _, _), let .fill(key, _, _, _, _): key.seamType
+		}
+	}
+}
+
 extension LevelsRecord.Kind {
 	fileprivate var isFill: Bool {
 		switch self {
 		case .place, .nested, .inner: false
 		case .fill: true
+		}
+	}
+
+	/// The library the member calls, or whose places it fills.
+	fileprivate var libraryCalled: TypeDescription? {
+		switch self {
+		case .place, .nested: nil
+		case let .inner(level, _, _), let .fill(level, _, _, _, _): level.seamType
 		}
 	}
 

@@ -25,12 +25,13 @@ extension LevelsRecord {
 	/// one at each case of its levels.
 	///
 	/// Every level's cases carry the property they are for: this module made them, or read them from another file.
-	/// - Parameter librariesBeneath: What the files of the libraries of modules beneath say, as a run that reads the record
-	///   finds them too. It is left out of the record.
-	init(of signature: SeamSignature, librariesBeneath: LibrariesBeneath) {
+	/// - Parameter libraries: The libraries of modules beneath that the record names. What their files say, a run that reads the
+	///   record finds there too, and it is left out of the record.
+	init(of signature: SeamSignature, libraries: LibrariesNamed) {
 		var places = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		var moduleNames = [TypeDescription: String]()
-		var takingTypes = [LoopParameter: TypeDescription]()
+		// The parameters of each type's builder function that a loop passes on.
+		var parametersByTakingType = [TypeDescription: Set<Property>]()
 		var labelsNotHanded = [String: LabelsNotHanded]()
 		for hole in signature.holes {
 			places[hole.site] = hole
@@ -40,7 +41,7 @@ extension LevelsRecord {
 			}
 			for field in hole.fieldsOfEveryWay {
 				if let takingType = field.parameterTakingType {
-					takingTypes[LoopParameter(takingType: takingType, property: field.property)] = takingType
+					parametersByTakingType[takingType, default: []].insert(field.property)
 				}
 			}
 		}
@@ -51,7 +52,7 @@ extension LevelsRecord {
 		let record = Self(
 			builders: signature.builders,
 			levels: signature.scopeEnums.map { scopeEnum in
-				let labelsWithheld = !librariesBeneath.holds(scopeEnum.key.seamType) ? labelsWithheldByType[scopeEnum.key.describedType ?? scopeEnum.key.seamType] ?? [] : []
+				let labelsWithheld = libraries.library(scopeEnum.key.seamType) == nil ? labelsWithheldByType[scopeEnum.key.describedType ?? scopeEnum.key.seamType] ?? [] : []
 				let type = scopeEnum.key.describedType ?? scopeEnum.key.seamType
 				return Level(
 					key: scopeEnum.key,
@@ -75,7 +76,7 @@ extension LevelsRecord {
 								SeamSignature.ScopeEnum.Values(
 									typeName: values.typeName,
 									fields: values.fields.map { field in
-										takingTypes[LoopParameter(takingType: type, property: field.property)].map(field.taken(byFunctionOf:)) ?? field
+										parametersByTakingType[type]?.contains(field.property) == true ? field.taken(byFunctionOf: type) : field
 									},
 									labelsBoundLater: values.labelsBoundLater,
 								)
@@ -85,33 +86,19 @@ extension LevelsRecord {
 					},
 				)
 			},
-			librariesBeneath: Self.librariesCalled(byLevelsOf: signature, in: librariesBeneath),
+			librariesCalled: libraries.called,
+			librariesBeneath: libraries.beneath,
 		)
-		self = record.listing(labelsNotHanded, besidesThoseOf: librariesBeneath)
-	}
-
-	/// The libraries of `librariesBeneath` that a level of another library of `signature` calls, each once, in the order
-	/// the levels first call them.
-	private static func librariesCalled(byLevelsOf signature: SeamSignature, in librariesBeneath: LibrariesBeneath) -> [TypeDescription] {
-		var found = Set<TypeDescription>()
-		return signature.scopeEnums.filter { !librariesBeneath.holds($0.key.seamType) }.flatMap { scopeEnum in
-			scopeEnum.cases.compactMap { enumCase in
-				switch enumCase.kind {
-				case .place, .nested: nil
-				case let .inner(enumKey, _, _): enumKey.seamType
-				case let .fill(innerKey, _, _, _, _): innerKey.seamType
-				}
-			}
-		}.filter { librariesBeneath.holds($0) && found.insert($0).inserted }
+		self = record.listing(labelsNotHanded, besidesThoseOf: libraries)
 	}
 
 	/// The record with the labels of `labelsNotHanded`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), that
 	/// neither a level on a way to the place nor a library beneath says, listed at the place.
-	private func listing(_ labelsNotHanded: [String: LabelsNotHanded], besidesThoseOf librariesBeneath: LibrariesBeneath) -> Self {
+	private func listing(_ labelsNotHanded: [String: LabelsNotHanded], besidesThoseOf libraries: LibrariesNamed) -> Self {
 		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
 			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: Set()) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
-			librariesBeneath: librariesBeneath,
+			libraries: libraries,
 		)
 		return Self(
 			builders: builders,
@@ -136,7 +123,8 @@ extension LevelsRecord {
 					},
 				)
 			},
-			librariesBeneath: self.librariesBeneath,
+			librariesCalled: librariesCalled,
+			librariesBeneath: librariesBeneath,
 		)
 	}
 
@@ -182,12 +170,6 @@ extension LevelsRecord {
 			}
 		}
 	}
-
-	/// A parameter of a type's builder function that a loop passes on.
-	private struct LoopParameter: Hashable {
-		let takingType: TypeDescription
-		let property: Property
-	}
 }
 
 extension SeamSignature {
@@ -208,12 +190,14 @@ extension SeamSignature {
 
 	/// What a module info file holds of the signature's builders.
 	public var levelsRecord: LevelsRecord {
-		recordInFile ?? LevelsRecord(of: self, librariesBeneath: LibrariesBeneath())
+		recordInFile ?? LevelsRecord(of: self, libraries: LibrariesNamed())
 	}
 
 	/// The signature with the record its module's file holds, which leaves out what the files of
 	/// the libraries of modules beneath say.
-	func recorded(librariesBeneath: LibrariesBeneath) -> Self {
+	/// - Parameter moduleNameOfLibrary: The module that declares a library of another module that the signature's module calls,
+	///   or `nil` for one of its own.
+	func recorded(librariesBeneath: LibrariesBeneath, moduleNameOfLibrary: (TypeDescription) -> String?) -> Self {
 		Self(
 			seamType: seamType,
 			parameters: parameters,
@@ -225,12 +209,12 @@ extension SeamSignature {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			places: places,
 			caseIndexByHole: caseIndexByHole,
-			recordInFile: LevelsRecord(of: self, librariesBeneath: librariesBeneath),
+			recordInFile: LevelsRecord(of: self, libraries: librariesBeneath.named(by: self, moduleNameOfLibrary: moduleNameOfLibrary)),
 		)
 	}
 
 	/// The signature with the places and levels its record holds, read together with `librariesBeneath`, which holds every
-	/// library that the record names (`LevelsRecord.librariesBeneath`).
+	/// library that the record names.
 	func reading(librariesBeneath: LibrariesBeneath) -> Self {
 		let record = levelsRecord
 		let (holes, scopeEnums) = record.placesHandedToCallers(librariesBeneath: librariesBeneath)

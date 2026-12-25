@@ -30,6 +30,7 @@ extension LevelsRecord: BinarySchemaMember {
 			fields: [
 				BinaryLayoutField("builders", \.builders),
 				BinaryLayoutField("levels", \.levels),
+				BinaryLayoutField("librariesCalled", \.librariesCalled),
 				BinaryLayoutField("librariesBeneath", \.librariesBeneath),
 			],
 			unwrittenProperties: [],
@@ -37,13 +38,35 @@ extension LevelsRecord: BinarySchemaMember {
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
-		try self.init(builders: reader.read(), levels: reader.read(), librariesBeneath: reader.read())
+		try self.init(builders: reader.read(), levels: reader.read(), librariesCalled: reader.read(), librariesBeneath: reader.read())
 	}
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(builders)
 		writer.write(levels)
+		writer.write(librariesCalled)
 		writer.write(librariesBeneath)
+	}
+}
+
+extension LevelsRecord.Library: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("moduleName", \.moduleName),
+				BinaryLayoutField("type", \.type),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(moduleName: reader.read(), type: reader.read())
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(moduleName)
+		writer.write(type)
 	}
 }
 

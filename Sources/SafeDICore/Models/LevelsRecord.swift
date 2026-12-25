@@ -22,8 +22,8 @@
 /// (`StoredPublicMockPlan`) takes: the builders, the levels they open, and the members of each level, each member once,
 /// however many ways through the type's tree lead to it.
 ///
-/// What a library of a module beneath keeps out of a place's reach it doesn't repeat: it names the libraries it calls
-/// (`librariesBeneath`), and a reader takes those labels from what their own files say. So a file holds the labels of its
+/// What a library of a module beneath keeps out of a place's reach it doesn't repeat: it names the libraries whose
+/// files say it (`librariesCalled`, `librariesBeneath`), and a reader takes those labels from there. So a file holds the labels of its
 /// own module's ways alone, however many libraries stand on one another.
 ///
 /// It holds no way to a place, and of a declaration that a level does not hand on its label alone. A module that reads it to
@@ -32,9 +32,10 @@
 ///
 /// It carries diagnostic payload, where each value and place is declared, so it is not `Equatable`.
 public struct LevelsRecord: Codable, Sendable {
-	public init(builders: [SeamSignature.Builder], levels: [Level], librariesBeneath: [TypeDescription]) {
+	public init(builders: [SeamSignature.Builder], levels: [Level], librariesCalled: [Library], librariesBeneath: [Library]) {
 		self.builders = builders
 		self.levels = levels
+		self.librariesCalled = librariesCalled
 		self.librariesBeneath = librariesBeneath
 	}
 
@@ -42,9 +43,24 @@ public struct LevelsRecord: Codable, Sendable {
 	public let builders: [SeamSignature.Builder]
 	/// Every level the builders reach: the type's own, then those of the libraries it calls, each once.
 	public let levels: [Level]
-	/// The libraries of modules beneath that the library's own levels call and whose places' labels out of reach only their
-	/// own signatures say, in the order the levels first call them.
-	public let librariesBeneath: [TypeDescription]
+	/// The libraries of modules beneath that the library's own levels call, or those of the libraries of its module they call,
+	/// in the order each library's levels first call them. A label out of reach at a place they pass up is said by their own files alone.
+	public let librariesCalled: [Library]
+	/// The other libraries of modules beneath whose levels, or whose places a level fills, `levels` names, in its order. What
+	/// their levels withhold is said by their own files alone.
+	public let librariesBeneath: [Library]
+
+	/// A library of another module. Two modules a run reads may each declare a type of one name, where the module that calls
+	/// one of them sees only that one, so a record says whose it means.
+	public struct Library: Codable, Equatable, Sendable {
+		public init(moduleName: String, type: TypeDescription) {
+			self.moduleName = moduleName
+			self.type = type
+		}
+
+		public let moduleName: String
+		public let type: TypeDescription
+	}
 
 	/// A level: the type a builder is handed, or a type nested in one, with one member for each property that leads to a place.
 	public struct Level: Codable, Sendable {

@@ -108,8 +108,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
 		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
 		// screen. The library lists it once. An app that reports no error about the place reads it from the library's file and
-		// searches for none of its ways.
-		var work = [Int]()
+		// searches for none of its ways, and what it reads there is the same however many sets there are.
+		var searches = [Int]()
+		var reading = [Int]()
 		var listedPlaces = [Int]()
 		for screens in 4...6 {
 			let names = (0..<screens).map { "Screen\($0)" }
@@ -129,15 +130,20 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 				],
 				dependencies: ["Feature"],
 			)
-			let workOfLibrary = try await countedWork(of: [library])[.findingSeamWays, default: 0]
-			let workOfApp = try await countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary
+			let workOfLibrary = try await countedWork(of: [library])
+			let workOfBoth = try await countedWork(of: [library, app])
+			func workOfApp(_ step: GenerationWork.Step) -> Int {
+				workOfBoth[step, default: 0] - workOfLibrary[step, default: 0]
+			}
 			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
 			listedPlaces.append(signature.holes.count)
-			work.append(workOfApp)
+			searches.append(workOfApp(.findingSeamWays) + workOfApp(.findingPlaceWays))
+			reading.append(workOfApp(.readingLevelsRecords))
 		}
 		#expect(listedPlaces == [1, 1, 1])
-		#expect(work == [0, 0, 0])
+		#expect(searches == [0, 0, 0])
+		#expect(reading == [179, 347, 603])
 	}
 
 	// MARK: Private

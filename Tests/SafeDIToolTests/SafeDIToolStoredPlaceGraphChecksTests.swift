@@ -88,6 +88,7 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 						members: [],
 					)
 				},
+				librariesCalled: [],
 				librariesBeneath: [],
 			)
 			return StoredSeamSignature(seamType: seamType, signature: SeamSignature(seamType: seamType, parameters: [], tiers: [.public], noTierParameters: [], levelsRecord: record, typesDeclaredEscaping: []))

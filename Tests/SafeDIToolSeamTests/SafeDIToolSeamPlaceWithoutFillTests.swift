@@ -228,6 +228,7 @@ struct SafeDIToolSeamPlaceWithoutFillTests: ~Copyable {
 							},
 						)
 					},
+					librariesCalled: signature.levelsRecord.librariesCalled,
 					librariesBeneath: signature.levelsRecord.librariesBeneath,
 				),
 				typesDeclaredEscaping: signature.typesDeclaredEscaping,

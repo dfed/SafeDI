@@ -502,10 +502,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `Outer`'s fill of `Model`'s place has N places, each filled by a type that reads `onRefresh`. Reading `Inner`'s levels
 		// again for each place made it grow with N².
 		var steps = [Int]()
+		var stepsReadingFiles = [Int]()
 		for count in [4, 8, 16, 32] {
-			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo))
+			let modules = Self.placesReadingInnerRoutes(count: count)
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: modules, under: .moduleInfo))
+			try await stepsReadingFiles.append(Self.work(in: .readingLevelsRecords, ofModules: modules, under: .moduleInfo))
 		}
 		#expect(steps == [26, 34, 50, 82])
+		#expect(stepsReadingFiles == [574, 1_104, 2_596, 7_308])
 	}
 
 	@Test
@@ -515,10 +519,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// k pages above a label's each lead to it, so N² / 2 pairs of a level and a label are read, each a fixed number of
 		// times (2N² + 10N + 8 steps).
 		var steps = [Int]()
+		var stepsReadingFiles = [Int]()
 		for count in [4, 8, 16, 32] {
-			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true), under: .moduleInfo))
+			let modules = Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true)
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: modules, under: .moduleInfo))
+			try await stepsReadingFiles.append(Self.work(in: .readingLevelsRecords, ofModules: modules, under: .moduleInfo))
 		}
 		#expect(steps == [80, 216, 680, 2_376])
+		#expect(stepsReadingFiles == [634, 1_272, 3_076, 8_796])
 	}
 
 	@Test
@@ -528,10 +536,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// routes to its place, which only the fill of that place reads. Asking every seam's levels for every label made it
 		// grow with N².
 		var steps = [Int]()
+		var stepsReadingFiles = [Int]()
 		for count in [4, 8, 16, 32] {
-			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.innerSeamsWithALabelEach(count: count), under: .moduleInfo))
+			let modules = Self.innerSeamsWithALabelEach(count: count)
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: modules, under: .moduleInfo))
+			try await stepsReadingFiles.append(Self.work(in: .readingLevelsRecords, ofModules: modules, under: .moduleInfo))
 		}
 		#expect(steps == [80, 160, 320, 640])
+		#expect(stepsReadingFiles == [1_234, 2_574, 5_372, 11_156])
 	}
 
 	@Test(arguments: [true, false])

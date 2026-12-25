@@ -46,7 +46,7 @@ struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
 	mutating func generate_findsWaysInProportionToTheLibrary_whenAnErrorNamesItsPlaces(places: LayeredPlaces) async throws {
 		var counts = [Int]()
 		for size in places.sizes {
-			try await counts.append(stepsFound(in: places.modules(size: size)))
+			try await counts.append(stepsFound(in: places.modules(size: size), whoseErrorBegins: places.errorBegins))
 		}
 
 		#expect(counts[0] > 0)
@@ -77,7 +77,7 @@ struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
 				],
 			)
-			try await counts.append(stepsFound(in: modules, by: .readingFillTrees))
+			try await counts.append(stepsFound(in: modules, by: .readingFillTrees, whoseErrorBegins: "Dependency cycle: `Panel` -> `any Api` -> `Step0x0` -> `Panel`."))
 		}
 
 		#expect(counts[0] > 0)
@@ -88,10 +88,10 @@ struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The steps `step` counts in a run of `modules`, whose `App` fails: the properties the walks of the library’s ways read
-	/// where none is given.
+	/// The steps `step` counts in a run of `modules`, whose `App` fails with an error whose text begins with `beginning`: the
+	/// properties the walks of the library’s ways read where none is given.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func stepsFound(in modules: [ModuleFixture], by step: GenerationWork.Step = .findingPlaceWays) async throws -> Int {
+	private mutating func stepsFound(in modules: [ModuleFixture], by step: GenerationWork.Step = .findingPlaceWays, whoseErrorBegins beginning: String) async throws -> Int {
 		let work = GenerationWorkCount(of: [step])
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -103,6 +103,10 @@ struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
 			Issue.record("The app’s run found no error.")
 		} catch let error as SafeDIToolMultiModuleTestError {
 			#expect(error.moduleName == "App")
+			let description = String(describing: error)
+			let text = description.range(of: ": error: ").map { description[$0.upperBound...] } ?? description[...]
+			let beginsAsExpected = text.hasPrefix(beginning)
+			#expect(beginsAsExpected, "\(text.prefix(200))")
 		}
 		return work.elementCount
 	}
@@ -137,6 +141,16 @@ enum LayeredPlaces: CaseIterable {
 			[24, 48, 72]
 		case .onePlaceClosingACycleOnNoParentOfALoop:
 			[48, 72, 96]
+		}
+	}
+
+	/// How the text of the first error the app’s run reports begins.
+	var errorBegins: String {
+		switch self {
+		case .onePlaceUnfilled, .everyPlaceUnfilled, .onePlaceBuiltByEveryTypeOfAChain:
+			"No @Instantiable type or extension that module `App` can see fulfills `Api`"
+		case .onePlaceClosingACycle, .everyPlaceClosingACycle, .onePlaceClosingACycleOnEveryParent, .onePlaceClosingACycleOnEveryParentOfALoop, .onePlaceClosingACycleOnNoParentOfALoop:
+			"SafeDI cannot fill the builder for"
 		}
 	}
 

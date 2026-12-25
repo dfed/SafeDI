@@ -95,6 +95,182 @@ struct SafeDIToolLibraryRecordReadingTests: ~Copyable {
 		#expect(labelsOfLast == Array(repeating: ["libraryTypeNext"], count: 3))
 	}
 
+	/// `Panel` of `Left`, which the app reads, and the `package` `Panel` of `Right`, which only `Shell` can see, are two types:
+	/// `Shell`’s file names `Right`’s, and the app reads that one for `Shell` and `Left`’s for its own `Sidebar`.
+	@Test(arguments: ["Left", "Sidecar"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsTheLibraryTheCallerMeans_whenAModuleTheAppReadsDeclaresALibraryOfTheSameName(moduleOfOtherPanel: String) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: [
+					"""
+					public protocol Gadget: AnyObject, Sendable {}
+					""",
+					"""
+					public protocol Icon: AnyObject, Sendable {}
+					""",
+					"""
+					public protocol Part: AnyObject, Sendable {}
+					""",
+					"""
+					@Instantiable
+					public final class Token: Instantiable, @unchecked Sendable {
+					    public init() {}
+					}
+					""",
+				]),
+				ModuleFixture(name: "Right", packageName: "Shop", swiftFileContent: [
+					"""
+					import Library
+
+					@Instantiable
+					public final class GadgetHolder: Instantiable, @unchecked Sendable {
+					    public init(gadget: any Gadget) {
+					        self.gadget = gadget
+					    }
+					    @Instantiated public let gadget: any Gadget
+					}
+					""",
+					"""
+					import Library
+
+					@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Part.self])
+					package final class Panel: Instantiable, Part, @unchecked Sendable {
+					    package init(token: Token, holderBuilder: SendableInstantiator<GadgetHolder>) {
+					        self.token = token
+					        self.holderBuilder = holderBuilder
+					    }
+					    @Instantiated package let token: Token
+					    @Instantiated package let holderBuilder: SendableInstantiator<GadgetHolder>
+					}
+					""",
+				], dependencies: ["Library"]),
+				ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: [
+					"""
+					import Library
+
+					@Instantiable
+					public final class IconHolder: Instantiable, @unchecked Sendable {
+					    public init(icon: any Icon) {
+					        self.icon = icon
+					    }
+					    @Instantiated public let icon: any Icon
+					}
+					""",
+					"""
+					import Library
+
+					@Instantiable(fulfillingAdditionalTypes: [Gadget.self])
+					public final class LiveGadget: Instantiable, Gadget, @unchecked Sendable {
+					    public init(iconHolderBuilder: SendableInstantiator<IconHolder>) {
+					        self.iconHolderBuilder = iconHolderBuilder
+					    }
+					    @Instantiated public let iconHolderBuilder: SendableInstantiator<IconHolder>
+					}
+					""",
+					"""
+					import Library
+					import Right
+
+					@Instantiable(generateDependencyTree: true)
+					public final class Shell: Instantiable, @unchecked Sendable {
+					    public init(panel: any Part) {
+					        self.panel = panel
+					    }
+					    @Instantiated(fulfilledByType: "Panel") public let panel: any Part
+					}
+					""",
+				], dependencies: ["Library", "Right"]),
+				ModuleFixture(name: moduleOfOtherPanel, packageName: "App", swiftFileContent: [
+					"""
+					@Instantiable(generateDependencyTree: true)
+					public final class Panel: Instantiable, @unchecked Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Sidebar: Instantiable, @unchecked Sendable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+					    @Instantiated public let panel: Panel
+					}
+					""",
+				]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+					"""
+					import Library
+
+					@Instantiable(fulfillingAdditionalTypes: [Icon.self])
+					public final class LiveIcon: Instantiable, Icon, @unchecked Sendable {
+					    public init(token: Token) {
+					        self.token = token
+					    }
+					    @Received public let token: Token
+					}
+					""",
+					"""
+					import Library
+					import \(moduleOfOtherPanel)
+					import Middle
+
+					@Instantiable(generateDependencyTree: true)
+					public final class Home: Instantiable, @unchecked Sendable {
+					    public init(token: Token, sidebar: Sidebar, shell: Shell) {
+					        self.token = token
+					        self.sidebar = sidebar
+					        self.shell = shell
+					    }
+					    @Instantiated public let token: Token
+					    @Instantiated public let sidebar: Sidebar
+					    @Instantiated public let shell: Shell
+					}
+					""",
+				], dependencies: ["Library", "Middle", moduleOfOtherPanel]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		let imports = ["Library", "Middle", "Right", moduleOfOtherPanel].sorted().map { "#if canImport(\($0))\nimport \($0)\n#endif" }.joined(separator: "\n")
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		\(generatedFileHeader)\(imports)
+
+		extension Home {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_IconSendableCarrier<__safeDI_Built>: Sendable {
+		        public let shell_Sendable: Shell.SafeDISendableScope_Icon.__safeDI_Builder<__safeDI_Built>
+
+		        public init(shell_Sendable: Shell.SafeDISendableScope_Icon.__safeDI_Builder<__safeDI_Built>) {
+		            self.shell_Sendable = shell_Sendable
+		        }
+		    }
+
+		    // SafeDI counts `Icon` as `public`: no module it reads declares it narrower. If `Icon` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_iconSendableBuilder: __safeDI_IconSendableCarrier<any Icon>) {
+		        let token = Token()
+		        @inline(never) func __safeDI_sidebar() -> Sidebar {
+		            let panel = Panel()
+		            return Sidebar(panel: panel)
+		        }
+		        let sidebar: Sidebar = __safeDI_sidebar()
+		        @inline(never) func __safeDI_shell(up: Shell.SafeDISendableScope_Icon.__safeDI_Builder<any Icon>) -> Shell {
+		            _ = Shell.__safeDI_Shell_748AD0222C299A75.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Shell(__safeDI_iconSendableBuilder: up)
+		        }
+		        let shell: Shell = __safeDI_shell(up: __safeDI_iconSendableBuilder.shell_Sendable)
+		        self.init(token: token, sidebar: sidebar, shell: shell)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_9450B6CF250B9C31 {}
+		}
+		"""])
+	}
+
 	/// `Left` and `Right` each say in their files that `Panel`’s one place can’t have a value of theirs, and `Middle`’s names
 	/// both.
 	@Test(arguments: ["Left", "Right"])
@@ -248,6 +424,26 @@ struct SafeDIToolLibraryRecordReadingTests: ~Copyable {
 		"""])
 	}
 
+	/// Each library fills the place of the one before it, as `librariesEachFillingThePlaceOfTheNext(_:)` writes them in
+	/// source, whose modules would take minutes to generate at this depth. The record holds the levels the last one’s file
+	/// holds: its own two, then those of the libraries beneath, whose places are filled on every way.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func placesHandedToCallers_findsPlaceOfLastLibrary_whenMoreLibrariesFillEachOtherThanSmallStackRecursesFor() async throws {
+		let libraryCount = 400
+		let record = Self.recordOfLibrariesEachFillingThePlaceOfTheNext(libraryCount)
+
+		let (holes, scopeEnums) = await withStack(kilobytes: 256) {
+			record.placesHandedToCallers(librariesBeneath: LibrariesBeneath())
+		}
+
+		let hole = try #require(holes.first)
+		#expect(holes.count == 1)
+		#expect(hole.site.seamType == .simple(name: "LibraryType\(libraryCount - 1)"))
+		#expect(hole.site.path.map(\.label) == (1..<libraryCount).reversed().map { "libraryType\($0 - 1)" } + (0..<libraryCount).map { "place\($0)" })
+		#expect(scopeEnums.map(\.key) == record.levels.map(\.key))
+	}
+
 	// MARK: Private
 
 	/// `fixture`, a type that fulfills `protocolName` too.
@@ -279,5 +475,75 @@ struct SafeDIToolLibraryRecordReadingTests: ~Copyable {
 				dependencies: (0..<index).map { "Library\($0)" },
 			)
 		}
+	}
+
+	/// What the file of the last of `count` libraries holds of its levels, where each builds the one beneath it and fills that
+	/// one’s place with a type that has a place of its own.
+	private static func recordOfLibrariesEachFillingThePlaceOfTheNext(_ count: Int) -> LevelsRecord {
+		func rootKey(_ index: Int) -> SeamSignature.ScopeEnum.Key {
+			.init(seamType: .simple(name: "LibraryType\(index)"), holeType: .init(instantiatedType: .simple(name: "Place\(index)"), builtType: .simple(name: "Place\(index)")), isSendable: false)
+		}
+		func fillKey(_ index: Int) -> SeamSignature.ScopeEnum.Key {
+			.init(seamType: rootKey(index).seamType, holeType: rootKey(index).holeType, isSendable: false, describedType: .simple(name: "Fill\(index)"))
+		}
+		func placeMember(_ index: Int, ownerTypeName: String) -> LevelsRecord.Member {
+			let property = Property(label: "place\(index)", typeDescription: .any(.simple(name: "Place\(index)")))
+			// Only the last library’s place is open: the libraries above fill the others on every way.
+			let place = index == count - 1 ? LevelsRecord.Place(
+				ownerType: .simple(name: ownerTypeName),
+				property: property,
+				instantiatedType: .simple(name: "Place\(index)"),
+				declarationLocation: nil,
+				erasedToConcreteExistential: false,
+				declaringModuleNames: ["Library\(index)"],
+				libraryModule: ModuleIdentity(moduleName: "Library\(index)", packageName: "Shop"),
+				tierAccess: .public,
+				accessCause: nil,
+				labelsWithheld: [],
+				labelsReplaced: [],
+				wrappersHiddenByFields: [],
+			) : nil
+			return LevelsRecord.Member(name: property.label, property: property, kind: .place(place), values: nil, memberValuesTypeName: nil)
+		}
+		func level(_ key: SeamSignature.ScopeEnum.Key, ofLibraryAt index: Int, named typeName: String, rootTypeName: String?, member: LevelsRecord.Member) -> LevelsRecord.Level {
+			LevelsRecord.Level(key: key, moduleName: "Library\(index)", typeName: typeName, rootTypeName: rootTypeName, builderLabel: "placeBuilder", takesValuesPositionally: false, labelsWithheld: [], members: [member])
+		}
+		let levels = (0..<count).reversed().flatMap { index in
+			let typeName = "SafeDIScope_Place\(index)"
+			if index == 0 {
+				return [level(rootKey(0), ofLibraryAt: 0, named: typeName, rootTypeName: nil, member: placeMember(0, ownerTypeName: "LibraryType0"))]
+			} else {
+				let library = Property(label: "libraryType\(index - 1)", typeDescription: rootKey(index - 1).seamType)
+				let fill = LevelsRecord.Member(
+					name: "\(library.label)_placeBuilder",
+					property: library,
+					kind: .fill(
+						innerLevel: rootKey(index - 1),
+						innerLevelType: .nested(name: "SafeDIScope_Place\(index - 1)", parentType: rootKey(index - 1).seamType, generics: []),
+						level: fillKey(index),
+						levelType: .nested(name: "Fill\(index)_Scope", parentType: .simple(name: typeName), generics: []),
+						isIndirect: false,
+					),
+					values: nil,
+					memberValuesTypeName: nil,
+				)
+				return [
+					level(rootKey(index), ofLibraryAt: index, named: typeName, rootTypeName: nil, member: fill),
+					level(fillKey(index), ofLibraryAt: index, named: "Fill\(index)_Scope", rootTypeName: typeName, member: placeMember(index, ownerTypeName: "Fill\(index)")),
+				]
+			}
+		}
+		let builder = SeamSignature.Builder(
+			enumKey: rootKey(count - 1),
+			label: "placeBuilder",
+			internalName: "__safeDI_placeBuilder",
+			parameterType: .simple(name: "PlaceBuilder"),
+			readableParameterType: .simple(name: "PlaceBuilder"),
+			takesBuilderStruct: true,
+			tierAccess: .public,
+			accessCause: nil,
+			narrowingInnerSeam: nil,
+		)
+		return LevelsRecord(builders: [builder], levels: levels, librariesCalled: [], librariesBeneath: [])
 	}
 }

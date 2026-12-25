@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -3359,16 +3359,15 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesEachPassedUpPlaceApartFromSeamsOwnPlaces_whenThreeSeamsEachPassUpThePlacesOfTheOthers() async throws {
-		// Every place of the ring is a `service` property, so each place a seam passes up from another seam of the ring is
-		// labeled `serviceBuilder` by the seam that declares it, the label of the one builder the seam's own three places
-		// share. Each seam names its labels apart in one list, its own places' first: a colliding label takes a suffix from
-		// its place's types or site path, then `_` until it is free, in the order the seam's tree presents the places.
+	mutating func generate_writesEachPassedUpPlaceUnderTheBuilderItsOwnSeamTakes_whenThreeSeamsEachPassUpThePlacesOfTheOthers() async throws {
+		// Every place of the ring is a `service` property, which the seam that declares it takes as `serviceBuilder`, the one
+		// builder of its own three places. The file writes that label at each place a seam passes up, since a caller that
+		// cannot fill the place names the builder of the seam that declares it.
 		let labels = try await passedUpLabelsBySeam(of: Self.threeSeamRing)
 		#expect(labels == [
-			"S0 builds [serviceBuilder, serviceBuilder, serviceBuilder], passes up [S1.service: serviceBuilder_p1Builder_, S2.service: serviceBuilder_p2Builder_, S2.service: serviceBuilder_p0Builder_, S2.service: serviceBuilder_p1Builder__, S1.service: serviceBuilder_p2Builder__, S1.service: serviceBuilder_p0Builder__]",
-			"S1 builds [serviceBuilder, serviceBuilder, serviceBuilder], passes up [S2.service: serviceBuilder_p2Builder_, S0.service: serviceBuilder_p0Builder_, S0.service: serviceBuilder_p1Builder_, S0.service: serviceBuilder_p2Builder__, S2.service: serviceBuilder_p0Builder__, S2.service: serviceBuilder_p1Builder__]",
-			"S2 builds [serviceBuilder, serviceBuilder, serviceBuilder], passes up [S0.service: serviceBuilder_p0Builder_, S1.service: serviceBuilder_p1Builder_, S1.service: serviceBuilder_p2Builder_, S1.service: serviceBuilder_p0Builder__, S0.service: serviceBuilder_p1Builder__, S0.service: serviceBuilder_p2Builder__]",
+			"S0 builds [serviceBuilder, serviceBuilder, serviceBuilder], passes up [S1.service: serviceBuilder, S1.service: serviceBuilder, S1.service: serviceBuilder, S2.service: serviceBuilder, S2.service: serviceBuilder, S2.service: serviceBuilder]",
+			"S1 builds [serviceBuilder, serviceBuilder, serviceBuilder], passes up [S2.service: serviceBuilder, S2.service: serviceBuilder, S2.service: serviceBuilder, S0.service: serviceBuilder, S0.service: serviceBuilder, S0.service: serviceBuilder]",
+			"S2 builds [serviceBuilder, serviceBuilder, serviceBuilder], passes up [S0.service: serviceBuilder, S0.service: serviceBuilder, S0.service: serviceBuilder, S1.service: serviceBuilder, S1.service: serviceBuilder, S1.service: serviceBuilder]",
 		])
 	}
 
@@ -3426,8 +3425,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesBuilderTheDeclaringSeamTakes_whenChainOfSeamsPassesUpTwoPlacesOfOneType() async throws {
 		// `A` calls `B`, which holds a place `service: any Service` and calls `C`, which holds one too. `A` passes up both
-		// places, whose labels collide there and are named apart, but `B` and `C` each take theirs as `serviceBuilder`, which
-		// the error names: no generated initializer takes the label `A` gives either place.
+		// places, and `B` and `C` each take theirs as `serviceBuilder`, which the file writes and the error names.
 		let feature = [
 			Self.service,
 			Self.type("A", seam: true, ["@Instantiated public let b: B"]),
@@ -3436,8 +3434,8 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		]
 		let labels = try await passedUpLabelsBySeam(of: feature)
 		#expect(labels == [
-			"A builds [], passes up [B.service: serviceBuilder_B, C.service: serviceBuilder_C]",
-			"B builds [serviceBuilder], passes up [C.service: serviceBuilder_C]",
+			"A builds [], passes up [B.service: serviceBuilder, C.service: serviceBuilder]",
+			"B builds [serviceBuilder], passes up [C.service: serviceBuilder]",
 			"C builds [serviceBuilder], passes up []",
 		])
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -3474,8 +3472,8 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func passedUpLabelsBySeam(of feature: [String]) async throws -> [String] {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: [Self.modules(feature: feature, app: [])[0]], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		return try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo).map { stored in
-			let holes = stored.signature?.holes ?? []
+		return try #require(output.modules["Feature"]?.moduleInfoFile).seamSignatures.decoded.map { stored in
+			let holes = stored.signature?.reading(librariesBeneath: LibrariesBeneath()).holes ?? []
 			let ownLabels = holes.filter { $0.innerSeamType == nil }.map(\.builderLabel)
 			let passedUpLabels = holes.filter { $0.innerSeamType != nil }.map { "\($0.scopeSeamType.asSource).\($0.property.label): \($0.builderLabel)" }
 			return "\(stored.seamType.asSource) builds [\(ownLabels.joined(separator: ", "))], passes up [\(passedUpLabels.joined(separator: ", "))]"

@@ -2242,14 +2242,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
 					waysByLibrary[library] = ways
 					let way = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: ways, isSearched: wayByCloser.count < SeamPlaceWays.mostSearchedClosedWays)
-					wayByCloser[closer] = way
+					// An answer of `nil` is held too: it was searched for, and counts among those that were.
+					wayByCloser[closer] = .some(way)
 					return way
 				}
 			}
 
 			private let placeWays: SeamPlaceWays
 			private var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
-			private var wayByCloser = [Closer: SeamPlaceWays.ClosedWay]()
+			private var wayByCloser = [Closer: SeamPlaceWays.ClosedWay?]()
 		}
 
 		/// The kind's name, which orders findings that tie on every location, and which tests count findings by.

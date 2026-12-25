@@ -103,7 +103,7 @@ enum BinaryFile {
 	/// (``BinaryWriter/writeDifference(of:in:)``). Version 5 lists each place of a library once, with what its other ways
 	/// hold, where version 4 listed it once for each way. Version 6 holds of a library's builders their levels alone, each
 	/// with its members once (`LevelsRecord`), and a module that calls the library works its places out from them.
-	static let formatVersion: UInt16 = 6
+	static let formatVersion: UInt16 = 7
 
 	/// Every struct and enum a file holds.
 	static var schemaMembers: [any BinarySchemaMember.Type] {
@@ -157,6 +157,7 @@ enum BinaryFile {
 			StoredPublicMockPlan.Receiver.self,
 			SeamSignature.self,
 			LevelsRecord.self,
+			LevelsRecord.Library.self,
 			LevelsRecord.Level.self,
 			LevelsRecord.Member.self,
 			LevelsRecord.Kind.self,
@@ -221,7 +222,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0xFF2E76483506B671
+	static let schemaFingerprint: UInt64 = 0xD45ADE3655EC2D2F
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.
