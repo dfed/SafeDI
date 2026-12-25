@@ -48,6 +48,7 @@ struct SafeDIToolLibraryHandedTwoBuildersTests: ~Copyable {
 		let hallBuilder = "@Instantiated public let hallBuilder: SendableInstantiator<Hall>"
 		let lampBuilder = "@Instantiated public let lampBuilder: Instantiator<Lamp>"
 		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+			"#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)",
 			"public protocol Shading: AnyObject {}",
 			seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ["@Instantiated public let shade: any Shading"]),
 			seamFixtureType(named: "Room", isFinalClass: true, declarations: lampComesFirst ? [lampBuilder, hallBuilder] : [hallBuilder, lampBuilder]),
