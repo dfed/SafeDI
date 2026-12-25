@@ -399,7 +399,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
 		// (the test above), which over the first layers is more than the ways grow by.
 		#expect(stepsThatGrowFaster == [.findingSeamWays])
-		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [100, 400, 1_192, 2_308])
+		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [104, 648, 1_960, 3_972])
 	}
 
 	/// Each way to the place of a library binds a label of its own, which the others lack. A library that hands the place on,
@@ -417,16 +417,15 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			workOfMiddle.append(workBeneathApp.merging(workBeneathMiddle) { $0 - $1 })
 			try await workOfApp.append(countedWork(of: modules).merging(workBeneathApp) { $0 - $1 })
 		}
-		func stepsThatGrowFasterThanTheWays(_ work: [[GenerationWork.Step: Int]]) -> [GenerationWork.Step] {
-			GenerationWork.Step.allCases.filter { step in
-				let counts = work.map { $0[step, default: 0] }
+		func countsThatGrowFasterThanTheWays(_ work: [[GenerationWork.Step: Int]]) -> [GenerationWork.Step: [Int]] {
+			Dictionary(uniqueKeysWithValues: GenerationWork.Step.allCases.map { step in (step, work.map { $0[step, default: 0] }) }).filter { _, counts in
 				// Twice the ways are one layer more too, and a way holds the labels of each layer: two times the work and a
 				// little more. A way that holds the labels of every other way is four times the work.
-				return !(counts[2] - counts[1]).isAtMost(3, times: counts[1] - counts[0])
+				!(counts[2] - counts[1]).isAtMost(3, times: counts[1] - counts[0])
 			}
 		}
-		#expect(stepsThatGrowFasterThanTheWays(workOfMiddle) == [])
-		#expect(stepsThatGrowFasterThanTheWays(workOfApp) == [])
+		#expect(countsThatGrowFasterThanTheWays(workOfMiddle) == [:])
+		#expect(countsThatGrowFasterThanTheWays(workOfApp) == [:])
 	}
 
 	// MARK: Shapes

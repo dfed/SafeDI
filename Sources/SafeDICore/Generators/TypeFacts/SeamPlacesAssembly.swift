@@ -114,10 +114,37 @@ extension SeamPlacesDrafts {
 		}
 
 		struct ListKey: Hashable {
+			init(builtType: TypeDescription?, declarations: [SeamSignature.Places.Declaration], opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?, pathSegment: [Property]) {
+				self.builtType = builtType
+				self.declarations = declarations
+				self.opensSendableFunction = opensSendableFunction
+				self.pathSegment = pathSegment
+				// A list can hold hundreds of declarations, and the table hashes a key again whenever it grows. So a key is hashed
+				// once, by what tells the lists of one library apart, and `==` compares the rest.
+				var hasher = Hasher()
+				hasher.combine(builtType)
+				for declaration in declarations {
+					hasher.combine(declaration.field.property.label)
+					hasher.combine(declaration.isBoundBeforeNextProperty)
+					hasher.combine(declaration.builtAfter?.label)
+					hasher.combine(declaration.reason)
+				}
+				for property in pathSegment {
+					hasher.combine(property.label)
+				}
+				hashOfContents = hasher.finalize()
+			}
+
 			let builtType: TypeDescription?
 			let declarations: [SeamSignature.Places.Declaration]
 			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
 			let pathSegment: [Property]
+
+			func hash(into hasher: inout Hasher) {
+				hasher.combine(hashOfContents)
+			}
+
+			private let hashOfContents: Int
 		}
 		/// What decides a level's list besides its variant, whose built type and declarations are its own.
 		struct VariantListKey: Hashable {
@@ -243,7 +270,8 @@ extension SeamPlacesDrafts {
 					buildability: nil,
 				))
 			}
-			let uncarriedOnSomeRoute = Set(waysToldAnew.flatMap { way in
+			// Of one way alone, no field is a declaration that way lacks.
+			let uncarriedOnSomeRoute: Set<String> = waysToldAnew.count == 1 ? [] : Set(waysToldAnew.flatMap { way in
 				let fieldLabels = Set(way.fields.map(\.property.label))
 				return way.uncarriedDeclarations.map(\.property.label).filter { !fieldLabels.contains($0) }
 			})

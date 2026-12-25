@@ -596,7 +596,15 @@ struct SeamSiteWalk {
 			}
 			var contexts = [FillContext]()
 			var declaredBeneath = Set<String>()
-			for (position, step) in route.enumerated().reversed() {
+			// What the scopes above the outermost fill declare is beneath no fill.
+			let outermostFill = route.firstIndex { step in
+				if case .fill = step.kind {
+					true
+				} else {
+					false
+				}
+			} ?? route.endIndex
+			for (position, step) in route.enumerated().dropFirst(outermostFill).reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
 					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeysByStep[position], hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
