@@ -1720,7 +1720,7 @@ extension DependencyTreeGenerator {
 		let declarations = typeFacts.declarations(of: rootScopes)
 		return try ModuleBodies(
 			bodies: TypeBodies(of: declarations, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
-			fillJudgeWorld: declarations.fillJudgeWorld,
+			fillJudgeWorld: declarations.fillJudgeWorld.readingLibraryTypes(from: typeDescriptionToFulfillingInstantiableMap),
 			rootDeclarations: declarations.roots,
 			rootScopes: rootScopes,
 		)
