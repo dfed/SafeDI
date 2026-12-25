@@ -512,8 +512,8 @@ struct TypeBodies: Sendable {
 	/// level that the called module hands on: no closure in place of such a call can be handed a function over the fill
 	/// (`NodeRecords.overrideFillKeys(of:…)`). What a place offers and its fill takes nothing of doesn't matter. A place
 	/// that the mock publishes itself doesn't either where the fill is `@Sendable`. A fill that leads back to the call takes
-	/// what it reads of the call's caller as a parameter, which differs from round to round, so it is no function over the
-	/// place alone.
+	/// what its types read of the call's caller as a parameter, which differs from round to round, so it is no function over
+	/// the place alone. What only calls of public mocks beneath the fill read is no parameter of it.
 	///
 	/// The work grows with the calls of the bodies and what the fills of the calls take.
 	private mutating func leaveOutClosuresInPlaceOfCallsMissingValues() {
@@ -556,7 +556,7 @@ struct TypeBodies: Sendable {
 						return parameters[field.label] == field.typeDescription
 					case let .row(row):
 						// A builder for a place that the mock publishes is the same in every round.
-						return !leadsBackToCall || values[Int(level.rows[Int(row)].value)].level != nil
+						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingInType) || values[Int(level.rows[Int(row)].value)].level != nil
 					case .nothing:
 						return true
 					case let .level(use):
@@ -1688,7 +1688,14 @@ struct TypeBodies: Sendable {
 		/// Answers the read `read` of the body `index`.
 		func answer(read: Int, in index: Int) {
 			let made = bodies[index].reads[read]
-			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided || instantiatesUnbuilt(made, in: bodies[index], forMockGeneration: forMockGeneration) ? .declaring : [.receiving, .receivingOutsideFills], spelledAs: made.spelling, in: index)
+			let readers: TypeBody.Readers = if made.isUnprovided || instantiatesUnbuilt(made, in: bodies[index], forMockGeneration: forMockGeneration) {
+				.declaring
+			} else if forMockGeneration, case .type = bodies[index].kind {
+				[.receiving, .receivingOutsideFills, .receivingInType]
+			} else {
+				[.receiving, .receivingOutsideFills]
+			}
+			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: readers, spelledAs: made.spelling, in: index)
 			bodies[index].reads[read].answer = answer
 			bodies[index].reads[read].form = form
 		}
