@@ -443,6 +443,10 @@ public struct GenerationWork: Sendable {
 		/// the declarations on its path it hands its children.
 		case findingDeclarationsHiddenByReenteringCalls
 		/// Resolving what the module that declares a public mock sees (`SeamResolution.ForeignPublicMock.visibleDeclarations`),
+		/// Listing the declarations a fill of a place can't be handed
+		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
+		/// each way that tells it anew.
+		case listingLabelsOutOfReach
 		/// which reads every declaration of that module and of each module it depends on directly: each resolution counts
 		/// one. A walk of the places built inline resolved it again at each scope beneath the public mock, so a mock root
 		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves

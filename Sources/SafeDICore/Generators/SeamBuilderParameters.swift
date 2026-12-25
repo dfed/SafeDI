@@ -581,7 +581,7 @@ extension DependencyTreeGenerator {
 		var passedUpHoles = [PassedUpHole]()
 		let ownSites = Set(ownSitePaths.map { SeamSignature.Hole.Site(seamType: seamType, path: $0) })
 		var takenSites = ownSites
-		// Of each site, what the calls add on each of the ways its hole stands for (`SeamSignature.Hole.ways`): a declaration
+		// Of each site, what the calls add on each of the ways its hole stands for (`SeamSignature.Hole.waysToldAnew`): a declaration
 		// one way leaves uncarried is none of another way that holds its label.
 		var additionsBySite = [SeamSignature.Hole.Site: [SiteAdditions]]()
 		// Many calls build one seam, and hand up its places alike, so what each place holds is worked out once.
@@ -700,9 +700,9 @@ extension DependencyTreeGenerator {
 						let labelsOfCalledSeam = Set(way.cycleReentryDeclarations.map(\.property.label))
 						passedUpHole.cycleReentryDeclarations += additions.cycleReentryDeclarations.filter { !labelsOfCalledSeam.contains($0.property.label) }
 					}
-					return passedUpHole
+					return (hole: passedUpHole, labelsTold: presentedWay.labelsTold)
 				}
-				return (innerSeamType, typesToCall, route, SeamSignature.Hole.joining(holeOfEachWay) ?? hole, declaringSeamLabel)
+				return (innerSeamType, typesToCall, route, SeamSignature.Hole.joining(telling: holeOfEachWay) ?? hole, declaringSeamLabel)
 			},
 			ownSiteAdditions,
 		)
@@ -809,22 +809,37 @@ extension DependencyTreeGenerator {
 	private struct PresentedPlace {
 		init(_ hole: SeamSignature.Hole) {
 			place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
-			ways = hole.ways.map(Way.init)
+			var ways = [Way]()
+			var fieldLabels = Set<String>()
+			for (hole, labelsTold) in hole.waysToldAnew {
+				let labelsOfFields = Set(hole.fields.map(\.property.label))
+				if let labelsTold {
+					// Of a label it tells nothing of, the way holds what the first does.
+					ways.append(Way(hole, labelsTold: labelsTold, fieldLabels: fieldLabels.subtracting(labelsTold).union(labelsOfFields)))
+				} else {
+					fieldLabels = labelsOfFields
+					ways.append(Way(hole, labelsTold: nil, fieldLabels: labelsOfFields))
+				}
+			}
+			self.ways = ways
 		}
 
 		let place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
 		let ways: [Way]
 
-		/// The hole of one of the ways the place's hole stands for (`SeamSignature.Hole.ways`).
+		/// The hole of one of the ways the place's hole stands for, with the labels it tells of
+		/// (`SeamSignature.Hole.waysToldAnew`), and the labels of every field the place carries on it.
 		struct Way {
-			init(_ hole: SeamSignature.Hole) {
+			init(_ hole: SeamSignature.Hole, labelsTold: Set<String>?, fieldLabels: Set<String>) {
 				self.hole = hole
-				fieldLabels = Set(hole.fields.map(\.property.label))
+				self.labelsTold = labelsTold
+				self.fieldLabels = fieldLabels
 				reenteringCallDeclarations = ReenteringList(hole.reenteringCallDeclarations.map(Reentering.init))
 				reenteringPlaceFields = ReenteringList(hole.reenteringPlaceFields.map(Reentering.init))
 			}
 
 			let hole: SeamSignature.Hole
+			let labelsTold: Set<String>?
 			let fieldLabels: Set<String>
 			let reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>
 			let reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>
