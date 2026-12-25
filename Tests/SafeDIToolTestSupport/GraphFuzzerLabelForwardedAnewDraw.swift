@@ -124,17 +124,6 @@ enum GraphFuzzerLabelForwardedAnewDraw {
 			guest.isSendable
 		}
 
-		/// Whether the tool refuses the graph: `LiveGuest` would read another round's `pass`, and a type of the app
-		/// declares one on the way. The tool that hands `guest` the round's `pass` accepts the graph.
-		var isRefused: Bool {
-			switch declaring {
-			case .nobody:
-				false
-			case .host, .desk:
-				isTheFixShape
-			}
-		}
-
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
 			"S\(seed)_"
