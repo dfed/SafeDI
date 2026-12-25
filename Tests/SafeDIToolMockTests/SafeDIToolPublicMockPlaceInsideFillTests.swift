@@ -1064,7 +1064,8 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			TODO \(fixtures["App"]!["Keeper.swift"])
+			\(fixtures["App"]!["Keeper.swift"]):10:5: error: `Keeper` receives `editorBuilder: Instantiator<Editor>`, which SafeDI hands the builder for `Editor`’s `keeper: any Keeping` (`keeper` of `keepingBuilder`) only as `editorBuilder: Instantiator<Editor>?`, since `Outer`’s tree receives it only if available. Declare `@Received let editorBuilder: Instantiator<Editor>` on `Outer`, or receive it on `Keeper` with `@Received(onlyIfAvailable: true) let editorBuilder: Instantiator<Editor>?`.
+			note: `Outer` receives `editorBuilder: Instantiator<Editor>?` here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -1094,10 +1095,299 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 				),
 			],
 			expectedMiddle: """
-			TODO
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Outer {
+			    nonisolated public enum SafeDIMockScope_Keeping {
+			        nonisolated public struct pageBuilder_Values: Sendable {}
+
+			        nonisolated public struct editorBuilder_Values {}
+
+			        nonisolated public enum Editor_Scope {
+			            nonisolated public struct pageBuilder_Values: Sendable {}
+
+			            nonisolated public struct keeper_Values {
+			                public let editorBuilder: Instantiator<Editor>?
+			                public let pageBuilder: Instantiator<Page>
+			            }
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let pageBuilder: (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>
+			                public let keeper: (keeper_Values) -> __safeDI_Built
+
+			                public init(pageBuilder: @escaping (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>, keeper: @escaping (keeper_Values) -> __safeDI_Built) {
+			                    self.pageBuilder = pageBuilder
+			                    self.keeper = keeper
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, keeper: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let pageBuilder: (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>
+			            public let editorBuilder: (editorBuilder_Values) -> SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(pageBuilder: @escaping (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>, editorBuilder: @escaping (editorBuilder_Values) -> SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.pageBuilder = pageBuilder
+			                self.editorBuilder = editorBuilder
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, editorBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            editorBuilder: __safeDI_Middle_Editor_MockConfiguration = .init(),
+			            pageBuilder: Page.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                editorBuilder: editorBuilder,
+			                pageBuilder: pageBuilder
+			            )
+			        }
+
+			        public var editorBuilder: __safeDI_Middle_Editor_MockConfiguration { __safeDI_storage.editorBuilder }
+			        public var pageBuilder: Page.SafeDIOverrides { __safeDI_storage.pageBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                editorBuilder: __safeDI_Middle_Editor_MockConfiguration,
+			                pageBuilder: Page.SafeDIOverrides
+			            ) {
+			                self.editorBuilder = editorBuilder
+			                self.pageBuilder = pageBuilder
+			            }
+
+			            let editorBuilder: __safeDI_Middle_Editor_MockConfiguration
+			            let pageBuilder: Page.SafeDIOverrides
+			        }
+			    }
+
+			    public static func mock(
+			        keepingBuilder: @escaping () -> any Keeping,
+			        editorBuilder: Instantiator<Editor>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        Outer.__safeDI_mock(keepingBuilder: .init(__safeDI_noScope: keepingBuilder), editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        keepingBuilder __safeDI_keepingBuilder: Outer.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping>,
+			        editorBuilder: Instantiator<Editor>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        func __safeDI_pageBuilder(editorBuilder: Instantiator<Editor>?, up: Page.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping>, safeDIOverrides: Page.SafeDIOverrides) -> Page {
+			            _ = Page.__safeDI_Page_mock_A4D1AC3015D06468.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Page.__safeDI_mock(keepingBuilder: up, editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        func __safeDI_editorBuilder(editorBuilder: Instantiator<Editor>?, up: SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping>, safeDIOverrides: __safeDI_Middle_Editor_MockConfiguration) -> Editor {
+			            let up_pageBuilder = up.pageBuilder(SafeDIMockScope_Keeping.Editor_Scope.pageBuilder_Values())
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(editorBuilder: editorBuilder, up: up_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			            }
+			            let keeper: any Keeping = up.keeper(SafeDIMockScope_Keeping.Editor_Scope.keeper_Values(editorBuilder: editorBuilder, pageBuilder: pageBuilder))
+			            return Editor.__safeDI_init(pageBuilder: pageBuilder, keeper: keeper, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let __safeDI_keepingBuilder_editorBuilder = __safeDI_keepingBuilder.editorBuilder(SafeDIMockScope_Keeping.editorBuilder_Values())
+			        func __safeDI_make_editorBuilder() -> Instantiator<Editor> {
+			            if let editorBuilder { editorBuilder } else { Instantiator<Editor> {
+			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), up: __safeDI_keepingBuilder_editorBuilder, safeDIOverrides: safeDIOverrides.editorBuilder)
+			            } }
+			        }
+			        let editorBuilder = __safeDI_make_editorBuilder()
+			        let __safeDI_keepingBuilder_pageBuilder = __safeDI_keepingBuilder.pageBuilder(SafeDIMockScope_Keeping.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(editorBuilder: editorBuilder, up: __safeDI_keepingBuilder_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			        }
+			        return Outer(pageBuilder: pageBuilder)
+			    }
+			}
+
+			extension Outer {
+			    public enum __safeDI_Outer_mock_F365412E46AC7166 {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Editor` is constructed within the public mock trees of module `Middle`.
+			nonisolated public struct __safeDI_Middle_Editor_MockConfiguration {
+			    public init(
+			        pageBuilder: Page.SafeDIOverrides = .init(),
+			        _ safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            pageBuilder: pageBuilder,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var pageBuilder: Page.SafeDIOverrides { __safeDI_storage.pageBuilder }
+			    /// Overrides how `Editor` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            pageBuilder: Page.SafeDIOverrides,
+			            safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			        ) {
+			            self.pageBuilder = pageBuilder
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let pageBuilder: Page.SafeDIOverrides
+			        let safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			    }
+			}
+
+			extension Editor {
+			    static func __safeDI_init(pageBuilder: Instantiator<Page>, keeper: any Keeping, safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?) -> Editor {
+			        if let safeDIBuilder { safeDIBuilder(pageBuilder, keeper) } else { Editor(pageBuilder: pageBuilder, keeper: keeper) }
+			    }
+			}
+			#endif
 			""",
 			expectedApp: """
-			TODO
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            editorBuilder: Editor.SafeDIMockConfiguration = .init(),
+			            outer: Outer.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                editorBuilder: editorBuilder,
+			                outer: outer
+			            )
+			        }
+
+			        var editorBuilder: Editor.SafeDIMockConfiguration { __safeDI_storage.editorBuilder }
+			        var outer: Outer.SafeDIOverrides { __safeDI_storage.outer }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                editorBuilder: Editor.SafeDIMockConfiguration,
+			                outer: Outer.SafeDIOverrides
+			            ) {
+			                self.editorBuilder = editorBuilder
+			                self.outer = outer
+			            }
+
+			            let editorBuilder: Editor.SafeDIMockConfiguration
+			            let outer: Outer.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        keepingBuilder: (() -> any Keeping)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_pageBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: Page.SafeDIOverrides) -> Page {
+			            _ = Page.__safeDI_Page_mock_A4D1AC3015D06468.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Page.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder(), editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        func __safeDI_keepingBuilder() -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping> {
+			            .init(editorBuilder: { _ in __safeDI_editorBuilder_() })
+			        }
+			        func __safeDI_editorBuilder_() -> Page.SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping> {
+			            .init(keeper: { values in Keeper(editorBuilder: values.editorBuilder) })
+			        }
+			        func __safeDI_editorBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			            }
+			            let keeper: any Keeping = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(editorBuilder) } else { Keeper(editorBuilder: editorBuilder) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(pageBuilder, keeper) } else { Editor(pageBuilder: pageBuilder, keeper: keeper) }
+			        }
+			        func __safeDI_make_editorBuilder() -> Instantiator<Editor>? {
+			            Instantiator<Editor> {
+			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), safeDIOverrides: safeDIOverrides.editorBuilder)
+			            }
+			        }
+			        let editorBuilder = __safeDI_make_editorBuilder()
+			        func __safeDI_keepingBuilder_() -> Outer.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping> {
+			            .init(pageBuilder: { _ in __safeDI_keepingBuilder() }, editorBuilder: { _ in __safeDI_editorBuilder_3() })
+			        }
+			        func __safeDI_editorBuilder_3() -> Outer.SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping> {
+			            .init(pageBuilder: { _ in __safeDI_keepingBuilder() }, keeper: { values in Keeper(editorBuilder: values.editorBuilder) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_F365412E46AC7166.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder_(), editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
+			        return Root(outer: outer)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Editor {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            pageBuilder: Page.SafeDIOverrides = .init(),
+			            keeper: ((Instantiator<Editor>?) -> any Keeping)? = nil,
+			            _ safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                pageBuilder: pageBuilder,
+			                keeper: keeper,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var pageBuilder: Page.SafeDIOverrides { __safeDI_storage.pageBuilder }
+			        var keeper: ((Instantiator<Editor>?) -> any Keeping)? { __safeDI_storage.keeper }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                pageBuilder: Page.SafeDIOverrides,
+			                keeper: ((Instantiator<Editor>?) -> any Keeping)?,
+			                safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			            ) {
+			                self.pageBuilder = pageBuilder
+			                self.keeper = keeper
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let pageBuilder: Page.SafeDIOverrides
+			            let keeper: ((Instantiator<Editor>?) -> any Keeping)?
+			            let safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			        }
+			    }
+			}
+			#endif
 			""",
 		)
 	}
