@@ -272,15 +272,16 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		func place(_ number: Int) -> String {
 			"Api\(fillNamesAreReversed ? 41 - number : number)"
 		}
-		let extra = "@Instantiated let extra: Extra"
+		let shell = "@Instantiated let shell: Shell"
 		await expectError(
 			feature: numbers.map { "public protocol Api\($0) {}" } + [
-				seamFixtureType(named: "Extra", declarations: numbers.map { "@Instantiated let api\($0): any Api\($0)" }),
-				Self.home([extra]),
+				seamFixtureType(named: "Board", declarations: numbers.map { "@Instantiated let api\($0): any Api\($0)" }),
+				seamFixtureType(named: "Shell", declarations: ["@Instantiated let board: Board"]),
+				Self.home([shell]),
 			],
 			app: numbers.flatMap { number in
 				[
-					seamFixtureType(named: "Closer\(number)", declarations: [extra]),
+					seamFixtureType(named: "Closer\(number)", declarations: [shell]),
 					seamFixtureType(named: "Step\(number)", declarations: ["@Instantiated let closer\(number)Builder: Instantiator<Closer\(number)>"]),
 					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Live\(place(number))", fulfilling: place(number), declarations: ["@Instantiated let step\(number): Step\(number)"]),
 				]
@@ -289,8 +290,8 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 			numbers.map { number in
 				let beneathFill = number < 30 ? "step\(number) -> Step\(number)" : "…"
 				return """
-				\(Self.closedCycle(byType: "Closer\(number)", at: "Extra", ofPlaceFor: place(number), chainToPlace: "Home -> extra -> Extra", chainBeneathFill: "\(beneathFill) -> closer\(number)Builder -> Closer\(number)", on: "extra", building: "Extra", in: fixtures))
-				\(Self.noteOfDeclaration(on: "extra", building: "Extra", byType: "Home", in: fixtures))
+				\(Self.closedCycle(byType: "Closer\(number)", at: "Board", ofPlaceFor: place(number), chainToPlace: "Home -> shell -> Shell -> board -> Board", chainBeneathFill: "\(beneathFill) -> closer\(number)Builder -> Closer\(number)", on: "shell", building: "Shell", in: fixtures))
+				\(Self.noteOfDeclaration(on: "shell", building: "Shell", byType: "Home", in: fixtures))
 				"""
 			}.joined(separator: "\n")
 		}

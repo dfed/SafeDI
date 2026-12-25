@@ -125,7 +125,7 @@ enum FillFindingsFromFacts {
 			      !judged.findings.isEmpty
 			else { return nil }
 			return Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
-		}[0]
+		}.compactMap(\.self).first
 	}
 
 	/// What `judge` records of each of `roots`, with the way beneath the fill of the first cycles in source order named
