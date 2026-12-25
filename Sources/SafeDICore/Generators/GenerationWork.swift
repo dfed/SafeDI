@@ -450,6 +450,10 @@ public struct GenerationWork: Sendable {
 		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
 		/// each way that tells it anew.
 		case listingLabelsOutOfReach
+		/// Merging the findings of fills that differ only in the places they name
+		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
+		/// such findings.
+		case mergingFillFindings
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
 		/// the declarations on its path it hands its children.

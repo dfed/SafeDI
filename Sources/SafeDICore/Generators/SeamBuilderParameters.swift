@@ -1349,9 +1349,12 @@ extension DependencyTreeGenerator {
 	/// The findings of every fill judged, each once, by kind and location, as `validateFills` reports them: what the tree's
 	/// check and a root's world (`FillFindingsFromFacts`) both hand their judgements to.
 	struct FillFindingsMerge {
-		// The findings of each key, in the order the keys are first met, those that differ only in the places they name merged.
+		// The groups of each key, in the order the keys, then the groups are first met: the findings whose diagnostics, printed
+		// with no place named, are the same, under the key and those diagnostics. A group's findings are merged once all are
+		// recorded, since merging each into those before it reads the places of all of them again.
 		private var keys = [String]()
-		private var findingsByKey = [String: [DependencyTreeGeneratorError.FillFinding]]()
+		private var groupsByKey = [String: [[String]]]()
+		private var findingsByGroup = [[String]: [DependencyTreeGeneratorError.FillFinding]]()
 		// Of the findings of a cycle a fill closes on the seam's path, one per case, closer, declaration closed on and depth beneath
 		// it (`FillFinding.closer`): the one whose route to the place comes first in source order, by where the declarations
 		// along it are, never by a name. The places of a case that reach the declaration at one depth differ only in the route
@@ -1372,12 +1375,14 @@ extension DependencyTreeGenerator {
 		}
 
 		private mutating func recordMerging(_ finding: DependencyTreeGeneratorError.FillFinding) {
-			if let findings = findingsByKey[finding.key] {
-				findingsByKey[finding.key] = DependencyTreeGeneratorError.FillFinding.adding(finding, to: findings)
-			} else {
+			let group = [finding.key] + finding.diagnosticsWithoutPlaces
+			if groupsByKey[finding.key] == nil {
 				keys.append(finding.key)
-				findingsByKey[finding.key] = [finding]
 			}
+			if findingsByGroup[group] == nil {
+				groupsByKey[finding.key, default: []].append(group)
+			}
+			findingsByGroup[group, default: []].append(finding)
 		}
 
 		/// Every finding recorded, a seam's two forms of a label completed by `seamTreeReceives`.
@@ -1387,7 +1392,7 @@ extension DependencyTreeGenerator {
 			}
 			// Every finding of a key that differs from the others in more than the places it names: each is a fact of its own, with
 			// a remedy of its own, so none is picked.
-			return keys.flatMap { findingsByKey[$0] ?? [] }.map(seamTreeReceives.completing)
+			return keys.flatMap { groupsByKey[$0] ?? [] }.compactMap { findingsByGroup[$0].flatMap(DependencyTreeGeneratorError.FillFinding.merging) }.map(seamTreeReceives.completing)
 		}
 	}
 
@@ -2270,9 +2275,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
-		/// The holes of the findings merged into this one (`merged(with:)`).
+		/// The holes of the findings merged into this one, its own among them (`merging(_:)`), or none where it is the only one.
 		var holesOfMergedFindings = [SeamSignature.Hole]()
-		/// Every place the finding holds for, which its message names, where the fills of several places give it (`merged(with:)`),
+		/// Every place the finding holds for, which its message names, where the fills of several places give it (`merging(_:)`),
 		/// or `nil` for the one place it names of its own (`ownPlace`).
 		var mergedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]?
 		/// Where the finding names several places, the first declared of the properties each place's declaration has to stand
@@ -2342,24 +2347,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			mergedPlaces ?? [ownPlace]
 		}
 
-		/// `findings`, the findings of one key recorded so far, with `finding`: merged into the one whose diagnostics differ
-		/// from its own only in the places they name, so that one diagnostic names every place it holds for, or else beside
-		/// them. Which findings merge, and what the merged one names, never depends on the order they are recorded in, nor
-		/// on where each place is declared.
-		static func adding(_ finding: FillFinding, to findings: [FillFinding]) -> [FillFinding] {
-			let diagnosticsWithoutPlaces = finding.diagnosticsWithoutPlaces
-			var findings = findings
-			if let index = findings.firstIndex(where: { $0.diagnosticsWithoutPlaces == diagnosticsWithoutPlaces }) {
-				findings[index] = findings[index].merged(with: finding)
-			} else {
-				findings.append(finding)
-			}
-			return findings
-		}
-
 		/// The finding's diagnostics, printed, with no place named: two findings whose diagnostics differ only in the places
 		/// they name print the same.
-		private var diagnosticsWithoutPlaces: [String] {
+		var diagnosticsWithoutPlaces: [String] {
 			var finding = self
 			finding.mergedPlaces = []
 			finding.mergedPropertyToDeclareBefore = nil
@@ -2367,21 +2357,20 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			return finding.sourceDiagnostics.map(\.formatted)
 		}
 
-		/// This finding and `other`, whose diagnostics differ only in the places they name, as one finding that names the
-		/// places of both, each once, in the order of their types, then their labels: the finding that comes first in source
-		/// order, which decides nothing it prints.
-		private func merged(with other: FillFinding) -> FillFinding {
-			let (first, second) = precedesInSourceOrder(other) ? (self, other) : (other, self)
-			var merged = first
-			merged.holesOfMergedFindings += [second.hole] + second.holesOfMergedFindings
-			merged.mergedPlaces = Self.eachPlaceOnce(namedPlaces + other.namedPlaces)
+		/// `findings`, whose diagnostics differ only in the places they name, as one finding that names the places of all, each
+		/// once, in the order of their types, then their labels: the finding that comes first in source order, which decides
+		/// nothing it prints. So one diagnostic names every place it holds for, and what it names never depends on the order the
+		/// findings are recorded in, nor on where each place is declared. `nil` for no findings.
+		static func merging(_ findings: [FillFinding]) -> FillFinding? {
+			guard var merged = findings.min(by: { $0.precedesInSourceOrder($1) }), findings.count > 1 else { return findings.first }
+			let places = findings.flatMap(\.namedPlaces)
+			GenerationWork.record(places.count, by: .mergingFillFindings)
+			merged.mergedPlaces = eachPlaceOnce(places)
+			merged.holesOfMergedFindings = findings.flatMap { [$0.hole] + $0.holesOfMergedFindings }
 			// Before the first of them, the declaration is before every one.
-			merged.mergedPropertyToDeclareBefore = if let property = propertyToDeclareBefore, let otherProperty = other.propertyToDeclareBefore {
-				Dependency.DeclarationLocation.precedesInSourceOrder(otherProperty.declarationLocation, property.declarationLocation) ? otherProperty : property
-			} else {
-				nil
-			}
-			merged.siblingsLeadingToPlaces = Self.inDeclarationOrder(siblingsLeadingToPlaces + other.siblingsLeadingToPlaces)
+			let properties = findings.compactMap(\.propertyToDeclareBefore)
+			merged.mergedPropertyToDeclareBefore = properties.count < findings.count ? nil : properties.min { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }
+			merged.siblingsLeadingToPlaces = Self.inDeclarationOrder(findings.flatMap(\.siblingsLeadingToPlaces))
 			return merged
 		}
 
