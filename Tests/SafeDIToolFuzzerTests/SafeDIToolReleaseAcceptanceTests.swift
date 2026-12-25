@@ -1044,6 +1044,17 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
+	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases)
+	func lastComparisonLimits_tellFewerCallsApartThanTheIsolatedComparison_whenGeneratedCodeDiffers(corpus: GraphFuzzerReleaseAcceptanceCorpus) throws {
+		// The loop matrix alone has no last comparison: its first one tells five calls apart already.
+		guard corpus != .loopMatrix else {
+			#expect(corpus.lastComparisonLimits == nil)
+			return
+		}
+		let lastLength = try #require(corpus.lastComparisonLimits?.traversalContextLength)
+		#expect(lastLength < corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: false) ?? .max)
+	}
+
 	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {

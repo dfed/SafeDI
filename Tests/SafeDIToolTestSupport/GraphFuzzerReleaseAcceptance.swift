@@ -129,16 +129,17 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	}
 
 	/// The limits of a last comparison, on its own, of a graph whose probe spends the isolated comparison's traversals too,
-	/// or `nil` where the corpus tells contexts apart from the first comparison on. A seam's last comparison counts no
+	/// or `nil` where the first comparison tells no more calls apart. A listed set's first comparison tells six calls apart,
+	/// and seed 275 of `manual` spends its traversals with six and not with five. A seam's last comparison counts no
 	/// instances that its probes did not meet: 2.4.6 builds one more of them than this tree in seam seed 391, whose values
 	/// are equal, and a value nobody meets is not a promise.
 	var lastComparisonLimits: DifferentialValueLimits? {
 		switch self {
 		case .base, .baseLarge:
 			.loopsOfBuildersFuzzerGraph
-		case .seam, .publicMock:
+		case .seam, .publicMock, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
 			.isolatedFuzzerGraph.tellingContextsApart(byCalls: DifferentialValueLimits.loopsOfBuildersFuzzerGraph.traversalContextLength)
-		case .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleClosures, .crossModuleReentry, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings:
+		case .loopMatrix:
 			nil
 		}
 	}
@@ -724,7 +725,7 @@ enum GraphFuzzerReleaseAcceptance {
 	/// Judges `seeds` of `corpus`, each graph drawn storing every parameter, `older` against `current`, running the
 	/// graphs of each batch concurrently and comparing a batch's values in one comparison, under `batchLimits`; a graph
 	/// whose probe spends those traversals is compared again on its own under `DifferentialValueLimits.isolatedFuzzerGraph`,
-	/// and, in a corpus that tells no contexts apart, a last time under `DifferentialValueLimits.loopsOfBuildersFuzzerGraph`.
+	/// and, where `lastComparisonLimits` tells fewer calls apart, a last time under those.
 	/// A graph listed as trapping this tree's generator is given to this tree's built tool in a process of its own, which its
 	/// crash ends rather than the run. The verdicts are in seed order.
 	/// - Parameter trappingSeeds: The seeds listed as trapping this tree's generator, or `nil` for the corpus's own.
@@ -807,18 +808,21 @@ enum GraphFuzzerReleaseAcceptance {
 		// A graph whose probe spent the batch's traversals is compared again on its own with the budget the corpora give
 		// the seeds they isolate (`DifferentialValueLimits.isolatedFuzzerGraph`), so that its verdict is a comparison
 		// rather than a harness failure, while every other graph keeps the batch's budget and speed.
-		// One that spends those too, where the corpus tells no contexts apart, is compared a last time with each builder
+		// One that spends those too is compared a last time, where that tells fewer calls apart, with each builder
 		// called once beneath the same last calls (`DifferentialValueLimits.loopsOfBuildersFuzzerGraph`).
+		func hasSameGeneratedCode(_ graph: DifferentialValueGraph) -> Bool {
+			graph.feature.modules.map(\.generatedFiles) == graph.knownRight.modules.map(\.generatedFiles)
+		}
 		for lastLimits in [nil] + (corpus.lastComparisonLimits.map { [$0] } ?? []) {
 			let graphsSpendingTraversals = graphs.filter { graph in
 				guard case let .failure(error) = comparisonByName[graph.name] else { return false }
-				return error.spentTraversals
+				// Where the corpus tells calls apart, a graph of the same generated code was compared with fewer calls already.
+				return error.spentTraversals && (lastLimits == nil || corpus.traversalContextLength == nil || !hasSameGeneratedCode(graph))
 			}
 			guard !graphsSpendingTraversals.isEmpty else { break }
 			let isolatedComparisons = try await withThrowingTaskGroup(of: (name: String, result: Result<DifferentialValueComparison, DifferentialValueOracleError>?, filesToDelete: [URL]).self) { group in
 				for graph in graphsSpendingTraversals {
-					let hasSameGeneratedCode = graph.feature.modules.map(\.generatedFiles) == graph.knownRight.modules.map(\.generatedFiles)
-					let limits = lastLimits ?? .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode))
+					let limits = lastLimits ?? .isolatedFuzzerGraph.tellingContextsApart(byCalls: corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: hasSameGeneratedCode(graph)))
 					group.addTask {
 						var filesToDelete = [URL]()
 						let comparison = try await DifferentialValueOracle.compare(graphs: [graph], limits: limits, filesToDelete: &filesToDelete)?.first
