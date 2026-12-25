@@ -179,6 +179,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces])
 		// `Home` calls each room, on a path that declares all the rooms.
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [840, 3_280, 12_960])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The

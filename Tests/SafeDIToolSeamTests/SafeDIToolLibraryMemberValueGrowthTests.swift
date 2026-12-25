@@ -156,6 +156,7 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		// A place that a call passes up says of each value bound on the way to the call that the caller can’t read it, so the
 		// places times the values above them are presented, as the module’s `.safedi` lists them.
 		#expect(stepsThatGrowFaster == [.presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [272, 1_056, 4_160, 16_512])
 	}
 
 	// MARK: Shapes
