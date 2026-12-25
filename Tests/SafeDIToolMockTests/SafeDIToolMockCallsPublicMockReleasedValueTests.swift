@@ -1750,6 +1750,46 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// What fills a library’s place gets the builder beside the place that leads back into the library’s cycle, in whichever
+	/// order the library’s type declares the two.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsBuilderThatLeadsBackToPlace_whenPublicMockBuildsBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockBuildsPlaceBesideBuilderThatLeadsBack,
+			order: order,
+			printed: #"""
+			Desk.mock: Desk 1
+			  hall: Hall 2
+			    bookBuilder(): Book 3
+			      readingBuilder(): Page 4
+			        firstShelfBuilder(): Shelf 5
+			          bookBuilder(): Book 6
+			            readingBuilder(): Page 7
+			              marking: Ribbon 8
+			        marking: Ribbon 9
+			          shelfBuilder(): Shelf 10
+			            bookBuilder(): Book 11
+			              readingBuilder(): Page 12
+			                marking: Ribbon 13
+			        shelfBuilder(): Shelf 14
+			          bookBuilder(): Book 15
+			            readingBuilder(): Page 16
+			              marking: Ribbon 17
+			    firstShelfBuilder(): Shelf 18
+			      bookBuilder(): Book 19
+			        readingBuilder(): Page 20
+			          firstShelfBuilder(): Shelf 21
+			            bookBuilder(): Book 22
+			          marking: Ribbon 23
+			            shelfBuilder(): Shelf 24
+			              bookBuilder(): Book 25
+			          shelfBuilder(): Shelf 26
+			            bookBuilder(): Book 27
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

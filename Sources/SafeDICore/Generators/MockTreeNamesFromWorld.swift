@@ -1255,7 +1255,7 @@ enum MockTreeNamesFromWorld {
 	}
 
 	/// The entry and leave numbers of each node in the tree `dominators` gives, (-1, -1) for a node outside it.
-	private static func treeIntervals(dominators: [Int], root: Int) -> [(enter: Int, leave: Int)] {
+	static func treeIntervals(dominators: [Int], root: Int) -> [(enter: Int, leave: Int)] {
 		var children = [[Int]](repeating: [], count: dominators.count)
 		for node in dominators.indices where node != root && dominators[node] >= 0 {
 			children[dominators[node]].append(node)

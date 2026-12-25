@@ -29,11 +29,11 @@
 struct MockParameterFacts {
 	/// - Parameters:
 	///   - roots: The scopes of the module's mock roots.
-	///   - startsAfterSiblingsByRoot: For each root that is a public mock's with places of its own, by its position, whether
-	///     each child of the mocked type, in edge order, starts after its siblings that hold no place: a fact of the
-	///     mock's own tree, which these facts, of every root at once, do not find (`PublicMockPlacesWorld`).
+	///   - startsByRoot: For each root that is a public mock's with places of its own, by its position, when each child of the
+	///     mocked type, in edge order, starts among its siblings: a fact of the mock's own tree, which these facts, of every
+	///     root at once, do not find (`PublicMockPlacesWorld`).
 	///   - recordFacts: What each record gives its facts, and the module's tables.
-	init(roots: [ConstructionScope], startsAfterSiblingsByRoot: [Int: [Bool]] = [:], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+	init(roots: [ConstructionScope], startsByRoot: [Int: [SiblingOrder.Start]] = [:], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		let graph = walk.graph
@@ -85,19 +85,19 @@ struct MockParameterFacts {
 		var inlinePositions = buildOrder.inlinePositions
 		for (position, root) in self.roots.enumerated() {
 			let passedNilByChild = pins.rootLevels[root]?.passedNilByChild ?? [:]
-			let startsAfterSiblings = startsAfterSiblingsByRoot[position]
-			guard !passedNilByChild.isEmpty || startsAfterSiblings != nil else { continue }
-			func order(carrierEdges: Set<Int>) -> [(edge: Int, loop: Int32)] {
+			let starts = startsByRoot[position]
+			guard !passedNilByChild.isEmpty || starts != nil else { continue }
+			func order(carrierEdges: [Int: SiblingOrder.Start]) -> [(edge: Int, loop: Int32)] {
 				Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: carrierEdges, passedNil: passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
 			}
-			let carrierEdges = startsAfterSiblings.map { Set(zip(graph.edgeIndices(from: root), $0).filter(\.1).map(\.0)) }
+			let carrierEdges = starts.map { Dictionary(uniqueKeysWithValues: zip(graph.edgeIndices(from: root), $0).filter { $0.1 != .withSiblings }) }
 			for (position, child) in order(carrierEdges: carrierEdges ?? buildOrder.carrierEdges).enumerated() {
 				positions[child.edge] = Int32(position)
 				inlinePositions[child.edge] = Int32(position)
 				loops[child.edge] = child.loop
 			}
 			if carrierEdges?.isEmpty == false {
-				for (position, child) in order(carrierEdges: []).enumerated() {
+				for (position, child) in order(carrierEdges: [:]).enumerated() {
 					inlinePositions[child.edge] = Int32(position)
 				}
 			}
@@ -173,7 +173,7 @@ struct MockParameterFacts {
 	/// The edges from the root at `root` to its children, no fills, in the order the root builds them, where the tree of
 	/// each child waits on no sibling for what it is passed `nil` for (`passedNil`, by child), each with the position of the
 	/// first member of the loop of builders it is on, or -1. Reads the rows of the root's children alone.
-	private static func childrenInBuildOrder(of root: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], carrierEdges: Set<Int>, passedNil: [Int: Set<Int32>], nodeProperties: [Int32], receiveColumns: TypeFactsGraph.ReceiveColumns) -> [(edge: Int, loop: Int32)] {
+	private static func childrenInBuildOrder(of root: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], carrierEdges: [Int: SiblingOrder.Start], passedNil: [Int: Set<Int32>], nodeProperties: [Int32], receiveColumns: TypeFactsGraph.ReceiveColumns) -> [(edge: Int, loop: Int32)] {
 		let edges = graph.edgeIndices(from: root).filter { !edgeIsFill[$0] }
 		let targets = edges.map { Int(graph.edgeTargets[$0]) }
 		let facts = receiveColumns.propertyFactsOfNodes
@@ -200,7 +200,7 @@ struct MockParameterFacts {
 		let order = SiblingOrder.order(
 			of: zip(edges, targets).enumerated().map { row, child in
 				let (edge, target) = child
-				return SiblingOrder.Child(of: target, atRow: Int32(row), in: graph, nodeProperties: nodeProperties, childProperties: receiveColumns.childProperties, isCarrier: carrierEdges.contains(edge))
+				return SiblingOrder.Child(of: target, atRow: Int32(row), in: graph, nodeProperties: nodeProperties, childProperties: receiveColumns.childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			},
 			receives: childReceives,
 			facts: facts,

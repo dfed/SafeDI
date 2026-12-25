@@ -74,11 +74,11 @@ struct WaysToPlaces {
 		self.leadsToPlace = leadsToPlace
 		self.ways = ways
 		self.holdsPlace = holdsPlace
-		types = declarations.graph.nodes.map(\.scope.instantiable.concreteInstantiable)
+		builds = declarations.graph.nodes.map { Build(type: $0.scope.instantiable.concreteInstantiable, property: $0.property?.asValidatedForDependencyCycles) }
 		declarationsByValue = declarations.declarationsByValue()
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
 		var typesByLoop = [Int: Set<TypeDescription>]()
-		for (loop, type) in zip(loops, types) {
+		for (loop, type) in zip(loops, builds.lazy.map(\.type)) {
 			typesByLoop[loop, default: []].insert(type)
 		}
 		self.typesByLoop = typesByLoop
@@ -103,16 +103,24 @@ struct WaysToPlaces {
 	private let ways: [[Way]]
 	/// Whether each declaration is an open place. A call of a library that passes one on starts in no particular place.
 	private let holdsPlace: [Bool]
-	/// The type each declaration builds.
-	private let types: [TypeDescription]
+	/// The type a declaration builds and the property it builds it for, a lazily instantiated one as the constant it stands for;
+	/// `nil` for a root.
+	private struct Build: Hashable {
+		let type: TypeDescription
+		let property: Property?
+	}
+
+	/// What each declaration builds.
+	private let builds: [Build]
 
 	/// For each declaration, the one it is the same as where a build closes a cycle: a lazily instantiated property is built
 	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`).
 	private let declarationsByValue: [Int]
 
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
-	/// that hold an open place or lead to one along a way that closes no loop on every build.
-	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: Set<Property>] {
+	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
+	/// one only through the type itself, built again for the same property further around a loop, start before the others.
+	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
 		var declarations = [root]
 		var next = 0
@@ -124,33 +132,24 @@ struct WaysToPlaces {
 			next += 1
 		}
 		let targets = declarations.map { declaration in ways[declaration].compactMap { indexByDeclaration[$0.target] } }
-		let dominators = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets)
+		let dominatorTree = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets), root: 0)
 		// The same with a lazily instantiated property and the constant it stands for as one declaration: a loop entered as
 		// one closes at the other.
 		let firstByValue = Dictionary(declarations.enumerated().map { (declarationsByValue[$1], $0) }, uniquingKeysWith: { first, _ in first })
 		let byValue = declarations.map { firstByValue[declarationsByValue[$0], default: 0] }
 		// Where no two declarations are one by value, both ways of telling them apart give the same dominators.
-		let dominatorsByValue: [Int]
+		let dominatorTreeByValue: DominatorTree
 		if byValue.elementsEqual(declarations.indices) {
-			dominatorsByValue = dominators
+			dominatorTreeByValue = dominatorTree
 		} else {
 			var targetsByValue = [[Int]](repeating: [], count: declarations.count)
 			for (source, targets) in targets.enumerated() {
 				targetsByValue[byValue[source]] += targets.map { byValue[$0] }
 			}
-			dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue)
-		}
-		var looksAtDominators = 0
-		func isDominated(_ declaration: Int, by dominator: Int, _ dominators: [Int]) -> Bool {
-			var current = declaration
-			while current > dominator {
-				current = dominators[current]
-				looksAtDominators += 1
-			}
-			return current == dominator
+			dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue), root: 0)
 		}
 		func dominates(_ dominator: Int, _ declaration: Int) -> Bool {
-			isDominated(declaration, by: dominator, dominators) || isDominated(byValue[declaration], by: byValue[dominator], dominatorsByValue)
+			dominatorTree.dominates(dominator, declaration) || dominatorTreeByValue.dominates(byValue[dominator], byValue[declaration])
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
 		for (source, targets) in targets.enumerated() {
@@ -166,14 +165,16 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		var properties = [TypeDescription: Set<Property>]()
+		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
+		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
 				guard let property = way.property, let target = indexByDeclaration[way.target], leads[target], !dominates(target, source) else { continue }
-				properties[types[declaration], default: []].insert(property)
+				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
+				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
 			}
 		}
-		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +) + looksAtDominators, by: .bindingTypeBodies)
+		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
 		return properties
 	}
 
@@ -185,7 +186,7 @@ struct WaysToPlaces {
 	/// Whether the type `caller` builds makes `called` on a way around a loop, whether or not `caller` itself is one of the
 	/// loop's declarations: the property a loop is entered by stands outside it, while its type is built again around it.
 	func isInLoop(typeBuiltBy caller: Int, making called: Int) -> Bool {
-		typesByLoop[loops[called]]?.contains(types[caller]) == true
+		typesByLoop[loops[called]]?.contains(builds[caller].type) == true
 	}
 
 	/// Whether `declaration` is built again on a way around a loop, some way around which goes through a `Sendable` builder.

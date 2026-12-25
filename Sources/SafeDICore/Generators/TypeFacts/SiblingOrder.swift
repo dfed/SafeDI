@@ -236,13 +236,16 @@ enum SiblingOrder {
 		let isErasedAlias: Bool
 		/// For an alias received only if available, the world's ID of its fulfilling property, or -1.
 		let onlyIfAvailableAliasFulfilling: Int32
-		/// Whether the child holds a place of the world's holes, and so starts after its siblings that hold none.
-		let isCarrier: Bool
+		/// When the child starts, for what it holds of the world's places.
+		let start: Start
+		var isCarrier: Bool {
+			start != .withSiblings
+		}
 
 		/// The child that the edge to `target` of `graph` builds, from the world's columns.
 		///
 		/// - Parameter row: The row of its union facts; its node where `nil`.
-		init(of target: Int, atRow row: Int32? = nil, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], isCarrier: Bool) {
+		init(of target: Int, atRow row: Int32? = nil, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], start: Start) {
 			let key = graph.nodes[target].key
 			property = nodeProperties[target]
 			instance = childProperties[target].instance
@@ -250,7 +253,22 @@ enum SiblingOrder {
 			isAlias = key.leaf == .alias
 			isErasedAlias = key.leaf == .alias && key.erasedToConcreteExistential
 			onlyIfAvailableAliasFulfilling = childProperties[target].aliasFulfilling
-			self.isCarrier = isCarrier
+			self.start = start
+		}
+	}
+
+	/// When a child starts among its siblings.
+	enum Start: Int, Comparable, CaseIterable {
+		/// In the order declared, before every child that leads to a place.
+		case withSiblings
+		/// After those: a child whose tree meets a place only past the type that declares the child, built again for the same
+		/// property, further around a cycle.
+		case afterSiblings
+		/// Last: a child that holds a place or leads to one.
+		case last
+
+		static func < (left: Start, right: Start) -> Bool {
+			left.rawValue < right.rawValue
 		}
 	}
 
@@ -316,9 +334,13 @@ enum SiblingOrder {
 		}
 		let listedStartIndices = children.indices.map { unitByIndex[$0] }
 		if children.contains(where: \.isCarrier) {
-			let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
-			let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
-			let startIndices = children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
+			let carriers = children.indices.filter { children[$0].isCarrier }
+			let starts = children.indices.map { index in carriers.reduce(into: Start.withSiblings) { start, carrier in
+				if children[carrier].start > start, reaches(unitByIndex[carrier], from: unitByIndex[index], dependencies) {
+					start = children[carrier].start
+				}
+			} }
+			let startIndices = Start.allCases.flatMap { start in children.indices.filter { starts[$0] == start }.map { unitByIndex[$0] } }
 			result.orderedIndices = orderedIndices(startingFrom: startIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 			result.inlineOrderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		} else {

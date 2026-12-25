@@ -49,7 +49,7 @@ extension DependencyTreeGenerator {
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots)? {
 		let places = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &recordFacts)
-		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), startsAfterSiblingsByRoot: places?.startsAfterSiblingsByRoot ?? [:], recordFacts: &recordFacts)
+		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), startsByRoot: places?.startsByRoot ?? [:], recordFacts: &recordFacts)
 		guard facts.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), declarations: facts.graph, recordFacts: &recordFacts)
