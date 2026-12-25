@@ -33,6 +33,7 @@ extension MockLowering {
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
 		var lines = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
+		lines += overrideAloneLines(of: module.bodies[module.roots[position]])
 		let statements = try RootCode(of: reads, in: module, writtenAs: form).statements()
 		if !statements.isEmpty {
 			lines.append(GeneratedCode.lines(statements).spelled())
@@ -54,6 +55,22 @@ extension MockLowering {
 			),
 			types.fulfillers(of: reads),
 		)
+	}
+
+	/// What binds each override that a type beneath `root` reads without the value it stands in front of
+	/// (`TypeBody.OverrideAlone`), in the order `mock()` declares them. The work grows with what the root's own calls hand,
+	/// in a mock that has such an override.
+	private static func overrideAloneLines(of root: TypeBody) -> [String] {
+		guard !root.overridesAlone.isEmpty else { return [] }
+		GenerationWork.record(root.calls.reduce(root.forwarded.count) { $0 + $1.answers.count }, by: .readingForwardedValuesOfOverrides)
+		var positionsRead = Set<Int>()
+		for case let .forwarded(position) in root.calls.lazy.flatMap(\.answers) {
+			positionsRead.insert(Int(position))
+		}
+		return root.forwarded.indices.compactMap { position in
+			guard positionsRead.contains(position), let override = root.overridesAlone[position] else { return nil }
+			return "\(TypeKeyBody.rootStatementIndentation)let \(override.name): \(root.forwarded[position].typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.memberName)"
+		}
 	}
 }
 

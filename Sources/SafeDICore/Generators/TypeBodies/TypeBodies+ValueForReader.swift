@@ -86,12 +86,18 @@ extension TypeBodies {
 	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
 	/// wrapper stands before the read.
 	///
-	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone. A type
+	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and not
+	/// the value that the mocked type is forwarded behind one. A type
 	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
 	/// label from above in another form, which such a declaration would hide, and SafeDI reports that before it writes code.
 	func valuesInOrder(_ bindings: [Binding], for value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
 		guard !value.isGivenOnlyByOverride else {
-			return body.isRoot ? bindings.filter { origin(of: $0, in: body).isOverride } : []
+			return body.isRoot ? bindings.filter {
+				switch origin(of: $0, in: body) {
+				case .overrideOfOnlyIfAvailable: true
+				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
+				}
+			} : []
 		}
 		guard body.isRoot, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.

@@ -875,6 +875,45 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` is forwarded a lamp or none, and `Vault` declares one that nothing provides. The forwarded lamp isn’t `Vault`’s,
+	/// so `Vault` and `Shelf`, which reads the lamp beneath it, get only an override. Published SafeDI 2.4.6 hands the
+	/// override to `Reader` and `Shelf` alone, and `Reader` no forwarded lamp, though an app hands `Reader` that.
+	@Test(arguments: [false, true], ["Vault", "SendableInstantiator<Vault>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsUnprovidedValueOnlyOverride_whenMockedTypeIsForwardedValueOfItsLabel(reversesProperties: Bool, formOfVault: String) async throws {
+		let isBuiltByScreen = formOfVault == "Vault"
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", isBuiltByScreen ? "vault" : "vaultBuilder", formOfVault),
+				]),
+				FixtureType("Reader", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true)"#, "mine", "Lamp?"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(lamp: Lamp("forwarded")), Screen.mock(lamp: Lamp("forwarded"), safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let vault = \(isBuiltByScreen ? "screen.vault" : "screen.vaultBuilder.instantiate()")
+			    print([screen.reader.mine, vault.lamp, vault.shelf.lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["forwarded", "nil", "nil"]
+			["override", "override", "override"]
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

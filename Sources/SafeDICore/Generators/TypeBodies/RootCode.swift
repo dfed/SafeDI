@@ -169,7 +169,8 @@ struct RootCode {
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let namesOfRootValues = reads.functions.first.map { root in
-			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].nameHandedOn(of:))
+			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].nameHandedOn(of:))
+				+ module.bodies[root.body].forwarded.indices.map(module.bodies[root.body].nameHandedOn(ofForwarded:))
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
@@ -829,7 +830,7 @@ struct RootCode {
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: isHandedOn ? body.nameHandedOn(of: body.forwarded[Int(position)]) : body.name(of: body.forwarded[Int(position)]), form: form)
+			Source(expression: isHandedOn ? body.nameHandedOn(ofForwarded: Int(position)) : body.name(ofForwarded: Int(position)), form: form)
 		case let .row(row):
 			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):

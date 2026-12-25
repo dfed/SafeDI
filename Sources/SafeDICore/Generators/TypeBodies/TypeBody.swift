@@ -172,10 +172,20 @@ struct TypeBody: Sendable {
 		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
 		/// hands on an override that stands in front of a value its type is forwarded.
 		var namesHandedOn = [Property: String]()
+		/// By the position in `values` of an override without the value it stands in front of: the names of its binding and of
+		/// the member of `mock()`'s overrides it is read from.
+		var overridesAlone = [Int: OverrideAlone]()
 		/// The place of each child of the root among its children, empty where the declarations' own order holds. A mock passes
 		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
 		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
 		var placesOfChildren = [Property: ChildPlace]()
+	}
+
+	/// An override that a mock offers in front of a value its type is forwarded, for the reads that the forwarded value isn’t
+	/// for: of a type that declares the label itself, which nothing in the module provides.
+	struct OverrideAlone: Sendable {
+		let name: String
+		let memberName: String
 	}
 
 	/// Where a root builds one of its children.
@@ -276,6 +286,7 @@ struct TypeBody: Sendable {
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
 		namesHandedOn = boundByRoot.namesHandedOn
+		overridesAlone = boundByRoot.overridesAlone
 		originsOfValuesOfRoot = boundByRoot.origins
 		placesOfChildren = boundByRoot.placesOfChildren
 		let dependencies = scope.instantiable.dependencies
@@ -327,6 +338,8 @@ struct TypeBody: Sendable {
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	private let namesHandedOn: [Property: String]
+	/// By the position in `forwarded` (`RootBindings.overridesAlone`).
+	let overridesAlone: [Int: OverrideAlone]
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -419,6 +432,16 @@ struct TypeBody: Sendable {
 	/// The name what the body builds reads `property` under.
 	func nameHandedOn(of property: Property) -> String {
 		namesHandedOn[property] ?? name(of: property)
+	}
+
+	/// The name the body binds the value `forwarded` holds at `position` under.
+	func name(ofForwarded position: Int) -> String {
+		overridesAlone[position]?.name ?? name(of: forwarded[position])
+	}
+
+	/// The name what the body builds reads the value `forwarded` holds at `position` under.
+	func nameHandedOn(ofForwarded position: Int) -> String {
+		overridesAlone[position]?.name ?? nameHandedOn(of: forwarded[position])
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {

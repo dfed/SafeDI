@@ -48,10 +48,25 @@ struct MockUnprovidedValues: Sendable {
 		let callers = MockTypeHomes.callers(in: module)
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		for body in module.bodies where body.isSendable && body.declaresUnprovidedValue {
+			let spotsHandedOn = Set(body.calls.flatMap(\.answers).compactMap { if case let .item(spot) = $0 { spot } else { nil } })
+			valuesHandedOn.formUnion(body.reads.lazy.filter { $0.isUnprovided && spotsHandedOn.contains($0.spot) }.map(\.value))
+		}
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
 	}
 
 	private var rootsBuildingActorBesideField = Set<Int>()
+	/// The values that a type built in a `@Sendable` function declares and hands on to one it builds.
+	private var valuesHandedOn = Set<Int32>()
+
+	/// The values that every `@Sendable` function of the mock whose root is `root` gets the override of. Where the mocked type
+	/// is forwarded a value of the same label and type, 2.4.6 hands the override to the types that read it beneath the type
+	/// that declares it, and that type gets it here for them.
+	func handed(besideForwardedValuesOf root: TypeBody, in module: TypeBodies) -> Set<Int32> {
+		guard !root.overridesAlone.isEmpty else { return [] }
+		let forwarded = Set(root.overridesAlone.keys.map { root.forwarded[$0].asUnwrappedProperty })
+		return valuesHandedOn.filter { forwarded.contains(module.values[Int($0)].property) }
+	}
 
 	/// A type, built as one property.
 	private struct Built: Hashable {
