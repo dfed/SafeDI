@@ -194,6 +194,26 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// Each library above `Hub` keeps a type of the name of one that `Hub`'s loop hands the label, so each adds a parameter of
+	/// its own to the function that all their calls share. One more library costs the same whatever the count of the others.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_addsToTheSharedFunctionWhatEachCallAdds_whenEveryLibraryAboveKeepsTypeOfTheNameOfOneInTheLoop() async {
+		var steps = [Int]()
+		for libraries in [5, 10, 20] {
+			let names = (0..<libraries).map { "Shell\($0)" }
+			await steps.append(stepsAnsweringReads(of: [Self.featureKeepingItsLoop(isReversed: false)] + names.enumerated().map { index, name in
+				Self.module(name, [
+					Self.keptType("A", ["@Instantiated let hub: Hub"]),
+					Self.type("Upper\(index)", isSeam: true, ["@Instantiated let kept: A"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: ["Feature"])
+			} + [
+				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>"] + names.indices.map { "@Instantiated let upper\($0): Upper\($0)" }, fill: [App.Read.wrapper.declaration], importing: ["Feature"] + names),
+			], countedAs: .comparingLibraryLevels))
+		}
+		#expect(steps == [234, 474, 954])
+	}
+
 	/// The type a loop takes a label for is looked up among the types on the way to a place, once for each place.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

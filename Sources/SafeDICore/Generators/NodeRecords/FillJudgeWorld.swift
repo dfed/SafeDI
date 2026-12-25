@@ -433,12 +433,6 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		}
 		var hidings = copyDeclarationsByKey.mapValues { DependencyTreeGenerator.FillReentryHidings(calledCopyDeclarations: $0) }
 		guard !forwardedAnew.labels.isEmpty else { return .hidings(hidings) }
-		var values = ValuesForwardedAnew(
-			world: self,
-			fills: ownFills,
-			keysPassedOn: enclosingKeys.union(ownKeys),
-			work: &work,
-		)
 		// A place that is handed the label, as the value itself or as a wrapper of it, answers every read of its fill, and no
 		// error follows there, so only the other places miss one.
 		var labelsMissedByKey = [String: Set<String>]()
@@ -447,6 +441,21 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 			let labelsHanded = Set(fillEdge.hole.fields.map(\.property.label))
 			labelsMissedByKey[fillEdge.key, default: []].formUnion(forwardedAnew.labels.intersection(receivedLabelsByKey[fillEdge.key] ?? []).subtracting(labelsHanded))
 		}
+		var callsByLabel = [String: Set<DeclarationID>]()
+		for (key, calls) in callsByKey {
+			for label in labelsMissedByKey[key] ?? [] {
+				work += calls.count
+				callsByLabel[label, default: []].formUnion(calls)
+			}
+		}
+		guard !callsByLabel.isEmpty else { return .hidings(hidings) }
+		var values = ValuesForwardedAnew(
+			world: self,
+			fills: ownFills,
+			keysPassedOn: enclosingKeys.union(ownKeys),
+			callsByLabel: callsByLabel,
+			work: &work,
+		)
 		for (key, calls) in callsByKey {
 			for label in labelsMissedByKey[key] ?? [] {
 				let declarations = values.declarations(of: label, before: calls, work: &work)

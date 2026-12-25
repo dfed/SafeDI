@@ -512,12 +512,12 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [171, 301, 561])
+		#expect(steps == [173, 303, 563])
 	}
 
 	/// `Room` reaches one place through each of its shelves, and the app fills it with one type, so what looking for the
-	/// declarations of a value that `Room` forwards adds to a `Room` that receives it follows the fill's types, and only looking
-	/// for what each way forwards adds one step for each place.
+	/// declarations of a value that `Room` forwards adds to a `Room` that receives it follows the fill's types, and a place adds
+	/// one step for what its way forwards and two for the call it looks above.
 	@Test(arguments: [5, 50])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksBeneathAFillOnce_whenManyPlacesThatShareItMissAValueTheLibraryForwardsAnew(typesInFill: Int) async throws {
@@ -549,7 +549,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			addedByForwarding.append(steps[1] - steps[0])
 		}
-		#expect(addedByForwarding == [0, 9, 39].map { 3 * typesInFill + $0 })
+		#expect(addedByForwarding == [2, 29, 119].map { 3 * typesInFill + $0 })
 	}
 
 	/// Which of the two types that build `Between` declare the label.
@@ -633,6 +633,39 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		#expect(addedByMoreTypes == Array(repeating: [5 * addedByOneType, 10 * addedByOneType], count: 6))
 	}
 
+	/// How the ways of several types that declare the label run through the types above or beneath them.
+	enum Ways: CaseIterable {
+		/// Along one chain of types, which each way joins or leaves at a type of its own.
+		case shareEndOfAChain
+		/// Through layers of two types that each build both types of the next layer.
+		case crossInLayersOfTwo
+	}
+
+	/// One more type costs the same for any count of declarations, and one more declaration the same for any count of types,
+	/// though every type where a way joins or leaves the chain lies above or beneath declarations of its own.
+	@Test(arguments: Chain.allCases, Ways.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForDeclarationsInWorkThatGrowsWithTheTypesAlikeForAnyCountOfDeclarations_whenWaysMeetAtDifferentTypes(chain: Chain, ways: Ways) async throws {
+		var stepsByDesks = [[Int]]()
+		for desks in [5, 10, 20] {
+			var steps = [Int]()
+			// The tests' own walk of every way doubles with each layer.
+			for types in ways == .crossInLayersOfTwo ? [4, 8, 16] : [20, 40, 80] {
+				let (step, isRefused) = try await stepsReadingFillTrees(Self.declarations(ofDesks: desks, chain: chain, ways: ways, ofTypes: types))
+				#expect(isRefused)
+				steps.append(step)
+			}
+			stepsByDesks.append(steps)
+		}
+		let expected = switch (chain, ways) {
+		case (.beneathTheDeclarations, .shareEndOfAChain): [[2_316, 3_516, 5_916], [3_096, 4_296, 6_696], [4_656, 5_856, 8_256]]
+		case (.beneathTheDeclarations, .crossInLayersOfTwo): [[1_740, 2_100, 2_820], [2_790, 3_150, 3_870], [4_890, 5_250, 5_970]]
+		case (.aboveTheDeclarations, .shareEndOfAChain): [[2_508, 3_828, 6_468], [3_378, 4_698, 7_338], [5_118, 6_438, 9_078]]
+		case (.aboveTheDeclarations, .crossInLayersOfTwo): [[1_638, 1_998, 2_718], [2_658, 3_018, 3_738], [4_698, 5_058, 5_778]]
+		}
+		#expect(stepsByDesks == expected)
+	}
+
 	/// `Room` hands its place `guest` the app's `pass`, which it takes to be made at the first read, and `Annex` forwards a
 	/// `pass` that its place `host` isn't handed. `Desk` declares the label above every call, but the type for `Guest` reads it
 	/// from its place, so there is nothing to look for.
@@ -649,7 +682,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			addedByMoreTypes.append([steps[1] - steps[0], steps[2] - steps[1]])
 		}
-		#expect(addedByMoreTypes == Array(repeating: [5 * 8, 10 * 8], count: 3))
+		#expect(addedByMoreTypes == Array(repeating: [5 * 6, 10 * 6], count: 3))
 	}
 
 	// MARK: Fixtures
@@ -866,6 +899,40 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			root(["@Instantiated let pass: Pass", "@Instantiated let roomBuilder: Instantiator<Room>"]),
 		]
 		app += chain(ofTypes: types, endingIn: (0..<calls).map { "@Instantiated public let door\($0): Door\($0)" })
+		return [module("Feature", library), module("App", app, importing: ["Feature"])]
+	}
+
+	/// A library whose `Door` builds `Room` again, and an app whose type for `Guest` leads to it through `desks` types that
+	/// declare `pass`, with `types` types above or beneath those.
+	private static func declarations(ofDesks desks: Int, chain: Chain, ways: Ways, ofTypes types: Int) -> [ModuleFixture] {
+		func services(_ indices: some Sequence<Int>) -> [String] {
+			indices.map { "@Instantiated public let service\($0): Service\($0)" }
+		}
+		let allDesks = (0..<desks).map { "@Instantiated public let desk\($0): Desk\($0)" }
+		let door = ["@Instantiated public let door: Door"]
+		let (guest, end) = switch chain {
+		case .aboveTheDeclarations: (services(ways == .shareEndOfAChain ? 0..<1 : 0..<2), ways == .shareEndOfAChain ? [] : allDesks)
+		case .beneathTheDeclarations: (allDesks, door)
+		}
+		var app = [fill("LiveGuest", of: "Guest", guest + ["@Received public let pass: Pass"]), Loop.root]
+		app += (0..<desks).map { index in
+			let desk = switch chain {
+			case .aboveTheDeclarations: door
+			case .beneathTheDeclarations: services(ways == .shareEndOfAChain ? index..<index + 1 : 0..<2)
+			}
+			return type("Desk\(index)", ["@Instantiated public let pass: Pass"] + desk)
+		}
+		app += (0..<types).map { index in
+			switch ways {
+			case .shareEndOfAChain:
+				let desk = chain == .aboveTheDeclarations ? allDesks.dropFirst(max(0, index + desks - types)).prefix(index + desks < types ? 0 : 1) : []
+				return type("Service\(index)", (index + 1 < types ? services(index + 1..<index + 2) : end) + desk)
+			case .crossInLayersOfTwo:
+				let next = (index / 2 + 1) * 2
+				return type("Service\(index)", next < types ? services(next..<next + 2) : end)
+			}
+		}
+		let library = Loop.values + [type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration]), doorOf("Room")]
 		return [module("Feature", library), module("App", app, importing: ["Feature"])]
 	}
 
