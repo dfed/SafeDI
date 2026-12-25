@@ -138,9 +138,9 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// The hole sites of a public mock's own, with the builders `mock()` takes for them; `nil` for a root with none.
-	func ownHoles(of instantiable: Instantiable) -> SeamHoles? {
+	func ownHoles() -> SeamHoles? {
 		inputs.mockBuilders.flatMap { builders in
-			builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+			builders.holes.isEmpty ? nil : SeamHoles(holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 		}
 	}
 
@@ -839,7 +839,7 @@ extension ScopeGenerator {
 			declaresEnteredPlacesInModule: publicMockRoot == nil,
 			// A public mock's own hole sites are bound from the builders `mock()` takes, as the walk's records bind them
 			// (`lowerMockRootWithTree(of:context:worldRoot:)`).
-			mockRootHoles: root.ownHoles(of: instantiable),
+			mockRootHoles: root.ownHoles(),
 			refused: refused,
 		)
 		return laidOut.map { (layout: $0, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole) }
