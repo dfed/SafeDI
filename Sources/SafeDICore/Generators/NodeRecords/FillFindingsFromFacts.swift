@@ -608,13 +608,18 @@ enum FillFindingsFromFacts {
 	/// What each fill `call`, a call in the tree of another call's fill, passes declares for its own tree, by the fill's
 	/// node: the forms of the fields it binds and the property it builds (`ScopeGenerator.fieldForms(of:boundLabels:)`,
 	/// `propertiesBeingBuilt(byFillOf:)`), as the fill's generator declares them; `nil` where the world holds no one node
-	/// for a fill.
+	/// for a fill. Where each call makes its own fills (`FillJudgeWorld.makesFillsAtEveryCall`), a label a fill of a public
+	/// mock's call takes from the caller's scope (`callerReadLabels`) is a read of what is above the call, and no declaration.
 	private static func declaredByFills(of call: DeclarationID, callFills: ScopeGeneratorUnderConstruction.CallFills, in world: some FillJudgeWorld) -> [DeclarationID: Set<Property>]? {
 		let scope = world.scope(of: call)
 		guard let fillNodeByKey = fillNodesByKey(of: call, in: world) else { return nil }
 		var declaredByNode = [DeclarationID: Set<Property>]()
 		for (fill, _, _) in callFills.fills {
 			guard let node = fillNodeByKey[fill.key] else { return nil }
+			var fill = fill
+			if world.makesFillsAtEveryCall, scope.publicMockCall != nil {
+				fill.fields.removeAll { fill.callerReadLabels.contains($0.property.label) }
+			}
 			let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			declaredByNode[node] = ScopeGenerator.fieldForms(of: boundFill.fields, boundLabels: boundFill.boundLabels).union(ScopeGenerator.propertiesBeingBuilt(byFillOf: boundFill.hole))
 		}
