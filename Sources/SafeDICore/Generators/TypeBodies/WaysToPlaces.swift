@@ -153,9 +153,14 @@ struct WaysToPlaces {
 			dominatorTree.dominates(dominator, declaration) || dominatorTreeByValue.dominates(byValue[dominator], byValue[declaration])
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
+		var hasCycle = false
 		for (source, targets) in targets.enumerated() {
-			for target in targets where !dominates(target, source) {
-				sources[target].append(source)
+			for target in targets {
+				if dominates(target, source) {
+					hasCycle = true
+				} else {
+					sources[target].append(source)
+				}
 			}
 		}
 		var toVisit = declarations.indices.filter { holdsPlace[declarations[$0]] }
@@ -166,12 +171,13 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
+		// Only a cycle leads from a type back to that type, so without one no property is built before the places beside it.
+		let buildsOnEveryWay = hasCycle ? BuildsOnEveryWayToPlaces(sources: sources) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] } : nil
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
 				guard let property = way.property, let target = indexByDeclaration[way.target], leads[target], !dominates(target, source) else { continue }
-				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
+				let start: SiblingOrder.Start = buildsOnEveryWay?.everyWay(from: target, passes: source) == true ? .afterSiblings : .last
 				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
 			}
 		}
