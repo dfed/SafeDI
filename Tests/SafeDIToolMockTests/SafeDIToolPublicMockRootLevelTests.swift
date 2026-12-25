@@ -190,6 +190,155 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesFulfillerNil_whenItInstantiatesOnlyIfAvailableWhatNothingBuildsBeneathValueThatPublicMocksTypeForwards() async throws {
+		// `Live` instantiates `token`, and nothing builds a `Token`, so it is `nil`, as in an app. The one that `Panel` forwards
+		// above it in `Feature` is another value, which only a type that receives it gets.
+		try await expectPublicMock(
+			feature: Self.featureForwardingToken,
+			app: [
+				Self.fulfillingType(named: "Live", declarations: ["@Instantiated(onlyIfAvailable: true) public let token: Token?"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+			],
+			probes: [DifferentialValueProbe("Root.mock().detailBuilder.instantiate().panelBuilder.instantiate(Token())")],
+			expectedFeature: Self.expectedFeatureForwardingToken,
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            detailBuilder: Detail.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                detailBuilder: detailBuilder
+			            )
+			        }
+
+			        var detailBuilder: Detail.SafeDIOverrides { __safeDI_storage.detailBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                detailBuilder: Detail.SafeDIOverrides
+			            ) {
+			                self.detailBuilder = detailBuilder
+			            }
+
+			            let detailBuilder: Detail.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
+			        }
+			        func __safeDI_panelBuilder() -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in __safeDI_api() })
+			        }
+			        func __safeDI_api() -> Live {
+			            let token: Token? = nil
+			            return Live(token: token)
+			        }
+			        func __safeDI_detailBuilder(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_5C73893887AC59F9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+			        }
+			        return Root(detailBuilder: detailBuilder)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesTypeBeneathFulfillerNil_whenFulfillerInstantiatesOnlyIfAvailableWhatNothingBuildsBeneathValueThatPublicMocksTypeForwards() async throws {
+		// `Live` declares `token` nearer to `Badge` than `Panel` does, so `Badge` gets what `Live` has: `nil`, as in an app.
+		try await expectPublicMock(
+			feature: Self.featureForwardingToken,
+			app: [
+				Self.fulfillingType(named: "Live", declarations: ["@Instantiated(onlyIfAvailable: true) public let token: Token?", "@Instantiated public let badge: Badge"]),
+				seamFixtureType(named: "Badge", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let token: Token?"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+			],
+			probes: [DifferentialValueProbe("Root.mock().detailBuilder.instantiate().panelBuilder.instantiate(Token())")],
+			expectedFeature: Self.expectedFeatureForwardingToken,
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            detailBuilder: Detail.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                detailBuilder: detailBuilder
+			            )
+			        }
+
+			        var detailBuilder: Detail.SafeDIOverrides { __safeDI_storage.detailBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                detailBuilder: Detail.SafeDIOverrides
+			            ) {
+			                self.detailBuilder = detailBuilder
+			            }
+
+			            let detailBuilder: Detail.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_apiBuilder() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			            .init(panelBuilder: { _ in __safeDI_panelBuilder() })
+			        }
+			        func __safeDI_panelBuilder() -> Detail.SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api> {
+			            .init(api: { values in __safeDI_api() })
+			        }
+			        func __safeDI_api() -> Live {
+			            let token: Token? = nil
+			            let badge = Badge(token: nil)
+			            return Live(token: token, badge: badge)
+			        }
+			        func __safeDI_detailBuilder(safeDIOverrides: Detail.SafeDIOverrides) -> Detail {
+			            _ = Detail.__safeDI_Detail_mock_5C73893887AC59F9.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Detail.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+			        }
+			        let detailBuilder = Instantiator<Detail> {
+			            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+			        }
+			        return Root(detailBuilder: detailBuilder)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_carriesWrapperMockBindsInRootLevel_whenFulfillerReceivesInstanceOfLazilyInstantiatedValueMockCannotBuild() async throws {
 		// `mock()` takes the instance under the label and binds the wrapper it hands `Detail` under a name apart. The root
 		// level holds the wrapper, read from that name, as the seam's holds the wrapper it takes, and `Live`, which receives
@@ -3198,6 +3347,114 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			sourceLocation: sourceLocation,
 		)
 	}
+
+	/// `Feature`, where `Panel`, which the public mock of `Detail` builds, forwards a `token` above the place for `api`.
+	private static let featureForwardingToken = [
+		"""
+		public protocol Api {}
+
+		public final class Token {
+		    public init() {}
+		}
+		""",
+		seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Forwarded public let token: Token", "@Instantiated public let api: any Api"]),
+		Self.publicMockType(named: "Detail", declarations: ["@Instantiated public let panelBuilder: Instantiator<Panel>"]),
+	]
+
+	/// What SafeDI generates for `featureForwardingToken`.
+	private static let expectedFeatureForwardingToken = """
+	#if DEBUG
+	extension Detail {
+	    nonisolated public enum SafeDIMockScope_Api {
+	        nonisolated public struct panelBuilder_Values {}
+
+	        nonisolated public enum Panel_Scope {
+	            nonisolated public struct api_Values {
+	                public let token: Token
+	            }
+
+	            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	                public let api: (api_Values) -> __safeDI_Built
+
+	                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+	                    self.api = api
+	                }
+
+	                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                    self.init(api: { _ in __safeDI_builder() })
+	                }
+	            }
+	        }
+
+	        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	            public let panelBuilder: (panelBuilder_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>
+
+	            public init(panelBuilder: @escaping (panelBuilder_Values) -> SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<__safeDI_Built>) {
+	                self.panelBuilder = panelBuilder
+	            }
+
+	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                self.init(panelBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+	            }
+	        }
+	    }
+
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            panelBuilder: ((Token, any Api) -> Panel)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                panelBuilder: panelBuilder
+	            )
+	        }
+
+	        public var panelBuilder: ((Token, any Api) -> Panel)? { __safeDI_storage.panelBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                panelBuilder: ((Token, any Api) -> Panel)?
+	            ) {
+	                self.panelBuilder = panelBuilder
+	            }
+
+	            let panelBuilder: ((Token, any Api) -> Panel)?
+	        }
+	    }
+
+	    public static func mock(
+	        apiBuilder: @escaping () -> any Api,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Detail {
+	        Detail.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Detail {
+	        func __safeDI_panelBuilder(token: Token, up: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((Token, any Api) -> Panel)?) -> Panel {
+	            let api: any Api = up.api(SafeDIMockScope_Api.Panel_Scope.api_Values(token: token))
+	            return if let safeDIBuilder { safeDIBuilder(token, api) } else { Panel(token: token, api: api) }
+	        }
+	        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values())
+	        let panelBuilder = Instantiator<Panel> {
+	            __safeDI_panelBuilder(token: $0, up: __safeDI_apiBuilder_panelBuilder, safeDIBuilder: safeDIOverrides.panelBuilder)
+	        }
+	        return Detail(panelBuilder: panelBuilder)
+	    }
+	}
+
+	extension Detail {
+	    public enum __safeDI_Detail_mock_5C73893887AC59F9 {}
+	}
+	#endif
+	"""
 
 	/// The plain types `Feature` declares: the hole's protocol and the types of the received values.
 	private static let featureTypes = """
