@@ -173,7 +173,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		(tabCount: 22, builderPosition: 3, unnamed: "2 more properties of `Screen` that lead to the same place"),
 	] as [(tabCount: Int, builderPosition: Int, unnamed: String?)], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsOneErrorNamingEverySibling_whenSeveralLeadToThePlaceBeforeTheBuilderIsMade(screen: (tabCount: Int, builderPosition: Int, unnamed: String?), namesReversed: Bool) async throws {
+	mutating func generate_namesEverySiblingInTheOneErrorOnTheBuildersOrder_whenSeveralLeadToThePlaceBeforeTheBuilderIsMade(screen: (tabCount: Int, builderPosition: Int, unnamed: String?), namesReversed: Bool) async throws {
 		// The order of the names chooses nothing: with them turned around, the tabs are still named as they are declared.
 		let numbers = namesReversed ? (0..<screen.tabCount).reversed() : Array(0..<screen.tabCount)
 		let named = numbers.prefix(20).map { "`tab\($0)`" } + (screen.unnamed.map { [$0] } ?? [])
@@ -186,9 +186,9 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 		)
-		let errors = try await diagnostics(of: app, reversed: false)?.split(separator: "\n").filter { $0.contains(" builds only after ") }.map { $0.drop { $0 != " " } }
+		let errors = try await diagnostics(of: app, reversed: false)?.split(separator: "\n").filter { $0.contains(" builds only after ") }
 		#expect(errors == ["""
-		 error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Declare `menuBuilder`, \(siblings) on one type of module `App` instead, and have `Screen` instantiate a protocol that type fulfills in their place, so that type’s tree builds them all, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
+		App.swift:8:5: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Declare `menuBuilder`, \(siblings) on one type of module `App` instead, and have `Screen` instantiate a protocol that type fulfills in their place, so that type’s tree builds them all, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
 		"""])
 	}
 
@@ -210,6 +210,12 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 			return (root, root.l.xBuilder.instantiate())
 		}()
 		"""), reversed: reversed)
+	}
+
+	/// Two tests take their apps by the start of the name, so an app renamed would leave its test unnoticed.
+	@Test
+	func placeReachedOverSeveralWaysAppSources_holdEveryAppTestsTakeByTheStartOfItsName() {
+		#expect(["internal-type-", "middle-library-"].map { prefix in placeReachedOverSeveralWaysAppSources.keys.count { $0.hasPrefix(prefix) } } == [4, 18])
 	}
 
 	/// The place the app fills stands in the type that a library between the two fills the place of the first library with:
