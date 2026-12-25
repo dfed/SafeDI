@@ -842,11 +842,8 @@ extension DependencyTreeGenerator {
 		}
 		var plans = [SeamComponentPlan]()
 		var levelOfComponent = [Int]()
-		// Every type some component reaches, whose records the run's store of record facts holds.
-		var typesAnyComponentReaches = Set<TypeDescription>()
 		for (index, component) in seamComponents.components.enumerated() {
 			let reachableTypeDescriptions = Self.typesReachable(fromRoots: component, in: instantiables)
-			typesAnyComponentReaches.formUnion(reachableTypeDescriptions)
 			var level = 0
 			var reachedSeamTypes = [TypeDescription]()
 			for typeDescription in reachableTypeDescriptions.sorted() {
@@ -876,10 +873,14 @@ extension DependencyTreeGenerator {
 			proof: proof,
 			declaredTypeNames: declaredTypeNames,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
-			// Only the records of the types some component reaches: a module's other types no pass reads. A record of the
-			// module's own seam, or of a seam call, is one no pass reads either: each pass freezes its seams' roots and the
+			// Only the records of the types the components' own trees build: a module's other types no pass reads, and those
+			// beneath another module's seam no pass reads either, since the seam is a leaf of its caller's tree. A record of
+			// the module's own seam, or of a seam call, is one no pass reads either: each pass freezes its seams' roots and the
 			// calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
-			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(ofRecordsOf: baseFrozenScopeMap.table, forKeys: typesAnyComponentReaches) { record in
+			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(
+				ofRecordsOf: baseFrozenScopeMap.table,
+				forKeys: Self.typesBuilt(beneath: ownSeamTypes, calling: fixedSignatures, in: instantiables),
+			) { record in
 				record.seamCall == nil && !ownSeamTypes.contains(record.instantiable.concreteInstantiable)
 			},
 		)
@@ -1664,6 +1665,29 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return reachableTypeDescriptions
+	}
+
+	/// The types the trees rooted at `roots`, a module's own seams, build in that module: those they reach without entering
+	/// a seam of `calledSeams`, the other modules' seams, and those that fill the places of each such seam they reach. A
+	/// stack of modules whose seams each call the next one's reads the types of one module here, not of every module beneath.
+	private static func typesBuilt(beneath roots: Set<TypeDescription>, calling calledSeams: [TypeDescription: ScopeGenerator.SeamRoot], in instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
+		var builtTypes = Set<TypeDescription>()
+		var typesToVisit = Array(roots)
+		while let type = typesToVisit.popLast() {
+			guard builtTypes.insert(type).inserted, let instantiable = instantiables[type] else { continue }
+			if let calledSeam = calledSeams[instantiable.concreteInstantiable] {
+				for hole in calledSeam.signature.holes {
+					if let fulfiller = fulfillingInstantiable(of: hole, in: instantiables) {
+						typesToVisit.append(fulfiller.concreteInstantiable)
+					}
+				}
+			} else {
+				for dependency in instantiable.dependencies where dependency.isInstantiated {
+					typesToVisit.append(dependency.asInstantiatedType)
+				}
+			}
+		}
+		return builtTypes
 	}
 
 	/// What the generated initializer of `seam`, a library type this module generates, hands the body of its tree.
