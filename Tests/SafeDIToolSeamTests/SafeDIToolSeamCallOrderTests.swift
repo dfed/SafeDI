@@ -56,7 +56,7 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 	@Test(arguments: drawnApps, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_drawsDependenciesInTheOrderTheCodeBuildsThem_whenFillsReadThem(drawn: DrawnApp, reversed: Bool) async throws {
-		let output = try await executeSafeDIToolMultiModuleTest(modules: drawn.app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, writesDOTTrees: true, filesToDelete: &filesToDelete)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: drawn.app.modules(reversed: reversed), integration: .moduleInfo, writesDOTTrees: true, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.dotTree == "graph SafeDI {\n    ranksep=2\n\((reversed ? drawn.reversedEdges : drawn.edges).map { "    \($0)\n" }.joined())}")
 	}
 

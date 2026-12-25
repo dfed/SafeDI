@@ -168,6 +168,30 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		}
 	}
 
+	/// Two places of one type, whose fills close a cycle on the same declaration, on the way the library’s file doesn’t list.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesTheWayTheCycleClosesOnForEachPlace_whenTwoFillsBuildTheDeclarationAgain(closingWayIsDeclaredFirst: Bool) async {
+		let shellBuilder = "@Instantiated let shellBuilder: Instantiator<Shell>"
+		await expectError(
+			feature: [
+				"public protocol Api {}",
+				"public protocol Log {}",
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api", "@Instantiated let log: any Log"]),
+				seamFixtureType(named: "Shell", declarations: ["@Instantiated let panel: Panel"]),
+				Self.home(Self.ordered(shellBuilder, "@Instantiated let panel: Panel", inOrder: closingWayIsDeclaredFirst)),
+			],
+			app: ["Api", "Log"].map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Live\($0)", fulfilling: $0, declarations: [shellBuilder]) },
+		) { fixtures in
+			["Api", "Log"].map { protocolName in
+				"""
+				\(Self.closedCycle(on: "shellBuilder", building: "Shell", ofPlaceFor: protocolName, chain: "Home -> shellBuilder -> Shell -> panel -> Panel -> \(protocolName.lowercased()) -> Live\(protocolName) -> shellBuilder, and other ways to the same place", in: fixtures))
+				\(fixtures["Feature"]!["Home.swift"]):\(closingWayIsDeclaredFirst ? 8 : 9):5: note: `Home` instantiates `shellBuilder: Instantiator<Shell>` here.
+				"""
+			}.joined(separator: "\n")
+		}
+	}
+
 	/// The fill builds again what stands above the place on one way alone, a lazily instantiated property.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -552,9 +576,11 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		inOrder ? [first, second] : [second, first]
 	}
 
-	/// The error for `LiveApi`, which fills `owner`’s place and builds `type` again as `label`, a property on `chain`.
-	private static func closedCycle(at owner: String = "Panel", inTreeOf library: String = "Home", builderLabel: String = "apiBuilder", on label: String, building type: String, chain: String, in fixtures: [String: FixturePaths]) -> String {
-		"\(fixtures["App"]!["LiveApi.swift"]):9:5: error: SafeDI cannot fill the builder for `\(owner)`’s `api: any Api` (`api` of `\(builderLabel)`) in `\(library)`’s dependency tree: `LiveApi`, which fills it, instantiates `\(label): Instantiator<\(type)>`, which `\(library)`’s tree is building where it builds `api` (\(chain)). Code generated outside module `Feature` cannot refer to the function `\(library)`’s initializer builds `\(type)` with, and building it again would hand it other values than `\(library)`’s tree holds. Instantiate `\(library)` where `LiveApi` builds `\(type)` (`@Instantiated let \(library.lowercased())Builder: Instantiator<\(library)>`), so the cycle re-enters through the initializer SafeDI generates for `\(library)`, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies."
+	/// The error for the app’s fill of `owner`’s place for a `protocolName`, which builds `type` again as `label`, a property on
+	/// `chain`.
+	private static func closedCycle(at owner: String = "Panel", inTreeOf library: String = "Home", builderLabel: String? = nil, on label: String, building type: String, ofPlaceFor protocolName: String = "Api", chain: String, in fixtures: [String: FixturePaths]) -> String {
+		let place = protocolName.lowercased()
+		return "\(fixtures["App"]!["Live\(protocolName).swift"]):9:5: error: SafeDI cannot fill the builder for `\(owner)`’s `\(place): any \(protocolName)` (`\(place)` of `\(builderLabel ?? "\(place)Builder")`) in `\(library)`’s dependency tree: `Live\(protocolName)`, which fills it, instantiates `\(label): Instantiator<\(type)>`, which `\(library)`’s tree is building where it builds `\(place)` (\(chain)). Code generated outside module `Feature` cannot refer to the function `\(library)`’s initializer builds `\(type)` with, and building it again would hand it other values than `\(library)`’s tree holds. Instantiate `\(library)` where `Live\(protocolName)` builds `\(type)` (`@Instantiated let \(library.lowercased())Builder: Instantiator<\(library)>`), so the cycle re-enters through the initializer SafeDI generates for `\(library)`, or declare an @Instantiable type that fulfills `\(protocolName)` in module `Feature` or a module it lists among its SafeDI dependencies."
 	}
 
 	/// The error for `closer`, which stands beneath `LiveApi`, the fill of `Panel`’s place, by `chainBeneathFill` and builds

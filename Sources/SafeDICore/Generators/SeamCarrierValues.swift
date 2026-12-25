@@ -49,9 +49,9 @@ struct SeamCarrierValues: Sendable {
 		useByEnd = [:]
 	}
 
-	/// The runs of each level of `scopeEnums`' plain carriers of `seamType`'s enums, which the seam's module recorded on them.
+	/// The runs of each level of `scopeEnums`' plain carriers, which the seam's module recorded on them.
 	/// A level whose enums take their values positionally (`ScopeEnum.takesValuesPositionally`) takes no struct.
-	init(scopeEnums: [SeamSignature.ScopeEnum], ofSeam seamType: TypeDescription?) {
+	init(scopeEnums: [SeamSignature.ScopeEnum]) {
 		var sequences = [Sequence]()
 		var useByEnd = [End: Use]()
 		var takenNames = Set<String>()
@@ -60,7 +60,7 @@ struct SeamCarrierValues: Sendable {
 			takenNames.insert(free)
 			return free
 		}
-		for var sequence in Self.sequences(of: scopeEnums, ofSeam: seamType) where !sequence.takesValuesPositionally {
+		for var sequence in Self.sequences(of: scopeEnums) where !sequence.takesValuesPositionally {
 			sequence.runs = sequence.lengths.sorted().map { end in
 				Run(end: end, typeName: name("\(sequence.level)Values\(end)"), bindingName: name("\(sequence.level)_values\(end)"))
 			}
@@ -79,7 +79,7 @@ struct SeamCarrierValues: Sendable {
 	static func positionalLevels(of ownEnums: [SeamSignature.ScopeEnum], memberAccess: AccessLevel) -> Set<String> {
 		var positional = Set<String>()
 		var cutIntoRuns = Set<String>()
-		for sequence in sequences(of: ownEnums, ofSeam: nil) {
+		for sequence in sequences(of: ownEnums) {
 			if sequence.longest.count <= maximumPositionalValues, !sequence.longest.contains(where: { AccessLevel.normalized($0.access) < AccessLevel.normalized(memberAccess) }) {
 				positional.insert(sequence.level)
 			} else {
@@ -122,13 +122,12 @@ struct SeamCarrierValues: Sendable {
 		let lastLabel: String?
 	}
 
-	/// The sequences of the levels of `scopeEnums`' plain carriers of `seamType`'s enums (every seam's where `nil`) that bind
-	/// values, in the order the enums first meet them, never by name: renaming a type reorders nothing. A level has at most
-	/// two, so this grows with the cases.
-	private static func sequences(of scopeEnums: [SeamSignature.ScopeEnum], ofSeam seamType: TypeDescription?) -> [Sequence] {
+	/// The sequences of the levels of `scopeEnums`' plain carriers that bind values, in the order the enums first meet them,
+	/// never by name: renaming a type reorders nothing. A level has at most two, so this grows with the cases.
+	private static func sequences(of scopeEnums: [SeamSignature.ScopeEnum]) -> [Sequence] {
 		var sequences = [Sequence]()
 		var indicesByLevel = [String: [Int]]()
-		for scopeEnum in scopeEnums where seamType == nil || scopeEnum.key.seamType == seamType {
+		for scopeEnum in scopeEnums {
 			guard let level = level(ofEnum: scopeEnum.type) else { continue }
 			for enumCase in scopeEnum.cases {
 				guard let fields = enumCase.values?.fields, !fields.isEmpty else { continue }
@@ -150,20 +149,11 @@ struct SeamCarrierValues: Sendable {
 		return sequences
 	}
 
-	/// The runs of each seam's levels among `scopeEnums`, by seam.
+	/// The runs of each seam's levels among `scopeEnums`, by seam. Each enum is read once, with its own seam's.
 	static func bySeam(of scopeEnums: [SeamSignature.ScopeEnum]) -> [TypeDescription: SeamCarrierValues] {
-		var seams = [TypeDescription]()
-		for scopeEnum in scopeEnums where !seams.contains(scopeEnum.key.seamType) {
-			seams.append(scopeEnum.key.seamType)
-		}
-		var bySeam = [TypeDescription: SeamCarrierValues]()
-		for seam in seams {
-			let values = SeamCarrierValues(scopeEnums: scopeEnums, ofSeam: seam)
-			if !values.isEmpty {
-				bySeam[seam] = values
-			}
-		}
-		return bySeam
+		Dictionary(grouping: scopeEnums, by: \.key.seamType)
+			.mapValues(SeamCarrierValues.init(scopeEnums:))
+			.filter { !$0.value.isEmpty }
 	}
 
 	/// The level a seam's plain carrier enum describes, which names the level's structs whatever hole type the enum is of:

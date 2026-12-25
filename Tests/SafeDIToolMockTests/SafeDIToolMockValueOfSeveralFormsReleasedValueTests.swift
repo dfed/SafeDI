@@ -381,6 +381,42 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Alarm` requires `part` as another protocol, which the mock takes as a parameter of its own. `Sign` beside it reads
+	/// `part` only if available, by value or lazily, and gets the override in both forms.
+	@Test(arguments: [false, true], ["(any Glowing)?", "LazilyInstantiated<any Glowing>?"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadOverride_whenSiblingRequiresLabelAsOtherProtocol(reversesProperties: Bool, signPartType: String) async throws {
+		let isLazy = signPartType.hasPrefix("LazilyInstantiated")
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Street", arguments: "generateMock: true", properties: [
+					("@Instantiated", "houseBuilder", "Instantiator<House>"),
+				]),
+				FixtureType("House", properties: [
+					("@Instantiated", "alarm", "LazilyInstantiated<Alarm>"),
+					("@Instantiated", "sign", "Sign"),
+				]),
+				FixtureType("Alarm", properties: [
+					("@Received", "part", "(any Detecting)?"),
+				]),
+				FixtureType("Sign", properties: [
+					("@Received(onlyIfAvailable: true)", "part", signPartType),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for street in [Street.mock(part_Detecting: Found()), Street.mock(part_Detecting: Found(), safeDIOverrides: .init(part: Lamp("override")))] {
+			    let house = street.houseBuilder.instantiate()
+			    print(house.alarm.instance.part is Found, house.sign.part?\(isLazy ? ".instance" : "").name ?? "nil")
+			}
+			""",
+			printed: """
+			true nil
+			true override
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
