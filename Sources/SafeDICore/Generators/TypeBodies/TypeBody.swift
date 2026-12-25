@@ -71,7 +71,8 @@ struct TypeBody: Sendable {
 		/// The types of what a function takes that returns the level, each spelled as a parameter, where a function takes
 		/// such a function and not the level: what the library whose level it is is forwarded. A level of the `Sendable`
 		/// family is read outside the `@Sendable` function that a fill beneath it is built in, so each call of the library
-		/// asks for the level of what it is forwarded itself. Empty where the library is forwarded nothing.
+		/// asks for the level of what it is forwarded itself. Empty where the library is forwarded nothing, and one struct where
+		/// it is forwarded many values (`SeamCarrierValues.run(ofValuesForwardedTo:)`).
 		var forwarded = [TypeDescription]()
 
 		/// Whether the places in the level are those that a library's own initializer takes, built only if available. Such a
@@ -123,6 +124,8 @@ struct TypeBody: Sendable {
 		/// Whether what the body is handed is a function that returns the level, which the body calls with what it is forwarded
 		/// itself (`Level.forwarded`).
 		var callsWithForwarded = false
+		/// The struct that the call hands over in place of what the body is forwarded, where the function takes that.
+		var structOfForwarded: SeamCarrierValues.Run?
 		/// The item the read is made for.
 		let spot: Int32
 		/// Whether the body hands on a closure that makes the read, not what it reads (`Level.isReturnedByClosure`).
