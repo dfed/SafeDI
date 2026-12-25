@@ -56,7 +56,7 @@ CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mo
 # its values (GraphFuzzerCrossModuleMatrix.pullRequestGraphCount), or, where
 # SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST is 1, as before a release cut, every
 # graph it lists.
-WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1366, "cross-module-fills": 2512, "cross-module-connect": 3225, "cross-module-above": 3073, "cross-module-openapp": 567, "cross-module-types": 2061, "cross-module-manual": 899, "cross-module-closures": 97, "cross-module-reentry": 676, "cross-module-recv": 1499, "cross-module-formmock": 591, "cross-module-landings": 1281, "cross-module-former-tests": 522}
+WHOLE_LIST_SEED_COUNTS = {"cross-module-filled": 1366, "cross-module-fills": 2512, "cross-module-connect": 3225, "cross-module-above": 3073, "cross-module-openapp": 567, "cross-module-types": 2061, "cross-module-manual": 899, "cross-module-closures": 97, "cross-module-reentry": 676, "cross-module-recv": 1499, "cross-module-formmock": 591, "cross-module-landings": 1281, "cross-module-former-tests": 699}
 judges_whole_lists = os.environ.get("SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST") == "1"
 if judges_whole_lists:
     CORPUS_SEED_COUNTS.update(WHOLE_LIST_SEED_COUNTS)
@@ -97,12 +97,13 @@ if judges_whole_lists:
 # Cross-module landings: line 399 compared 230 graphs of the pull-request part,
 # and 1223 of the whole list.
 # Cross-module former tests: every graph but two that hold nothing to call,
-# seeds 7 and 14, so 148 of the 150 in the pull-request part and 520 of the 522
+# seeds 7 and 14, so 148 of the 150 in the pull-request part and all but those
+# and the five open defects, 692 of 699,
 # in the whole list. The list leaves out what 2.4.6 rejects, so its floors allow
 # no graph less.
 COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 76, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 280, "cross-module-openapp": 63, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207, "cross-module-former-tests": 148}
 if judges_whole_lists:
-    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100, "cross-module-former-tests": 520})
+    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100, "cross-module-former-tests": 692})
 # The entries of a corpus's generated files that no probe calls, since each
 # requires a value of a type without a sample (`skips no-sample=`), at most. An
 # entry left out silently would count its graph as compared.
