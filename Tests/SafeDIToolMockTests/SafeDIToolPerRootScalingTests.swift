@@ -501,7 +501,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
-		// One store per run that no module store serves: per other module whose plans a module computes, per query view.
+		// One store per run that no module store serves: per other module whose plans a module computes, per query view, and
+		// one for the view that the callers of a module’s public mocks have of it, however many public mocks it holds.
 		.makingRecordFactsStoreOfARun: Unit(of: .module, asserting: .flatInRoots),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
