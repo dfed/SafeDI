@@ -971,12 +971,11 @@ extension Service {
     /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
     public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
         let analytics = Analytics()
-        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile(analytics)
-        @inline(never) func __safeDI_profile() -> Profile {
-            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
+        @inline(never) func __safeDI_profile(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
+            let userService: any UserService = up.userService()
             return Profile(userService: userService, analytics: analytics)
         }
-        let profile: Profile = __safeDI_profile()
+        let profile: Profile = __safeDI_profile(up: __safeDI_userServiceBuilder.profile(analytics))
         self.init(analytics: analytics, profile: profile)
     }
 }
