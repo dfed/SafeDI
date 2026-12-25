@@ -67,10 +67,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		for length in Self.lengths {
 			try await bytes.append(output(ofLastOf: Self.chainOfMiddleLibraries(length)).moduleInfoBytes)
 		}
-		let growsNoFasterThanTheChain = Self.growsNoFasterThanTheChain(bytes)
-		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
-			#expect(growsNoFasterThanTheChain)
-		}
+		#expect(Self.growsNoFasterThanTheChain(bytes))
 	}
 
 	/// The work of the last middle library is what a chain takes beyond the chain one library shorter.
@@ -87,11 +84,11 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
-		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
-		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
-			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
+		#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords && $0 != .bindingTypeBodies } == [])
+		withKnownIssue("A run reads the file of every library beneath, and each repeats the levels of those its builders open, until it refers to those of that library’s own file.") {
+			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
 		}
-		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("The type of each level spells the types of all the levels it holds.") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}
 	}

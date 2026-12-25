@@ -55,9 +55,12 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
 		withKnownIssue("Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields take above it, and a further layer adds forms.") {
-			#expect(stepsThatGrowFaster == [])
+			#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords } == [])
 		} when: {
 			library == .leadingBackToTheFirstLayer
+		}
+		withKnownIssue("A place’s hole names each label that the types above it keep out of its reach, and the record is checked against every one, so a further layer adds the names of all the layers above.") {
+			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
 		}
 	}
 
@@ -102,8 +105,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
 		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
-		// screen. The library lists it once, with one way more that ends at it. The app asks for the ways of the place five times,
-		// and makes that one way each time.
+		// screen. The library lists it once. An app that reports no error about the place reads it from the library's file and
+		// searches for none of its ways.
 		var work = [Int]()
 		var listedPlaces = [Int]()
 		for screens in 4...6 {
@@ -132,7 +135,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [1, 1, 1])
-		#expect(work == [5, 5, 5])
+		#expect(work == [0, 0, 0])
 	}
 
 	// MARK: Private

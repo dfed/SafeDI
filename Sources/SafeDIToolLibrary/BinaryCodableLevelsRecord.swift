@@ -140,7 +140,7 @@ extension LevelsRecord.Kind: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.enumeration(writtenAs: Tag.self) { tag in
 			switch tag {
-			case .place: [.init("place", LevelsRecord.Place?.self)]
+			case .place: [.init(nil, LevelsRecord.Place?.self)]
 			case .nested: [.init("level", SeamSignature.ScopeEnum.Key.self), .init("levelType", TypeDescription.self), .init("isIndirect", Bool.self)]
 			case .inner: [.init("level", SeamSignature.ScopeEnum.Key.self), .init("levelType", TypeDescription.self), .init("isIndirect", Bool.self)]
 			case .fill: [.init("innerLevel", SeamSignature.ScopeEnum.Key.self), .init("innerLevelType", TypeDescription?.self), .init("level", SeamSignature.ScopeEnum.Key.self), .init("levelType", TypeDescription.self), .init("isIndirect", Bool.self)]
