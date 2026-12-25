@@ -333,14 +333,9 @@ struct SafeDIToolGraphFuzzerLoopMatesDrawTests {
 
 	// MARK: Known issues
 
-	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix. Seed 13 is the fix's shape with
-	/// its types `Sendable` and its loop builders received only if available: `Child`'s `Screen` builds its `Panel` with `screenBuilder` passed `nil` and `Child`'s `Badge`, where
-	/// 2.4.5 and 2.4.6 call `Host`'s `Panel` builder, with the fix and without it (`GraphFuzzerFindings.md`, the loop
-	/// mates' builders-received-only-if-available row; board cause renamed-onlyIfAvailable-nil-at-hub).
-	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
-		13: .readsOtherValues(causeLine: "S13_Root host screenBuilder childBuilder screenBuilder panelBuilder badge: reads String \"node3.badge\" where the draw reads node1.badge"),
-	]
+	/// The seeds whose graphs fail today, each with its outcome: none. A fix that clears one fails
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so its entry goes with the fix.
+	static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 
 	/// The seeds of the floor, judged in one batch: 0 to 25, and 90, the first seed whose judged graph of the fix's shape
 	/// has the seam in the feature module under `.moduleInfo` (the first 26 draw it only under the SwiftPM plugin).
