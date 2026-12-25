@@ -81,8 +81,9 @@ enum SeamDeclarationGraph {
 		/// graph reads (`PlacesOfEveryHoleType`).
 		let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
 
-		/// The first build the walk expanded of `type` that the hole type's graph reads: every build of a type that closes no
-		/// cycle has the same children in the same order, since the order is the type's (`startsAsCarrier(_:)`).
+		/// The first build the walk expanded of `type` that holds children and that the hole type's graph reads: every such build
+		/// of a type that closes no cycle has the same children in the same order, since the order is the type's
+		/// (`startsAsCarrier(_:)`).
 		func firstBuild(of type: TypeDescription) -> Node? {
 			firstBuildsByType[type]?.first { !$0.placeHoleTypes.contains(holeType) }?.generator
 		}
@@ -269,7 +270,8 @@ enum SeamDeclarationGraph {
 			while let (generator, node, placeHoleTypes) = generatorsToVisit.popLast() {
 				guard visited.insert(Visit(generator: ObjectIdentifier(generator), node: node, placeHoleTypes: placeHoleTypes)).inserted else { continue }
 				buildsVisited += 1
-				if let type = types[node], firstBuildsByType[type]?.last?.placeHoleTypes.isEmpty != true {
+				// A build beneath which nothing leads to a place holds no children (`SeamFactsNode`), so it has none of the cases' properties.
+				if let type = types[node], !generator.children.isEmpty, firstBuildsByType[type]?.last?.placeHoleTypes.isEmpty != true {
 					firstBuildsByType[type, default: []].append(FirstBuild(generator: generator, placeHoleTypes: placeHoleTypes))
 				}
 				for child in generator.children {
@@ -472,7 +474,7 @@ enum SeamDeclarationGraph {
 		let kind: PlaceKind
 	}
 
-	/// A build of a type the walk expanded, with the hole types whose graphs do not read it: a call's own build, in the graphs
+	/// A build of a type the walk expanded and that holds children, with the hole types whose graphs do not read it: a call's own build, in the graphs
 	/// of the hole types it hands up an inner enum of, where it is a place. A type's builds are kept up to the first that
 	/// every graph reads.
 	struct FirstBuild<Node: SeamShapingNode> {

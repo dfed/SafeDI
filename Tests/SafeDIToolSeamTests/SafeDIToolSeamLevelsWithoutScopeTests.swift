@@ -230,84 +230,56 @@ struct SafeDIToolSeamLevelsWithoutScopeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_defaultWidget_WidgetBuilder: __safeDI_DefaultWidget_WidgetCarrier<any Widget>, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>, __safeDI_trackerOptionalBuilder: __safeDI_TrackerOptionalCarrier<(any Tracker)?>, __safeDI_trackerOptionalSendableBuilder: __safeDI_TrackerOptionalSendableCarrier<(any Tracker)?>) {
-			        @inline(never) func __safeDI_inner() -> Inner {
+			        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>, up_above: Inner.__safeDI_TrackerOptionalCarrier<(any Tracker)?>) -> Inner {
 			            _ = Inner.__safeDI_Inner_8DC036CACD7DFCF8.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder.inner, __safeDI_trackerOptionalBuilder: __safeDI_trackerOptionalBuilder.inner)
+			            return Inner(__safeDI_apiBuilder: up, __safeDI_trackerOptionalBuilder: up_above)
 			        }
-			        let inner: Inner = __safeDI_inner()
-			        let __safeDI_screenABuilder_loopLevels = __safeDI_LoopLevels_1E0F643EBCB1C209(
-			            __safeDI_apiBuilder_screenABuilder: __safeDI_apiBuilder.screenABuilder(inner),
-			            __safeDI_trackerOptionalBuilder_screenABuilder: __safeDI_trackerOptionalBuilder.screenABuilder(inner),
-			            __safeDI_apiBuilder_screenBBuilder: __safeDI_apiBuilder.screenBBuilder(inner)
-			        )
-			        @inline(never) func __safeDI_screenABuilder(id: Int) -> ScreenA {
-			            let __safeDI_apiBuilder_screenABuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenABuilder
-			            let __safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_screenABuilder_loopLevels.__safeDI_trackerOptionalBuilder_screenABuilder
-			            let screenBBuilder = Instantiator<ScreenB> {
-			                __safeDI_screenBBuilder(id: $0)
-			            }
-			            let api: any Api = __safeDI_apiBuilder_screenABuilder.api(id, screenBBuilder)
-			            let tracker: (any Tracker)? = __safeDI_trackerOptionalBuilder_screenABuilder.tracker(id, screenBBuilder, api)
-			            return ScreenA(id: id, api: api, tracker: tracker, screenBBuilder: screenBBuilder)
-			        }
-			        let screenABuilder = Instantiator<ScreenA> {
-			            __safeDI_screenABuilder(id: $0)
-			        }
-			        @inline(never) func __safeDI_screenBBuilder(id: Int) -> ScreenB {
-			            let __safeDI_apiBuilder_screenBBuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenBBuilder
-			            let screenABuilder = Instantiator<ScreenA> {
-			                __safeDI_screenABuilder(id: $0)
-			            }
-			            let api: any Api = __safeDI_apiBuilder_screenBBuilder.api(id, screenABuilder)
+			        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner, up_above: __safeDI_trackerOptionalBuilder.inner)
+			        @inline(never) func __safeDI_screenBBuilder(id: Int, screenABuilder: Instantiator<ScreenA>, up: __safeDI_ApiCarrier_ScreenB<any Api>) -> ScreenB {
+			            let api: any Api = up.api(id, screenABuilder)
 			            return ScreenB(id: id, api: api, screenABuilder: screenABuilder)
 			        }
-			        let screenBBuilder = Instantiator<ScreenB> {
-			            __safeDI_screenBBuilder(id: $0)
+			        @inline(never) func __safeDI_screenABuilder(id: Int, screenBBuilder: Instantiator<ScreenB>, up: __safeDI_ApiCarrier_ScreenA<any Api>, up_above: __safeDI_TrackerOptionalCarrier_ScreenA<(any Tracker)?>) -> ScreenA {
+			            let api: any Api = up.api(id, screenBBuilder)
+			            let tracker: (any Tracker)? = up_above.tracker(id, screenBBuilder, api)
+			            return ScreenA(id: id, api: api, tracker: tracker, screenBBuilder: screenBBuilder)
 			        }
+			        let __safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_trackerOptionalBuilder.screenABuilder(inner)
+			        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder(inner)
+			        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder(inner)
+			        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
+			            Instantiator<ScreenA> {
+			                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder_screenABuilder, up_above: __safeDI_trackerOptionalBuilder_screenABuilder)
+			            }
+			        }
+			        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
+			            Instantiator<ScreenB> {
+			                __safeDI_screenBBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder_screenBBuilder)
+			            }
+			        }
+			        let screenABuilder = __safeDI_make_screenABuilder()
+			        let screenBBuilder = __safeDI_make_screenBBuilder()
 			        let widgetBuilder = ErasedInstantiator<(), any Widget>(__safeDI_defaultWidget_WidgetBuilder.widgetBuilder(inner, screenABuilder, screenBBuilder))
-			        @inline(never) @Sendable nonisolated func __safeDI_workerBuilder() -> Worker {
-			            let __safeDI_gadgetSendableBuilder_workerBuilder = __safeDI_gadgetSendableBuilder.workerBuilder()
-			            let __safeDI_trackerOptionalSendableBuilder_workerBuilder = __safeDI_trackerOptionalSendableBuilder.workerBuilder()
-			            let gadget: any Gadget = __safeDI_gadgetSendableBuilder_workerBuilder.gadget()
-			            let tracker: (any Tracker)? = __safeDI_trackerOptionalSendableBuilder_workerBuilder.tracker(gadget)
+			        @inline(never) @Sendable nonisolated func __safeDI_workerBuilder(up: __safeDI_GadgetCarrier_Worker<any Gadget>, up_above: __safeDI_TrackerOptionalCarrier_Worker<(any Tracker)?>) -> Worker {
+			            let gadget: any Gadget = up.gadget()
+			            let tracker: (any Tracker)? = up_above.tracker(gadget)
 			            return Worker(gadget: gadget, tracker: tracker)
 			        }
-			        let workerBuilder = SendableInstantiator<Worker>(__safeDI_workerBuilder)
-			        let __safeDI_apiBuilder_folder = __safeDI_apiBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder)
-			        let __safeDI_trackerOptionalBuilder_folder = __safeDI_trackerOptionalBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder)
-			        @inline(never) func __safeDI_folder() -> Folder {
-			            let api: any Api = __safeDI_apiBuilder_folder.api()
-			            let tracker: (any Tracker)? = __safeDI_trackerOptionalBuilder_folder.tracker(api)
-			            let __safeDI_apiBuilder_subfolderBuilder = __safeDI_apiBuilder_folder.subfolderBuilder(api, tracker)
-			            let __safeDI_trackerOptionalBuilder_subfolderBuilder = __safeDI_trackerOptionalBuilder_folder.subfolderBuilder(api, tracker)
-			            @inline(never) func __safeDI_subfolderBuilder() -> Folder {
-			                let api: any Api = __safeDI_apiBuilder_subfolderBuilder.api()
-			                let tracker: (any Tracker)? = __safeDI_trackerOptionalBuilder_subfolderBuilder.tracker(api)
-			                let subfolderBuilder = Instantiator<Folder>(__safeDI_subfolderBuilder)
-			                return Folder(api: api, tracker: tracker, subfolderBuilder: subfolderBuilder)
+			        let workerBuilder = SendableInstantiator<Worker> {
+			            __safeDI_workerBuilder(up: __safeDI_gadgetSendableBuilder.workerBuilder(), up_above: __safeDI_trackerOptionalSendableBuilder.workerBuilder())
+			        }
+			        @inline(never) func __safeDI_folder(up: __safeDI_ApiCarrier_Folder<any Api>, up_above: __safeDI_TrackerOptionalCarrier_Folder<(any Tracker)?>) -> Folder {
+			            let api: any Api = up.api()
+			            let tracker: (any Tracker)? = up_above.tracker(api)
+			            let up_above_subfolderBuilder = up_above.subfolderBuilder(api, tracker)
+			            let up_subfolderBuilder = up.subfolderBuilder(api, tracker)
+			            let subfolderBuilder = Instantiator<Folder> {
+			                __safeDI_folder(up: up_subfolderBuilder, up_above: up_above_subfolderBuilder)
 			            }
-			            let subfolderBuilder = Instantiator<Folder>(__safeDI_subfolderBuilder)
 			            return Folder(api: api, tracker: tracker, subfolderBuilder: subfolderBuilder)
 			        }
-			        let folder: Folder = __safeDI_folder()
+			        let folder: Folder = __safeDI_folder(up: __safeDI_apiBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder), up_above: __safeDI_trackerOptionalBuilder.folder(inner, screenABuilder, screenBBuilder, widgetBuilder, workerBuilder))
 			        self.init(screenABuilder: screenABuilder, screenBBuilder: screenBBuilder, widgetBuilder: widgetBuilder, workerBuilder: workerBuilder, folder: folder, inner: inner)
-			    }
-
-			    /// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.
-			    nonisolated private final class __safeDI_LoopLevels_1E0F643EBCB1C209 {
-			        init(
-			            __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>,
-			            __safeDI_trackerOptionalBuilder_screenABuilder: __safeDI_TrackerOptionalCarrier_ScreenA<(any Tracker)?>,
-			            __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
-			        ) {
-			            self.__safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder_screenABuilder
-			            self.__safeDI_trackerOptionalBuilder_screenABuilder = __safeDI_trackerOptionalBuilder_screenABuilder
-			            self.__safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder_screenBBuilder
-			        }
-
-			        let __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>
-			        let __safeDI_trackerOptionalBuilder_screenABuilder: __safeDI_TrackerOptionalCarrier_ScreenA<(any Tracker)?>
-			        let __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
 			    }
 			}
 

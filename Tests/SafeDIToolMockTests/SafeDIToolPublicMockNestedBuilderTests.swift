@@ -3267,11 +3267,13 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_liveService_ServiceSendableBuilder: __safeDI_LiveService_ServiceSendableCarrier<any Service>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_panel() -> Panel {
+		        @inline(never) @Sendable nonisolated func __safeDI_panel(up: Panel.__safeDI_LiveService_ServiceCarrier<any Service>) -> Panel {
 		            _ = Panel.__safeDI_Panel_9FEE5F70C886577B.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Panel(__safeDI_liveService_ServiceBuilder: __safeDI_liveService_ServiceSendableBuilder.panel())
+		            return Panel(__safeDI_liveService_ServiceBuilder: up)
 		        }
-		        let panel = SendableInstantiator<Panel>(__safeDI_panel)
+		        let panel = SendableInstantiator<Panel> {
+		            __safeDI_panel(up: __safeDI_liveService_ServiceSendableBuilder.panel())
+		        }
 		        let serviceBuilder = SendableErasedInstantiator<(), any Service>(__safeDI_liveService_ServiceSendableBuilder.serviceBuilder())
 		        self.init(panel: panel, serviceBuilder: serviceBuilder)
 		    }

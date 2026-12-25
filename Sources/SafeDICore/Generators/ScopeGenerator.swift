@@ -884,14 +884,13 @@ actor ScopeGenerator: Sendable {
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
 	/// `narrowestTierStatements`, its tree's body laid out, and calls the seam's own initializer, passing `nil` for each of
-	/// `unavailableProperties`. `typesDeclaredEscaping` and `loopLevelsTypesInTree` are those of the seam's tree.
+	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierStatements: [GeneratedCode],
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
-		loopLevelsTypesInTree: [String: String],
 	) throws -> String {
 		let signature = seamRoot.signature
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -1035,14 +1034,9 @@ actor ScopeGenerator: Sendable {
 			namesForwardedTypes: signature.tiers.first == .public,
 			declaresLevelsWithoutScope: false,
 		)
-		// The class each of the tree's boxes is, after the initializers, in the order of their names (`boxedLoops`).
-		var members = scopeTypes + initializers
-		for (_, declaration) in loopLevelsTypesInTree.sorted(by: { $0.key < $1.key }) {
-			members.append(declaration)
-		}
 		return """
 		extension \(typeName) {
-		\(members.joined(separator: "\n\n"))
+		\((scopeTypes + initializers).joined(separator: "\n\n"))
 		}
 
 		\(Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName))

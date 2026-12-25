@@ -55,6 +55,10 @@ struct RootReads {
 		/// The forms every call's value is in, joined.
 		var form = ReadForm()
 		var isCaptured = false
+		/// Whether a closure that an `actor`’s initializer takes captures the value (`TypeBody.Row.isCapturedByActor`).
+		var isCapturedByActor = false
+		/// Whether the value is a level that the function takes as `sending` (`TypeBody.Row.isSentToActor`).
+		var isSentToActor = false
 		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
 		var rootValue = Self.noValue
 		/// No call was asked yet.
@@ -66,10 +70,12 @@ struct RootReads {
 			form.contains(.exists)
 		}
 
-		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it. Where some call has the
-		/// plain one, it takes and captures that: its value stays lazy, and the compiler reports the capture.
+		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it, or a closure that an
+		/// `actor`’s initializer takes: with the plain one, Swift 6.2 reports "sending value of non-Sendable type '() -> Value'
+		/// risks causing data races" in the Swift 6 language mode. Where some call has the plain wrapper as a declaration, it
+		/// takes and captures that: its value stays lazy, and the compiler reports the capture.
 		var isCapturedAsSendable: Bool {
-			isCaptured && !form.contains(.isDeclaredLazy)
+			(isCaptured || isCapturedByActor) && !form.contains(.isDeclaredLazy)
 		}
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
@@ -137,6 +143,8 @@ struct RootReads {
 		for function in functions {
 			for (row, held) in bodies[function.body].rows.enumerated() {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
+				rows[function.firstRow + row].isCapturedByActor = held.isCapturedByActor
+				rows[function.firstRow + row].isSentToActor = held.isSentToActor
 			}
 		}
 		for (function, shared) in sharedRows {
@@ -180,7 +188,7 @@ struct RootReads {
 			above = rows[index(ofRow: row, in: function)]
 		case let .handed(call, row):
 			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
-		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			return form
 		}
 		guard above.exists else { return [] }
@@ -326,9 +334,9 @@ struct RootReads {
 				value = caller == 0 ? Int32(root.items.count) + position : Row.severalValues
 			case let .row(above):
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
-				// A caller that has no value hands `nil`. What a shared function takes is no value it makes.
-				value = above.exists && caller > 0 ? above.rootValue : Row.severalValues
-			case .made, .nothing, .notBoundYet, .field, .handed:
+				// What a shared function takes is no value it makes, and a caller that has no value hands `nil`.
+				value = above.exists && caller != 0 ? above.rootValue : Row.severalValues
+			case .made, .nothing, .field, .handed, .level, .notBoundYet:
 				value = Row.severalValues
 			}
 			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
@@ -346,7 +354,7 @@ struct RootReads {
 				let value = Int(rows[row].rootValue)
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
-				let name = root.nameHandedOn(of: property)
+				let name = isForwarded ? root.name(ofForwarded: property, isHandedOn: true) : root.nameHandedOn(of: property)
 				guard isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 			}

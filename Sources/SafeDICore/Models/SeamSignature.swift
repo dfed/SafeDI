@@ -1890,6 +1890,14 @@ public struct SeamSignature: Sendable {
 				self.memberValuesTypeName = memberValuesTypeName
 			}
 
+			/// The property is the module's own, so nothing encodes it.
+			enum CodingKeys: String, CodingKey {
+				case name
+				case kind
+				case values
+				case memberValuesTypeName
+			}
+
 			public enum Kind: Codable, Sendable {
 				/// A place of the enum's seam: every site at which the type the enum describes builds the property, in the order
 				/// the builders reach them.
@@ -1936,6 +1944,14 @@ public struct SeamSignature: Sendable {
 				}
 			}
 
+			/// Whether the instantiator that holds the place's value takes one of its own, which it forwards.
+			var isHandedValueByInstantiator: Bool {
+				switch kind {
+				case let .place(sites): sites.first?.path.last?.typeDescription.forwardedTypeOfWrapper != nil
+				case .nested, .inner, .fill: false
+				}
+			}
+
 			public let name: String
 			public internal(set) var kind: Kind
 			/// What the type the enum describes binds before the case's property; `nil` for a case of a `@Sendable` enum.
@@ -1944,6 +1960,8 @@ public struct SeamSignature: Sendable {
 			/// case of a `@Sendable` enum, which carries no values, an empty `Sendable` struct's, named apart as a payload struct
 			/// is.
 			public let memberValuesTypeName: String?
+			/// The label of the property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
+			var propertyLabel: String?
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {

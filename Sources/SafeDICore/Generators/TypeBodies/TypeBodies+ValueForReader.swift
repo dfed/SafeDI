@@ -57,9 +57,10 @@ extension TypeBody {
 		originsOfValuesOfRoot.contains(where: \.isOverride)
 	}
 
-	/// Where the value `forwarded` holds at `position` comes from.
+	/// Where the value `forwarded` holds at `position` comes from. What the initializer of a library’s own root takes counts as
+	/// the type’s own: it holds a label once, or in forms that don’t give one another.
 	func origin(ofForwarded position: Int32) -> ValueOrigin {
-		isRoot ? originsOfValuesOfRoot[Int(position)] : .declaredByType
+		originsOfValuesOfRoot.isEmpty ? .declaredByType : originsOfValuesOfRoot[Int(position)]
 	}
 
 	/// Where the value that `answer` names comes from, where the body binds it.
@@ -67,7 +68,7 @@ extension TypeBody {
 		switch answer {
 		case let .item(index), let .made(index): items[Int(index)].origin
 		case let .forwarded(position): origin(ofForwarded: position)
-		case .row, .field, .handed, .nothing, .notBoundYet: nil
+		case .row, .field, .handed, .level, .nothing, .notBoundYet: nil
 		}
 	}
 }
@@ -101,11 +102,11 @@ extension TypeBodies {
 			(false, false)
 		}
 		func rank(_ binding: Binding) -> Int? {
-			let property = switch binding {
-			case let .item(item): body.items[Int(item)].property
-			case let .forwarded(position): body.forwarded[Int(position)]
+			let (property, givenForm) = switch binding {
+			case let .item(item): (body.items[Int(item)].property, Self.form(of: value, givenBy: body.items[Int(item)].property))
+			case let .forwarded(position): (body.forwarded[Int(position)], Self.form(of: value, givenByForwarded: position, in: body))
 			}
-			guard let form = Self.form(of: value, givenBy: property) else { return nil }
+			guard let form = givenForm else { return nil }
 			let isWrapper = form.contains(.isLazy)
 			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
 			return switch origin(of: binding, in: body) {
@@ -164,7 +165,7 @@ extension TypeBodies {
 					let isMadeInFormRead = switch answer {
 					case let .item(index), let .made(index):
 						origin == .madeForTypesBeneath && body.items[Int(index)].property.asUnwrappedProperty == read.property
-					case .forwarded, .row, .field, .handed, .nothing, .notBoundYet:
+					case .forwarded, .row, .field, .handed, .level, .nothing, .notBoundYet:
 						false
 					}
 					let isHiddenByType = isInstantiatedByType
@@ -180,7 +181,7 @@ extension TypeBodies {
 					case let .row(above):
 						// What another type beneath the caller needs is no override.
 						isCaptured || body.rows[Int(above)].isRequired
-					case .field, .handed, .nothing, .notBoundYet:
+					case .field, .handed, .level, .nothing, .notBoundYet:
 						false
 					}
 					if isHiddenByType || isHiddenByCalledBody && isHiddenBeneath {

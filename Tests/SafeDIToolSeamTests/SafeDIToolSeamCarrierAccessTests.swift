@@ -98,22 +98,21 @@ struct SafeDIToolSeamCarrierAccessTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_screenBuilder = __safeDI_apiBuilder.screenBuilder
-		        @inline(never) func __safeDI_detailBuilder(__safeDI_apiBuilder_detailBuilder: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+		        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api()
 		            return Detail(api: api)
 		        }
-		        @inline(never) func __safeDI_screenBuilder(id: Int) -> Screen {
+		        @inline(never) func __safeDI_screenBuilder(id: Int, up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let secret = Secret()
 		            let __safeDI_Screen_values2 = __safeDI_ScreenValues2(id: id, secret: secret)
-		            let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder_screenBuilder.detailBuilder(__safeDI_Screen_values2)
+		            let up_detailBuilder = up.detailBuilder(__safeDI_Screen_values2)
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_apiBuilder_detailBuilder: __safeDI_apiBuilder_detailBuilder)
+		                __safeDI_detailBuilder(up: up_detailBuilder)
 		            }
 		            return Screen(id: id, secret: secret, detailBuilder: detailBuilder)
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_apiBuilder.screenBuilder)
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }

@@ -1054,21 +1054,18 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token token: Token?) {
-			        @inline(never) func __safeDI_userServiceBuilder_Office_Desk_Scope() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-			            .init(model: { values_token in __safeDI_userServiceBuilder_Office_Model_Scope(token: values_token) })
+			        @inline(never) func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token?> { token }) })
 			        }
-			        @inline(never) func __safeDI_userServiceBuilder_Office_Model_Scope(token: LazilyInstantiated<Token>?) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService(token: token?.instance)
-			                return userService
-			            })
+			        @inline(never) func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+			            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token?> { values_token.instance }) })
+			        }
+			        @inline(never) func __safeDI_model(token: LazilyInstantiated<Token?>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+			            .init(userService: { DefaultUserService(token: token.instance) })
 			        }
 			        @inline(never) func __safeDI_office() -> Office {
 			            _ = Office.__safeDI_Office_B2DE8228FC9538C0.self // \(Self.moduleInfoComment)
-			            @inline(never) func __safeDI_userServiceBuilder_Office() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(desk: __safeDI_userServiceBuilder_Office_Desk_Scope(), model: { values_desk in __safeDI_userServiceBuilder_Office_Model_Scope(token: token.map { value in LazilyInstantiated<Token>({ value }) }) })
-			            }
-			            return Office(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Office())
+			            return Office(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let office: Office = __safeDI_office()
 			        self.init(token: token, office: office)

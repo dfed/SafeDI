@@ -97,6 +97,14 @@ extension ScopeGenerator {
 			Self.call(ofLevel: key, in: enumsByKey, handing: builder)
 		}
 
+		/// The builder that the function of the level `key` takes, which returns `value` whatever a place of the level forwards.
+		mutating func builder(ofLevel key: SeamSignature.ScopeEnum.Key, returning value: String) -> String {
+			var forms = levelForms[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: scopeEnums.filter { $0.key.holeType == key.holeType })
+			let takesValue = forms.form(ofLevel: key).forwardedValue != nil
+			levelForms[key.holeType] = forms
+			return "{ \(takesValue ? "_ in " : "")\(value) }"
+		}
+
 		/// The local function that builds `scopeEnum`'s level memberwise from one builder. It is `@Sendable` and
 		/// `nonisolated`, since a member of a `@Sendable` level calls the function of the level it holds, and a level is
 		/// `nonisolated`.

@@ -75,11 +75,11 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 		            _ = Inner.__safeDI_Inner_D0290D5B0174CE2A.self
-		            return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+		            return Inner(__safeDI_apiBuilder: up)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 		        self.init(inner: inner)
 		    }
 		}
@@ -110,14 +110,13 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder
-		        @inline(never) func __safeDI_detailBuilder(id: Int) -> Detail {
+		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 		            let logger: any Logger = LoggerImpl(id: id)
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api(id, logger)
+		            let api: any Api = up.api(id, logger)
 		            return Detail(id: id, api: api, logger: logger)
 		        }
 		        let detailBuilder = Instantiator<Detail> {
-		            __safeDI_detailBuilder(id: $0)
+		            __safeDI_detailBuilder(id: $0, up: __safeDI_apiBuilder.detailBuilder)
 		        }
 		        self.init(detailBuilder: detailBuilder)
 		    }
@@ -197,18 +196,17 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_screenBuilder = __safeDI_apiBuilder.screenBuilder
-		        @inline(never) func __safeDI_screenBuilder(name: String) -> Screen {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+		            _ = Inner.__safeDI_Inner_376D77FD9EAB6893.self
+		            return Inner(__safeDI_apiBuilder: up)
+		        }
+		        @inline(never) func __safeDI_screenBuilder(name: String, up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
 		            let session = Session()
-		            @inline(never) func __safeDI_inner() -> Inner {
-		                _ = Inner.__safeDI_Inner_376D77FD9EAB6893.self
-		                return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder_screenBuilder.inner)
-		            }
-		            let inner: Inner = __safeDI_inner()
+		            let inner: Inner = __safeDI_inner(up: up.inner)
 		            return Screen(name: name, session: session, inner: inner)
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(name: $0)
+		            __safeDI_screenBuilder(name: $0, up: __safeDI_apiBuilder.screenBuilder)
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }
@@ -240,13 +238,12 @@ struct SafeDIToolSeamCarrierPassUpTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder
-		        @inline(never) func __safeDI_detailBuilder(id: Int) -> Detail {
-		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api(id)
+		        @inline(never) func __safeDI_detailBuilder(id: Int, up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+		            let api: any Api = up.api(id)
 		            return Detail(id: id, api: api)
 		        }
 		        let detailBuilder = Instantiator<Detail> {
-		            __safeDI_detailBuilder(id: $0)
+		            __safeDI_detailBuilder(id: $0, up: __safeDI_apiBuilder.detailBuilder)
 		        }
 		        self.init(detailBuilder: detailBuilder)
 		    }

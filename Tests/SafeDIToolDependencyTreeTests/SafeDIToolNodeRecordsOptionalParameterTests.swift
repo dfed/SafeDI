@@ -184,8 +184,7 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	@Test(arguments: ShapeLaidOut.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromRecordsAsTheTreeWritesIt_whenSeamInModuleAndOnlyOneCallerAnswersReadOnlyIfAvailable(shape: ShapeLaidOut) async throws {
-		// A root of a module that holds a seam is laid out from its records where nothing in its world forces its tree
-		// (`seamWorldRootLayout`): this root calls no seam, so its records lay it out as the root of a module without one.
+		// A root of a module that holds a seam that calls no seam is written as the root of a module without one.
 		let seam = """
 		@Instantiable(generateDependencyTree: true)
 		public struct Harbor: Instantiable {

@@ -67,12 +67,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onSelect: @escaping () -> Void) -> List {
+			            _ = List.__safeDI_List_8ED7A2F109F4271B.self
+			            return List(__safeDI_onSelect: onSelect)
+			        }
 			        func __safeDI_screenBuilder(onSelect: @escaping () -> Void) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_8ED7A2F109F4271B.self
-			                return List(__safeDI_onSelect: onSelect)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onSelect: onSelect)
 			            return Screen(onSelect: onSelect, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -137,12 +137,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onTap: (() -> Void)?) -> List {
+			            _ = List.__safeDI_List_22CE6BCF5C548242.self
+			            return List(__safeDI_onTap: onTap)
+			        }
 			        func __safeDI_screenBuilder(onTap: @escaping () -> Void) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_22CE6BCF5C548242.self
-			                return List(__safeDI_onTap: onTap)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onTap: onTap)
 			            return Screen(onTap: onTap, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -204,12 +204,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onFailure: @escaping (any Error) -> Void) -> List {
+			            _ = List.__safeDI_List_0F010A9CF4F81629.self
+			            return List(__safeDI_onFailure: onFailure)
+			        }
 			        func __safeDI_screenBuilder(onFailure: @escaping (any Error) -> Void) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_0F010A9CF4F81629.self
-			                return List(__safeDI_onFailure: onFailure)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onFailure: onFailure)
 			            return Screen(onFailure: onFailure, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -283,12 +283,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onSelect: \(argumentType)) -> List {
+			            _ = List.__safeDI_List_\(guardHash).self
+			            return List(__safeDI_onSelect: onSelect)
+			        }
 			        func __safeDI_screenBuilder(onSelect: \(argumentType)) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_\(guardHash).self
-			                return List(__safeDI_onSelect: onSelect)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onSelect: onSelect)
 			            return Screen(onSelect: onSelect, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {
@@ -328,12 +328,12 @@ struct SafeDIToolSeamSpellingTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_list(onSelect: (@Sendable () -> Void)?) -> List {
+			            _ = List.__safeDI_List_EBAF9A4AFD3E8E37.self
+			            return List(__safeDI_onSelect: onSelect)
+			        }
 			        func __safeDI_screenBuilder(onSelect: (@Sendable () -> Void)?) -> Screen {
-			            func __safeDI_list() -> List {
-			                _ = List.__safeDI_List_EBAF9A4AFD3E8E37.self
-			                return List(__safeDI_onSelect: onSelect)
-			            }
-			            let list: List = __safeDI_list()
+			            let list: List = __safeDI_list(onSelect: onSelect)
 			            return Screen(onSelect: onSelect, list: list)
 			        }
 			        let screenBuilder = Instantiator<Screen> {

@@ -49,7 +49,7 @@ struct RootCaptures {
 	private struct Wrapper {
 		let row: Int32
 		var property: Property
-		/// Where it is declared; `nil` for what a mock binds and its type declares nowhere.
+		/// Where it is declared; `nil` for what a mock binds, or a library root’s initializer is handed, and its type declares nowhere.
 		var declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration?
 		/// The outermost `@Sendable` function between the declaration and the state.
 		var builder: Builder?
@@ -280,8 +280,8 @@ struct RootCaptures {
 		}
 	}
 
-	/// The declaration of `declared`, a wrapper that the body of the index `body` binds; `nil` for what a mock binds for the
-	/// types beneath it, which the mocked type declares nowhere.
+	/// The declaration of `declared`, a wrapper that the body of the index `body` binds; `nil` for what a mock binds, or the
+	/// initializer of a library’s own root is handed, for the types beneath it, which the root’s type declares nowhere.
 	private mutating func declaration(of declared: (property: Property, dependency: Int32), in body: Int) -> ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration? {
 		let instantiable = module.bodies[body].scope.instantiable
 		if module.bodies[body].isRoot {
@@ -459,7 +459,7 @@ extension TypeBody {
 		case let .field(member, field):
 			// A field is no dependency of the body's type: its declarations are the field's (`declarationsOfFields`).
 			return (members[Int(member)].fields[Int(field)], -1)
-		case .row, .handed, .nothing, .notBoundYet:
+		case .row, .handed, .level, .nothing, .notBoundYet:
 			return nil
 		}
 	}

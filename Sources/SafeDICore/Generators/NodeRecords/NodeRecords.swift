@@ -303,7 +303,7 @@ protocol NodeRecordCycleFacts {
 }
 
 /// What the parameters of a production world's cycle functions read beyond the frozen interface: only a world node records
-/// are made of whole (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`) holds a cycle, so
+/// are made of whole (`NodeRecords.init(world:seamHoles:outerDeclarations:declaredTypeNames:)`) holds a cycle, so
 /// only `TypeFactsGraph` answers it, and a mock world's rows, whose shared graph holds none, need not.
 protocol NodeRecordCycleParameterSources {
 	/// The parameters each variant's function takes at the first place a walk from the root builds it, as today's tree
@@ -379,35 +379,32 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	func sendableMarkOfOwnCalls(_ variant: VariantID) -> Bool?
 	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
 	/// why node records leave the call to the tree.
-	/// - Parameter seamTree: What the root, where it is a seam, is handed; `nil` for any other root.
 	/// - Parameters:
 	///   - variant: The variant the call is reached as: a call reached on several routes has records per variant, each read
 	///     of its route's callers.
 	///   - enclosing: What the calls whose fills hold the call declare (`EnclosingFilledCalls`).
 	///   - callerSources: The sources of the world's fills' caller reads, made the first time any filled call's records are
 	///     and read by each after it (`FilledCallRecordsMemo`).
-	///   - seamCallRoutes: The routes of `seamTree`'s calls (`SeamCallRoutes`), made the first time a filled call passes a
-	///     builder up and read by each after it.
 	///   - findingRoutes: What the world's answers of fill findings read of its routes, made and kept the same way.
 	///   - fillReferences: What the walks of the fills of calls made before found for the calls inside them, which the
 	///     call reads of its own and adds to (`FillReferencesMemo`).
-	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?, seamCallRoutes: inout SeamCallRoutes?, findingRoutes: inout FillFindingsFromFacts.Routes?, fillReferences: inout FillReferencesMemo) -> Result<FilledCallRecords, NodeRecordRefusal>
+	func filledCallRecords(of call: DeclarationID, variant: VariantID, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?, findingRoutes: inout FillFindingsFromFacts.Routes?, fillReferences: inout FillReferencesMemo) -> Result<FilledCallRecords, NodeRecordRefusal>
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), reached as `variant`, or why node records leave the call to the walk. A call
 	/// reached on several routes has records per variant, since one route can build it inside a `@Sendable` function and
 	/// another outside one, where the builders `mock()` takes for its places are of other families.
 	/// - Parameter publicMockCalls: What the records of the world's calls of public mocks made before found, which the
 	///   call's records read and add to (`PublicMockFilledCallsMemo`).
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
 	/// The levels `call`, a call of another module's public mock, hands its fills placed at `callPath`, or along the shortest
 	/// path where `callPath` is `nil` (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:callPath:)`); `nil` where none can be made.
 	func publicMockCallLevels(of call: DeclarationID, mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes?
 	/// The records of `call`, reached as `variant`, as a call inside `reenteringFill`, a fill of another call, re-enters its
 	/// root level functions (`PublicMockFilledCallRecords.of(call:variant:in:mockRootHoles:callerSources:publicMockCalls:reenteredFrom:)`).
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
 	/// The sources of the world's fills' caller reads, made the first time any filled call's records, or a call's variants,
 	/// are asked for, and read by each after it (`FilledCallRecordsMemo`).
-	func fillCallerSources(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> FillCallerSources
+	func fillCallerSources(callerSources: inout FillCallerSources?) -> FillCallerSources
 	/// Folds `overridesLocalParentChainAnswers`, `sendableNodeHandedConfigurationAnswers` and
 	/// `reachedInsideSendableFunctionAnswers` for every declaration, once, so
 	/// that a mock root's walk, which asks them of each node, never walks a chain of parents again for each node beneath it.
@@ -496,25 +493,23 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		labelTexts[Int(label)]
 	}
 
-	func fillCallerSources(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> FillCallerSources {
-		let sources = callerSources ?? FillCallerSources(world: self, seamTree: seamTree)
+	func fillCallerSources(callerSources: inout FillCallerSources?) -> FillCallerSources {
+		let sources = callerSources ?? FillCallerSources(world: self)
 		callerSources = sources
 		return sources
 	}
 
-	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?, seamCallRoutes: inout SeamCallRoutes?, findingRoutes: inout FillFindingsFromFacts.Routes?, fillReferences: inout FillReferencesMemo) -> Result<FilledCallRecords, NodeRecordRefusal> {
-		let sources = fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
-		// A call in a seam's own tree claims its names apart from the names the seam binds for its builders, as the tree's
-		// call does (`SeamHoles.namesBoundForBuilders`).
-		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: seamTree?.namesBoundForBuilders ?? [], enclosing: enclosing, callerSources: sources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes, fillReferences: &fillReferences) }
+	func filledCallRecords(of call: DeclarationID, variant: VariantID, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?, findingRoutes: inout FillFindingsFromFacts.Routes?, fillReferences: inout FillReferencesMemo) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		let sources = fillCallerSources(callerSources: &callerSources)
+		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, enclosing: enclosing, callerSources: sources, findingRoutes: &findingRoutes, fillReferences: &fillReferences) }
 	}
 
 	func publicMockCallLevels(of call: DeclarationID, mockRootHoles: SeamHoles, callPath: [Property]?) -> FillInnerScopes? {
 		FillInnerScopes.ofPublicMockCall(call, in: self, holdingHoles: mockRootHoles, callPath: callPath)
 	}
 
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		let sources = fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, mockRootHoles: SeamHoles?, callPath: [Property]?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		let sources = fillCallerSources(callerSources: &callerSources)
 		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module, which
 		// takes no builders of the mock root's own places: a public mock whose tree holds places hands the call its holes, whose
 		// fills take the structs of its own levels (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`).
@@ -525,8 +520,8 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		}
 	}
 
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		let sources = fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, reenteredFrom reenteringFill: VariantID, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?, publicMockCalls: inout PublicMockFilledCallsMemo) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		let sources = fillCallerSources(callerSources: &callerSources)
 		return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: mockRootHoles, callerSources: sources, publicMockCalls: &publicMockCalls, reenteredFrom: reenteringFill) }
 	}
 
@@ -661,7 +656,7 @@ struct NodeRecords: Sendable {
 
 	/// The walk that claims each declaration of `world` in turn, appending its kind to `kinds`, and stops at the first
 	/// refusal, or the first error a check of a declaration throws, in declaration order.
-	static func claimEachDeclaration(of world: some NodeRecordSources, seamTree _: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
+	static func claimEachDeclaration(of world: some NodeRecordSources, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
 		for declaration in 0..<Int32(world.declarationCount) {
 			try kinds.append(kind(of: declaration, in: world, filledCalls: &filledCalls))
 			try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
@@ -678,10 +673,6 @@ struct NodeRecords: Sendable {
 
 	/// - Parameters:
 	///   - world: A production root's world.
-	///   - seamTree: What a seam's own root is handed: its parameters, the nearest declarations of their labels, the
-	///     instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included, which its tree
-	///     reads through their wrappers, and the labels of those held in a wrapper a `@Sendable` function cannot capture.
-	///     `nil` for any other root.
 	///   - seamHoles: A seam's holes, by path, which its holes' places read (`seamHolePlace(of:in:seamHoles:heldInstanceProperties:)`);
 	///     `nil` for any other root, whose holes are passed `nil`.
 	///   - outerDeclarations: What a mock root's body is declared inside, the nearest declarations of their labels: the
@@ -690,25 +681,21 @@ struct NodeRecords: Sendable {
 	///   - declaredTypeNames: The names the modules SafeDI read declare types by at file scope, which the check of an erased
 	///     instantiator's first generic argument reads (`checkForwardsBuiltTypesProperties(_:in:declaredTypeNames:)`).
 	///     `nil` for a mock root's world, where no kind claims an erased instantiator and the mock's own tree reports it.
-	///   - filledCalls: The world's filled calls' records made before the walk (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`),
+	///   - filledCalls: The world's filled calls' records made before the walk,
 	///     which the walk reads where it reaches each; `nil` where the walk makes each as it reaches it.
 	///   - solvedCycleFunctionParameters: The parameters of the world's cycle functions where the caller solved them for the
 	///     world's labels (`DependencyTreeGenerator.solvedCycleFunctionParameters(of:)`), which the records read rather
 	///     than solve again; `nil` where the caller solved none.
 	/// - Throws: A `NodeRecordRefusal` where the world holds a kind node records do not make, or what an initializer's
 	///   arguments throw.
-	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?, filledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
-		// The code a seam's own tree declares inside a filled call is spelled as the tree spells it, every local function
-		// `@inline(never)` (`LocalFunctionInlining`), where the records make it: a fill's function and its body.
-		self = try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(seamTree != nil || LocalFunctionInlining.isNeverInlined) {
-			try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
-		}
+	init(world: some NodeRecordWholeWorld, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?, filledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
+		try self.init(world: world, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 	}
 
-	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`, and
+	/// The walk every entry point shares: `init(world:seamHoles:outerDeclarations:declaredTypeNames:)`, and
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
-	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
+	init(world: some NodeRecordWholeWorld, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
 		// A production function a lazy cycle closes on takes the value where its facts' parameter is the wrapper that answers
 		// the read (`TypeFactsParameter.generatorProperty`), as today's tree does. Where two calls of one variant then see the
 		// label apart, one through an enclosing function's value and another through a wrapper's instance, so no one call
@@ -720,9 +707,9 @@ struct NodeRecords: Sendable {
 		// lay out keeps the text it had.
 		func walk(takesCycleParameterWrappers: Bool, membersTakingNoLevel: Set<DeclarationID>) throws -> NodeRecords {
 			do {
-				return try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers)
+				return try NodeRecords(walking: world, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers)
 			} catch NodeRecordRefusal.cycleMemberBuiltTwoWays {
-				return try NodeRecords(walking: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers, makesMatesThroughRootFunctions: false)
+				return try NodeRecords(walking: world, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: frontierRows, filledCalls: madeFilledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters, membersTakingNoLevel: membersTakingNoLevel, takesCycleParameterWrappers: takesCycleParameterWrappers, makesMatesThroughRootFunctions: false)
 			}
 		}
 		let walked: NodeRecords
@@ -740,7 +727,7 @@ struct NodeRecords: Sendable {
 
 	/// The walk the entry point above makes once, or twice for a mock whose loop member's function reads none of its level,
 	/// or for a production world whose cycle functions take their facts' wrappers (`takesCycleParameterWrappers`).
-	private init(walking world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil, membersTakingNoLevel: Set<DeclarationID> = [], takesCycleParameterWrappers: Bool = false, makesMatesThroughRootFunctions: Bool = true) throws {
+	private init(walking world: some NodeRecordWholeWorld, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil, membersTakingNoLevel: Set<DeclarationID> = [], takesCycleParameterWrappers: Bool = false, makesMatesThroughRootFunctions: Bool = true) throws {
 		// Each step that only reads and sets the locals below runs in a local function of its own, called once: a debug build
 		// gives every value a function computes a stack slot of its own, and this initializer's frame stays on the thread's
 		// stack while it makes the places, beneath which a mock root's lowering runs, on the 512 KB stack of a concurrency
@@ -755,15 +742,15 @@ struct NodeRecords: Sendable {
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
-		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree, publicMockRootHoles: world.mockRootNames.publicMock != nil ? seamHoles : nil)
-		try Self.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
+		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(publicMockRootHoles: world.mockRootNames.publicMock != nil ? seamHoles : nil)
+		try Self.claimEachDeclaration(of: world, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
 		// Whether each declaration's record is `.built`, the one record a loop member wrapped through a `_received` function
 		// can have (`makesBuiltRecord(_:of:in:)`), so that no other is named for one.
 		let makesBuiltRecord = kinds.indices.map { Self.makesBuiltRecord(kinds[$0], of: DeclarationID($0), in: world) }
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		var madeMockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		madeMockLoopLevels.membersTakingNoLevel = membersTakingNoLevel
-		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
+		let rootLazilyInstantiatedInstanceProperties = world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
 		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
 		// their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
@@ -889,14 +876,13 @@ struct NodeRecords: Sendable {
 		let hasConfigurationByDeclaration = madeHasConfigurationByDeclaration()
 		var mockNamesReadApart = try Self.mockNamesReadApart(in: world)
 		// What the root is handed: a seam's parameters, or what a mock root binds before its nodes.
-		let rootParameters = seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world)
+		let rootParameters = Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world)
 		func madeOnlyIfAvailableAnswers() throws -> OnlyIfAvailableAnswers {
 			try OnlyIfAvailableAnswers(
 				world: world,
 				rootParameters: rootParameters,
 				rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 				receivesPassedNil: mockNamesReadApart.receivesPassedNil,
-				seamTree: seamTree,
 				madeFilledCalls: filledCalls,
 			)
 		}
@@ -911,24 +897,19 @@ struct NodeRecords: Sendable {
 		try bindNamesReadApartAnswered()
 		let answeringDeclarations = DeclarationsAnsweringReads(
 			world: world,
-			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? [],
-			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
+			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 		)
 		// The tree reports neither a capture nor a seam call's omission of a value: the root's world fold reports the capture
 		// (`WorldCaptureFold`), and the omission is judged from the root's world
 		// (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		seamCallOmitsProvidedValue = answeringDeclarations.seamCallOmitsProvidedValue
-		// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
-		let autoclosureCallByLabel = seamTree?.seamRoot.autoclosureCallByLabel(of: world.scope(of: world.rootDeclaration).instantiable) ?? [:]
 		// A re-entered fill is passed by name, never built, so it is no child of its call.
 		func edgeIndices(of declaration: DeclarationID) -> [Int] {
 			(order?.edgeIndices(of: declaration) ?? world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)).filter { !world.isReenteredFill(from: declaration, edgeIndex: $0) }
 		}
 		// A public mock root's calls of other modules' public mocks pass up the members of its own struct by the same routes.
 		func madeSeamCallRoutes() -> SeamCallRoutes {
-			if let seamTree {
-				SeamCallRoutes(world: world, seamTree: seamTree)
-			} else if world.mockRootNames.publicMock != nil, let seamHoles, !seamHoles.callRoutes.isEmpty {
+			if world.mockRootNames.publicMock != nil, let seamHoles, !seamHoles.callRoutes.isEmpty {
 				SeamCallRoutes(world: world, callRoutes: seamHoles.callRoutes, seamHoles: seamHoles)
 			} else {
 				SeamCallRoutes()
@@ -943,7 +924,6 @@ struct NodeRecords: Sendable {
 			mockLoopLevels: mockLoopLevels,
 			loopsOfBuilders: world.loopsOfBuilders,
 			enteredSlots: enteredSlots,
-			autoclosureCallByLabel: autoclosureCallByLabel,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
 			publicMockRootHoles: world.mockRootNames.publicMock != nil ? seamHoles : nil,
@@ -1568,7 +1548,7 @@ struct NodeRecords: Sendable {
 		var laysOutFamiliesByIndex = false
 		func layOutVariantsSharedAcrossFamilies() {
 			if holdsCycle, !isBuiltTwoWays, !world.isMockWorld {
-				switch VariantSharedAcrossFamilies.layout(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) {
+				switch VariantSharedAcrossFamilies.layout(entries: entries, arrivals: arrivals(), in: world) {
 				case .unshared:
 					break
 				case let .shared(shared):
@@ -4617,15 +4597,9 @@ struct NodeRecords: Sendable {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
 		rootBody = root.children
-		// A seam's root declares structs of what the types anywhere beneath it are handed, so it spells every type's names:
-		// one union for each declaration of this root's own world, each of a set its record already holds.
-		rootTypesDeclaredEscaping = (0..<Int32(declarationCount)).reduce(into: Set()) { typesDeclaredEscaping, declaration in
-			typesDeclaredEscaping.formUnion(world.scope(of: declaration).typesDeclaredEscaping)
-		}
 		holesPlacedPerPath = holesOnSeveralPaths.filter { kinds[Int($0)] == .seamHole }
 		self.functionParametersByVariant = functionParametersByVariant
 		self.records = records
-		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 			+ mockLoopLevels.plainStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
@@ -4669,17 +4643,9 @@ struct NodeRecords: Sendable {
 	/// statements are.
 	let rootBody: [GeneratedCode]
 	/// The members of a mock's loops of builders whose every function this walk made takes their level and reads none of
-	/// it, which a second walk leaves the level out of (`init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:frontierRows:filledCalls:solvedCycleFunctionParameters:)`);
+	/// it, which a second walk leaves the level out of (`init(world:seamHoles:outerDeclarations:declaredTypeNames:frontierRows:filledCalls:solvedCycleFunctionParameters:)`);
 	/// empty for a second walk and for every other world.
 	let membersReadingNoLevel: Set<DeclarationID>
-
-	/// The names the root's tree declares `@escaping`, as the tree's root collects them (`ScopeGenerator.typesDeclaredEscaping`),
-	/// which a seam's own root spells its parameters with.
-	let rootTypesDeclaredEscaping: Set<TypeDescription>
-
-	/// The class of each box a seam's own loop of builders holds its payloads in, by name, which the seam declares beside
-	/// its initializers (`LoopLevelsType`); empty in every other world.
-	let loopLevelsTypesInTree: [String: String]
 
 	/// The holes the root's tree reaches along more than one path, each placed once for each path
 	/// (`placesOfHolesOnSeveralPaths`).
@@ -4788,7 +4754,7 @@ struct NodeRecords: Sendable {
 		case laterPlace(inBodyOf: VariantID, entry: Int)
 	}
 
-	/// A place `init(world:seamTree:seamHoles:declaredTypeNames:)`'s walk is making: its variant, its node's edges in build
+	/// A place `init(world:seamHoles:declaredTypeNames:)`'s walk is making: its variant, its node's edges in build
 	/// order and the next to walk, what its body holds so far, and what the places walked beneath it hand it.
 	private struct PlaceFrame {
 		let variant: VariantID
@@ -4995,7 +4961,7 @@ extension NodeRecords {
 	}
 
 	/// What makes one variant's record, from its children's places and what the whole-world passes found
-	/// (`init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`): the per-variant function a world's walk and
+	/// (`init(world:seamHoles:outerDeclarations:declaredTypeNames:)`): the per-variant function a world's walk and
 	/// the rows of the mock worlds' shared graph (`MockWorldsRows`) share. It holds what the passes found for as long as the
 	/// walk that made it.
 	struct VariantRecordMaker<World: NodeRecordSources> {
@@ -5010,8 +4976,6 @@ extension NodeRecords {
 		/// a cycle on a member of that loop takes, to hand on (`mockLoopLevelCarriers(entries:in:levels:slots:)`).
 		var carriedLoopLevelByDeclaration = [DeclarationID: NodeRecords.MockLoopLevelCarrier]()
 		let enteredSlots: MockEnteredSlots?
-		/// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
-		let autoclosureCallByLabel: [String: String]
 		/// By declaration, whether it has a configuration to read its overrides from; `nil` where every declaration has one.
 		let hasConfigurationByDeclaration: [Bool]?
 		/// By declaration, the node that starts the `@Sendable` `@autoclosure` extraction whose locals it reads
@@ -5185,8 +5149,6 @@ extension NodeRecords {
 					in: world,
 					answers: onlyIfAvailableAnswers,
 					rootWrapperInstances: instanceProperties,
-					// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
-					autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 					nameReadApart: labelsReadAsCallersParameter[variant] == nil ? mockNamesReadApart.namesReadByRenames[variant] : nil,
 					wrapperReadApart: mockNamesReadApart.wrapperNamesReadByRenames[variant],
 					// A rename inside a fill reads what its fill binds of the label: the value of a memo its tree reads inside a

@@ -223,17 +223,25 @@ struct SafeDIToolSeamRequiredAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_tokenBuilder() -> Token {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			            return Token(screenBuilder: screenBuilder)
-			        }
-			        let tokenBuilder = Instantiator<Token>(__safeDI_tokenBuilder)
-			        func __safeDI_screenBuilder() -> Screen {
-			            let tokenBuilder = Instantiator<Token>(__safeDI_tokenBuilder)
+			        func __safeDI_screenBuilder(tokenBuilder: Instantiator<Token>?) -> Screen {
 			            _ = Screen.__safeDI_Screen_82F2BAC6DACDC4D9.self
 			            return Screen(__safeDI_tokenBuilder: tokenBuilder)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_tokenBuilder(screenBuilder: Instantiator<Screen>) -> Token {
+			            Token(screenBuilder: screenBuilder)
+			        }
+			        func __safeDI_make_tokenBuilder() -> Instantiator<Token> {
+			            Instantiator<Token> {
+			                __safeDI_tokenBuilder(screenBuilder: __safeDI_make_screenBuilder())
+			            }
+			        }
+			        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			            Instantiator<Screen> {
+			                __safeDI_screenBuilder(tokenBuilder: __safeDI_make_tokenBuilder())
+			            }
+			        }
+			        let tokenBuilder = __safeDI_make_tokenBuilder()
+			        let screenBuilder = __safeDI_make_screenBuilder()
 			        self.init(tokenBuilder: tokenBuilder, screenBuilder: screenBuilder)
 			    }
 			}
