@@ -236,7 +236,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			)
 		}
 		// Counted once: the readers of the places share one table. With a table each, the count was 90.
-		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 48)
+		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 52)
 	}
 
 	@Test(.mocksFromNodeRecords)
