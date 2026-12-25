@@ -1539,7 +1539,7 @@ extension MockTreeNamesFromWorld {
 	/// builds two or more values under the label; where the value is read lazily while a `Sendable` builder has the label; and
 	/// where the type that builder builds is held as a value in two places (`TypeFactsReceives.offeredUnreadOfTypeHeldTwice`),
 	/// whose values `unread` leaves out. It offers no other.
-	private static func unreadAndNotOffered(_ unread: Set<Property>, by instantiable: Instantiable, receivedProperties: Set<Property>, childProperties: [Property]) -> Set<Property> {
+	static func unreadAndNotOffered(_ unread: Set<Property>, by instantiable: Instantiable, receivedProperties: Set<Property>, childProperties: [Property]) -> Set<Property> {
 		guard !unread.isEmpty, instantiable.generateMock != .public else { return [] }
 		var childrenByLabel = [String: [Property]]()
 		for property in childProperties {
