@@ -133,7 +133,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			steps.append(workTotals.recorded.filter { $0.step == .foldingReceivesBeneathOwnLabel }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [56, 88, 152])
+		#expect(steps == [118, 182, 310])
 	}
 
 	// MARK: Private

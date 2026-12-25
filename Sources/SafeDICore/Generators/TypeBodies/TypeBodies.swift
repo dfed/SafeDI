@@ -1367,6 +1367,8 @@ struct TypeBodies: Sendable {
 				steps += called.reads.count + call.answers.count
 				for (row, answer) in call.answers.enumerated() where answer == .nothing && !isReadByType[row] {
 					let value = values[Int(called.rows[row].value)]
+					// A row that only an override gives has its answer: `nil` where the test sets none.
+					guard !value.isGivenOnlyByOverride else { continue }
 					for parameter in positionsByLabel[value.property.label, default: []] {
 						// An item is built only where its own parameter is `nil`.
 						guard bodies[root].forwarded[parameter] != ownParameter,
