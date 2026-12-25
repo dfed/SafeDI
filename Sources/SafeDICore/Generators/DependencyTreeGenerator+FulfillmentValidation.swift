@@ -2540,6 +2540,8 @@ extension DependencyTreeGenerator {
 				closedOnStackCount: closedOnDepth,
 			)]
 			while let scopeToWalk = scopesToWalk.popLast() {
+				// One such tree can hold as many routes as the walk that found it, so it ends where that walk does.
+				try Task.checkCancellation()
 				let walkedScope = scopeToWalk.scope
 				let instantiationStack = [scopeToWalk.property] + scopeToWalk.propertyStack
 				if validatesHiddenProperties {
