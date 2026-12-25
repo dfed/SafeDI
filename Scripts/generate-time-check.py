@@ -1960,6 +1960,18 @@ GROWTH_ROWS = {
     # mocks, all over one chain of 60 types. Its limits are a doubling's, as CH's are: one more mock adds its call and its
     # own type. The chain is walked again for each mock only to find what `App` can't construct (`publicMockCalls`).
     "PP-plans-of-public-mocks-over-shared-chain": (lambda mocks: shape_public_mocks_over_shared_chain(mocks), (100, 200), {"time": 2.3, "memory": 2.3, "code": 2.3}, lambda mocks: "App"),
+    # SP, CP and LP hold what a module's public mocks with places cost together: one graph serves them all, a mock adds its
+    # own calls and its own type, and what two mocks build alike is built once. SP 2.20 s and 4.65 s (2.11), 103 MB and
+    # 166 MB (1.61), 477,730 and 947,932 bytes of `.safedi` (1.98), 7,902,658 and 15,725,358 bytes of code (1.99): each
+    # mock writes the 60 types of the chain into its own `mock()`. In CP and LP a mock writes every type beneath it, so
+    # code grows with the square of the mocks, and a `.safedi` file publishes a place once for each way to it, which adds
+    # a power until a place is published once per type. CP 0.34 s and 1.44 s (4.24), 47 MB and 95 MB (2.02), 191,242 and
+    # 1,869,682 bytes of `.safedi` (9.78), 607,457 and 2,303,982 bytes of code (3.79). LP 0.70 s and 4.83 s (6.90), 68 MB
+    # and 288 MB (4.24), 699,787 and 7,367,821 bytes of `.safedi` (10.53), 1,353,745 and 5,236,595 bytes of code (3.87).
+    # 2.4.6 grows 2.10, 5.08 and 6.20 times in time and takes 1.5 to 2.9 times as long at each size.
+    "SP-public-mocks-with-places-over-shared-chain": (lambda mocks: shape_public_mocks_with_places(mocks, shared=60), (100, 200), {"time": 2.4, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "CP-chain-of-public-mocks-with-places": (lambda mocks: shape_public_mocks_with_places(mocks), (25, 50), {"time": 5.5, "memory": 2.6, "size": 11.0, "code": 4.3}),
+    "LP-loop-of-public-mocks-with-places": (lambda mocks: shape_public_mocks_with_places(mocks, closes=True), (25, 50), {"time": 8.5, "memory": 5.0, "size": 12.0, "code": 4.4}),
     # A public mock's builder holds a place for each route through a loop, in memory and in its `.safedi` file, so these two
     # grow by a factor with each type of the loop. DP 0.054 s and 0.424 s (7.83), 43.2 MB and 71.3 MB (1.65), 12,939 and
     # 556,491 bytes of `.safedi` (43.01), 35,671 and 71,936 bytes of code (2.02, which is each type's builders of every
