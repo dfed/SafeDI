@@ -188,7 +188,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
 		// `Home` hands each list the lists bound before it, so the steps that list what a place is handed grow with the pairs of
 		// lists, as they do with the calls above, and are held to the exact counts.
-		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays, .presentingPassedUpPlaces, .readingLevelsRecords])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [1, 2, 3])
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [1, 2, 3])
+		#expect(work.map { $0[.readingLevelsRecords, default: 0] } == [1, 2, 3])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
 	}

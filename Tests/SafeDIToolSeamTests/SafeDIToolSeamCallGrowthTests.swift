@@ -402,15 +402,15 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// Each way to the place of a library binds a label of its own, which the others lack. A library that hands the place on,
-	/// and an app that fills it through that library, work for each way and what it tells anew, never for each way times the
-	/// labels of all.
-	@Test
+	/// or fills it with a type that leaves a place of its own, and an app above that library work for each way and what it
+	/// tells anew, never for each way times the labels of all.
+	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheWays_whenLibraryHandsOnPlaceWhoseWaysEachBindLabelOfTheirOwn() async throws {
+	mutating func generate_worksInProportionToTheWays_whenLibraryHandsOnOrFillsPlaceWhoseWaysEachBindLabelOfTheirOwn(isFilled: Bool) async throws {
 		var workOfMiddle = [[GenerationWork.Step: Int]]()
 		var workOfApp = [[GenerationWork.Step: Int]]()
 		for layers in [3, 4, 5] {
-			let modules = Self.libraryHandingOnPlace(layers: layers)
+			let modules = Self.libraryAbovePlace(layers: layers, fillingIt: isFilled)
 			let workBeneathMiddle = try await countedWork(of: Array(modules.prefix(1)))
 			let workBeneathApp = try await countedWork(of: Array(modules.prefix(2)))
 			workOfMiddle.append(workBeneathApp.merging(workBeneathMiddle) { $0 - $1 })
@@ -653,9 +653,9 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	/// A library whose screens each open two of the next layer, each under a label of its own, and whose last screens each
-	/// hold the place, a library whose one type builds the first screen and leaves the place to the app, and that app. The
-	/// ways to the place double with each layer.
-	private static func libraryHandingOnPlace(layers: Int) -> [ModuleFixture] {
+	/// hold the place, a library whose one type builds the first screen and leaves to the app the place, or the one its own
+	/// fill of the place has, and that app. The ways to the place double with each layer.
+	private static func libraryAbovePlace(layers: Int, fillingIt isFilled: Bool) -> [ModuleFixture] {
 		let firstOfLastLayer = 1 << layers
 		let library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
 			+ (1..<(2 * firstOfLastLayer)).map { screen in
@@ -670,8 +670,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		return [
 			module("Lib", library),
-			module("Middle", [seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen1: Screen1"])], importing: ["Lib"]),
-			module("App", [fill("Fill", of: "Place", []), root("Root", ["@Instantiated let shell: Shell"])], importing: ["Lib", "Middle"]),
+			module(
+				"Middle",
+				(isFilled ? [placeProtocol("Detail"), fill("MiddleFill", of: "Place", ["@Instantiated let detail: any Detail"])] : [])
+					+ [seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen1: Screen1"])],
+				importing: ["Lib"],
+			),
+			module("App", [fill("Fill", of: isFilled ? "Detail" : "Place", []), root("Root", ["@Instantiated let shell: Shell"])], importing: ["Lib", "Middle"]),
 		]
 	}
 
