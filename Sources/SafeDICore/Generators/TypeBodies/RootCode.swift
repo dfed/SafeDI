@@ -935,6 +935,6 @@ public struct FunctionDeclaredOncePerModule: Sendable {
 extension GeneratedNameAllocator {
 	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
 	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
-		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1), spelling: { name.spelling($0 + 1) }) : claim(name)
 	}
 }
