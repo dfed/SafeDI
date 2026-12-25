@@ -63,12 +63,18 @@ extension MockParameterFacts {
 		return nodes
 	}
 
-	/// What the module's declarations find of the fills of each root's calls, every root judged at once: `nil` for a root
-	/// they find nothing of.
+	/// Whether the module's declarations find something of the fills of each root's calls, every root judged at once.
 	///
 	/// The declarations hold the routes of every root at once, so a read that one root's route to a call leaves unbound is
 	/// found for each root that reaches the call: a root without findings here holds none, and one that has findings holds
 	/// them where its own world says so.
+	func haveFillFindings(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> [Bool] {
+		guard let fillJudgeWorld else { return roots.map { _ in false } }
+		return FillFindingsFromFacts.haveFindings(roots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
+	}
+
+	/// What the module's declarations find of the fills of each root's calls: `nil` for a root they find nothing of
+	/// (`haveFillFindings(callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
 	func fillFindings(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> [FillFindingsFromFacts.Recorded?] {
 		guard let fillJudgeWorld else { return roots.map { _ in nil } }
 		return FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
