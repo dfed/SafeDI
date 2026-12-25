@@ -311,6 +311,9 @@ extension DependencyTreeGenerator {
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
+			// Working out the places of one public mock over a large loop can take seconds, and once the trees throw, nothing reads
+			// them (`GenerateCommand.generatingTreesAndMocks`).
+			try Task.checkCancellation()
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
 					for call in MockHome.calls(of: instantiable, inWorld: UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), mockedTypes: typesMockedByThisRun) {
