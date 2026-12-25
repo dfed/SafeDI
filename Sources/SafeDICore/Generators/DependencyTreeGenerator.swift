@@ -953,7 +953,10 @@ public actor DependencyTreeGenerator {
 		)
 		for (index, root) in rootsToWrite.enumerated() where !refused.contains(index) {
 			let scope = root.scope
-			let reads = RootReads(root: bodies.roots[index], in: bodies)
+			var reads = RootReads(root: bodies.roots[index], in: bodies)
+			if namesNonSendableWrapperAndSendableBuilder, reads.mayCaptureNonSendableWrapper {
+				reads.leaveOutParametersThatEveryCallHandsNil()
+			}
 			let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 			NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, [])
 			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {

@@ -740,6 +740,9 @@ struct TypeBody: Sendable {
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
 		var declarationsOfFields = [[FieldDeclaration]]()
+		/// Whether each field holds, at every place of the case, what the library's caller hands its initializer: a parameter of
+		/// the library whose level the member is of.
+		var fieldsAreParameters = [Bool]()
 		/// The labels whose reads by the case's fill pass wrappers (`ReadValue.passesWrappers`), at every place of the case.
 		let labelsPassingWrappers: Set<String>
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place

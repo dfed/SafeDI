@@ -193,6 +193,31 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(stepsOfBodies.contains) == [])
 	}
 
+	/// A root that would capture a library's own lazy value answers its rows a second time (`RootReads`). That visits what each
+	/// call hands, so it grows with the library types an app fills, with the calls of one and with the types that read it in a fill.
+	@Test(arguments: OwnLazyValueDimension.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesInProportionToTheApp_whenLibraryTypesReceiveTheirOwnLazyValue(growing dimension: OwnLazyValueDimension) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			let modules = Self.librariesThatReceiveTheirOwnLazyValue(
+				count: dimension == .libraryTypes ? size : 2,
+				callsOfEach: dimension == .calls || dimension == .callsAndReaders ? size : 2,
+				readersOfEach: dimension == .readers || dimension == .callsAndReaders ? size : 2,
+			)
+			try await work.append(countedWork(of: modules))
+		}
+		#expect(work.allSatisfy { $0[.settlingReadsOfRoot, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeThatCompiles_whenLibraryTypesReceiveTheirOwnLazyValue() async throws {
+		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.librariesThatReceiveTheirOwnLazyValue(count: 2, callsOfEach: 3, readersOfEach: 2), integration: .moduleInfo, compileVerification: .recordingIssues, filesToDelete: &filesToDelete)
+	}
+
 	/// The shape whose library module's peak memory piece 3 measures with a public mock (`libraryOfScreensInCycles`), at a size
 	/// small enough to compile: the measurement's input is code that compiles.
 	@Test
@@ -202,6 +227,36 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	// MARK: Shapes
+
+	/// `count` library types that receive their own lazy value only if available, which an app holds. The fill of each builds
+	/// the library type again behind `callsOfEach` types with a `Sendable` builder of their own, where no call has the value,
+	/// and `readersOfEach` types beneath the fill receive it.
+	private static func librariesThatReceiveTheirOwnLazyValue(count: Int, callsOfEach: Int, readersOfEach: Int) -> [ModuleFixture] {
+		var rooms = [String]()
+		var app = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated public let room\($0): LazilyInstantiated<Room\($0)>" })]
+		for index in 0..<count {
+			let room = "@Received(onlyIfAvailable: true) public let room\(index): LazilyInstantiated<Room\(index)>?"
+			let isSendable = ", @unchecked Sendable"
+			rooms.append("public protocol View\(index): Sendable {}")
+			rooms.append(seamFixtureType(named: "Room\(index)", isSeam: true, isFinalClass: true, declarations: [room, "@Instantiated public let view\(index): SendableLazilyInstantiated<any View\(index)>"], conformances: isSendable))
+			let doors = (0..<callsOfEach).map { "Door\(index)x\($0)" }
+			let readers = (0..<readersOfEach).map { "Reader\(index)x\($0)" }
+			app.append(
+				seamFixtureType(named: "LocalView\(index)", isFinalClass: true, declarations: (doors + readers).map { "@Instantiated public let \($0.lowercased()): \($0)" }, conformances: ", View\(index)\(isSendable)")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [View\(index).self])\n"),
+			)
+			for door in doors {
+				app.append(seamFixtureType(named: door, isFinalClass: true, declarations: ["@Instantiated public let next\(index)Builder: SendableInstantiator<Room\(index)>"], conformances: isSendable))
+			}
+			for reader in readers {
+				app.append(seamFixtureType(named: reader, isFinalClass: true, declarations: [room], conformances: isSendable))
+			}
+		}
+		return [
+			ModuleFixture(name: "Rooms", packageName: "Shop", swiftFileContent: rooms),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Rooms\n\n" + $0 }, dependencies: ["Rooms"]),
+		]
+	}
 
 	/// `count` library types of `Core`, each with a place for a `Service` of its own beneath a page that forwards an event, and
 	/// a library type of `Session` that reaches them through a binary tree of types and fills each place with a type that
@@ -450,4 +505,12 @@ extension Int {
 	fileprivate func isAtMost(_ factor: Int, times smaller: Int) -> Bool {
 		self * 10 <= smaller * factor * 11
 	}
+}
+
+/// What grows in an app whose library types receive their own lazy value.
+enum OwnLazyValueDimension: CaseIterable {
+	case libraryTypes
+	case calls
+	case readers
+	case callsAndReaders
 }

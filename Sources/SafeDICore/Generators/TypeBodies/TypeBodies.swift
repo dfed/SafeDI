@@ -1050,7 +1050,10 @@ struct TypeBodies: Sendable {
 			})
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
-				bodies[index].members[member].declarationsOfFields = Self.declarations(of: enumCase.values?.fields ?? [], above: places.everyPlace(of: enumCase), steps: &steps)
+				let fields = enumCase.values?.fields ?? []
+				let placesOfCase = places.everyPlace(of: enumCase)
+				bodies[index].members[member].declarationsOfFields = Self.declarations(of: fields, above: placesOfCase, steps: &steps)
+				bodies[index].members[member].fieldsAreParameters = Self.areParameters(fields, of: key.seamType, above: placesOfCase, labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label))
 			}
 		}
 		GenerationWork.record(steps, by: .bindingTypeBodies)
@@ -1074,6 +1077,17 @@ struct TypeBodies: Sendable {
 			let first = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
 			return [first] + (declarationsByLabel[field.property.label] ?? []).filter { $0 != first }
 		}
+	}
+
+	/// Whether each of `handed`, the fields of a case with `places`, is a parameter of `library` at every place
+	/// (`TypeBody.Member.fieldsAreParameters`). A function of a loop in the library's tree takes a label of
+	/// `labelsHandedByLoops` from more than one declaration. It visits the fields that `declarations(of:above:steps:)` does.
+	private static func areParameters(_ handed: [SeamSignature.Hole.Field], of library: TypeDescription, above places: [SeamSignature.Hole], labelsHandedByLoops: [String]) -> [Bool] {
+		func isParameter(_ field: SeamSignature.Hole.Field) -> Bool {
+			field.seamParameterOrigin?.seamType == library
+		}
+		let labelsDeclaredInTree = Set(places.lazy.flatMap(\.fields).filter { !isParameter($0) }.map(\.property.label) + labelsHandedByLoops)
+		return handed.map { isParameter($0) && !labelsDeclaredInTree.contains($0.property.label) }
 	}
 
 	/// What the levels of `call`, made at `declaration`, read of it: its enums, and the fill of each case it fills.
