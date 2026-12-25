@@ -328,3 +328,15 @@ final class SeamFactsNode: SeamShapingNode {
 		}
 	}
 }
+
+extension TypeFactsReceives {
+	/// What every receiver in the subtree of `node` receives only if available, unwrapped, as `onlyIfAvailableUnwrapped` holds
+	/// it, with the receives inside fills counted: a type that fills a place there can be the one receiver of a label.
+	fileprivate func onlyIfAvailableUnwrappedIncludingFills(inRow node: Int, properties: TypeFactsSharedValues<Property>) -> Set<Property> {
+		func unwrapped(_ rows: BitRows) -> Set<Property> {
+			Set(rows.columns(inRow: node).map { properties[Int($0)].asUnwrappedProperty })
+		}
+		guard let fillRows else { return unwrapped(onlyIfAvailableUnwrapped) }
+		return unwrapped(fillRows.onlyIfAvailableIncludingFills).subtracting(unwrapped(requiredIncludingFills))
+	}
+}

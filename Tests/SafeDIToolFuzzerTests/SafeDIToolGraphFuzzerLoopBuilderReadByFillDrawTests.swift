@@ -41,12 +41,14 @@ struct SafeDIToolGraphFuzzerLoopBuilderReadByFillDrawTests {
 		for read in GraphFuzzerLoopBuilderReadByFillDraw.Read.allCases {
 			#expect(draws.contains { $0.fillRead == read }, "fill \(read)")
 			#expect(draws.contains { $0.editorRead == read }, "editor \(read)")
+			#expect(draws.contains { $0.loaderRead == read }, "loader \(read)")
+			#expect(draws.contains { $0.detectorRead == read }, "second fill \(read)")
 		}
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.loaderIsBuiltByInstantiator == isDrawn }, "instantiator \(isDrawn)")
 			#expect(draws.contains { $0.editorHoldsDetecting == isDrawn }, "second place on `Editor` \(isDrawn)")
 			// The shape of the fault: the fill is the one reader, only if available, with the label declared above or not.
-			#expect(draws.contains { $0.fillRead == .onlyIfAvailable && $0.editorRead == nil && $0.mixerDeclaresBuilder == isDrawn }, "declared above \(isDrawn)")
+			#expect(draws.contains { $0.fillRead == .onlyIfAvailable && $0.editorRead == nil && $0.loaderRead == nil && $0.mixerDeclaresBuilder == isDrawn }, "declared above \(isDrawn)")
 		}
 	}
 

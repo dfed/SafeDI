@@ -149,7 +149,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// These are upper limits, today’s counts, and should go down: item 99 of the 2.4.8 list compares only the labels that
 		// differ between two routes, after which the count grows with the depth. A change may lower them and never raise them.
 		let limits = chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]
-		#expect(zip(work, limits).allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] <= $1 })
+		#expect(zip(work, limits).allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 && $0[.comparingFormsOfSeamWays, default: 0] <= $1 })
 	}
 
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64

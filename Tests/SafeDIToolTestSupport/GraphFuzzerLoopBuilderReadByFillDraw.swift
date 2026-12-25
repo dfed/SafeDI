@@ -27,23 +27,32 @@ import Foundation
 /// `Library`’s `Courier` and `Cache` build each other, `Cache` through `courierBuilder`. `Courier` builds `Editor`, which
 /// holds the library type `Loader`. `Loader` has the place `providing`, and `Loader` or `Editor` the place `detecting`.
 /// `Middle`’s library type `Mixer` builds `Courier`, and `Monitor` beside it fills `providing` and receives
-/// `courierBuilder`. `App` fills `detecting`. Every type’s name starts with `L<seed>_`, or with `R<seed>_` where the
-/// properties are in reverse, so that the comparator compiles many seeds’ apps into one batch.
+/// `courierBuilder`. `App` fills `detecting` with `Detector`, which receives the builder where the type that holds that place
+/// does. Every type’s name starts with `L<seed>_`, or with `R<seed>_` where the properties are in reverse, so that the
+/// comparator compiles many seeds’ apps into one batch.
 ///
-/// Each probe reads whether `Monitor`, and `Editor` where it receives the builder too, holds one in a round of the loop: in
-/// the first where `Mixer` declares one, and in each later round.
+/// Each probe reads whether `Monitor`, and `Editor`, `Loader` and `Detector` where they receive the builder too, hold one in
+/// a round of the loop: in the first where `Mixer` declares one, and in each later round.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How the fill reads the builder: drawn, required or only if available.
 /// - Whether `Mixer` declares the label above the loop: drawn. A required read has nothing in the first round otherwise.
-/// - Whether a type of the library reads it too, and how: drawn.
+/// - Whether `Editor` or `Loader` reads it too, and how: drawn for each. `Detector` reads it as the holder of its place does.
 /// - How `Loader` is held: drawn, by value and through an instantiator.
 /// - Which type leaves the second place open: drawn.
 /// - Declaration order: each type’s properties as drawn and in reverse.
 ///
 /// Cells not drawn, each with its reason:
+/// - A `Detector` that reads the builder where the holder of its place doesn’t receive it: SafeDI refuses it, as 2.4.6 does,
+///   since `Mixer` passes that place on from a caller that can’t hand it the builder.
+/// - A `Monitor` that requires the builder where `Loader` receives it only if available: SafeDI refuses it.
+/// - The SwiftPM plugin’s integration: a library’s stored file is read the same way under both, and other draws run both.
 /// - A `Sendable` builder on the way: its `@Sendable` function would capture the loop’s plain builder.
-/// - A mock: `mock()` takes a library type’s places as its own parameters.
+/// - A mock: `mock()` takes a library type’s places as its own parameters, and a public mock of `Mixer` takes the builder in
+///   its optional form from its own inputs, which count what fills read.
+/// - One parent: `Courier` always has two, `Mixer` and `Cache`.
+///
+/// Seeds 2, 5, 11, 13, 19 and 22 draw the shape whose generated code didn’t compile, in both orders.
 enum GraphFuzzerLoopBuilderReadByFillDraw {
 	/// "LoopRead" in ASCII.
 	static let randomSeedMask: UInt64 = 0x4C6F6F7052656164
@@ -69,9 +78,16 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 		let fillRead: Read
 		/// How `Editor` receives the builder, or `nil` where it doesn’t.
 		let editorRead: Read?
+		/// How `Loader` receives the builder, or `nil` where it doesn’t.
+		let loaderRead: Read?
 		let mixerDeclaresBuilder: Bool
 		let loaderIsBuiltByInstantiator: Bool
 		let editorHoldsDetecting: Bool
+
+		/// How `Detector` receives the builder, or `nil` where it doesn’t: as the type that holds its place does.
+		var detectorRead: Read? {
+			editorHoldsDetecting ? editorRead : loaderRead
+		}
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -80,13 +96,18 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 		func read(_ random: inout GraphFuzzerRandomNumberGenerator) -> Read {
 			mixerDeclaresBuilder && random.percentChance(50) ? .required : .onlyIfAvailable
 		}
+		let fillRead = read(&random)
+		let editorRead = random.percentChance(50) ? read(&random) : nil
+		let loaderIsBuiltByInstantiator = random.percentChance(50)
+		let editorHoldsDetecting = random.percentChance(30)
 		return Draw(
 			seed: seed,
-			fillRead: read(&random),
-			editorRead: random.percentChance(50) ? read(&random) : nil,
+			fillRead: fillRead,
+			editorRead: editorRead,
+			loaderRead: random.percentChance(40) ? (fillRead == .required ? .required : read(&random)) : nil,
 			mixerDeclaresBuilder: mixerDeclaresBuilder,
-			loaderIsBuiltByInstantiator: random.percentChance(50),
-			editorHoldsDetecting: random.percentChance(30),
+			loaderIsBuiltByInstantiator: loaderIsBuiltByInstantiator,
+			editorHoldsDetecting: editorHoldsDetecting,
 		)
 	}
 
@@ -109,8 +130,11 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 					expected: round == 0 && !draw.mixerDeclaresBuilder ? "no builder" : "a builder",
 				)
 			}
+			let detecting = "\(editor).\(draw.editorHoldsDetecting ? "" : "\(loader).")detecting"
 			return [probe("fill", "(\(editor).\(loader).providing as! \(prefix)Monitor).courierBuilder")]
 				+ (draw.editorRead == nil ? [] : [probe("editor", "\(editor).courierBuilder")])
+				+ (draw.loaderRead == nil ? [] : [probe("loader", "\(editor).\(loader).courierBuilder")])
+				+ (draw.detectorRead == nil ? [] : [probe("second fill", "(\(detecting) as! \(prefix)Detector).courierBuilder")])
 		}
 	}
 
@@ -125,6 +149,9 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 			seamFixtureType(named: "\(prefix)\(name)", isFinalClass: true, declarations: declarations, conformances: ", \(prefix)\(place)")
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)\(place)).self])\n")
 		}
+		func builderRead(_ read: Read?) -> [String] {
+			[read?.declaration(ofBuilderOf: "\(prefix)Courier")].compactMap(\.self)
+		}
 		let detecting = "@Instantiated public let detecting: any \(prefix)Detecting"
 		let loader = draw.loaderIsBuiltByInstantiator
 			? "@Instantiated public let loaderBuilder: Instantiator<\(prefix)Loader>"
@@ -133,20 +160,20 @@ enum GraphFuzzerLoopBuilderReadByFillDraw {
 			"import SafeDI",
 			"public protocol \(prefix)Detecting {}",
 			"public protocol \(prefix)Providing {}",
-			type("Loader", isSeam: true, ["@Instantiated public let providing: any \(prefix)Providing"] + (draw.editorHoldsDetecting ? [] : [detecting])),
-			type("Editor", [loader] + (draw.editorHoldsDetecting ? [detecting] : []) + [draw.editorRead?.declaration(ofBuilderOf: "\(prefix)Courier")].compactMap(\.self)),
+			type("Loader", isSeam: true, ["@Instantiated public let providing: any \(prefix)Providing"] + (draw.editorHoldsDetecting ? [] : [detecting]) + builderRead(draw.loaderRead)),
+			type("Editor", [loader] + (draw.editorHoldsDetecting ? [detecting] : []) + builderRead(draw.editorRead)),
 			type("Courier", ["@Instantiated public let editor: \(prefix)Editor", "@Instantiated public let cache: \(prefix)Cache"]),
 			type("Cache", ["@Instantiated public let courierBuilder: Instantiator<\(prefix)Courier>"]),
 		]
 		let middle = [
 			"import Library\nimport SafeDI",
 			type("Mixer", isSeam: true, ["@Instantiated public let courier: \(prefix)Courier"] + (draw.mixerDeclaresBuilder ? ["@Instantiated public let courierBuilder: Instantiator<\(prefix)Courier>"] : [])),
-			fill("Monitor", of: "Providing", [draw.fillRead.declaration(ofBuilderOf: "\(prefix)Courier")]),
+			fill("Monitor", of: "Providing", builderRead(draw.fillRead)),
 		]
 		let app = [
 			"import Library\nimport Middle\nimport SafeDI",
 			type("Root", isRoot: true, ["@Instantiated public let mixer: \(prefix)Mixer"]),
-			fill("Detector", of: "Detecting", []),
+			fill("Detector", of: "Detecting", builderRead(draw.detectorRead)),
 		]
 		return [
 			ModuleFixture(name: "Library", packageName: "Shop", swiftFileContentByFilePath: ["Library.swift": library.joined(separator: "\n\n")]),
