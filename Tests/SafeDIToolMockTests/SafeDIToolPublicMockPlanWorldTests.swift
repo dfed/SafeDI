@@ -2199,26 +2199,24 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
 		        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values())
-		        let __safeDI_apiBuilder_serviceBuilder = __safeDI_apiBuilder.serviceBuilder(SafeDIMockScope_Api.serviceBuilder_Values(api: api))
-		        let __safeDI_storeBuilder_serviceBuilder = __safeDI_storeBuilder.serviceBuilder(SafeDIMockScope_Store.serviceBuilder_Values(api: api))
-		        func __safeDI_serviceBuilder(safeDIOverrides: __safeDI_Services_Service_MockConfiguration) -> Service {
-		            let serviceBuilder = if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
-		                __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides)
-		            } }
-		            let api: any Api = __safeDI_apiBuilder_serviceBuilder.api(SafeDIMockScope_Api.api_Values())
-		            let __safeDI_storeBuilder_reader = __safeDI_storeBuilder_serviceBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder))
-		            let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, __safeDI_storeBuilder_reader: __safeDI_storeBuilder_reader, safeDIOverrides: safeDIOverrides.reader)
+		        func __safeDI_reader(serviceBuilder: Instantiator<Service>, up: SafeDIMockScope_Store.Reader_Scope.__safeDI_Builder<any Store>, safeDIBuilder: ((any Store, Instantiator<Service>) -> Reader)?) -> Reader {
+		            let store: any Store = up.store(SafeDIMockScope_Store.Reader_Scope.store_Values())
+		            return if let safeDIBuilder { safeDIBuilder(store, serviceBuilder) } else { Reader(store: store, serviceBuilder: serviceBuilder) }
+		        }
+		        func __safeDI_serviceBuilder(serviceBuilder: Instantiator<Service>, up: SafeDIMockScope_Api.__safeDI_Builder<any Api>, up_above: SafeDIMockScope_Store.__safeDI_Builder<any Store>, safeDIOverrides: __safeDI_Services_Service_MockConfiguration) -> Service {
+		            let api: any Api = up.api(SafeDIMockScope_Api.api_Values())
+		            let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, up: up_above.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder)), safeDIBuilder: safeDIOverrides.reader)
 		            return Service.__safeDI_init(api: api, reader: reader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_reader(serviceBuilder: Instantiator<Service>, __safeDI_storeBuilder_reader: SafeDIMockScope_Store.Reader_Scope.__safeDI_Builder<any Store>, safeDIOverrides: ((any Store, Instantiator<Service>) -> Reader)?) -> Reader {
-		            let store: any Store = __safeDI_storeBuilder_reader.store(SafeDIMockScope_Store.Reader_Scope.store_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(store, serviceBuilder) } else { Reader(store: store, serviceBuilder: serviceBuilder) }
+		        let __safeDI_storeBuilder_serviceBuilder = __safeDI_storeBuilder.serviceBuilder(SafeDIMockScope_Store.serviceBuilder_Values(api: api))
+		        let __safeDI_apiBuilder_serviceBuilder = __safeDI_apiBuilder.serviceBuilder(SafeDIMockScope_Api.serviceBuilder_Values(api: api))
+		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		            if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
+		                __safeDI_serviceBuilder(serviceBuilder: __safeDI_make_serviceBuilder(), up: __safeDI_apiBuilder_serviceBuilder, up_above: __safeDI_storeBuilder_serviceBuilder, safeDIOverrides: safeDIOverrides.serviceBuilder)
+		            } }
 		        }
-		        let serviceBuilder = if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
-		            __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides.serviceBuilder)
-		        } }
-		        let __safeDI_storeBuilder_reader = __safeDI_storeBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder))
-		        let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, __safeDI_storeBuilder_reader: __safeDI_storeBuilder_reader, safeDIOverrides: safeDIOverrides.reader)
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, up: __safeDI_storeBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder)), safeDIBuilder: safeDIOverrides.reader)
 		        return Service(api: api, reader: reader)
 		    }
 		}
