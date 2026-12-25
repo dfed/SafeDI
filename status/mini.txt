@@ -1,1 +1,1 @@
-running 2: 2 parts, 0 macbuilds, 0 values; fuzzer suite 208eee89c3cc; load 39/35/29 on 18 cores; HELD 93 min: every matrix job, gate job f2223c2bfc97-part-6-of-15-mini.2026-12-25T123630Z runs
+running 2: 2 parts, 0 macbuilds, 0 values; fuzzer suite 208eee89c3cc; load 22/30/28 on 18 cores; HELD 94 min: every matrix job, gate job f2223c2bfc97-part-6-of-15-mini.2026-12-25T123630Z runs
