@@ -332,7 +332,13 @@ struct TypeBodies: Sendable {
 		}
 		for row in root.rows {
 			if let level = values[Int(row.value)].level, !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) {
-				reasons[level.keys[level.keys.count - 1].holeType] = .insideSendableFunction
+				let holeType = level.keys[level.keys.count - 1].holeType
+				// Where both hold for a place, the function is named, whatever the order of the levels.
+				if !levelsHoldingThemselves.contains(level) {
+					reasons[holeType] = .insideSendableFunction
+				} else if reasons[holeType] != .insideSendableFunction {
+					reasons[holeType] = .beneathLibraryTypeItFills
+				}
 			}
 		}
 		return reasons
@@ -458,6 +464,9 @@ struct TypeBodies: Sendable {
 	/// that the fill declares is reported even if it is built only if available: no app loses its `nil`. A place that a library's
 	/// own initializer takes gets `nil` there, as in every other later round.
 	private var levelsHeldBySendableLevels = Set<TypeBody.Level>()
+	/// The levels returned by closures since the level that leads to them would hold a level of its own kind: a fill calls the
+	/// library whose place it fills again. No `@Sendable` function has to be on the way.
+	private var levelsHoldingThemselves = Set<TypeBody.Level>()
 
 	/// Which declarations lead to an open place of a library's own tree; `nil` where no root is a library's.
 	private var waysToPlaces: WaysToPlaces?
@@ -1688,8 +1697,9 @@ struct TypeBodies: Sendable {
 				// A level of the `Sendable` family holds a plain one only where the library hands on such a level, and none holds
 				// itself: a fill that calls its library again would ask for one level more in each round. Elsewhere the function
 				// reads what it needs of a plain level from a closure.
+				let holdsItself = held.contains(key)
 				let levelsHeldInSendable = unsettled[index].isHandedToLibraryCall ? libraries[library]?.levelsReturned : libraries[library]?.levelsHolding
-				if held.contains(key) || key.isSendable && !held.isEmpty && levelsHeldInSendable?.contains([key] + held) != true {
+				if holdsItself || key.isSendable && !held.isEmpty && levelsHeldInSendable?.contains([key] + held) != true {
 					held = []
 				}
 				if !held.isEmpty {
@@ -1699,6 +1709,9 @@ struct TypeBodies: Sendable {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: returned, of: library), spot: made.spot, callsClosure: true)
 					if bodies[body].formsLevel, level.keys[level.keys.count - 1].describedType != nil {
 						levelsHeldBySendableLevels.insert(returned)
+					}
+					if holdsItself {
+						levelsHoldingThemselves.insert(returned)
 					}
 				}
 			}

@@ -129,6 +129,53 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		}
 	}
 
+	/// SafeDI 2.4.6 generated code that doesn’t compile for this app.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlaceWithoutNamingSendable_whenFillCallsTheLibraryItIsBuiltFor(reversed: Bool) async {
+		// `Monument` fills `Square`’s place and builds `Square` again, also by way of `Corner`, without a `Sendable` builder.
+		func declaration(of type: String, macro: String = "@Instantiable", conformance: String = "", members: [(label: String, type: String)]) -> String {
+			let members = reversed ? members.reversed() : members
+			return """
+			\(macro)
+			public final class \(type): Instantiable\(conformance) {
+			    public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(members.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+
+			\(members.map { "    @Instantiated public let \($0.label): \($0.type)\n" }.joined())}
+
+			"""
+		}
+		let modules = [
+			ModuleFixture(
+				name: "Squares",
+				packageName: "town",
+				swiftFileContentByFilePath: ["Squares.swift": [
+					"public protocol Statue: AnyObject {}\npublic protocol Plaque: AnyObject {}\n",
+					declaration(of: "Square", macro: "@Instantiable(generateDependencyTree: true)", members: [("cornerBuilder", "Instantiator<Corner>"), ("statue", "any Statue")]),
+					declaration(of: "Corner", members: [("squareBuilder", "Instantiator<Square>")]),
+				].joined(separator: "\n")],
+				dependencies: [],
+			),
+			ModuleFixture(
+				name: "Cities",
+				packageName: "town",
+				swiftFileContentByFilePath: ["Cities.swift": [
+					"import Squares\n",
+					declaration(of: "City", macro: "@Instantiable(generateDependencyTree: true)", members: [("cornerBuilder", "Instantiator<Corner>")]),
+					declaration(of: "Monument", macro: "@Instantiable(fulfillingAdditionalTypes: [(any Statue).self])", conformance: ", Statue", members: [("cornerBuilder", "Instantiator<Corner>"), ("plaque", "any Plaque"), ("squareBuilder", "Instantiator<Square>")]),
+				].joined(separator: "\n")],
+				dependencies: ["Squares"],
+			),
+		]
+		await assertThrowsMultiModuleError(inModule: "Cities", diagnostics: { fixtures in
+			"""
+			\(fixtures["Cities"]!["Cities.swift"]):21:5: error: SafeDI cannot hand every `Monument` in `City`’s dependency tree what the caller of `City` builds for `plaque: any Plaque`: the tree builds `Monument` again beneath a library type that it is built for and calls itself, and what is handed to that library type leads there only the first time. To fix this, declare an @Instantiable type that fulfills `Plaque` in module `Cities` or a module it lists among its SafeDI dependencies, so `City`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test(arguments: [false, true])
 	mutating func generate_throwsUnreachableOpenPlaceAtTheFirst_whenTwoTypesOfTheModuleDeclareIt(reversed: Bool) async {
 		// `Brush`, which `Painter` builds, declares a `detecting` too, further down in the file.

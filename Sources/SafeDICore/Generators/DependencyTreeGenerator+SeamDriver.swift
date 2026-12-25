@@ -516,7 +516,6 @@ extension DependencyTreeGenerator {
 		let roots: [RootToWrite]
 		/// The findings of the fills of each of `roots`, or `nil` for a root without findings.
 		let judgements: [FillFindingsFromFacts.Recorded?]
-		/// The ways to the places of the library types called.
 		/// The error of a place whose erased instantiator doesn't forward its fill's properties, thrown before any finding of a
 		/// fill.
 		let erasedInstantiatorMismatch: (any Error)?
