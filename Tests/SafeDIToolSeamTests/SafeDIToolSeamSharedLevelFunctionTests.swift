@@ -158,6 +158,33 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		#expect(files[0] == files[1])
 	}
 
+	/// The library type the app calls builds a page of each of two libraries, and each of those keeps a type of the called
+	/// type's name on the way to the page's place.
+	@Test(arguments: [("Alpha", "Beta"), ("Beta", "Alpha")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenLibrariesBeneathKeepTypesOfTheCalledTypesName(first: String, second: String) async throws {
+		var files = [String]()
+		for nameInLibrary in ["Upper", "Shelf"] {
+			let pages = ["Alpha", "Beta"].map { place in
+				Self.module("Lib\(place)", [
+					"public protocol Place\(place): AnyObject {}",
+					Self.keptType(nameInLibrary, ["@Instantiated let place: any Place\(place)"]),
+					seamFixtureType(named: "Page\(place)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let kept: \(nameInLibrary)"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: [])
+			}
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homesOpeningEachOther + pages + [
+				Self.module("Lib3", [
+					seamFixtureType(named: "Upper", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let page\(first): Page\(first)", "@Instantiated public let page\(second): Page\(second)"]),
+				], importing: ["LibAlpha", "LibBeta"]),
+				Self.module("App", [
+					Self.root("Root", ["@Instantiated let upper: Upper"]),
+				] + Self.fillsOpeningHomes(first: first, second: second), importing: ["Lib0", "Lib1", "Lib2", "LibAlpha", "LibBeta", "Lib3"]),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			try files.append(Self.withoutHashes(#require(output.modules["App"]?.generatedFiles["App.swift"])).replacing(nameInLibrary, with: "Upper"))
+		}
+		#expect(files[0] == files[1])
+	}
+
 	/// The roots of a module are generated beside one another and end in any order. Each of these calls a library type of its
 	/// own, whose level is a function that the file declares once for all roots.
 	@Test
