@@ -21497,7 +21497,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		(".public", ["@Received property `bulb: Instantiator<Bulb>?` cannot be received inside a `@Sendable` function in chain: Root -> Lamp -> Shade -> Base. SafeDI builds `lampBuilder: SendableInstantiator<Lamp>` on `Root` in a `@Sendable` function, which cannot capture `bulb: Instantiator<Bulb>?`, which the tree of `Root` receives from outside it, because `Instantiator<Bulb>` is not `Sendable`. Declare `bulb` as `SendableInstantiator<Bulb>` where it is declared and where it is received as `Instantiator<Bulb>` to fix. `SendableInstantiator<Bulb>` builds `Bulb` in a `@Sendable` function, so what the tree of `Bulb` receives from outside that function must be `Sendable` too."]),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_reportsBuilderCapturedByFillInSendableFunction_onlyIfMockIsPublic(mock: String, expectedMessages: [String]) async throws {
+	mutating func mock_reportsBuilderCapturedByFillInSendableFunction_onlyIfMockIsPublic(mock: String, expectedMessages: [String]) async {
 		// A public mock takes the `Instantiator` that `Base` receives as a parameter, which the fill of `Lamp`’s place captures.
 		// Any other mock offers no override of it, and the fill passes `nil`.
 		let messages = await errorMessagesOfMockOfRoot(
@@ -21554,7 +21554,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_isRefused_whenCallInFillInsideSendableFunctionHasLabelOfCallOutsideIt(reversesProperties: Bool) async throws {
+	mutating func mock_isRefused_whenCallInFillInsideSendableFunctionHasLabelOfCallOutsideIt(reversesProperties: Bool) async {
 		// `Root` and the fill of `Lamp`’s place call `Base`’s mock under one label and pass it no bulb, which the fill can’t
 		// capture. One record would write both calls and read `Root`’s override of `base` for neither.
 		let declared = ["lampBuilder: SendableInstantiator<Lamp>", "base: Base"]
