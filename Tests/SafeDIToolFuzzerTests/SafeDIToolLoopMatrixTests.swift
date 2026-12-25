@@ -31,12 +31,12 @@ struct SafeDIToolLoopMatrixTests {
 	}
 
 	@Test
-	func graphs_listEachGraphOnce() {
+	func graphs_listEachGraphOnce_whenListIsRead() {
 		#expect(Set(GraphFuzzerLoopMatrix.graphs).count == GraphFuzzerLoopMatrix.graphs.count)
 	}
 
 	@Test
-	func graphs_holdNoGraphWhosePropertiesContradictEachOther() {
+	func graphs_holdNoGraphWhosePropertiesContradictEachOther_whenListIsRead() {
 		#expect(GraphFuzzerLoopMatrix.graphs.filter { $0.source == nil }.map(\.line) == [])
 	}
 

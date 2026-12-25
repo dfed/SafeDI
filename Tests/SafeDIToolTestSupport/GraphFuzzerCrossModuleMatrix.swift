@@ -399,9 +399,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 			}
 			if carried == "nobody" {
 				valueTypeNames.append("Token")
-				if self["read"] != "oia" || self["provider"] != "top" {
-					return false
-				}
+				guard self["read"] == "oia", self["provider"] == "top" else { return false }
 			} else {
 				var provider = "Top"
 				if self["provider"] == "mid" {
@@ -606,9 +604,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 			declare("Vault", inLibrary: true)
 			append(Property(attribute: "@Instantiated", label: "vault", type: "Vault"), to: "Top")
 			holdsTop = "Vault"
-			if self["top"] == "fillP" || self["top2"].hasPrefix("fill") {
-				return false
-			}
+			guard self["top"] != "fillP", !self["top2"].hasPrefix("fill") else { return false }
 		}
 		guard self["top"] != self["top2"] else {
 			return false

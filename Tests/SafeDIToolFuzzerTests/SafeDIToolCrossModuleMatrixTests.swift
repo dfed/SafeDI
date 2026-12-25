@@ -31,19 +31,19 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test(arguments: GraphFuzzerCrossModuleMatrixFamily.allCases)
-	func graphs_listEachGraphOnce(family: GraphFuzzerCrossModuleMatrixFamily) {
+	func graphs_listEachGraphOnce_whenListIsRead(family: GraphFuzzerCrossModuleMatrixFamily) {
 		let graphs = GraphFuzzerCrossModuleMatrix.graphs(of: family)
 		#expect(Set(graphs).count == graphs.count)
 	}
 
 	@Test(arguments: GraphFuzzerCrossModuleMatrixFamily.allCases)
-	func graphs_holdNoGraphWhosePropertiesContradictEachOther(family: GraphFuzzerCrossModuleMatrixFamily) {
+	func graphs_holdNoGraphWhosePropertiesContradictEachOther_whenListIsRead(family: GraphFuzzerCrossModuleMatrixFamily) {
 		let contradicting = GraphFuzzerCrossModuleMatrix.graphs(of: family).enumerated().filter { $0.element.source == nil }.map(\.offset)
 		#expect(contradicting.isEmpty)
 	}
 
 	@Test(arguments: GraphFuzzerCrossModuleMatrixFamily.allCases)
-	func pullRequestGraphs_holdEveryPairOfValuesTheFamilysGraphsHold(family: GraphFuzzerCrossModuleMatrixFamily) {
+	func pullRequestGraphs_holdEveryPairOfValues_whenFamilysGraphsHoldThem(family: GraphFuzzerCrossModuleMatrixFamily) {
 		let graphs = GraphFuzzerCrossModuleMatrix.graphs(of: family)
 		let count = GraphFuzzerCrossModuleMatrix.pullRequestGraphCount(of: family)
 		let judged = graphs.prefix(count).reduce(into: Set<String>()) { $0.formUnion(GraphFuzzerCrossModuleMatrix.valuePairs(of: $1)) }
