@@ -1344,19 +1344,22 @@ extension DependencyTreeGenerator {
 		}
 
 		private mutating func recordMerging(_ finding: DependencyTreeGeneratorError.FillFinding) {
-			let group = [finding.key] + finding.diagnosticsWithoutPlaces
-			if groupsByKey[finding.key] == nil {
-				keys.append(finding.key)
+			// Printed once: the key and the group both read what the finding prints.
+			let diagnostics = finding.withoutPlaces.sourceDiagnostics
+			let key = finding.key(printing: diagnostics)
+			let group = [key] + diagnostics.map(\.formatted)
+			if groupsByKey[key] == nil {
+				keys.append(key)
 			}
 			if findingsByGroup[group] == nil {
-				groupsByKey[finding.key, default: []].append(group)
+				groupsByKey[key, default: []].append(group)
 			}
 			findingsByGroup[group, default: []].append(finding)
 		}
 
 		/// Every finding recorded, a seam's two forms of a label completed by `seamTreeReceives`.
 		consuming func findings(completedBy seamTreeReceives: SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
-			for finding in leastFindingByCloser.values.sorted(by: { $0.precedesInSourceOrder($1) }) {
+			for finding in DependencyTreeGeneratorError.FillFinding.inSourceOrder(Array(leastFindingByCloser.values)) {
 				recordMerging(finding)
 			}
 			// Every finding of a key that differs from the others in more than the places it names: each is a fact of its own, with
@@ -1770,10 +1773,13 @@ extension DependencyTreeGenerator {
 				// until each route is handed its own value. One finding per fill of a place built again, as the visible build
 				// reports one per fill.
 				var groups = [(first: SeamSignature.Hole.ReenteringCallDeclaration, hidings: [SeamSignature.Hole.ReenteringCallDeclaration])]()
+				var groupIndexByIdentity = [[String]: Int]()
 				for declaration in reenteringCallDeclarations {
-					if let index = groups.firstIndex(where: { $0.first.reenteredIdentity == declaration.reenteredIdentity }) {
+					let identity = declaration.reenteredIdentity
+					if let index = groupIndexByIdentity[identity] {
 						groups[index].hidings.append(declaration)
 					} else {
+						groupIndexByIdentity[identity] = groups.count
 						groups.append((declaration, [declaration]))
 					}
 				}
@@ -1786,10 +1792,13 @@ extension DependencyTreeGenerator {
 				// as the visible build tests those first, and before the field branch, since a field bound above the seam call does
 				// not lift it either. One finding per fill of a place built again.
 				var groups = [(first: SeamSignature.Hole.ReenteringPlaceField, carried: [SeamSignature.Hole.FieldOfReenteringPlace])]()
+				var groupIndexByIdentity = [[String]: Int]()
 				for field in reenteringPlaceFields {
-					if let index = groups.firstIndex(where: { $0.first.reenteredIdentity == field.reenteredIdentity }) {
+					let identity = field.reenteredIdentity
+					if let index = groupIndexByIdentity[identity] {
 						groups[index].carried.append(field.carried)
 					} else {
+						groupIndexByIdentity[identity] = groups.count
 						groups.append((field, [field.carried]))
 					}
 				}
@@ -2309,14 +2318,14 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			mergedPlaces ?? [ownPlace]
 		}
 
-		/// The finding's diagnostics, printed, with no place named: two findings whose diagnostics differ only in the places
-		/// they name print the same.
-		var diagnosticsWithoutPlaces: [String] {
+		/// The finding with no place named: two findings whose diagnostics differ only in the places they name print the same
+		/// without them. Where a diagnostic is reported doesn't follow the places it names.
+		var withoutPlaces: FillFinding {
 			var finding = self
 			finding.mergedPlaces = []
 			finding.mergedPropertyToDeclareBefore = nil
 			finding.siblingsLeadingToPlaces = []
-			return finding.sourceDiagnostics.map(\.formatted)
+			return finding
 		}
 
 		/// `findings`, whose diagnostics differ only in the places they name, as one finding that names the places of all, each
@@ -2324,7 +2333,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// nothing it prints. So one diagnostic names every place it holds for, and what it names never depends on the order the
 		/// findings are recorded in, nor on where each place is declared. `nil` for no findings.
 		static func merging(_ findings: [FillFinding]) -> FillFinding? {
-			guard var merged = findings.min(by: { $0.precedesInSourceOrder($1) }), findings.count > 1 else { return findings.first }
+			guard var merged = findings.map(Printed.init).min(by: { $0.precedesInSourceOrder($1) })?.finding, findings.count > 1 else { return findings.first }
 			let places = findings.flatMap(\.namedPlaces)
 			GenerationWork.record(places.count, by: .mergingFillFindings)
 			merged.mergedPlaces = eachPlaceOnce(places)
@@ -2350,9 +2359,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		}
 
 		/// What identifies the finding: its kind and where it is reported, and, for a label the seam's tree receives in two
-		/// forms, which the seam reports per label at its own declaration, the label.
-		var key: String {
-			let location = sourceDiagnostics.first?.location.map(\.identity) ?? ""
+		/// forms, which the seam reports per label at its own declaration, the label. `diagnostics` is what the finding prints,
+		/// which its caller has at hand, since printing a finding takes time that grows with its text.
+		func key(printing diagnostics: [SourceDiagnostic]) -> String {
+			let location = diagnostics.first?.location.map(\.identity) ?? ""
 			if case let .parameterReceivedInAnotherForm(label, _, _, _, _) = kind {
 				return "\(kindName) \(location) \(label)"
 			} else if case let .publicMockHandsOptionalWrapperOfRequiredValue(label, _, _, _, _) = kind {
@@ -2368,18 +2378,38 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// under two parents reaches one place through two paths that differ only in the declarations along them, so the
 		/// path orders them. Their messages break only a tie between findings that print the same.
 		func precedesInSourceOrder(_ other: FillFinding) -> Bool {
-			let (diagnostics, otherDiagnostics) = (sourceDiagnostics, other.sourceDiagnostics)
-			let (locations, otherLocations) = (orderingLocations, other.orderingLocations)
-			guard locations.elementsEqual(otherLocations) else {
-				return locations.lexicographicallyPrecedes(otherLocations, by: Dependency.DeclarationLocation.precedesInSourceOrder)
-			}
-			return kindName == other.kindName ? SourceDiagnostic.precedesInSourceOrder(diagnostics, otherDiagnostics) : kindName < other.kindName
+			Printed(self).precedesInSourceOrder(Printed(other))
 		}
 
-		/// Where each diagnostic of the finding is reported, then where its place and each declaration of the path to that
-		/// place are declared.
-		private var orderingLocations: [Dependency.DeclarationLocation?] {
-			var locations = sourceDiagnostics.map(\.location)
+		/// `findings` in source order (`precedesInSourceOrder`), each printed once.
+		static func inSourceOrder(_ findings: [FillFinding]) -> [FillFinding] {
+			findings.map(Printed.init).sorted { $0.precedesInSourceOrder($1) }.map(\.finding)
+		}
+
+		/// A finding with what it prints and where it is ordered, so that comparing it with many others prints it once.
+		private struct Printed {
+			init(_ finding: FillFinding) {
+				self.finding = finding
+				diagnostics = finding.sourceDiagnostics
+				locations = finding.orderingLocations(printing: diagnostics)
+			}
+
+			let finding: FillFinding
+			private let diagnostics: [SourceDiagnostic]
+			private let locations: [Dependency.DeclarationLocation?]
+
+			func precedesInSourceOrder(_ other: Printed) -> Bool {
+				guard locations.elementsEqual(other.locations) else {
+					return locations.lexicographicallyPrecedes(other.locations, by: Dependency.DeclarationLocation.precedesInSourceOrder)
+				}
+				return finding.kindName == other.finding.kindName ? SourceDiagnostic.precedesInSourceOrder(diagnostics, other.diagnostics) : finding.kindName < other.finding.kindName
+			}
+		}
+
+		/// Where each of `diagnostics`, which the finding prints, is reported, then where its place and each declaration of the
+		/// path to that place are declared.
+		private func orderingLocations(printing diagnostics: [SourceDiagnostic]) -> [Dependency.DeclarationLocation?] {
+			var locations = diagnostics.map(\.location)
 			locations.append(hole.declarationLocation)
 			if case let .closesCycleInSeamTree(_, _, _, _, way, _, _) = kind {
 				locations.append(contentsOf: way.declaredPath.map(\.declarationLocation))
@@ -2823,20 +2853,19 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// declaration, in the order of the declaring type, then the call, then the places: which path a walk meets first
 				// follows the order of the files that declare the fills' places, so none is picked.
 				struct Clause {
+					let order: [String]
 					let declaration: SeamSignature.Hole.ReenteringCallDeclaration
 					var places: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]
-
-					var order: [String] {
-						[declaration.declaringType.asSource, declaration.property.asSource, declaration.callingType.asSource, declaration.calledSeam.asSource, declaration.callProperty.asSource]
-					}
 				}
 				var clauses = [Clause]()
+				var clauseIndexByOrder = [[String]: Int]()
 				for hiding in hidings {
-					let clause = Clause(declaration: hiding, places: [hiding.pathPlace])
-					if let index = clauses.firstIndex(where: { $0.order == clause.order }) {
-						clauses[index].places += clause.places
+					let order = hiding.clauseOrder
+					if let index = clauseIndexByOrder[order] {
+						clauses[index].places.append(hiding.pathPlace)
 					} else {
-						clauses.append(clause)
+						clauseIndexByOrder[order] = clauses.count
+						clauses.append(Clause(order: order, declaration: hiding, places: [hiding.pathPlace]))
 					}
 				}
 				clauses.sort { $0.order.lexicographicallyPrecedes($1.order) }
@@ -2850,9 +2879,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// A declaration two calls hide from is noted once. Each note is a diagnostic of its own, so the notes follow where
 				// the declarations are, not the names the clauses are ordered by.
 				var notes = [SourceDiagnostic]()
+				var notesMade = Set<SourceDiagnostic>()
 				for clause in clauses {
 					let note = SourceDiagnostic(severity: .note, location: clause.declaration.declarationLocation, message: "`\(clause.declaration.declaringType.asSource)` declares `\(clause.declaration.property.asSource)` here.")
-					if !notes.contains(note) {
+					if notesMade.insert(note).inserted {
 						notes.append(note)
 					}
 				}
@@ -3022,6 +3052,13 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: ReenteringDeclaration {
 		identity += reenteredPlace.nameOrder
 		identity += [reenteredSeamModule.moduleName ?? "", reenteredSeamModule.packageName ?? "", fillingModule.moduleName ?? "", fillingModule.packageName ?? ""]
 		return identity
+	}
+
+	/// What tells the clauses of the message of `FillFinding.Kind.declarationBoundOnPathToReenteringCall` apart, and what
+	/// they are ordered by: the declaration, then the call.
+	fileprivate var clauseOrder: [String] {
+		GenerationWork.record(1, by: .printingLostValues)
+		return [declaringType.asSource, property.asSource, callingType.asSource, calledSeam.asSource, callProperty.asSource]
 	}
 
 	/// The reader's finding is grouped by this, as the visible build reports one per fill of a place built again.
