@@ -61,8 +61,9 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 	}
 
 	/// The type that fills a place of the lowest library, passed up through the two above it, belongs to the tree of each
-	/// library type that fills the place. Its facts are made once for all of them, so each further one adds 4 facts of its own
-	/// and of its calls.
+	/// library type that fills the place. Its facts are made once for all of them, and so are those of the middle library's
+	/// type, which they all call: they settle together (`settle(together:context:baseFrozenScopeMap:)`). Each further one adds
+	/// the 3 facts of its own.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_makesFactsOfFillOnce_whenManyLibraryTypesFillPlacePassedUpThroughTwoLibraries() async throws {
@@ -70,7 +71,7 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		for libraryTypeCount in [4, 8, 16] {
 			try await made.append(factsMade(for: Self.app(topLibraryTypeCount: libraryTypeCount, fillsInTopLibrary: true).modules(reversed: false), integration: .moduleInfo))
 		}
-		#expect(made == [35, 51, 83])
+		#expect(made == [35, 47, 71])
 	}
 
 	@Test(arguments: [false, true], [false, true])
