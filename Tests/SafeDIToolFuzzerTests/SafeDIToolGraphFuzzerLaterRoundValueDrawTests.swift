@@ -27,6 +27,10 @@ import Testing
 ///
 /// The template's tests this suite does without:
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
+///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
+///   floor's seeds to pass, the `reFindingSeeds` among them, and only a judged graph passes.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -59,6 +63,12 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 		}
 		for userIsDeclaredFirst in [false, true] {
 			#expect(draws.contains { $0.valuesBeside ?? 0 >= 8 && $0.userIsDeclaredFirst == userIsDeclaredFirst }, "more than eight values, the forwarded one first \(userIsDeclaredFirst)")
+		}
+		for isDrawn in [false, true] {
+			#expect(draws.contains { $0.passedOnFill?.cacheOpensBoardThroughEditor == isDrawn }, "a fill passed on, through an editor \(isDrawn)")
+			#expect(draws.contains { $0.passedOnFill?.forwardsAuthor == isDrawn }, "a fill passed on, a second value \(isDrawn)")
+			#expect(draws.contains { $0.passedOnFill?.boardBuildersAreSendable == isDrawn }, "a fill passed on, `Sendable` \(isDrawn)")
+			#expect(draws.contains { $0.passedOnFill?.labelsAreAlike == isDrawn }, "a fill passed on, one label \(isDrawn)")
 		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")

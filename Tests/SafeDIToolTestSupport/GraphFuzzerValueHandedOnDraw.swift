@@ -35,7 +35,7 @@ import Foundation
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Without a loop and with one: drawn (`panelIsInLoop`), `Panel` and its `Cache` build each other.
-/// - Where the value is declared: drawn, before or after `Section`.
+/// - Declaration order: drawn, the value before or after `Section`.
 /// - How the value is read: drawn, required or only if available.
 /// - The same label bound further out: drawn (`shellForwardsUser`), so that a read past the screen finds another user.
 /// - How `Section` is held: drawn, by value, through an instantiator and lazily, in `Screen` or in a type beneath it.
@@ -48,6 +48,8 @@ import Foundation
 /// - A lazy value: whether a library takes it `@Sendable` follows from every reader, which the hand-written
 ///   `SafeDIToolLibraryOwnTreeBlockerTests` hold.
 /// - A mock: `mock()` takes a library type's places as its own parameters, and hands them nothing.
+/// - A type reached under two parents, only one of which provides the label: every way to the place leads through the library
+///   type that forwards the value.
 /// - A `Sendable` holder: it changes the family of the level that hands the value, not which values are handed.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's

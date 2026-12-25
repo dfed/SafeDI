@@ -48,6 +48,16 @@ struct TypeBody: Sendable {
 		/// What the value is where it is a level of a library's own tree, for a type of the tree that leads to an open place:
 		/// what holds the places beneath the type, handed by the type's caller. No declaration gives it.
 		var level: Level?
+
+		/// Whether the value is a level that isn’t `Sendable`. One that is can be handed to any initializer, and so can the
+		/// `@Sendable` closure that returns a level.
+		var holdsPlainLevel: Bool {
+			if let level {
+				!level.isReturnedByClosure && level.keys.last?.isSendable == false
+			} else {
+				false
+			}
+		}
 	}
 
 	/// A level of the library whose own tree is built, as a function takes it: the level `keys` ends in, which each level
@@ -61,8 +71,11 @@ struct TypeBody: Sendable {
 		/// The types of what a function takes that returns the level, each spelled as a parameter, where a function takes
 		/// such a function and not the level: what the library whose level it is is forwarded. A level of the `Sendable`
 		/// family is read outside the `@Sendable` function that a fill beneath it is built in, so each call of the library
-		/// asks for the level of what it is forwarded itself. Empty where the library is forwarded nothing.
+		/// asks for the level of what it is forwarded itself. Empty where the library is forwarded nothing, and one struct where
+		/// it is forwarded many values (`SeamCarrierValues.run(ofValuesForwardedTo:)`).
 		var forwarded = [TypeDescription]()
+		/// How many values the one struct in `forwarded` holds, or none where the function takes the values themselves.
+		var valuesInForwardedStruct = 0
 		/// Whether a function that returns the level for `forwarded` is `@Sendable`: only where the library's call stands in a
 		/// `@Sendable` function, which captures it. Elsewhere the function may capture what the libraries around the call are
 		/// forwarded, and none of that has to be `Sendable`.
@@ -101,7 +114,7 @@ struct TypeBody: Sendable {
 		/// The enum of that level and the case of it that is read; `nil` where the level itself is.
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
 		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
-		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:)`).
+		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:for:onlyThroughSendable:)`).
 		var way = [LevelStep]()
 		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
@@ -115,9 +128,13 @@ struct TypeBody: Sendable {
 		/// is forwarded, which the function hands to the member as the last it takes (`Level.forwarded`). None where the body
 		/// hands on the level.
 		var valuesOfFunction = 0
+		/// Whether that function takes the values in one struct (`Level.valuesInForwardedStruct`).
+		var isFunctionOfStruct = false
 		/// Whether what the body is handed is a function that returns the level, which the body calls with what it is forwarded
 		/// itself (`Level.forwarded`).
 		var callsWithForwarded = false
+		/// The struct that the call hands over in place of what the body is forwarded, where the function takes that.
+		var structOfForwarded: SeamCarrierValues.Run?
 		/// The item the read is made for.
 		let spot: Int32
 		/// Whether the body hands on a closure that makes the read, not what it reads (`Level.isReturnedByClosure`).
@@ -272,6 +289,9 @@ struct TypeBody: Sendable {
 		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value, itself or inside what is
 		/// built of it (`TypeBodies.markRowsSentToActors()`).
 		var isSentToActor = false
+		/// Whether that initializer takes the value only inside instances of types that are `Sendable` by what their declarations
+		/// say, so that a value something else holds too can stay where it is.
+		var isSentOnlyInsideSendable = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -289,11 +309,27 @@ struct TypeBody: Sendable {
 		/// Those of `values` that the root's type declares itself, which stand nearer to what it builds than the others.
 		var declaredByType = Set<Property>()
 		var namesApart = [Property: String]()
+		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
+		/// hands on an override that stands in front of a value its type is forwarded.
+		var namesHandedOn = [Property: String]()
+		/// Those of `values` that what the root builds reads before any other of their label, and its own construction doesn’t.
+		var handedOnFirst = Set<Property>()
 		/// What reads each of `values` that a library's initializer takes as a closure and calls: its parameter's name and a call.
 		/// A rename of the library type's that keeps its label is bound to the label itself.
 		var callsByValue = [Property: String]()
 		/// The library whose own tree the root is, whose initializer takes what the root reads from above.
 		var library: Library?
+		/// The place of each child of the root among its children, empty where the declarations' own order holds. A mock passes
+		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
+		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
+		var placesOfChildren = [Property: ChildPlace]()
+	}
+
+	/// Where a root builds one of its children.
+	struct ChildPlace: Sendable {
+		let position: Int
+		/// The loop of builders the child is a member of, or -1.
+		let loop: Int32
 	}
 
 	/// A library type whose own tree a root builds, as its signature describes it.
@@ -325,11 +361,11 @@ struct TypeBody: Sendable {
 				chainsToVisit += (enumsByKey[chain[0]]?.cases ?? []).lazy.map(\.levelsHeld).filter { !$0.isEmpty }.map { $0 + chain.dropFirst() }
 			}
 			GenerationWork.record(steps, by: .answeringReadsFromAbove)
-			for builder in signature.builders where builtTypeByHoleType[builder.enumKey.holeType] == nil {
-				builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
-			}
-			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums, ofSeam: type)
+			carrierValues = SeamCarrierValues(scopeEnums: signature.scopeEnums.filter { $0.key.seamType == type })
 			parameterNames = Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName))
+			for builder in signature.builders {
+				read(builtTypeOf: builder)
+			}
 		}
 
 		let type: TypeDescription
@@ -402,8 +438,11 @@ struct TypeBody: Sendable {
 		/// found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
 		/// where every way takes some.
 		///
+		/// Among equally short ways, one that starts at the property `label`, which the level is for, comes first. Otherwise the
+		/// order the library declares its properties in would decide whether a loop's first round is built around the loop.
+		///
 		/// Every level of one enum fills the same places, whichever way leads to it.
-		func way(to level: Level, onlyThroughSendable: Bool = false) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
+		func way(to level: Level, for label: String, onlyThroughSendable: Bool = false) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
 			guard level.keys.count == 1 else { return nil }
 			let target = level.keys[0]
 			var ways = [(key: SeamSignature.ScopeEnum.Key, way: [(scopeEnum: SeamSignature.ScopeEnum, position: Int)])]()
@@ -416,9 +455,10 @@ struct TypeBody: Sendable {
 				let (key, way) = ways[next]
 				next += 1
 				guard let scopeEnum = enumsByKey[key] else { continue }
-				for (position, enumCase) in scopeEnum.cases.enumerated() where enumCase.values?.fields.isEmpty ?? true {
+				let positionsOfLabel = way.isEmpty ? casesByLabel[LabelInEnum(key: key, label: label), default: []] : []
+				for position in positionsOfLabel + Array(scopeEnum.cases.indices) where scopeEnum.cases[position].values?.fields.isEmpty ?? true {
 					let heldKey: SeamSignature.ScopeEnum.Key
-					switch enumCase.kind {
+					switch scopeEnum.cases[position].kind {
 					case let .nested(nestedKey, _, _):
 						heldKey = nestedKey
 					case let .fill(_, innerEnumType, nestedKey, _, _) where innerEnumType == nil:
@@ -433,6 +473,68 @@ struct TypeBody: Sendable {
 				}
 			}
 			return nil
+		}
+
+		/// The shortest way from the level `key` to each level that it leads to through members that take no values, the levels of
+		/// other libraries whose places the library fills included: the first found in the order of the enums' cases.
+		///
+		/// Every level of one enum fills the same places, whichever way leads to it.
+		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key) -> WaysThroughFills {
+			var ways = WaysThroughFills(from: key)
+			var next = 0
+			var steps = 0
+			while next < ways.count {
+				let levels = ways.levels(at: next)
+				for (position, enumCase) in (enumsByKey[levels[0]]?.cases ?? []).enumerated() where enumCase.values?.fields.isEmpty ?? true {
+					steps += 1
+					let levelsHeld = enumCase.levelsHeld
+					let levelsReached = levelsHeld + levels.dropFirst()
+					guard !levelsHeld.isEmpty, Set(levelsReached).count == levelsReached.count else { continue }
+					ways.append(levelsReached, reachedFrom: next, position: position)
+				}
+				next += 1
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			return ways
+		}
+
+		/// The levels that a library's own level leads to, each with the member that leads to it first
+		/// (`waysThroughFills(from:)`), so that a level's way is as long to spell as it is.
+		struct WaysThroughFills {
+			init(from key: SeamSignature.ScopeEnum.Key) {
+				reached = [(levels: [key], from: nil, position: 0)]
+				indexByLevels = [[key]: 0]
+			}
+
+			var count: Int {
+				reached.count
+			}
+
+			func levels(at index: Int) -> [SeamSignature.ScopeEnum.Key] {
+				reached[index].levels
+			}
+
+			/// Notes that the member at `position` of the level at `index` leads to `levels`, unless another does already.
+			mutating func append(_ levels: [SeamSignature.ScopeEnum.Key], reachedFrom index: Int, position: Int) {
+				guard indexByLevels[levels] == nil else { return }
+				indexByLevels[levels] = reached.count
+				reached.append((levels, index, position))
+			}
+
+			/// The members read one after another to `level`, of `library`'s enums, or `nil` where every way takes some value.
+			func way(to level: Level, in library: Library) -> [LevelStep]? {
+				guard var index = indexByLevels[level.keys] else { return nil }
+				var way = [LevelStep]()
+				while let from = reached[index].from {
+					guard let scopeEnum = library.enumsByKey[reached[from].levels[0]] else { return nil }
+					way.append((scopeEnum, reached[index].position))
+					index = from
+				}
+				return way.reversed()
+			}
+
+			private var reached: [(levels: [SeamSignature.ScopeEnum.Key], from: Int?, position: Int)]
+			private var indexByLevels: [[SeamSignature.ScopeEnum.Key]: Int]
 		}
 
 		/// The shortest way from the level `key` to each level that it leads to through members that take no values: the first
@@ -502,6 +604,12 @@ struct TypeBody: Sendable {
 			}
 		}
 
+		/// Notes how `builder`, the library's own or one that a library the tree calls takes, spells what its places build.
+		mutating func read(builtTypeOf builder: SeamSignature.Builder) {
+			guard builtTypeByHoleType[builder.enumKey.holeType] == nil else { return }
+			builtTypeByHoleType[builder.enumKey.holeType] = builder.parameterType.genericArgumentsOfThisAndEnclosingTypes.last
+		}
+
 		/// The library's enums and those of each library the tree calls, for the levels of `keys`.
 		func scopeEnums(for keys: [SeamSignature.ScopeEnum.Key]) -> [SeamSignature.ScopeEnum] {
 			var seen = Set<TypeDescription>()
@@ -519,8 +627,8 @@ struct TypeBody: Sendable {
 		}
 
 		private func typeOfHeldLevel(_ level: Level) -> TypeDescription {
-			let builtType = level.keys[0].holeType.builtType
-			return level.keys.reversed().reduce(level.keys.last.flatMap { builtTypeByHoleType[$0.holeType] } ?? builtType) { built, key in
+			let holeType = level.keys[level.keys.count - 1].holeType
+			return level.keys.reversed().reduce(builtTypeByHoleType[holeType] ?? holeType.builtType) { built, key in
 				guard let scopeEnum = enumsByKey[key] else { return typeOfEnumOfCalledLibrary[key].map { ReservedName.levelType(ofEnum: $0, built: built) } ?? built }
 				let enumType = key.seamType == type ? SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName) : scopeEnum.type
 				return ReservedName.levelType(ofEnum: enumType, built: built)
@@ -621,8 +729,11 @@ struct TypeBody: Sendable {
 		positionByBuilder = boundByRoot.library?.positionByBuilder ?? [:]
 		namesApart = boundByRoot.namesApart
 		callsByForwarded = boundByRoot.callsByValue
+		namesHandedOn = boundByRoot.namesHandedOn
+		valuesHandedOnFirst = boundByRoot.handedOnFirst
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
+		placesOfChildren = boundByRoot.placesOfChildren
 		namingType = scope.instantiable.concreteInstantiable
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
@@ -640,7 +751,7 @@ struct TypeBody: Sendable {
 	/// The type the name of a level's function names beside the level (`CallsOfLibraryLevelGroup.narrowest`): the scope's own for
 	/// any other body.
 	var namingType: TypeDescription
-	let kind: Kind
+	var kind: Kind
 	/// The library whose own tree the body is built in, where the body leads to an open place of it.
 	let library: TypeDescription?
 	/// For a library's own root, the labels of the values it takes in a wrapper the library makes around what its caller
@@ -682,10 +793,15 @@ struct TypeBody: Sendable {
 	let overridesOfOnlyIfAvailable: Set<Property>
 	/// The values a mock root takes that its type declares itself (`RootBindings`).
 	let valuesDeclaredByType: Set<Property>
+	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
+	let placesOfChildren: [Property: ChildPlace]
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).
 	private let callsByForwarded: [Property: String]
+	private let namesHandedOn: [Property: String]
+	/// The values that what a mock root builds reads before any other of their label (`RootBindings`).
+	let valuesHandedOnFirst: Set<Property>
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -746,6 +862,14 @@ struct TypeBody: Sendable {
 		}
 	}
 
+	/// Whether the body calls another module's library type, or one of its own module's as another module would.
+	var isLibraryCall: Bool {
+		switch kind {
+		case .libraryCall: true
+		case .type, .level, .placeBuilder: false
+		}
+	}
+
 	/// Whether the body constructs an `actor` by an initializer. An extension’s `instantiate` method is no initializer of the
 	/// type.
 	var constructsActor: Bool {
@@ -787,8 +911,14 @@ struct TypeBody: Sendable {
 	}
 
 	/// What reads `property`, one of `forwarded`.
-	func name(ofForwarded property: Property) -> String {
-		callsByForwarded[property] ?? name(of: property)
+	/// - Parameter isHandedOn: Whether what the body builds reads it.
+	func name(ofForwarded property: Property, isHandedOn: Bool = false) -> String {
+		callsByForwarded[property] ?? (isHandedOn ? nameHandedOn(of: property) : name(of: property))
+	}
+
+	/// The name what the body builds reads `property` under.
+	func nameHandedOn(of property: Property) -> String {
+		namesHandedOn[property] ?? name(of: property)
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {

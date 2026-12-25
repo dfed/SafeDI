@@ -222,7 +222,9 @@ extension DependencyTreeGenerator {
 		// What a case of the `@Sendable` family that leads into the seam `call` builds is handed: what that seam is forwarded, which
 		// places beneath read and only the call has. A public mock's case holds the inner enum alone.
 		func fieldsForwarded(toCall call: Node) -> [SeamSignature.Hole.Field]? {
-			let fields = bindsReceivesAgain ? [] : Self.forwardedFields(ofCalledSeam: call, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof)
+			guard !bindsReceivesAgain, let calledSeam = call.builtInstantiable else { return nil }
+			let fields = levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] ?? Self.forwardedFields(ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof)
+			levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] = fields
 			return fields.isEmpty ? nil : fields
 		}
 		// The graph of the hole type's places, which every hole type of the tree reads from one walk
@@ -254,7 +256,9 @@ extension DependencyTreeGenerator {
 			let sendableBeneathFills = placeHolding.sendableBeneathFillCasesByType[type, default: []]
 			var fieldsForwardedByFilledKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]()
 			guard let calledBuilders = child.calledBuilders else { return }
-			for fill in child.children where fill.fillEmitsCode {
+			// A call inside a fill that passes an enclosing call's fill by name leads to the type that fill builds, as the enclosing
+			// call does, so its case carries the same.
+			for fill in child.children.filter(\.fillEmitsCode) + Self.reenteredFills(by: child, in: reenteredFillsByKey) {
 				guard let fulfiller = fill.children.first, fulfiller.calledBuilders != nil, let filledKey = Self.filledRootKey(of: fill, in: child) else { continue }
 				let handedUpKeys = (plain: innerKey(handedUpBy: fulfiller, isSendable: false), sendable: innerKey(handedUpBy: fulfiller, isSendable: true))
 				if handedUpKeys.plain != nil || handedUpKeys.sendable != nil {
@@ -1051,6 +1055,10 @@ extension DependencyTreeGenerator {
 			labelsNoRootChildDeclares = bindsReceivesAgain ? namesApartAtRoot.labels.union(parameters.map(\.property.label)) : []
 		}
 
+		/// What each library type the tree calls is forwarded, which every hole type's cases for its calls carry, kept from the
+		/// first that asks: worked out for each hole type, it would grow with the values times the hole types.
+		fileprivate var forwardedFieldsByCalledSeam = [TypeDescription: [SeamSignature.Hole.Field]]()
+
 		/// The graph of `holeType`'s places in the tree `generator` roots, read from the graph of every hole type's places,
 		/// which one walk of the tree reads the first time a hole type asks (`SeamDeclarationGraph.PlacesOfEveryHoleType`).
 		/// A place of a hole type is a site of it, or a call that hands up an inner enum of it. A fill is left out with what it
@@ -1337,8 +1345,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// What the seam that `call` builds is forwarded, each as a field of a payload struct, in the order the seam declares it.
-	private static func forwardedFields(ofCalledSeam call: some SeamShapingNode, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> [SeamSignature.Hole.Field] {
-		guard let calledSeam = call.builtInstantiable else { return [] }
+	private static func forwardedFields(ofCalledSeam calledSeam: Instantiable, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> [SeamSignature.Hole.Field] {
 		let forwarded = calledSeam.dependencies.filter { $0.source == .forwarded }
 		GenerationWork.record(forwarded.count, by: .declaringLevelsOfHoleTypes)
 		return forwarded.map { forwardedField($0, ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof) }

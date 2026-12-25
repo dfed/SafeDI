@@ -2876,6 +2876,11 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.fills
 	}
 
+	/// What tells `fill` from the other fills that the world's calls take.
+	func takenFill(_ fill: TypeFactsFill) -> TypeFactsTakenFill {
+		TypeFactsTakenFill(key: fill.key, declaration: DeclarationID(graph.edgeTargets[Int(fill.edge)]))
+	}
+
 	/// Every fill's path, each fill's in a run.
 	var fillPathEntries: [TypeFactsFillPathEntry] {
 		storage.fields.fillPathEntries

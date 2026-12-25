@@ -45,6 +45,7 @@ struct RootCode {
 				allocator.claim(InventedName(.function, of: function.label), apartFrom: form)
 			}
 		}
+		namesOfFunctions = Set(functionNames)
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
 				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
@@ -55,7 +56,7 @@ struct RootCode {
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
 		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
-		let namesAround = (library?.parameterNames ?? []).union(functionNames).union(makerNames.joined())
+		let namesAround = (library?.parameterNames ?? []).union(namesOfFunctions).union(makerNames.joined())
 		levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, apartFrom: namesAround) }
 		for (function, names) in levelNames.enumerated() {
 			let body = module.bodies[reads.functions[function].body]
@@ -71,6 +72,8 @@ struct RootCode {
 	private let module: TypeBodies
 	/// The name of each of the root's functions; the root's own is empty.
 	private let functionNames: [String]
+	/// `functionNames`, to ask whether a name is one of them.
+	private let namesOfFunctions: Set<String>
 	/// The name of the function that makes each member of a loop of builders, by function and item.
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
@@ -208,10 +211,9 @@ struct RootCode {
 			.map(\.index)
 		for index in usesAsWritten {
 			let use = body.levelUses[index]
-			guard !use.isMadeInClosure, let member = use.member, let level = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) else { continue }
+			guard !use.isMadeInClosure, let member = use.member, SeamCarrierValues.level(ofEnum: member.scopeEnum.type) != nil else { continue }
 			let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
-			let taken = carrierValues.use(ofLevel: level, fields: fields)
-			guard let takenRun = taken.run else { continue }
+			guard let taken = carrierValues.use(ofEnum: member.scopeEnum.type, fields: fields), let takenRun = taken.run else { continue }
 			let item = Self.itemWritten(with: use.spot, in: body)
 			let isReadInPlace = body.items[Int(use.spot)].property.propertyType.isConstant
 			var previous: BoundRun?
@@ -380,7 +382,7 @@ struct RootCode {
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let namesOfRootValues = reads.functions.first.map { root in
-			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].name(of:))
+			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].nameHandedOn(of:))
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
@@ -411,7 +413,8 @@ struct RootCode {
 	/// from above whose label is spelled like one, such as `values` or `values_token` (`InventedName`).
 	///
 	/// The work is a look at each row of the levels' functions and of the closures handed to them, once and once more for
-	/// each underscore that follows `values` in one of their labels.
+	/// each underscore that follows `values` in one of their labels. The growth row of stacked library features
+	/// (`MT-stacked-feature-seams` in Scripts/generate-time-check.py) times it.
 	private static func valuesNames(of reads: RootReads, in module: TypeBodies, amongRowsNamed rowNames: [String]) -> [String] {
 		reads.functions.map { function in
 			let body = module.bodies[function.body]
@@ -572,7 +575,7 @@ struct RootCode {
 		}
 		let construction = form.spelled(TypeConstruction(target: .initializer(instantiable.concreteInstantiable), arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), ofBody: function.body, inPlaceAt: nil)
 		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? []
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + form.linesBeforeConstruction(ofBody: function.body) + ["return \(construction)"])
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + (lineOfForwardedStruct(in: index).map { [$0] } ?? []) + form.linesBeforeConstruction(ofBody: function.body) + ["return \(construction)"])
 	}
 
 	/// The function that forms a level of a library's carriers, of the level `key`: the carrier of the level's enum,
@@ -592,11 +595,14 @@ struct RootCode {
 			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
 			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
 			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
+			// Where the level is made of one that this function is handed, its member returns a builder of that one too, which
+			// the closure calls with what the library forwards.
 			if enumCase.isHeldInInstantiator, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
-				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
+				let opensHandedLevel = body.levelUses.contains { $0.spot == Int32(spot) && $0.member != nil }
+				let formsLevelFirst = !opensHandedLevel && ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst
 					? "{ [level = \(levelCall(at: spot, in: index))] _ in level }"
-					: "{ \(Self.closureParameters(["_"], capturing: capturedFields(at: spot, in: index)))\(levelCall(at: spot, isInsideClosure: true, in: index)) }"
+					: "{ \(Self.closureParameters(opensHandedLevel && enumCase.isHandedValueByInstantiator ? [] : ["_"], capturing: capturedFields(at: spot, in: index)))\(levelCall(at: spot, isInsideClosure: true, in: index)) }"
 			} else {
 				value = try memberValue(at: spot, in: index)
 			}
@@ -678,11 +684,14 @@ struct RootCode {
 	///   call reads (`capturedFields(at:in:)`).
 	private func levelCall(at spot: Int, isInsideClosure: Bool = false, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		if case let .place(use) = body.items[spot].kind {
-			// A library this one calls and leaves places of open is handed the level its own caller hands this one.
-			return levelRead(use, in: function)
+		guard case let .built(_, call, _) = body.items[spot].kind else {
+			return if case let .place(use) = body.items[spot].kind {
+				// A library this one calls and leaves places of open is handed the level its own caller hands this one.
+				levelRead(use, in: function)
+			} else {
+				"nil"
+			}
 		}
-		guard case let .built(_, call, _) = body.items[spot].kind else { return "nil" }
 		var spelled = ""
 		// A member's calls stand together, the last the innermost.
 		for index in body.calls[Int(call)...].prefix(while: { $0.spot == Int32(spot) }).indices.reversed() {
@@ -909,7 +918,7 @@ struct RootCode {
 				let constructed = module.bodies[Int(built)]
 				return construction(of: Int(built), inPlaceAt: place, erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
 					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
-					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
 				}
 			}
 			let called = reads.function(ofBody: built)
@@ -962,7 +971,7 @@ struct RootCode {
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.exists, taken.capturedValue == nil else { return nil }
-			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
 			let source = isInsideClosure ? found.insideClosure : found
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
@@ -1062,19 +1071,19 @@ struct RootCode {
 		let read = levelReadBeforeFillersMember(use, in: function)
 		let body = module.bodies[reads.functions[function].body]
 		let use = body.levelUses[Int(use)]
-		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), asFunctionOf: use.valuesOfFunction, in: function) } ?? read
+		return use.memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: read, forItemAt: Int(use.spot), asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct, in: function) } ?? read
 	}
 
 	/// What the member `step` of `level`, the level of the library that fills the place of the item at `spot`, returns: it takes
 	/// what that library is forwarded, which the closure that builds the library is called with. Where the read is a function of
 	/// `valuesOfFunction` values, what a library that fills a place of that library is forwarded, the member takes those too.
-	private func source(readingMemberOfFillersLevel step: TypeBody.LevelStep, of level: String, forItemAt spot: Int, asFunctionOf valuesOfFunction: Int, in function: Int) -> String {
+	private func source(readingMemberOfFillersLevel step: TypeBody.LevelStep, of level: String, forItemAt spot: Int, asFunctionOf valuesOfFunction: Int, takingStruct takesStruct: Bool, in function: Int) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
 		guard case let .built(built, _, _) = module.bodies[reads.functions[function].body].items[spot].kind, let fields = enumCase.values?.fields, fields.count > valuesOfFunction else {
-			return Self.source(readingMember: step, of: level, asFunctionOf: valuesOfFunction)
+			return Self.source(readingMember: step, of: level, asFunctionOf: valuesOfFunction, takingStruct: takesStruct)
 		}
 		let forwarded = module.bodies[Int(built)].forwarded
-		return Self.source(readingMember: step, of: level, asFunctionOf: valuesOfFunction, handing: fields.dropLast(valuesOfFunction).map { field in
+		return Self.source(readingMember: step, of: level, asFunctionOf: valuesOfFunction, takingStruct: takesStruct, handing: fields.dropLast(valuesOfFunction).map { field in
 			(name: SeamHoles.argumentName(of: field, inPayloadNamed: valuesNames[function]), value: ArgumentSource.forwardedSpread(label: field.property.label, isOnly: forwarded.count == 1, spreadName: "$0").spelled)
 		})
 	}
@@ -1086,7 +1095,7 @@ struct RootCode {
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
 		let found = source(of: use.answer, given: [.exists], in: function)
-		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(forwardedNames(in: function).joined(separator: ", ")))" : "")
+		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(nameOfForwardedStruct(in: function) ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.way, from: handed)
 		guard let (scopeEnum, position) = use.member else {
 			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
@@ -1105,7 +1114,7 @@ struct RootCode {
 		}
 		let fields = enumCase.values?.fields ?? []
 		guard use.valuesOfFunction == 0 else {
-			return Self.source(readingMember: (scopeEnum, position), of: level, asFunctionOf: use.valuesOfFunction)
+			return Self.source(readingMember: (scopeEnum, position), of: level, asFunctionOf: use.valuesOfFunction, takingStruct: use.isFunctionOfStruct)
 		}
 		let values = zip(fields, use.fields).map { field, read in
 			let read = body.reads[Int(read)]
@@ -1114,9 +1123,7 @@ struct RootCode {
 		}
 		if isCarrier {
 			var arguments = [String]()
-			let use = body.library.flatMap { module.libraries[$0] }.flatMap { library in
-				SeamCarrierValues.level(ofEnum: scopeEnum.type).map { library.carrierValues.use(ofLevel: $0, fields: fields) }
-			}
+			let use = body.library.flatMap { module.libraries[$0]?.carrierValues.use(ofEnum: scopeEnum.type, fields: fields) }
 			if let use, let taken = use.run {
 				var spelled = run?.name ?? ""
 				var start = run?.run.end ?? 0
@@ -1135,25 +1142,28 @@ struct RootCode {
 	}
 
 	/// What the member `step` of `level` returns, which takes the values `handed`, or, where the read is a function of
-	/// `valuesOfFunction` values, the function that hands the member those after `handed`. The function captures `handed` under
+	/// `valuesOfFunction` values, which it takes one by one or in the struct of what a library type is forwarded
+	/// (`takesStruct`), the function that hands the member those after `handed`. The function captures `handed` under
 	/// their names, since it is made in the closure that is called with them.
-	private static func source(readingMember step: TypeBody.LevelStep, of level: String, asFunctionOf valuesOfFunction: Int, handing handed: [(name: String, value: String)] = []) -> String {
+	private static func source(readingMember step: TypeBody.LevelStep, of level: String, asFunctionOf valuesOfFunction: Int, takingStruct takesStruct: Bool, handing handed: [(name: String, value: String)] = []) -> String {
 		let enumCase = step.scopeEnum.cases[step.position]
 		let member = "\(level).\(enumCase.name)"
-		let labels = (enumCase.values?.fields ?? []).map(\.property.label.spelledAsArgumentLabel)
+		let fields = enumCase.values?.fields ?? []
 		func call(holding values: [String]) -> String {
-			"\(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: zip(labels, values).map { "\($0): \($1)" })))"
+			"\(member)(\(payload(of: enumCase, in: step.scopeEnum, holding: zip(fields, values).map { "\($0.property.label.spelledAsArgumentLabel): \($1)" })))"
 		}
 		if valuesOfFunction == 0 {
 			return handed.isEmpty ? source(readingAlong: [step], from: level) : call(holding: handed.map(\.value))
-		} else if ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil {
-			// The member of a carrier is the function; that of a builder struct takes the values in a struct. Nothing is `handed` to
-			// a carrier's member: only a level that leads through a fill takes such values, and it is no carrier
-			// (`leadsThroughFill` in `SeamBuilderFamilies.swift`).
+		} else if ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil || takesStruct && handed.isEmpty {
+			// The member of a carrier is the function; that of a builder struct takes the values in a struct, which is what the
+			// function takes too where the library is forwarded many. Nothing is `handed` to a carrier's member: only a level that
+			// leads through a fill takes such values, and it is no carrier (`leadsThroughFill` in `SeamBuilderFamilies.swift`).
 			return member
 		} else {
-			let values = handed.map(\.name) + (0..<valuesOfFunction).map { "$\($0)" }
-			return "{ \(closureParameters([], capturing: handed.map { "\($0.name) = \($0.value)" }))\(call(holding: values)) }"
+			let forwarded = takesStruct
+				? fields.suffix(valuesOfFunction).map { ArgumentSource.forwardedSpread(label: $0.property.label, isOnly: false, spreadName: "$0").spelled }
+				: (0..<valuesOfFunction).map { "$\($0)" }
+			return "{ \(closureParameters([], capturing: handed.map { "\($0.name) = \($0.value)" }))\(call(holding: handed.map(\.name) + forwarded)) }"
 		}
 	}
 
@@ -1161,6 +1171,21 @@ struct RootCode {
 	private static func payload(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, holding arguments: [String]) -> String {
 		let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
 		return "\(TypeDescription.nested(name: enumCase.memberValuesTypeName ?? "", parentType: enumType, generics: []).asSource)(\(arguments.joined(separator: ", ")))"
+	}
+
+	/// The name under which the function of a library's call binds the struct of what it is forwarded, which it hands to each
+	/// level it asks for: apart from what the function takes and calls. `nil` where it hands over the values themselves.
+	private func nameOfForwardedStruct(in function: Int) -> String? {
+		let body = module.bodies[reads.functions[function].body]
+		return body.levelUses.lazy.compactMap(\.structOfForwarded).first.map { InventedName(.run, of: $0.bindingName).free { namesOfFunctions.contains($0) } }
+	}
+
+	/// What binds that struct, once, so that the values are written once however many levels the function asks for.
+	private func lineOfForwardedStruct(in function: Int) -> String? {
+		let body = module.bodies[reads.functions[function].body]
+		guard let name = nameOfForwardedStruct(in: function), let run = body.levelUses.lazy.compactMap(\.structOfForwarded).first else { return nil }
+		let values = zip(body.forwarded, forwardedNames(in: function)).map { "\($0.label.spelledAsArgumentLabel): \($1)" }
+		return "let \(name) = \(run.typeName)(\(values.joined(separator: ", ")))"
 	}
 
 	/// What the function reads each value it is forwarded by.
@@ -1212,7 +1237,7 @@ struct RootCode {
 	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.
 	/// The member of a level that is no carrier's takes one struct, since the library makes only levels that hold others.
 	private static func namesOfUnreadValues(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, passedAs carrierValues: SeamCarrierValues?) -> [String] {
-		guard let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).flatMap({ carrierValues?.use(ofLevel: $0, fields: enumCase.values?.fields ?? []) }) else { return ["_"] }
+		guard let use = carrierValues?.use(ofEnum: scopeEnum.type, fields: enumCase.values?.fields ?? []) else { return ["_"] }
 		return [String](repeating: "_", count: (use.run == nil ? 0 : 1) + use.extras.count)
 	}
 
@@ -1237,21 +1262,23 @@ struct RootCode {
 		let expression = levelRead(use, in: function)
 		let memberOfFillersLevel = body.levelUses[Int(use)].memberOfFillersLevel
 		let spot = Int(body.levelUses[Int(use)].spot)
-		guard case .level = body.kind, body.levelUses[Int(use)].member != nil, body.members[spot].place?.property.propertyType.isAnyInstantiator == true, case let .built(built, _, _) = body.items[spot].kind else {
+		guard case .level = body.kind, let (scopeEnum, position) = body.levelUses[Int(use)].member, scopeEnum.cases[position].isHeldInInstantiator, case let .built(built, _, _) = body.items[spot].kind else {
 			return Source(expression: expression, form: form)
 		}
-		let forwarded = module.bodies[Int(built)].forwarded
+		let called = module.bodies[Int(built)]
+		let takesValue = called.formsLevel ? scopeEnum.cases[position].isHandedValueByInstantiator : !called.forwarded.isEmpty
 		let name = "\(ReservedName.levelParameterName)_builder\(use == 0 ? "" : "\(use)")"
-		let level = forwarded.isEmpty ? "(())" : "($0)"
+		let level = takesValue ? "($0)" : "(())"
 		return Source(
 			expression: levelReadBeforeFillersMember(use, in: function),
 			form: form,
 			nameInsideClosure: name,
-			callInsideClosure: memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: level, forItemAt: spot, asFunctionOf: 0, in: function) } ?? level,
+			callInsideClosure: memberOfFillersLevel.map { source(readingMemberOfFillersLevel: $0, of: level, forItemAt: spot, asFunctionOf: 0, takingStruct: false, in: function) } ?? level,
 		)
 	}
 
-	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
+	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
+	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
 		case let .item(item):
@@ -1259,7 +1286,7 @@ struct RootCode {
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)]), form: form)
+			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)], isHandedOn: isHandedOn), form: form)
 		case let .row(row):
 			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):
