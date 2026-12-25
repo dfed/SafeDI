@@ -1547,8 +1547,9 @@ struct TypeBodies: Sendable {
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
 	/// - Parameter bindings: The bindings of the value's label that may give it, in the order `body` declares them.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [Binding]) -> (TypeBody.Answer?, ReadForm) {
-		// Only the root decides whether it is `nil`, so no plain function between answers it.
-		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
+		// Only the root decides whether it is `nil`, so no plain function between answers it. A read past the type that can’t
+		// build the value finds there what a loop’s round evaluates (`valuesInOrder(_:for:at:in:)`).
+		guard !value.isUnprovidedInSendableFunction || value.passesUnprovided || body.isSendable || body.isRoot else { return (nil, []) }
 		for binding in valuesInOrder(bindings, for: value, at: spot, in: body) {
 			switch binding {
 			case let .item(index):

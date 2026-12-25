@@ -1590,6 +1590,52 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The first `Screen` is built by a plain builder and each later one by a thread-safe one. The thread-safe `Vault` that
+	/// can’t build the `Lamp` hands `Peek` that of the `Screen` around it in both, as in published SafeDI 2.4.6.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFirstRoundsValuePastTypeThatCannotBuildIt_whenPlainBuilderBuildsFirstRound(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Hall", arguments: "generateMock: true", properties: [
+					("@Instantiated", "screenBuilder", "Instantiator<Screen>"),
+				]),
+				FixtureType("Screen", properties: [
+					("@Instantiated", "mark", "Lamp"),
+					("@Instantiated", "vaultBuilder", "SendableInstantiator<Vault>"),
+					("@Instantiated", "otherBuilder", "SendableInstantiator<Other>"),
+				]),
+				FixtureType("Other", properties: [
+					("@Received", "mark", "Lamp"),
+					("@Instantiated", "backBuilder", "SendableInstantiator<Screen>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "mark", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Lamp?"),
+				]),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			let first = Hall.mock(mark_Lamp: Lamp("set")).screenBuilder.instantiate()
+			let second = first.otherBuilder.instantiate().backBuilder.instantiate()
+			print(first.mark === second.mark)
+			for screen in [first, second] {
+			    let vault = screen.vaultBuilder.instantiate()
+			    print(vault.mark?.name ?? "nil", vault.peek.mark === screen.mark)
+			}
+			""",
+			printed: """
+			false
+			nil true
+			nil true
+			""",
+		)
+	}
+
 	/// `Vault` gets the override of the optional `mark` that nothing builds, and `Peek` the `Lamp` that `mock()` takes, in every
 	/// round of the loop, as in published SafeDI 2.4.6.
 	@Test(arguments: [false, true])
