@@ -2162,12 +2162,19 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// names is declared, then where each declaration of the path to that place is, then by kind, so the order of two at one
 		/// location never depends on a name; it chooses nothing, and follows the file of each place. A seam that builds one type
 		/// under two parents reaches one place through two paths that differ only in the declarations along them, so the
-		/// path orders them. Their messages break only a tie between findings that print the same.
+		/// path orders them. Of two ways from one fill to one closer, the shorter comes first. Their messages break only a tie between findings that print the same.
 		func precedesInSourceOrder(_ other: FillFinding) -> Bool {
 			let (diagnostics, otherDiagnostics) = (sourceDiagnostics, other.sourceDiagnostics)
 			let (locations, otherLocations) = (orderingLocations, other.orderingLocations)
 			guard locations.elementsEqual(otherLocations) else {
 				return locations.lexicographicallyPrecedes(otherLocations, by: Dependency.DeclarationLocation.precedesInSourceOrder)
+			}
+			// A fill that builds its own type again closes one cycle twice, the second time on a way round through itself.
+			if case let .closesCycleInSeamTree(_, _, _, fillAncestors, _, _, _) = kind,
+			   case let .closesCycleInSeamTree(_, _, _, otherFillAncestors, _, _, _) = other.kind,
+			   fillAncestors.count != otherFillAncestors.count
+			{
+				return fillAncestors.count < otherFillAncestors.count
 			}
 			return kindName == other.kindName ? SourceDiagnostic.precedesInSourceOrder(diagnostics, otherDiagnostics) : kindName < other.kindName
 		}
