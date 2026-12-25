@@ -363,7 +363,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
-		// app reads all of it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c). So these
+		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
 		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingFillTrees, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
