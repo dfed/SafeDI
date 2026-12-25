@@ -1649,11 +1649,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
+	mutating func mock_reportsTheFillOnceForEveryRoot_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
 		// The fill of `Panel`'s `service` holds `Widget`'s call of `Card`'s mock, which fills a builder, beside
-		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. The world does not judge a cycle closed
-		// beside a call's fill yet (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so each root is refused;
-		// 2.4.5 reports the fill's own error here, which a later release restores.
+		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. A root's own world does not judge a cycle
+		// closed beside a call's fill (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so the roots are judged
+		// together, where each call makes its own fills (`DependencyTreeGenerator.fillErrors(ofMockRoots:)`).
 		let messages = await errorMessagesGenerating(
 			feed: """
 			public protocol Service {}

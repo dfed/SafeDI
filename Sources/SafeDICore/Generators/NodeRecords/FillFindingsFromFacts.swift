@@ -624,6 +624,42 @@ enum FillFindingsFromFacts {
 				return declared
 			}
 		}
+
+		/// The declarations on the shortest way from `fill` down to `source`, both included, where `built` gives what each
+		/// declaration builds, for an error that names a cycle `source` closes; `nil` where `SeamPlaceWays.mostSearchedClosedWays`
+		/// ways were searched before. Work: each declaration beneath the fill at most once for a way.
+		mutating func way(from fill: DeclarationID, to source: DeclarationID, work: inout Int, built: (DeclarationID) -> [DeclarationID]) -> [DeclarationID]? {
+			let ends = WayEnds(fill: fill, source: source)
+			if let way = wayByEnds[ends] {
+				return way
+			} else if wayByEnds.count == SeamPlaceWays.mostSearchedClosedWays {
+				return nil
+			} else {
+				var parentByDeclaration = [DeclarationID: DeclarationID]()
+				var visited = [fill]
+				var next = 0
+				while parentByDeclaration[source] == nil, next < visited.count {
+					let declaration = visited[next]
+					next += 1
+					work += 1
+					for target in built(declaration) where target != fill && parentByDeclaration[target] == nil {
+						parentByDeclaration[target] = declaration
+						visited.append(target)
+					}
+				}
+				let way = Array(sequence(first: source) { parentByDeclaration[$0] }).reversed()
+				wayByEnds[ends] = Array(way)
+				return Array(way)
+			}
+		}
+
+		/// A fill, and a declaration beneath it that closes a cycle.
+		private struct WayEnds: Hashable {
+			let fill: DeclarationID
+			let source: DeclarationID
+		}
+
+		private var wayByEnds = [WayEnds: [DeclarationID]]()
 	}
 
 	/// What each fill `call`, a call in the tree of another call's fill, passes declares for its own tree, by the fill's
@@ -982,7 +1018,7 @@ enum FillFindingsFromFacts {
 			holds(providedByScope[scope], property)
 		}
 		// The fill's own scope is above every scope beneath it.
-		let fillAncestors = world.property(of: fill).map { [FillAncestor(property: $0, builtType: type(of: fill))] } ?? []
+		let fillAncestors = world.property(of: fill).map { [FillAncestor(property: $0, builtType: type(of: fill), isBeneathUnnamedTypes: false)] } ?? []
 		// A call's fill beneath this one is entered only beneath what it declares, which every walk below applies; a cycle
 		// closed beside it is not modeled where that call takes an enclosing call's fills by name.
 		guard world.makesFillsAtEveryCall || declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
@@ -1019,10 +1055,14 @@ enum FillFindingsFromFacts {
 				fillAncestors: fillAncestors,
 			)))
 		}
-		// A scope declared by the fill's own is beneath one scope of the fill; any other, beneath more.
+		// The scopes on the shortest way from the fill's own to the one that declares a closer, the fill's own first.
 		func ancestorsAbove(declaredBy source: DeclarationID) -> [FillAncestor] {
-			guard source != fill, let property = world.property(of: source) else { return fillAncestors }
-			return fillAncestors + [FillAncestor(property: property, builtType: type(of: source))]
+			let way = source == fill ? [fill] : declaredByFills.way(from: fill, to: source, work: &work) { declaration in
+				built(from: declaration).filter { builtOutsideCallFills.contains($0) && isScope($0, in: world) && closedOn(at: $0) == nil }
+			}
+			return (way ?? [fill, source]).compactMap { declaration in
+				world.property(of: declaration).map { FillAncestor(property: $0, builtType: type(of: declaration), isBeneathUnnamedTypes: way == nil && declaration == source) }
+			}
 		}
 		for (property, source, closedOn) in closers {
 			reads.append(.closer(.init(

@@ -53,14 +53,46 @@ struct SafeDIToolSeamPlaceWaysGrowthTests: ~Copyable {
 		#expect(counts[2] - counts[1] == counts[1] - counts[0])
 	}
 
+	/// Each layer of the fill’s tree holds two types that both build the next layer, and every type closes the cycle, more
+	/// of them than are searched one by one.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsFillTreesInProportionToTheFill_whenEveryTypeBeneathItClosesTheCycle() async throws {
+		var counts = [Int]()
+		for layers in [16, 32, 48] {
+			let types = (0..<layers).flatMap { layer in
+				(0..<2).map { position in
+					let next = layer + 1 < layers ? (0..<2).map { "@Instantiated let step\(layer + 1)x\($0): Step\(layer + 1)x\($0)" } : []
+					return seamFixtureType(named: "Step\(layer)x\(position)", declarations: ["@Instantiated let panel: Panel"] + next)
+				}
+			}
+			let modules = SafeDIToolSeamBuilderParameterTests.modules(
+				feature: [
+					"public protocol Api {}",
+					seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
+					seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let panel: Panel"]),
+				],
+				app: types + [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let step0x0: Step0x0"]),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
+				],
+			)
+			try await counts.append(stepsFound(in: modules, by: .readingFillTrees))
+		}
+
+		#expect(counts[0] > 0)
+		#expect(counts[2] - counts[1] == counts[1] - counts[0])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The properties the walks of the library’s ways read in a run of `modules`, whose `App` fails.
+	/// The steps `step` counts in a run of `modules`, whose `App` fails: the properties the walks of the library’s ways read
+	/// where none is given.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func stepsFound(in modules: [ModuleFixture]) async throws -> Int {
-		let work = GenerationWorkCount(of: [.findingPlaceWays])
+	private mutating func stepsFound(in modules: [ModuleFixture], by step: GenerationWork.Step = .findingPlaceWays) async throws -> Int {
+		let work = GenerationWorkCount(of: [step])
 		var files = [URL]()
 		defer { filesToDelete += files }
 		// Never `#expect(throws:)`, which prints the whole error it catches, every place with its module’s types: two minutes.

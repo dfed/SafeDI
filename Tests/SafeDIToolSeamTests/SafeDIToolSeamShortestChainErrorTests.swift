@@ -191,6 +191,44 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		}
 	}
 
+	/// The type that closes the cycle stands several types beneath the fill, by a longer way and a shorter one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesEveryTypeOnTheShortestWayFromTheFill_whenTheCycleClosesSeveralTypesBeneathIt(longerWayIsDeclaredFirst: Bool) async {
+		await expectError(
+			feature: Self.panelTypes(parents: []) + [Self.home(["@Instantiated let panel: Panel"])],
+			app: [
+				seamFixtureType(named: "Closer", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Near", declarations: ["@Instantiated let closerBuilder: Instantiator<Closer>"]),
+				seamFixtureType(named: "Far", declarations: ["@Instantiated let near: Near"]),
+				seamFixtureType(named: "Step", declarations: Self.ordered("@Instantiated let far: Far", "@Instantiated let near: Near", inOrder: longerWayIsDeclaredFirst)),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let step: Step"]),
+			],
+		) { fixtures in
+			Self.closedCycle(byType: "Closer", chainBeneathFill: "step -> Step -> near -> Near -> closerBuilder -> Closer", in: fixtures)
+		}
+	}
+
+	/// Each of the types closes the cycle by a declaration of its own, and the ways to the first 20 are searched.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_saysThatTypesAreLeftOut_whenMoreTypesBeneathTheFillCloseTheCycleThanAreSearched() async {
+		// Of two digits each, so that the order of the files is the order declared.
+		let numbers = 10...30
+		await expectError(
+			feature: Self.panelTypes(parents: []) + [Self.home(["@Instantiated let panel: Panel"])],
+			app: numbers.map { seamFixtureType(named: "Closer\($0)", declarations: ["@Instantiated let panel: Panel"]) } + [
+				seamFixtureType(named: "Step", declarations: numbers.map { "@Instantiated let closer\($0)Builder: Instantiator<Closer\($0)>" }),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let step: Step"]),
+			],
+		) { fixtures in
+			numbers.map { number in
+				let beneathFill = number < 30 ? "step -> Step -> " : "… -> "
+				return Self.closedCycle(byType: "Closer\(number)", chainBeneathFill: "\(beneathFill)closer\(number)Builder -> Closer\(number)", in: fixtures)
+			}.joined(separator: "\n")
+		}
+	}
+
 	/// `Home` reaches `Extra` first through `A`, which `Extra` builds again on the way to the place, so the chain goes through `B`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -507,6 +545,15 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 	/// The error for `LiveApi`, which fills `owner`’s place and builds `type` again as `label`, a property on `chain`.
 	private static func closedCycle(at owner: String = "Panel", inTreeOf library: String = "Home", builderLabel: String = "apiBuilder", on label: String, building type: String, chain: String, in fixtures: [String: FixturePaths]) -> String {
 		"\(fixtures["App"]!["LiveApi.swift"]):9:5: error: SafeDI cannot fill the builder for `\(owner)`’s `api: any Api` (`api` of `\(builderLabel)`) in `\(library)`’s dependency tree: `LiveApi`, which fills it, instantiates `\(label): Instantiator<\(type)>`, which `\(library)`’s tree is building where it builds `api` (\(chain)). Code generated outside module `Feature` cannot refer to the function `\(library)`’s initializer builds `\(type)` with, and building it again would hand it other values than `\(library)`’s tree holds. Instantiate `\(library)` where `LiveApi` builds `\(type)` (`@Instantiated let \(library.lowercased())Builder: Instantiator<\(library)>`), so the cycle re-enters through the initializer SafeDI generates for `\(library)`, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies."
+	}
+
+	/// The error for `type`, which stands beneath `LiveApi` by `chainBeneathFill` and builds `Panel`, whose place `LiveApi`
+	/// fills, again.
+	private static func closedCycle(byType type: String, chainBeneathFill: String, in fixtures: [String: FixturePaths]) -> String {
+		"""
+		\(fixtures["App"]!["\(type).swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `\(type)`, beneath `LiveApi`, which fills it, instantiates `panel: Panel`, which `Home`’s tree is building where it builds `api` (Home -> panel -> Panel -> api -> LiveApi -> \(chainBeneathFill) -> panel). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `Panel` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `\(type)` builds `Panel` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`; declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies; or give `panel` on `\(type)` another label, so the cycle closes at `api` itself.
+		\(fixtures["Feature"]!["Home.swift"]):7:5: note: `Home` instantiates `panel: Panel` here.
+		"""
 	}
 
 	/// The error for a root that leaves the place of `type` unfilled, which names the place by `chain`.

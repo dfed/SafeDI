@@ -1050,7 +1050,7 @@ extension DependencyTreeGenerator {
 
 	/// The findings of the fills of `sources`, in their order, each root's as its world answers them (`FillFindingsMerge`
 	/// merges a finding recorded again as it merged it the first time).
-	private static func fillFindings(
+	static func fillFindings(
 		of sources: [FillFindingsSource],
 		callerModule _: ModuleIdentity,
 		compilesGeneratedMocks _: Bool,
@@ -1873,6 +1873,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		struct FillAncestor {
 			let property: Property
 			let builtType: TypeDescription
+			/// Whether scopes between the one before it and this one are left out, which an error says: finding the way costs a
+			/// walk of the fill's tree, made for the first `SeamPlaceWays.mostSearchedClosedWays` cycles alone.
+			let isBeneathUnnamedTypes: Bool
 		}
 
 		/// A receive in a fill's tree.
@@ -2684,7 +2687,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				}
 				// Each property beneath the fill's root, after the type that builds it: the one its ancestor built.
 				for (ancestor, property) in zip(fillAncestors, fillAncestors.dropFirst()) {
-					chain += [ancestor.builtType.asSource, property.property.label]
+					chain += [ancestor.builtType.asSource] + (property.isBeneathUnnamedTypes ? ["…"] : []) + [property.property.label]
 				}
 				chain += [closingType.asSource, closingProperty.label]
 				// Under another label, the closing property builds the path's type again, inside the fill. Where that type
