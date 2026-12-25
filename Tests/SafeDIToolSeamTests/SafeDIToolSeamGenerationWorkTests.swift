@@ -188,6 +188,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Listing the places a library type leaves `nil` runs only where its initializer can't ask for a place that SafeDI 2.4.6
 		// left `nil` without a word, which no seam shape here holds: `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it
 		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
+		// Finding what a type builds on every way to its places runs only where a type leads back to itself, which no seam
+		// shape here does: `SafeDIToolLibraryOwnTreeGrowthTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
