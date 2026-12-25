@@ -100,6 +100,19 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] } == [0, 0, 0])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_visitsBuildsInProportionToTheLayers_whenEachTypeOfPublicMocksLayersDeclaresItsOwnValue() async throws {
+		// Two types in each layer build both of the next, and each declares a value of its own, so every route to a type has
+		// another set of declarations above it. Following each set doubled the visits with every layer.
+		var visits = [Int]()
+		for layerCount in [4, 8, 12] {
+			try await visits.append(work(at: .walkingTreeForBuilders, in: [Self.layersDeclaringValues(layerCount: layerCount)]))
+		}
+		#expect(visits[2] - visits[1] == visits[1] - visits[0])
+		#expect(visits[0] > 0)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -126,6 +139,54 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesMade)
 		}
 		return Dictionary(workTotals.recorded.map { ($0.step, $0.elementCount) }, uniquingKeysWith: +)
+	}
+
+	/// A module whose `Panel` has a public mock over `layerCount` layers of two types that each declare a value and build both
+	/// types of the next layer, the last of which hold a place no type of the module fills.
+	private static func layersDeclaringValues(layerCount: Int) -> ModuleFixture {
+		let types = (0..<layerCount).flatMap { layer in
+			["A", "B"].map { side in
+				let value = "value\(side)\(layer)"
+				let dependencies = if layer == layerCount - 1 {
+					[(label: value, type: "Value\(side)\(layer)"), (label: "glow", type: "any Glow")]
+				} else {
+					[(label: value, type: "Value\(side)\(layer)"), (label: "a\(layer + 1)", type: "A\(layer + 1)"), (label: "b\(layer + 1)", type: "B\(layer + 1)")]
+				}
+				return """
+				@Instantiable
+				public final class Value\(side)\(layer): Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class \(side)\(layer): Instantiable {
+				    public init(\(dependencies.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+				\(dependencies.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+				    }
+
+				\(dependencies.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
+				}
+				"""
+			}
+		}
+		return ModuleFixture(name: "Layers", packageName: "layers", swiftFileContentByFilePath: ["Layers.swift": """
+		import SafeDI
+
+		public protocol Glow {}
+
+		@Instantiable(generateMock: .public)
+		public final class Panel: Instantiable {
+		    public init(a0: A0, b0: B0) {
+		        self.a0 = a0
+		        self.b0 = b0
+		    }
+
+		    @Instantiated let a0: A0
+		    @Instantiated let b0: B0
+		}
+
+		\(types.joined(separator: "\n\n"))
+		"""])
 	}
 
 	/// `Drawing`, whose `Queue` has a public mock with a place, and `App`, whose `Harbor` fills it: `Harbor` builds `layerCount`
