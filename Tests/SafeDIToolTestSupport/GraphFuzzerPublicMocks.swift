@@ -4566,8 +4566,11 @@ extension GraphFuzzerOracle {
 	/// receives only if available.
 	private static func isInstancePerLeafCall(_ difference: DifferentialValueDifference, calls: [PublicMockLeafCall], callerLabels: Set<String>, onlyIfAvailableLabels: Set<String>) -> Bool {
 		guard let label = difference.path.last, !callerLabels.contains(label) else { return false }
+		// A leaf held through a builder, `<label>Builder`, is built by the call the builder's every opening makes.
 		func leafLabels(on path: [String]) -> [String] {
-			path.dropLast().filter { component in calls.contains { $0.leafLabel == component } }
+			path.dropLast().compactMap { component in
+				calls.first { component == $0.leafLabel || component == "\($0.leafLabel)Builder" }?.leafLabel
+			}
 		}
 		func noCallPasses(_ leafLabels: [String]) -> Bool {
 			leafLabels.allSatisfy { leafLabel in calls.filter { $0.leafLabel == leafLabel }.allSatisfy { !$0.passedLabels.contains(label) } }
