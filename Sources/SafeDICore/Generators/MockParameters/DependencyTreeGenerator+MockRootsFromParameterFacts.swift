@@ -63,6 +63,8 @@ extension DependencyTreeGenerator {
 		var namedRoots = [Result<NamedMockRoot, DependencyTreeGeneratorError>]()
 		var labelsOfReceivers = Set<String>()
 		for (position, root) in promotedMockRoots.enumerated() {
+			// Once the module's trees throw, nothing reads its mocks.
+			try Task.checkCancellation()
 			do {
 				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold)
 				// An internal mock takes one builder for the places of one hole type that its calls pass up, so what those places
