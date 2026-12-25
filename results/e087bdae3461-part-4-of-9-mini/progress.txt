@@ -1,0 +1,7 @@
+2026-12-25T10:51:07Z taken: waiting for the shared build of e087bdae3461bdf7a16fd3f2e18256692d0fde36
+2026-12-25T10:51:07Z building
+2026-12-25T10:51:13Z started: 42 suites
+2026-12-25T10:52:13Z suites finished: 0 of 42
+2026-12-25T10:53:13Z suites finished: 6 of 42
+2026-12-25T10:54:13Z suites finished: 16 of 42
+2026-12-25T10:55:13Z suites finished: 29 of 42
