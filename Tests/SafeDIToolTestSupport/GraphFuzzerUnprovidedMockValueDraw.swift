@@ -29,6 +29,11 @@ import Testing
 /// one mock of the module may take the value plainly and the other as a `@Sendable` autoclosure. `Desk` receives `outside`
 /// from the type that builds it.
 ///
+/// `Loft`, a third mocked type, builds `Attic`, which instantiates `outside: Outside?` only if available, so it holds `nil`
+/// in an app as in a mock, and builds `Note`, which requires that optional. In half the graphs `Loft` receives an `outside`
+/// of its own, which `Attic`'s `nil` hides from `Note`. A look-up that passes `Attic`'s declaration by hands `Note` the value
+/// of `Loft`, or refuses the mock where a `@Sendable` function builds `Attic` and nothing above holds a value.
+///
 /// The probe hands each parameter and each forwarded property an `Outside` with a name of its own and reads the names back:
 /// `Room` and its `Desk` hold the value the mock took for `Room`, `Hall` and its `Desk` the one the mock took for `Hall`, and
 /// `Guest` and its `Desk` the forwarded one. SafeDI 2.4.6 gives the same names.
@@ -40,8 +45,8 @@ import Testing
 /// Cells not drawn, each with its reason:
 /// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation. The form a
 ///   mock takes the value in follows from the builders it stands beneath, whatever their order.
-/// - `outside` received optional or only if available: such a receive may be `nil`, so it is an override and not a parameter
-///   of `mock()`. `SafeDIToolMockUnprovidedValueTests` holds those shapes.
+/// - `outside` received optional or only if available where no type above declares it: such a receive may be `nil`, so it is
+///   an override and not a parameter of `mock()`. `SafeDIToolMockUnprovidedValueTests` holds those shapes.
 /// - Two parents of which one provides the label: `Guest` is forwarded its own `outside`, and `Room` instantiates one
 ///   beside it, which is that cell.
 /// - A loop: `SafeDIToolPublicMockReleasedValueTests` and `SafeDIToolPublicMockPassedBuilderReleasedValueTests` hold the
@@ -92,6 +97,19 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 		case instantiated
 	}
 
+	/// The third mock's types: `Loft`, `Attic` and `Note`.
+	struct Attic: Equatable {
+		/// "UnprovAt" in ASCII, a stream of its own, so that the rest of a seed's graph is drawn as without these types.
+		static let randomSeedMask: UInt64 = 0x556E70726F764174
+
+		/// How `Loft` builds `Attic`.
+		let edge: Edge
+		/// How `Attic` builds `Note`.
+		let noteEdge: Edge
+		/// Whether `Loft` receives an `outside` of its own.
+		let loftReceivesValue: Bool
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -105,6 +123,7 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 		let guestEdge: Edge?
 		/// Whether every type declares its properties in reverse.
 		let isReversed: Bool
+		let attic: Attic
 
 		var typePrefix: String {
 			"V\(seed)_"
@@ -133,6 +152,7 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		var atticRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Attic.randomSeedMask)
 		return Draw(
 			seed: seed,
 			hallDeclaration: random.element(of: HallDeclaration.allCases),
@@ -141,6 +161,11 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			annexEdge: random.element(of: Edge.allCases),
 			guestEdge: random.percentChance(50) ? random.element(of: [.instantiator, .sendableInstantiator]) : nil,
 			isReversed: random.percentChance(50),
+			attic: Attic(
+				edge: atticRandom.element(of: Edge.allCases),
+				noteEdge: atticRandom.element(of: Edge.allCases),
+				loftReceivesValue: atticRandom.percentChance(50),
+			),
 		)
 	}
 
@@ -184,6 +209,9 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			type("Room", [("@Instantiated", "outside", outside), desk]),
 			type("Hall", attribute: "@Instantiable(generateMock: \(draw.hallMockIsPublic ? ".public" : "true"))", hallsOwn + [("@Instantiated", "room", draw.hallEdge.spelling(of: "\(prefix)Room"))] + guest),
 			type("Annex", attribute: "@Instantiable(generateMock: true)", [("@Instantiated", "room", draw.annexEdge.spelling(of: "\(prefix)Room"))]),
+			type("Note", [("@Received", "outside", "\(outside)?")]),
+			type("Attic", [("@Instantiated(onlyIfAvailable: true)", "outside", "\(outside)?"), ("@Instantiated", "note", draw.attic.noteEdge.spelling(of: "\(prefix)Note"))]),
+			type("Loft", attribute: "@Instantiable(generateMock: true)", (draw.attic.loftReceivesValue ? [("@Received", "outside", outside)] : []) + [("@Instantiated", "attic", draw.attic.edge.spelling(of: "\(prefix)Attic"))]),
 		] + (guest.isEmpty ? [] : [type("Guest", [("@Forwarded", "outside", outside), desk, ("@Instantiated", "room", "\(prefix)Room")])])
 		return [
 			ModuleFixture(name: "Kit", packageName: "kitpkg", swiftFileContentByFilePath: ["Kit.swift": kit]),
@@ -224,9 +252,15 @@ enum GraphFuzzerUnprovidedMockValueDraw {
 			statements.append("let guest = hall.guest.instantiate(\(prefix)Outside(\"guest\"))")
 			reads += [("guest.outside", "guest"), ("guest.desk.outside", "guest"), ("guest.room.outside", "room"), ("guest.room.desk.outside", "room")]
 		}
+		let loftArgument = draw.attic.loftReceivesValue ? "outside: \(prefix)Outside(\"loft\")" : ""
 		return [
 			probe("hall", statements, reads),
 			probe("annex", ["let annex = \(prefix)Annex.mock(outside: \(prefix)Outside(\"annex\"))", "let room = annex.room\(draw.annexEdge.step)"], [("room.outside", "annex"), ("room.desk.outside", "annex")]),
+			.init(
+				name: "loft",
+				expression: "{ () -> String in let loft = \(prefix)Loft.mock(\(loftArgument)); let attic = loft.attic\(draw.attic.edge.step); let note = attic.note\(draw.attic.noteEdge.step); return [attic.outside, note.outside].map { $0?.name ?? \"nil\" }.joined(separator: \" \") }()",
+				expected: "nil nil",
+			),
 		]
 	}
 
