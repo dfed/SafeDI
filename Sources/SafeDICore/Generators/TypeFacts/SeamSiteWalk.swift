@@ -179,6 +179,10 @@ enum SeamSiteWalkEvent: Equatable, Sendable {
 	case reenteringCall(call: DeclarationID, reusedFill: Int32)
 	/// The route's last step is popped right after this event.
 	case leave
+	/// A scope beneath the route's last step that the walk does not enter again, as every label reaches it in a form an entry
+	/// before brought (`SeamSiteWalk.entersScopesAgainOnlyWhereALabelDiffers(in:)`): the step to it, not pushed, and its first
+	/// visit (`SeamSiteWalk.visit`).
+	case visitedBefore(step: SeamSiteWalkStep, firstVisit: Int)
 }
 
 /// The walk of one seam's tree from its facts: a cursor over `SeamSiteWalkEvent`s. `route` is the route to the scope
@@ -213,11 +217,88 @@ struct SeamSiteWalk {
 	/// inside the call leaves uncarried hides it from the fill; `nil` at every other event.
 	private(set) var reenteredHole: SeamSignature.Hole?
 
+	/// Which routes the walk goes down, or `nil` where it goes down each.
+	private(set) var ways: SeamSiteWays?
+	/// The visit of the scope at the end of `route`, where the walk goes down only the routes of `ways`.
+	private(set) var visit = 0
+
+	/// Has the walk, not yet stepped, enter each scope on its first route, and again only on a route that brings it some label
+	/// in a form no visit before did, as `places`, the seam's place graph, binds the labels: the walk then meets each place a
+	/// few times, however many routes lead to it. Where one route leads to each scope, the walk stays as it is.
+	mutating func entersScopesAgainOnlyWhereALabelDiffers(in places: SeamAssembledPlaces) {
+		let graph = routeGraph()
+		guard graph.callerCounts.contains(where: { $0 > 1 }) else { return }
+		ways = SeamSiteWays(of: graph, in: places)
+	}
+
+	/// The scopes the walk enters, each once.
+	private func routeGraph() -> SeamRouteGraph {
+		struct ScopeID: Hashable {
+			let key: SeamRouteKey
+			let isInSendableFunction: Bool
+		}
+		struct Entered {
+			let scope: Int
+			var next: Int
+		}
+		var scopes = [SeamRouteGraph.Scope]()
+		var firstReachedThrough = [(scope: Int, child: Int)?]()
+		var callerCounts = [Int]()
+		var numberByID = [ScopeID: Int]()
+		var fromTheLeavesUp = [Int]()
+		func add(_ id: ScopeID, reachedThrough: (scope: Int, child: Int)?) -> Int {
+			numberByID[id] = scopes.count
+			scopes.append(SeamRouteGraph.Scope(key: id.key, isInSendableFunction: id.isInSendableFunction))
+			firstReachedThrough.append(reachedThrough)
+			callerCounts.append(0)
+			return scopes.count - 1
+		}
+		var entered = [Entered(scope: add(ScopeID(key: rootKey, isInSendableFunction: false), reachedThrough: nil), next: 0)]
+		while let top = entered.last {
+			let scope = scopes[top.scope]
+			let children = routeView.childrenByKey[scope.key] ?? []
+			guard top.next < children.count else {
+				fromTheLeavesUp.append(top.scope)
+				entered.removeLast()
+				continue
+			}
+			entered[entered.count - 1].next += 1
+			let child = children[top.next]
+			guard let childKey = keyEntered(by: child) else { continue }
+			let id = ScopeID(key: childKey, isInSendableFunction: scope.isInSendableFunction || child.step.opensSendableFunction)
+			let known = numberByID[id]
+			let number = known ?? add(id, reachedThrough: (top.scope, scope.children.count))
+			scopes[top.scope].children.append(SeamRouteGraph.Child(index: top.next, step: child.step, scope: number))
+			callerCounts[number] += 1
+			if known == nil {
+				entered.append(Entered(scope: number, next: 0))
+			}
+		}
+		return SeamRouteGraph(scopes: scopes, firstReachedThrough: firstReachedThrough, fromTheRootDown: fromTheLeavesUp.reversed(), callerCounts: callerCounts)
+	}
+
+	/// The key of the scope the walk enters through `child`, or `nil` where it enters none: it leads to nothing a reader of
+	/// the walk keeps.
+	private func keyEntered(by child: SeamRouteChild) -> SeamRouteKey? {
+		guard !child.isHole, let childKey = child.childKey, child.leadsOn, routeView.isSilentByKey[childKey] != true else { return nil }
+		return childKey
+	}
+
+	/// What the walk does at the child at `index` of the scope it is in, which it enters where one route leads to each scope.
+	private func arrival(atChild index: Int) -> SeamSiteWays.Arrival? {
+		if let ways {
+			ways.arrival(atChild: index, beneath: visit)
+		} else {
+			.entering(visit: 0)
+		}
+	}
+
 	/// The next event, or `nil` once the walk is done.
 	mutating func next() -> SeamSiteWalkEvent? {
 		if popsBeforeNext {
 			popsBeforeNext = false
 			route.removeLast()
+			visit = frames.last?.visit ?? 0
 		}
 		if let pending = pendingEvents.popLast() {
 			popsBeforeNext = pending == .leave
@@ -237,10 +318,16 @@ struct SeamSiteWalk {
 				placeCount += 1
 				return .place(site: SeamSiteID(ordinal: placeCount - 1), hole: child.step.step(after: route.last))
 			}
-			guard let childKey = child.childKey, child.leadsOn, routeView.isSilentByKey[childKey] != true else { continue }
-			route.append(child.step.step(after: route.last))
-			frames.append(Frame(key: childKey, children: routeView.childrenByKey[childKey] ?? [], next: 0))
-			return .enter
+			guard let childKey = keyEntered(by: child), let arrival = arrival(atChild: frame.next) else { continue }
+			switch arrival {
+			case let .visitedBefore(firstVisit):
+				return .visitedBefore(step: child.step.step(after: route.last), firstVisit: firstVisit)
+			case let .entering(childVisit):
+				route.append(child.step.step(after: route.last))
+				frames.append(Frame(key: childKey, children: routeView.childrenByKey[childKey] ?? [], next: 0, visit: childVisit))
+				visit = childVisit
+				return .enter
+			}
 		}
 		return nil
 	}
@@ -373,6 +460,9 @@ struct SeamSiteWalk {
 		let contents: HoleContents?
 		/// The fills of calls on its route, outermost first.
 		var fillsAround = [FillAroundSite]()
+		/// Where the walk met the place before on another route, that first site's index among the sites: this one is the same
+		/// place, named by the first's path, with what its own route binds.
+		var firstSite: Int?
 	}
 
 	/// A fill of a call on a site's route: the world's fill, by its index; the call, with the keys of the fills of the calls
@@ -451,6 +541,26 @@ struct SeamSiteWalk {
 		var placeNodes = [PlaceNode()]
 		var nodeByChild = [ChildOfScope: Int]()
 		var scopesOnRoute = [0]
+		/// The node of each visit of a scope, where the walk goes down only some routes (`SeamSiteWalk.ways`).
+		var nodeByVisit = [0: 0]
+		/// Links the node of the scope the walk is at to `node`, the scope `step` builds.
+		func addChild(_ node: Int, builtBy step: SeamSiteWalkStep) {
+			let parent = scopesOnRoute[scopesOnRoute.count - 1]
+			placeNodes[parent].children.append((step.level.edge, node))
+			guard step.kind == .property, let property = walk.sitePathSegment(of: step).first else { return }
+			nodeByChild[ChildOfScope(scope: parent, property: property)] = node
+			// A public mock's root declares what it promotes as the non-optional value it builds
+			// (`mockRootBinding(ofChild:of:)`), which a declaration asks for the child's tree by.
+			if parent == 0, nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] == nil {
+				nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] = node
+			}
+		}
+		/// A place, by the scope that holds it, however many routes lead there, and the edge that builds it.
+		struct PlaceInScope: Hashable {
+			let scope: Int
+			let edge: Int32
+		}
+		var siteByPlace = [PlaceInScope: Int]()
 		/// For each site, by its position in `sites`, the child of a scope on its route whose tree each uncarried declaration
 		/// a type above the seam could build is built in, by the declaration's position.
 		var buildableTreesBySite = [Int: [(declaration: Int, child: ChildOfScope)]]()
@@ -581,7 +691,12 @@ struct SeamSiteWalk {
 				let route = places.route(of: walk, to: hole)
 				let caseIndex = places.ownCaseByKey[key]
 				let cycleParameterLabelsAtPosition = places.cycleParameterLabelsAtPosition(of: walk, to: hole)
-				let sitePath = walk.sitePath(to: hole)
+				let pathOnRoute = walk.sitePath(to: hole)
+				let firstSite = walk.ways.flatMap { siteByPlace[PlaceInScope(scope: $0.scope(ofVisit: walk.visit), edge: hole.level.edge)] }
+				let sitePath = firstSite.map { sites[$0].placed.path } ?? pathOnRoute
+				if firstSite == nil, let ways = walk.ways {
+					siteByPlace[PlaceInScope(scope: ways.scope(ofVisit: walk.visit), edge: hole.level.edge)] = sites.count
+				}
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 				let contents = route.flatMap { route in
 					caseIndex.map { caseIndex in
@@ -617,23 +732,21 @@ struct SeamSiteWalk {
 					nodeByChild[ChildOfScope(scope: owner, property: property)] = placeNodes.count
 				}
 				placeNodes.append(PlaceNode(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
-				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents)
+				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, firstSite: firstSite)
 				sites.append((placed, contents, fillContexts(along: walk.route)))
 			case .enter:
-				let parent = scopesOnRoute[scopesOnRoute.count - 1]
 				if let step = walk.route.last {
-					placeNodes[parent].children.append((step.level.edge, placeNodes.count))
-					if step.kind == .property, let property = walk.sitePathSegment(of: step).first {
-						nodeByChild[ChildOfScope(scope: parent, property: property)] = placeNodes.count
-						// A public mock's root declares what it promotes as the non-optional value it builds
-						// (`mockRootBinding(ofChild:of:)`), which a declaration asks for the child's tree by.
-						if parent == 0, nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] == nil {
-							nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] = placeNodes.count
-						}
-					}
+					addChild(placeNodes.count, builtBy: step)
+				}
+				if walk.ways != nil {
+					nodeByVisit[walk.visit] = placeNodes.count
 				}
 				scopesOnRoute.append(placeNodes.count)
 				placeNodes.append(PlaceNode())
+			case let .visitedBefore(step, firstVisit):
+				if let node = nodeByVisit[firstVisit] {
+					addChild(node, builtBy: step)
+				}
 			case .leave:
 				scopesOnRoute.removeLast()
 			}
@@ -644,9 +757,12 @@ struct SeamSiteWalk {
 				return known
 			}
 			var found = [SeamSignature.Hole.Site]()
+			var foundSites = Set<SeamSignature.Hole.Site>()
+			var visitedNodes = Set<Int>()
 			var nodesToVisit = nodeByChild[child].map { [$0] } ?? []
 			while let visited = nodesToVisit.popLast() {
-				found += placeNodes[visited].own
+				guard visitedNodes.insert(visited).inserted else { continue }
+				found += placeNodes[visited].own.filter { foundSites.insert($0).inserted }
 				nodesToVisit += placeNodes[visited].children.sorted { $0.edge < $1.edge }.map(\.node)
 			}
 			placesInTreeByChild[child] = found
@@ -709,6 +825,7 @@ struct SeamSiteWalk {
 					cycleReentryDeclarations: contents.cycleReentryDeclarations,
 				),
 				fillsAround: fillContexts,
+				firstSite: placed.firstSite,
 			)
 		}
 	}
@@ -720,6 +837,8 @@ struct SeamSiteWalk {
 		/// The key's children in build order (`children(of:)`).
 		let children: [SeamRouteChild]
 		var next: Int
+		/// The visit of the scope, where the walk goes down only the routes of `ways`.
+		var visit = 0
 	}
 
 	/// The cycle identities on the route above a scope, which decide whether a call on it closes a cycle or builds in

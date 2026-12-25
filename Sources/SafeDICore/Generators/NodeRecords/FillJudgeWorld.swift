@@ -151,10 +151,6 @@ extension TypeFactsGraph: FillJudgeWorld {
 /// root (`TypeFactsModuleDeclarations`), and held until the roots' fills are judged. It holds the walk's graph, a kind and a
 /// construction per declaration, a fill per place a call's library publishes, and each declaration's parents: linear in the
 /// module's declarations, edges and the places the libraries its calls name publish, whatever the roots.
-///
-/// The walk holds one place for each case of a library's enums (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`),
-/// which every place of the case shares its fill with. What a fill cannot read, and the form it is handed a value in, are
-/// each place's own, so this world gives every published place an argument and an edge, to its case's fill.
 struct ModuleFillJudgeWorld {
 	init(walk: TypeFactsWalk) {
 		graph = walk.graph
@@ -163,7 +159,6 @@ struct ModuleFillJudgeWorld {
 		var edgeOffsets = [0]
 		var edgeTargets = [DeclarationID]()
 		var fills = [(edge: Int32, holeIndex: Int32)]()
-		var everyPlaceArguments = [DeclarationID: [ConstructionScope.HoleArgument]]()
 		var nextFill = walk.fillHoles.startIndex
 		for declaration in graph.nodes.indices {
 			let edges = graph.edgeIndices(from: declaration)
@@ -174,40 +169,15 @@ struct ModuleFillJudgeWorld {
 			let walkFills = walk.fillHoles[firstFill..<nextFill]
 			// The fill edges are a declaration's last.
 			edgeTargets += graph.edgeTargets[edges.dropLast(walkFills.count)]
-			let scope = graph.nodes[declaration].scope
-			if !walkFills.isEmpty, let everyPlace = scope.calledBuilders?.everyPlace {
-				var walkFillByCaseKey = [String: Int32]()
-				for fill in walkFills where walkFillByCaseKey[fill.hole.fillCaseKey] == nil {
-					walkFillByCaseKey[fill.hole.fillCaseKey] = fill.edge
-				}
-				let handedArguments = scope.holeArguments
-				var arguments = [ConstructionScope.HoleArgument]()
-				for publishedPlace in everyPlace.holes {
-					// The call passes each builder under the label of the tier it calls, as the places it was handed have it.
-					let hole = scope.seamCall.map { publishedPlace.atTier($0.tier) } ?? publishedPlace
-					if let walkEdge = walkFillByCaseKey[hole.fillCaseKey],
-					   case let .fill(_, fulfillingScope, fillContext) = handedArguments[Int(walk.edgeEntries[Int(walkEdge)])]
-					{
-						fills.append((edge: Int32(edgeTargets.count), holeIndex: Int32(arguments.count)))
-						edgeTargets.append(graph.edgeTargets[Int(walkEdge)])
-						arguments.append(.fill(hole, fulfillingScope, fillContext))
-					} else {
-						arguments.append(.passUp(hole))
-					}
-				}
-				everyPlaceArguments[DeclarationID(declaration)] = arguments
-			} else {
-				for fill in walkFills {
-					fills.append((edge: Int32(edgeTargets.count), holeIndex: walk.edgeEntries[Int(fill.edge)]))
-					edgeTargets.append(graph.edgeTargets[Int(fill.edge)])
-				}
+			for fill in walkFills {
+				fills.append((edge: Int32(edgeTargets.count), holeIndex: walk.edgeEntries[Int(fill.edge)]))
+				edgeTargets.append(graph.edgeTargets[Int(fill.edge)])
 			}
 			edgeOffsets.append(edgeTargets.count)
 		}
 		self.edgeOffsets = edgeOffsets
 		self.edgeTargets = edgeTargets
 		self.fills = fills
-		self.everyPlaceArguments = everyPlaceArguments
 		fillHoles = walk.fillHoles
 		callDispatchers = TypeFactsCallDispatchers(nodes: walk.fillsOfCallNodes, dispatchers: walk.fillsOfCalls.map(\.dispatchers))
 		var parentCounts = [Int32](repeating: 0, count: graph.nodes.count + 1)
@@ -237,8 +207,6 @@ struct ModuleFillJudgeWorld {
 	private let constructions: [TypeFactsConstruction]
 	/// Each fill's edge and its argument's index among its call's `holeArguments(of:)`, in edge order.
 	private let fills: [(edge: Int32, holeIndex: Int32)]
-	/// The arguments of each call whose library publishes more than one place for some case, one for each place.
-	private let everyPlaceArguments: [DeclarationID: [ConstructionScope.HoleArgument]]
 	/// Where each declaration's edges start in `edgeTargets`, and the edges, one for each fill of `fills`.
 	private let edgeOffsets: [Int]
 	private let edgeTargets: [DeclarationID]
@@ -268,7 +236,7 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	}
 
 	func holeArguments(of declaration: DeclarationID) -> [ConstructionScope.HoleArgument] {
-		everyPlaceArguments[declaration] ?? scope(of: declaration).holeArguments
+		scope(of: declaration).holeArguments
 	}
 
 	func property(of declaration: DeclarationID) -> Property? {
@@ -346,7 +314,7 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 			for fillEdge in reentryFillEdges(of: declaration) {
 				work += 1
 				guard ownKeys.contains(fillEdge.key) else { continue }
-				for uncarried in fillEdge.hole.uncarriedDeclarations {
+				for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
 					work += 1
 					if pathLabels.contains(uncarried.property.label) {
 						copyDeclarationsByKey[fillEdge.key, default: [:]][uncarried.property.label, default: []].append(uncarried)

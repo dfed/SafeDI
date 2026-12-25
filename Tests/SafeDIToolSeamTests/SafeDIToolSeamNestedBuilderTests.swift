@@ -3384,7 +3384,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		])
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Root.swift"]):11:5: error: No @Instantiable type or extension that module `App` can see fulfills `Other`, which @Instantiated property `service: any Other` instantiates in chain: Root -> X -> Y -> X -> Y -> Z. `Z` generates its dependency tree in module `Feature`, which cannot see one either, so the initializer SafeDI generated for it takes `otherBuilder`, whose member `service` builds `service`, and the root `Root` must fill it. Decorate `Other`, or an extension of it, with @Instantiable; list `Other` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; \(fulfillingDeclarationInAnotherModuleRemedy)
+			\(fixtures["App"]!["Root.swift"]):11:5: error: No @Instantiable type or extension that module `App` can see fulfills `Other`, which @Instantiated property `service: any Other` instantiates in chain: Root -> X -> Y -> Z. `Z` generates its dependency tree in module `Feature`, which cannot see one either, so the initializer SafeDI generated for it takes `otherBuilder`, whose member `service` builds `service`, and the root `Root` must fill it. Decorate `Other`, or an extension of it, with @Instantiable; list `Other` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; \(fulfillingDeclarationInAnotherModuleRemedy)
 			\(fixtures["Feature"]!["Z.swift"]):9:5: note: `Z` instantiates `service: any Other` here.
 			"""
 		}) {
@@ -3407,7 +3407,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		])
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["Root.swift"]):11:5: error: No @Instantiable type or extension that module `App` can see fulfills `Other`, which @Instantiated property `service: any Other` instantiates in chain: Root -> X -> X -> X -> Z. `Z` generates its dependency tree in module `Feature`, which cannot see one either, so the initializer SafeDI generated for it takes `otherBuilder`, whose member `service` builds `service`, and the root `Root` must fill it. Decorate `Other`, or an extension of it, with @Instantiable; list `Other` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; \(fulfillingDeclarationInAnotherModuleRemedy)
+			\(fixtures["App"]!["Root.swift"]):11:5: error: No @Instantiable type or extension that module `App` can see fulfills `Other`, which @Instantiated property `service: any Other` instantiates in chain: Root -> X -> Z. `Z` generates its dependency tree in module `Feature`, which cannot see one either, so the initializer SafeDI generated for it takes `otherBuilder`, whose member `service` builds `service`, and the root `Root` must fill it. Decorate `Other`, or an extension of it, with @Instantiable; list `Other` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it; \(fulfillingDeclarationInAnotherModuleRemedy)
 			\(fixtures["Feature"]!["Z.swift"]):9:5: note: `Z` instantiates `service: any Other` here.
 			"""
 		}) {

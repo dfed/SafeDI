@@ -209,7 +209,7 @@ extension SeamPlacesDrafts {
 			let caseHolesByKey = caseHolesByKeyByCall[entry.call.variant] ?? {
 				var caseHolesByKey = [String: [SeamSignature.Hole]]()
 				for case let .fill(fillHole, _, _) in scope.holeArguments where fillHole.enumPlace != nil {
-					caseHolesByKey[ScopeGenerator.fillCaseKey(of: fillHole), default: []].append(fillHole)
+					caseHolesByKey[ScopeGenerator.fillCaseKey(of: fillHole), default: []] += fillHole.ways
 				}
 				caseHolesByKeyByCall[entry.call.variant] = caseHolesByKey
 				return caseHolesByKey

@@ -24,9 +24,10 @@
 // around it and what the calls inside those fills hide from them, and the scopes on the path a cycle closes on.
 
 extension SeamSiteWalk {
-	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
+	/// - Parameter givenWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
+	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
-		var walk = SeamSiteWalk(view: view)
+		var walk = givenWalk
 		struct MetCall {
 			let call: DeclarationID
 			let route: [SeamSiteWalkStep]
@@ -46,7 +47,7 @@ extension SeamSiteWalk {
 				calls.append(MetCall(call: call, route: walk.route))
 			case let .reenteringCall(call, reusedFill):
 				reentries.append(MetReentry(call: call, reusedFill: reusedFill, reenteredHole: walk.reenteredHole, route: walk.route))
-			case .place, .enter, .leave:
+			case .place, .enter, .leave, .visitedBefore:
 				break
 			}
 		}

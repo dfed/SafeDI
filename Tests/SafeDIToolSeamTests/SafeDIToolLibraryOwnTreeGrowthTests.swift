@@ -51,7 +51,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.libraryOfLayers(layers)]))
 		}
 		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(work)
-		withKnownIssue("The library’s own module writes its signature and lays out its own root once for each way to a place, until its file and its own text are written once per type and place (piece 3’s heads 3 and 4).") {
+		withKnownIssue("A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more labels, until the list of places is written once per type (piece 3’s landing 4b).") {
 			#expect(stepsThatGrowFaster == [])
 		}
 	}
@@ -65,7 +65,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		let moduleInfoGrowsByAsMuch = (sizes[2].moduleInfoBytes - sizes[1].moduleInfoBytes).isAtMost(1, times: sizes[1].moduleInfoBytes - sizes[0].moduleInfoBytes)
 		let codeGrowsByAsMuch = (sizes[2].codeBytes - sizes[1].codeBytes).isAtMost(1, times: sizes[1].codeBytes - sizes[0].codeBytes)
-		withKnownIssue("A library’s `.safedi` lists its places once for each way there, until it stores one record of levels per type (piece 3’s head 4).") {
+		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
 			#expect(moduleInfoGrowsByAsMuch)
 		}
 		#expect(codeGrowsByAsMuch)
