@@ -68,10 +68,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for layers in LayeredLibrary.layerCounts {
 			try await sizes.append(outputSize(of: library.module(layers: layers)).moduleInfoBytes)
 		}
-		let growsByAsMuch = (sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0])
-		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
-			#expect(growsByAsMuch)
-		}
+		#expect((sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0]))
 	}
 
 	@Test(arguments: LayeredLibrary.allCases)
