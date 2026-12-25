@@ -1315,7 +1315,7 @@ struct TypeBodies: Sendable {
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
 		// Only the root decides whether it is `nil`, so no plain function between answers it.
 		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
-		if value.isInFrontOfDeclared, !body.isRoot {
+		guard !value.isInFrontOfDeclared || body.isRoot else {
 			// A type between that forwards the label, or declares it as more than a value only if available, stands nearer.
 			let isHidden = (bindings[value.property.label] ?? []).contains { binding in
 				switch binding {
