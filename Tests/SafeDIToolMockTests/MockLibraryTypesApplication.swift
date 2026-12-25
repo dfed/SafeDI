@@ -1987,6 +1987,89 @@ struct MockLibraryTypesApplication: Sendable {
 		"""# },
 	)
 
+	/// `Chair` reads `table` only if available, on a route that builds `table` in another form, so nothing reads what
+	/// `mock()` offers for it. `Lamp` reads `bulb` only if available, which nothing builds.
+	static let optionalReadBesideValueNothingReads = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public final class Cafe: Instantiable {
+			    public init(lobby: Lobby, name: String = "cafe") {
+			        self.lobby = lobby
+			        self.name = name
+			    }
+			    @Instantiated let lobby: Lobby
+			    let name: String
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Lobby: Instantiable {
+			    public init(lateTable: LazilyInstantiated<Table>, lampBuilder: SendableInstantiator<Lamp>, name: String = "lobby") {
+			        self.lateTable = lateTable
+			        self.lampBuilder = lampBuilder
+			        self.name = name
+			    }
+			    @Instantiated let lateTable: LazilyInstantiated<Table>
+			    @Instantiated let lampBuilder: SendableInstantiator<Lamp>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Menu: Instantiable, Sendable {
+			    public init(table: Table, name: String = "menu") {
+			        self.table = table
+			        self.name = name
+			    }
+			    @Instantiated let table: Table
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Table: Instantiable, Sendable {
+			    public init(menuBuilder: SendableInstantiator<Menu>, chairBuilder: SendableInstantiator<Chair>, name: String = "table") {
+			        self.menuBuilder = menuBuilder
+			        self.chairBuilder = chairBuilder
+			        self.name = name
+			    }
+			    @Instantiated let menuBuilder: SendableInstantiator<Menu>
+			    @Instantiated let chairBuilder: SendableInstantiator<Chair>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Chair: Instantiable, Sendable {
+			    public init(table: Table?, name: String = "chair") {
+			        self.table = table
+			        self.name = name
+			    }
+			    @Received(onlyIfAvailable: true) let table: Table?
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Lamp: Instantiable {
+			    public init(chair: Chair, bulb: Bulb?, name: String = "lamp") {
+			        self.chair = chair
+			        self.bulb = bulb
+			        self.name = name
+			    }
+			    @Instantiated let chair: Chair
+			    @Received(onlyIfAvailable: true) let bulb: Bulb?
+			    let name: String
+			}
+
+			public struct Bulb: Sendable {
+			    public init(_ name: String) { self.name = name }
+			    public let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Cafe.mock", Cafe.mock(), rounds: 2)
+		describe("Cafe.mock, bulb B", Cafe.mock(bulb: Bulb("B")), rounds: 2)
+		"""# },
+	)
+
 	static let publicLibraryMockPassedBuilder = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
