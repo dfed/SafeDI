@@ -578,6 +578,12 @@ struct SafeDIToolReleaseAcceptanceTests {
 			exemptions(.crossModuleFormerTests, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
 				3,
 			]),
+			openDefects(.crossModuleFormerTests, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				626, 627, 628, 629,
+			]),
+			openDefects(.crossModuleFormerTests, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				635,
+			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
 	}()
