@@ -638,7 +638,7 @@ private struct LevelsRecordReader {
 		let way = way(toMember: position, ofLevelAt: index, in: reached)
 		let caseKey = level.fillCaseKey(of: member)
 		let fields = fieldsOnShortestWay(toMember: position, ofLevelAt: index, in: reached)
-		let forms = self.forms(in: adding(position, ofLevelAt: reachedLevel.opening.level, to: reachedLevel.forms))
+		let forms = forms(in: adding(position, ofLevelAt: reachedLevel.opening.level, to: reachedLevel.forms))
 		let labelsListed = librariesBeneath.labelsListed(atPlaceOf: caseKey, by: record.librariesBeneath)
 		let labelsReplaced = labelsListed.replaced.union(place.labelsReplaced).sorted()
 		GenerationWork.record(1 + forms.count + way.passedUpRoute.count + way.declaredPath.count, by: .readingLevelsRecords)
