@@ -163,6 +163,12 @@ struct MockTypeBodies: Sendable {
 			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) {
 				let wrapper = Property(label: label, typeDescription: type)
 				// A wrapper around an override is that override in the form a type reads it lazily in.
+				if forwarded.contains(wrapper), let position = positionByValue[wrapper] {
+					// The mocked type itself is constructed with the override too, as on 2.4.6.
+					bindings.namesApart[wrapper] = name
+					bindings.origins[position] = .declaredByTypeBehindOverride
+					continue
+				}
 				let isAroundOverride = positionByValue[wrapper.asValidatedForDependencyCycles].map { bindings.origins[$0].isOverride } ?? false
 				guard bind(wrapper, as: name, from: isAroundOverride ? .overrideOfOnlyIfAvailable : .takenForTypesBeneath) else { return nil }
 			}

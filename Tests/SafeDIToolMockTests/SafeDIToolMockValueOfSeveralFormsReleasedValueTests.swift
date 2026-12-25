@@ -949,6 +949,38 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` is forwarded a lazy lamp or none, and `Reader`, which builds another `Screen`, reads it only if available under
+	/// another name. An override comes before the forwarded lamp, for `Screen` too. With no override published SafeDI 2.4.6
+	/// hands `Screen` and `Reader` no lamp, though an app hands them the forwarded one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsForwardedLazyValue_whenNoOverrideIsSetAndReaderRenamesIt(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Forwarded", "lamp", "LazilyInstantiated<Lamp>?"),
+					("@Instantiated", "reader", "Reader"),
+				]),
+				FixtureType("Reader", properties: [
+					(#"@Received(fulfilledByDependencyNamed: "lamp", ofType: LazilyInstantiated<Lamp>.self, onlyIfAvailable: true)"#, "mine", "LazilyInstantiated<Lamp>?"),
+					("@Instantiated", "screenBuilder", "Instantiator<Screen>"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(lamp: nil), Screen.mock(lamp: LazilyInstantiated { Lamp("forwarded") }), Screen.mock(lamp: LazilyInstantiated { Lamp("forwarded") }, safeDIOverrides: .init(lamp_Lamp: Lamp("override")))] {
+			    let next = screen.reader.screenBuilder.instantiate(LazilyInstantiated { Lamp("next") })
+			    print([screen.lamp, screen.reader.mine, next.lamp, next.reader.mine].map { $0?.instance.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "nil", "next", "next"]
+			["forwarded", "forwarded", "next", "next"]
+			["override", "override", "next", "next"]
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

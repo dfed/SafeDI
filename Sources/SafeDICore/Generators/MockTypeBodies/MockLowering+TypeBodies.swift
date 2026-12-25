@@ -92,7 +92,8 @@ extension MockLowering.RootSignature {
 	/// hides it there; a function written from the bodies takes the value as a parameter where it declares the label itself.
 	///
 	/// `instantiable` may forward the optional form of what the types beneath it receive only if available under another name.
-	/// An app hands them the forwarded value, so that value stands in for the override while nobody sets it.
+	/// An app hands them the forwarded value, so that value stands in for the override while nobody sets it. A forwarded
+	/// lazy wrapper stands in so for the wrapper that the mock makes of an override.
 	func bindingOverridesAsTypeBodiesReadThem(of instantiable: Instantiable) -> Self {
 		let instantiated = Set(instantiable.dependencies.filter(\.source.isInstantiated).map(\.property))
 		var signature = self
@@ -107,7 +108,13 @@ extension MockLowering.RootSignature {
 		for index in onlyIfAvailableOverrides.indices where !onlyIfAvailableOverrides[index].receivedProperty.typeDescription.isOptional {
 			signature.onlyIfAvailableOverrides[index].forwardedParameterName = forwardedNames[onlyIfAvailableOverrides[index].receivedProperty.asOptionalProperty]
 		}
-		GenerationWork.record(forwardedParameters.count + onlyIfAvailableOverrides.count, by: .readingForwardedValuesOfOverrides)
+		let labelsByBindingName = Dictionary(lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, names in names.values.map { ($0, label) } }, uniquingKeysWith: { first, _ in first })
+		for index in lazilyInstantiatedBindings.indices {
+			let binding = lazilyInstantiatedBindings[index]
+			guard let label = labelsByBindingName[binding.name], let forwarded = forwardedNames[Property(label: label, typeDescription: binding.boundType)] else { continue }
+			signature.lazilyInstantiatedBindings[index].value = "\(binding.value) ?? \(forwarded)"
+		}
+		GenerationWork.record(forwardedParameters.count + onlyIfAvailableOverrides.count + lazilyInstantiatedBindings.count, by: .readingForwardedValuesOfOverrides)
 		return signature
 	}
 }
