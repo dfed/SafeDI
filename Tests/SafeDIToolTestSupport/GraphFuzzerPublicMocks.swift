@@ -615,8 +615,8 @@ enum GraphFuzzerPublicMockOutputFeature: String, CaseIterable, Comparable {
 	case consumerInline
 	/// A `SafeDIMockConfiguration` struct nested in a configured type, as today's mocks generate.
 	case configurationStruct
-	/// A consumer's call of a `.public` type's mock wrapped in its eraser, `AnyT<i>(T<i>.mock(`, and an inline
-	/// construction wrapped in it.
+	/// A consumer's call of a `.public` type's mock wrapped in its eraser, `AnyT<i>(T<i>.mock(` or `AnyT<i>(` around the
+	/// function that calls it, and an inline construction wrapped in it.
 	case consumerErasedCall
 	case consumerErasedInline
 	/// A public mock taking a builder for a hole, `<label>Builder: @escaping (…SafeDIMockScope_…`, and a `@Sendable` one,
@@ -5385,7 +5385,16 @@ extension GraphFuzzerPublicMockDraw {
 			var extendedType: String?
 			/// The declaration of the function only generated code calls whose parameter lines follow.
 			var pendingGeneratedOnlyMockFunction: (isolated: Bool, type: String)?
+			/// What follows `__safeDI_` in the name of the function a consumer's lines stand in, the leaves each such function
+			/// builds with a public mock's call or inline, and the leaves whose eraser wraps what each such function returns.
+			var functionName = ""
+			var leavesCalledByFunction = [String: Set<Int>]()
+			var leavesBuiltInlineByFunction = [String: Set<Int>]()
+			var leavesErasedByFunction = [String: Set<Int>]()
 			for line in lines {
+				if isConsumerFile, let declaration = line.range(of: "func __safeDI_") {
+					functionName = String(line[declaration.upperBound...].prefix { $0 != "(" })
+				}
 				if line.hasPrefix("extension "), line.hasSuffix(" {") {
 					extendedType = String(line.dropFirst("extension ".count).dropLast(2))
 				}
@@ -5474,8 +5483,12 @@ extension GraphFuzzerPublicMockDraw {
 				}
 				for leafIndex in leafIndices {
 					let leafName = "\(prefix)T\(leafIndex)"
+					for erasedCall in line.components(separatedBy: "\(prefix)AnyT\(leafIndex)(__safeDI_").dropFirst() {
+						leavesErasedByFunction[String(erasedCall.prefix { $0 != "(" }), default: []].insert(leafIndex)
+					}
 					if line.contains("\(leafName).mock(") || line.contains("\(leafName).__safeDI_mock(") {
 						features.insert(.consumerCall)
+						leavesCalledByFunction[functionName, default: []].insert(leafIndex)
 						if line.contains("\(leafName).__safeDI_mock(") {
 							leavesConsumersCall.insert(leafName)
 						}
@@ -5487,6 +5500,7 @@ extension GraphFuzzerPublicMockDraw {
 						}
 					} else if line.contains("\(leafName)(") || line.contains("\(leafName).customMock(") {
 						features.insert(.consumerInline)
+						leavesBuiltInlineByFunction[functionName, default: []].insert(leafIndex)
 						if line.contains("\(prefix)AnyT\(leafIndex)(\(leafName)(") || line.contains("\(prefix)AnyT\(leafIndex)(\(leafName).customMock(") {
 							features.insert(.consumerErasedInline)
 						}
@@ -5494,6 +5508,14 @@ extension GraphFuzzerPublicMockDraw {
 				}
 				if line.contains("(@Sendable () -> \(prefix)T") {
 					features.insert(.consumerSendableFactory)
+				}
+			}
+			for (name, leaves) in leavesErasedByFunction {
+				if !leaves.isDisjoint(with: leavesCalledByFunction[name, default: []]) {
+					features.insert(.consumerErasedCall)
+				}
+				if !leaves.isDisjoint(with: leavesBuiltInlineByFunction[name, default: []]) {
+					features.insert(.consumerErasedInline)
 				}
 			}
 		}
