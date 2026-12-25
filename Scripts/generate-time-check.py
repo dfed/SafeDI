@@ -1954,6 +1954,11 @@ GROWTH_ROWS = {
     # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
     # doubling's, as CH's are.
     "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RAC: RG's ring with an actor in each screen, whose function makes the builder of the next screen itself, 500 screens
+    # against 1,000. On a four-core Linux machine, a release build: 0.283 s and 0.509 s (1.80), 58.0 MB and 75.4 MB (1.30),
+    # 249,743 and 501,243 bytes of code (2.01), 1.19 G and 2.31 G instructions (1.93). Settling which loop's builder a
+    # function makes, and which function stands inside which, by asking every caller again for each screen would show here.
+    "RAC-ring-with-actors": (lambda screens: shape_ring_with_actors(screens), (500, 1000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # SS: 20 seams against 40, each writing the whole tree of 200 types, under the default limits: the code doubles
     # (1.9995), and the fixed cost of the module's types leaves the time and instructions under it. Each seam's world
     # builds the facts, records and text of the same types again. On a four-core Linux machine, a release build of the
