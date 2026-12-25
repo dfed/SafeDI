@@ -528,7 +528,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			added.append(steps[1] - steps[0])
 		}
-		#expect(added == [86, 326, 1256])
+		#expect(added == [86, 326, 1_256])
 	}
 
 	// MARK: Fixtures
