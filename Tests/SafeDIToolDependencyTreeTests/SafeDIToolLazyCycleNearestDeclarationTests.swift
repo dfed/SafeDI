@@ -3764,14 +3764,14 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		    ) -> App {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_t3Builder(session: Session, __safeDI_entered: __safeDI_SendableEntered<T3.SafeDIMockConfiguration>) -> T3 {
-		            let __safeDI_t0Builder__overrides = __safeDI_entered.configuration.t0Builder
+		            let __safeDI_t0Builder__overrides = __safeDI_entered.isLeftOut ? T0.SafeDIMockConfiguration() : __safeDI_entered.configuration.t0Builder
 		            let t0Builder = SendableInstantiator<T0> {
 		                __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_t0Builder__overrides))
 		            }
 		            return if __safeDI_entered.isLeftOut { T3(session: session, t0Builder: t0Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, t0Builder, __safeDI_entered.configuration.flag()) } else { T3(session: session, t0Builder: t0Builder, flag: __safeDI_entered.configuration.flag()) }
 		        }
 		        @Sendable nonisolated func __safeDI_t0Builder(__safeDI_entered: __safeDI_SendableEntered<T0.SafeDIMockConfiguration>) -> T0 {
-		            let session = if let safeDIBuilder = __safeDI_entered.configuration.session { safeDIBuilder() } else { Session() }
+		            let session = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.session { safeDIBuilder() } else { Session() }
 		            let t3Builder = SendableInstantiator<T3> {
 		                __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, T3.SafeDIMockConfiguration()))
 		            }

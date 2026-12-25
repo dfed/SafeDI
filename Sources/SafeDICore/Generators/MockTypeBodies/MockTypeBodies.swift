@@ -181,61 +181,67 @@ struct MockTypeBodies: Sendable {
 	private static func bindings(of root: UnbuiltMockRoot, of instantiable: Instantiable, closuresOfValues: [ClosureOfValue]) -> TypeBody.RootBindings? {
 		let signature = root.signature.bindingOverridesAsTypeBodiesReadThem(of: instantiable)
 		var bindings = TypeBody.RootBindings()
-		var bound = Set<Property>()
-		func bind(_ property: Property, as name: String) -> Bool {
+		var positionByValue = [Property: Int]()
+		func bind(_ property: Property, as name: String, from origin: TypeBody.ValueOrigin) -> Bool {
 			// What nothing reads needs no name, and what `mock()` takes for it reaches no type.
 			guard !root.inputs.offeredUnread.contains(property.asUnwrappedProperty) else { return true }
-			guard bound.insert(property).inserted else { return false }
+			guard positionByValue.updateValue(bindings.values.count, forKey: property) == nil else { return false }
 			bindings.values.append(property)
+			bindings.origins.append(origin)
 			if name != property.label {
 				bindings.namesApart[property] = name
 			}
 			return true
 		}
 		let namesReadThroughClosures = Set(closuresOfValues.map(\.valueName))
+		let dependencyByLabel = Dictionary(instantiable.dependencies.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+		func originOfTaken(_ property: Property) -> TypeBody.ValueOrigin {
+			dependencyByLabel[property.label]?.declares(property) == true ? .declaredByType : .takenForTypesBeneath
+		}
+		let forwarded = Set(signature.forwardedParameters.map(\.property))
+		let received = Set(signature.flatReceivedParameters.map(\.property))
 		for parameter in signature.forwardedParameters + signature.flatReceivedParameters + signature.uncoveredParameters.filter({ !$0.isSendableAutoclosure }) {
+			let property = parameter.property
+			let origin = if received.contains(property), !property.typeDescription.isOptional, forwarded.contains(property.asOptionalProperty) {
+				TypeBody.ValueOrigin.takenInFrontOfForwarded
+			} else {
+				originOfTaken(property)
+			}
 			// A value of the label and type of one the mocked type receives is read through its closure alone.
-			guard bind(parameter.property, as: parameter.name) || namesReadThroughClosures.contains(parameter.name) else { return nil }
+			guard positionByValue[property] == nil || !namesReadThroughClosures.contains(parameter.name) else { continue }
+			guard bind(property, as: parameter.name, from: origin) else { return nil }
 		}
 		let instantiatedByType = Set(MockLowering.mockedTypeUncoveredProperties(of: instantiable, signature: signature))
 		for parameter in signature.uncoveredRootParameters where parameter.isSendableAutoclosure {
 			// The locals `mock()` reads each closure, and the value of one its own type instantiates, into
 			// (`MockLowering.rootAutoclosureBindings(of:signature:)`).
-			guard bind(Self.closure(of: parameter.property), as: MockLowering.sendableAutoclosureLocalName(of: parameter.label)),
-			      !instantiatedByType.contains(parameter.property) || bind(parameter.property, as: parameter.label)
+			guard bind(Self.closure(of: parameter.property), as: MockLowering.sendableAutoclosureLocalName(of: parameter.label), from: .takenForTypesBeneath),
+			      !instantiatedByType.contains(parameter.property) || bind(parameter.property, as: parameter.label, from: originOfTaken(parameter.property))
 			else { return nil }
 		}
 		for made in closuresOfValues {
-			guard bind(made.closure, as: made.name) else { return nil }
+			guard bind(made.closure, as: made.name, from: .takenForTypesBeneath) else { return nil }
 		}
-		// The lazy wrappers below hold values bound above, so a read by value takes the value, whoever declares the wrapper.
-		let declared = Set(instantiable.dependencies.map(\.property.asUnwrappedProperty))
-		bindings.declaredByType = bound.filter { declared.contains($0.asUnwrappedProperty) }
-		// The types beneath the mocked type read what `mock()` takes for them in front of the optional form it forwards.
-		let forwarded = Set(signature.forwardedParameters.map(\.property))
-		bindings.handedOnFirst = Set(signature.flatReceivedParameters.map(\.property).filter { !$0.typeDescription.isOptional && forwarded.contains($0.asOptionalProperty) })
 		for override in signature.onlyIfAvailableOverrides {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
-			if override.forwardedParameterName != nil {
+			if override.forwardedParameterName != nil, let position = positionByValue[property] {
 				bindings.namesHandedOn[property] = override.name
-				bindings.overridesOfOnlyIfAvailable.insert(property)
+				bindings.origins[position] = .declaredByTypeBehindOverride
 				continue
 			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
-			// and those it builds read it, and every other type reads the override (`TypeBodies.nearestFirst`).
-			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name) else { return nil }
-			bindings.overridesOfOnlyIfAvailable.insert(property)
+			// and those it builds read it, and every other type reads the override (`TypeBodies.valuesInOrder`).
+			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name, from: .overrideOfOnlyIfAvailable) else { return nil }
 		}
 		let labelsOfWrappersTaken = Set(signature.instancesReadThroughWrapperParameters.map(\.label))
 		for (label, namesByType) in signature.lazilyInstantiatedBindingNamesByLabelAndType.sorted(by: { $0.key < $1.key }) {
 			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) {
 				let wrapper = Property(label: label, typeDescription: type)
 				// A public mock takes the wrapper itself where its tree reads the instance through one, bound above.
-				guard labelsOfWrappersTaken.contains(label) && bound.contains(wrapper) || bind(wrapper, as: name) else { return nil }
+				guard !labelsOfWrappersTaken.contains(label) || positionByValue[wrapper] == nil else { continue }
 				// A wrapper around an override is that override in the form a type reads it lazily in.
-				if bindings.overridesOfOnlyIfAvailable.contains(wrapper.asValidatedForDependencyCycles) {
-					bindings.overridesOfOnlyIfAvailable.insert(wrapper)
-				}
+				let isAroundOverride = positionByValue[wrapper.asValidatedForDependencyCycles].map { bindings.origins[$0].isOverride } ?? false
+				guard bind(wrapper, as: name, from: isAroundOverride ? .overrideOfOnlyIfAvailable : .takenForTypesBeneath) else { return nil }
 			}
 		}
 		for (position, (property, loop)) in zip(root.childrenInBuildOrder, root.loopsOfChildren).enumerated() {
@@ -243,7 +249,7 @@ struct MockTypeBodies: Sendable {
 		}
 		let levelNames = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		for (label, namesByType) in levelNames.namesApart {
-			for (type, name) in namesByType where !bound.contains(Property(label: label, typeDescription: type)) {
+			for (type, name) in namesByType where positionByValue[Property(label: label, typeDescription: type)] == nil {
 				bindings.namesApart[Property(label: label, typeDescription: type)] = name
 			}
 		}
@@ -251,11 +257,8 @@ struct MockTypeBodies: Sendable {
 			let promotedNodes = ScopeGenerator.publicMockPromotedNodes(of: instantiable, root: root)
 			for (property, name) in ScopeGenerator.publicMockPromotedParameterNames(of: promotedNodes, besideParametersNamed: Set(signature.parameters.map(\.name))) {
 				let parameter = ScopeGenerator.publicMockParameterProperty(of: property)
-				guard bind(parameter, as: name) else { return nil }
+				guard bind(parameter, as: name, from: originOfTaken(property)) else { return nil }
 				bindings.parametersOfItems.insert(parameter)
-				if declared.contains(property.asUnwrappedProperty) {
-					bindings.declaredByType.insert(parameter)
-				}
 			}
 		}
 		return bindings

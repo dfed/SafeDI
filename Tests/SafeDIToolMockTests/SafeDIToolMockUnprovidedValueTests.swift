@@ -25,7 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Which mocks give a type built in a `@Sendable` function the override `mock()` takes of a value that the type declares and
-/// nothing provides (`MockUnprovidedValues`): an app gives it `nil`. Each shape’s answer is 2.4.6’s, compared by running it.
+/// nothing provides (`MockUnprovidedValues`): an app gives it `nil`. Each shape’s answer is 2.4.6’s, compared by running it,
+/// unless its test says otherwise.
 struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -53,9 +54,16 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: shape)
 	}
 
+	/// Published SafeDI 2.4.6 hands the override only to the receivers here, and `nil` to the type that declares the value.
 	@Test(arguments: shapesWithAReceiver)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_givesNilToTypeThatDeclaresValue_whenTypeOutsideItReceivesOne(_ shape: Shape) async throws {
+	mutating func mock_handsOverrideToTypeThatDeclaresValue_whenTypeOutsideItReceivesOne(_ shape: Shape) async throws {
+		try await expectValues(of: shape)
+	}
+
+	@Test(arguments: shapesWithoutAnOverride)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesNilToTypeThatDeclaresValue_whenMockOffersNoOverride(_ shape: Shape) async throws {
 		try await expectValues(of: shape)
 	}
 
@@ -1070,8 +1078,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
 		),
 		Shape(
 			title: "receiver beside the type, built in a builder",
@@ -1080,8 +1088,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
 		),
 		Shape(
 			title: "receiver beside the type, built lazily",
@@ -1090,8 +1098,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
 		),
 		Shape(
 			title: "receiver beside the type, built in a `Sendable` builder",
@@ -1100,8 +1108,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
 		),
 		Shape(
 			title: "mocked type that renames the value",
@@ -1109,9 +1117,65 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: renamed:?Q?=q/Q? vault:Vault
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
 		),
+		Shape(
+			title: "mocked type receives the value",
+			types: """
+			Root!: q:?Q? vault:Vault
+			Vault: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
+		Shape(
+			title: "types between the mocked type and both",
+			types: """
+			Root!: mid:Mid
+			Mid: side:Side vault:Vault
+			Side: q:?Q?
+			Vault: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
+		Shape(
+			title: "receiver around the type",
+			types: """
+			Root!: side:Side
+			Side: q:?Q? mid:Mid
+			Mid: vault:Vault
+			Vault: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
+		Shape(
+			title: "two types that declare the value",
+			types: """
+			Root!: side:Side wing:Wing
+			Wing: q vault:Vault
+			Vault: q
+			Side: q:?Q?
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+		),
+		Shape(
+			title: "receiver beneath the type as well",
+			types: """
+			Root!: vault:Vault side:Side
+			Vault: q lamp:Lamp
+			Lamp: q:?Q?
+			Side: q:?Q?
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+		),
+	]
+
+	private static let shapesWithoutAnOverride = [
 		Shape(
 			title: "receiver that requires the value",
 			types: """
@@ -1123,15 +1187,6 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			valuesInReversedOrder: ["nil"],
 		),
 		Shape(
-			title: "mocked type receives the value",
-			types: """
-			Root!: q:?Q? vault:Vault
-			Vault: q
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
-		),
-		Shape(
 			title: "mocked type is forwarded the value",
 			types: """
 			Root!: q:<Q? vault:Vault
@@ -1139,50 +1194,6 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			""",
 			valuesInDeclaredOrder: ["nil"],
 			valuesInReversedOrder: ["nil"],
-		),
-		Shape(
-			title: "types between the mocked type and both",
-			types: """
-			Root!: mid:Mid
-			Mid: side:Side vault:Vault
-			Side: q:?Q?
-			Vault: q
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
-		),
-		Shape(
-			title: "receiver around the type",
-			types: """
-			Root!: side:Side
-			Side: q:?Q? mid:Mid
-			Mid: vault:Vault
-			Vault: q
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
-		),
-		Shape(
-			title: "two types that declare the value",
-			types: """
-			Root!: side:Side wing:Wing
-			Wing: q vault:Vault
-			Vault: q
-			Side: q:?Q?
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "nil"],
-		),
-		Shape(
-			title: "receiver beneath the type as well",
-			types: """
-			Root!: vault:Vault side:Side
-			Vault: q lamp:Lamp
-			Lamp: q:?Q?
-			Side: q:?Q?
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 	]
 

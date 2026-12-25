@@ -638,6 +638,7 @@ extension ScopeGenerator {
 		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
 		let unavailableProperties = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil)
+			.union(context.typeBodies == nil ? [] : signature.propertiesWithoutOverride(amongUnavailable: root.rootLevelNodes))
 		// A public mock's plan, from the names its level binds its children under, as the walk of a tree plans it
 		// (`lowerMockRootWithTree(of:context:worldRoot:)`), and the names its records read of it. Its root is named from its
 		// world built whole (`UnbuiltMockRoot.leavingTreeUnbuilt`), so no clean world lays it out.
@@ -680,18 +681,20 @@ extension ScopeGenerator {
 	@inline(never)
 	private static func statementsWithoutRecords(of instantiable: Instantiable, isNamed: Bool, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMock: PublicMockRootNames?, ownHome: MockHomes.OneCall?, homeWorld: MockWorldsSharing.OwnHomeCallWorld?, typeBodies: MockTypeBodies?) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?)? {
 		if let typeBodies, let fromTypeBodies = try MockLowering.typeBodyStatements(of: instantiable, from: typeBodies, bindings: rootBindings(levelNames), publicMock: publicMock) {
-			return (fromTypeBodies.statements, fromTypeBodies.fulfillers)
+			(fromTypeBodies.statements, fromTypeBodies.fulfillers)
+		} else if !isNamed, let ownHome, let homeWorld {
+			MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: rootBindings(levelNames), homeWorld: homeWorld).map { ($0, nil) }
+		} else {
+			// A root with no names is laid out only as one call of its own type's home, read with no world, or not at all. No
+			// test reaches the "not at all": a root has no names only where its world is left out of the rows, which needs its
+			// own home, and a world left out whose home the pass of rows does not spell is the layout oracle's difference
+			// (`MockWorldsLayout.swift:82`, `layoutReport(isDeclaredInModule:homes:)`: "left out with no home the pass of rows
+			// spells"); every left-out root the layout tests build, `SafeDIToolMockWorldsLayoutTests`'
+			// `mock_leavesWorldOutOfRows_whenRootIsOneCallOfOwnHome` among them, has its home spelled. So a
+			// `nil` flows on as it is, and a root it leaves so is built from its tree
+			// (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
+			nil
 		}
-		// A root with no names is laid out only as one call of its own type's home, read with no world, or not at all. No
-		// test reaches the "not at all": a root has no names only where its world is left out of the rows, which needs its
-		// own home, and a world left out whose home the pass of rows does not spell is the layout oracle's difference
-		// (`MockWorldsLayout.swift:82`, `layoutReport(isDeclaredInModule:homes:)`: "left out with no home the pass of rows
-		// spells"); every left-out root the layout tests build, `SafeDIToolMockWorldsLayoutTests`'
-		// `mock_leavesWorldOutOfRows_whenRootIsOneCallOfOwnHome` among them, has its home spelled. So a
-		// `nil` flows on as it is, and a root it leaves so is built from its tree
-		// (`DependencyTreeGenerator.lowering(of:of:names:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
-		guard !isNamed, let ownHome, let homeWorld else { return nil }
-		return MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: rootBindings(levelNames), homeWorld: homeWorld).map { ($0, nil) }
 	}
 
 	/// The one call of its own type's home that the mock of `instantiable` is, or `nil` where it is none. Kept out of
