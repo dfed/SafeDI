@@ -191,9 +191,15 @@ struct TypeFactsReceives: Sendable {
 	/// At a mock root's level, what the root receives only at places that a declaration of the label in another form or a
 	/// pin leaves `nil`, unwrapped, in increasing ID order: the mock offers it, as 2.4.6 does, and nothing reads it.
 	var offeredUnread = [Int32]()
-	/// Those of `offeredUnread` whose label's builder in the mock builds a type that two or more types beneath the mock hold
-	/// as a value.
-	var offeredUnreadOfTypeHeldTwice = [Int32]()
+	/// Those of `offeredUnread` for whose label the mock binds a builder that a loop stands beside
+	/// (`offersUnreadBesideLoop(ofLabelOf:isOnLoop:mockReachesLoop:)`).
+	var offeredUnreadBesideLoop = [Int32]()
+
+	/// Whether a mock that binds `builder` offers a value of its label that nothing reads, as 2.4.6 does: a `Sendable` builder
+	/// where the mock's tree holds any loop, another where the type it builds is on a loop.
+	static func offersUnreadBesideLoop(ofLabelOf builder: Property, isOnLoop: Bool, mockReachesLoop: Bool) -> Bool {
+		builder.propertyType.isSendable ? mockReachesLoop : isOnLoop
+	}
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without
