@@ -700,6 +700,109 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	/// `Lobby`’s public mock builds `Room`, whose `Rack` holds a place that `Cover` fills with a type that builds `Room` again.
+	/// `Room` also holds a place no module fills, so `Cover`’s public mock takes a builder, which cannot be read while a
+	/// fill builds again what the called mock is building. The error is about the fill.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillError_whenPublicMocksFillBuildsAgainTypeBesideAnUnfilledPlace() async {
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "app", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Page {}
+			public protocol Shelf {}
+			public protocol Binding {}
+			public final class AnyShelf: Shelf {
+			    public init(_ value: any Shelf) {
+			        self.value = value
+			    }
+			    public let value: any Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self], generateMock: true)
+			public final class Rack: Instantiable, Shelf {
+			    public init(pageBuilder: ErasedInstantiator<(), any Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Cover") let pageBuilder: ErasedInstantiator<(), any Page>
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .internal)
+			public final class Room: Instantiable {
+			    public init(binderBuilder: ErasedInstantiator<(), any Binding>, near: AnyShelf, far: LazilyInstantiated<AnyShelf>) {
+			        self.binderBuilder = binderBuilder
+			        self.near = near
+			        self.far = far
+			    }
+			    @Instantiated(fulfilledByType: "Binder") let binderBuilder: ErasedInstantiator<(), any Binding>
+			    @Instantiated(fulfilledByType: "Rack", erasedToConcreteExistential: true) let near: AnyShelf
+			    @Instantiated(fulfilledByType: "Rack", erasedToConcreteExistential: true) let far: LazilyInstantiated<AnyShelf>
+			}
+
+			@Instantiable
+			public final class Lamp: Instantiable {
+			    package init() {}
+			}
+			"""]),
+			ModuleFixture(name: "Hall", packageName: "app", swiftFileContentByFilePath: ["Hall.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Lobby: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>, lobbyBuilder: SendableInstantiator<Lobby>, lamp: Lamp) {
+			        self.roomBuilder = roomBuilder
+			        self.lobbyBuilder = lobbyBuilder
+			        self.lamp = lamp
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			    @Received let lobbyBuilder: SendableInstantiator<Lobby>
+			    @Instantiated let lamp: Lamp
+			}
+			"""], dependencies: ["Library"]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Hall
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public final class Desk: Instantiable, Sendable {
+			    public init(rackBuilder: SendableInstantiator<Rack>, roomBuilder: SendableInstantiator<Room>, lobbyBuilder: SendableInstantiator<Lobby>) {
+			        self.rackBuilder = rackBuilder
+			        self.roomBuilder = roomBuilder
+			        self.lobbyBuilder = lobbyBuilder
+			    }
+			    @Instantiated let rackBuilder: SendableInstantiator<Rack>
+			    @Instantiated let roomBuilder: SendableInstantiator<Room>
+			    @Received let lobbyBuilder: SendableInstantiator<Lobby>
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Cover: Instantiable, Page {
+			    public init(deskBuilder: Instantiator<Desk>, lobbyBuilder: SendableInstantiator<Lobby>) {
+			        self.deskBuilder = deskBuilder
+			        self.lobbyBuilder = lobbyBuilder
+			    }
+			    @Instantiated let deskBuilder: Instantiator<Desk>
+			    @Instantiated let lobbyBuilder: SendableInstantiator<Lobby>
+			}
+			"""], dependencies: ["Hall", "Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):24:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageSendableBuilder`) in `Lobby`’s dependency tree: `Cover`, which fills it, instantiates `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> lobbyBuilder -> Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> lobbyBuilder). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `Lobby` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Cover` builds `Lobby` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`, or declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Hall"]!["Hall.swift"]):12:5: note: `Lobby` instantiates `lobbyBuilder: SendableInstantiator<Lobby>` here.
+			\(fixtures["Library"]!["Library.swift"]):29:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `near: AnyShelf`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> near). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `near` on `Room` another label, so the cycle closes at `pageBuilder` itself.
+			\(fixtures["Library"]!["Library.swift"]):29:5: note: `Room` instantiates `near: AnyShelf` here.
+			\(fixtures["Library"]!["Library.swift"]):30:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `far: LazilyInstantiated<AnyShelf>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> far -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> far). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `far` on `Room` another label, so the cycle closes at `pageBuilder` itself.
+			\(fixtures["Library"]!["Library.swift"]):30:5: note: `Room` instantiates `far: LazilyInstantiated<AnyShelf>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachRouteItsNearestToken_whenOneCaseOfCalledMockStandsForTwoPlacesOneRouteOfWhichHoldsValue() async throws {
