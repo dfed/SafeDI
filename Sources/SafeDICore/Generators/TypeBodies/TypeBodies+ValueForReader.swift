@@ -94,13 +94,13 @@ extension TypeBodies {
 	/// A read past a type that instantiates the value only if available, where nothing builds it, finds an override of `mock()`
 	/// and what the mock makes. An argument of `mock()` stays above that type, as in an app, where the type’s own `nil` hides it.
 	///
-	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and nothing
-	/// in a public mock: what its caller passes stands for what an app has above the mocked type, and is no override. A type
+	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and
+	/// nothing in a public mock where the type that reads it hides it (`TypeBody.ReadValue.isHiddenFromReader`). A type
 	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
 	/// label from above in another form, which such a declaration would hide, and SafeDI reports that before it writes code.
 	func valuesInOrder(_ bindings: [Binding], for value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
 		guard !value.isGivenOnlyByOverride else {
-			return body.isRoot && !body.isPublicMock ? bindings.filter {
+			return body.isRoot && !(body.isPublicMock && value.isHiddenFromReader) ? bindings.filter {
 				switch origin(of: $0, in: body) {
 				case .overrideOfOnlyIfAvailable: true
 				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
@@ -424,7 +424,7 @@ extension TypeBodies {
 	/// value’s type is `Sendable`, and elsewhere a mock whose value isn’t compiles without the capture.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
-	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool)] {
+	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool, isHiddenFromReader: Bool)] {
 		let body = bodies[index]
 		let dependencies = body.scope.instantiable.dependencies
 		let neededByType = neededFromAbove(by: body)
@@ -436,19 +436,20 @@ extension TypeBodies {
 			let isBuiltBySendableBuilder = body.items[Int(called.spot)].property.propertyType.isSendable
 			let optionalRows = optionalRowsByBody[Int(called.body)]
 			GenerationWork.record(optionalRows.count, by: .answeringReadsFromAbove)
-			return optionalRows.compactMap { optionalRow -> (call: Int, row: Int, above: Int32, isHanded: Bool)? in
+			return optionalRows.compactMap { optionalRow -> (call: Int, row: Int, above: Int32, isHanded: Bool, isHiddenFromReader: Bool)? in
 				let row = optionalRow.row
 				let held = values[Int(bodies[Int(called.body)].rows[row].value)]
 				guard case let .row(above) = called.answers[row],
 				      !held.isGivenOnlyByOverride, !held.passesUnprovided,
-				      !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)]),
-				      isLeftToOverride(called, row: row, isHiddenByCalledBody: optionalRow.isHidden, by: body) || isHandedInLoop && Self.isHidden(held, by: neededByType)
+				      !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)])
 				else { return nil }
+				let isHiddenFromReader = isLeftToOverride(called, row: row, isHiddenByCalledBody: optionalRow.isHidden, by: body)
+				guard isHiddenFromReader || isHandedInLoop && Self.isHidden(held, by: neededByType) else { return nil }
 				let calledRow = RowOfBody(body: Int(called.body), row: row)
 				let isCaptured = !held.property.propertyType.isSendable
 					&& (body.isSendable || isBuiltBySendableBuilder || rowsCapturedByBuilders.contains(calledRow))
 				let isHanded = !isCaptured || isHandedInLoop && rowsRead.contains(calledRow) && (labelsNotHanded?.contains(held.property.label) == false || rowsHandedThroughEntries.contains(calledRow))
-				return (call, row, above, isHanded)
+				return (call, row, above, isHanded, isHiddenFromReader)
 			}
 		}
 	}

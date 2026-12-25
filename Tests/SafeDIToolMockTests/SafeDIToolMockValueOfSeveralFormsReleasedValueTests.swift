@@ -846,6 +846,45 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Other` closes a loop and needs the label as a builder, so an app gives the reader beneath `Middle` `nil`. No type beneath
+	/// the reader itself needs the builder, so a public mock hands the reader the `Mark` it takes in every round, as published
+	/// SafeDI 2.4.6.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLaterRoundsValuePublicMockTakes_whenTypeInLoopNeedsLabelAsBuilder(reversesProperties: Bool, isRenamed: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: [
+					("@Instantiated", "middle", "Middle"),
+				]),
+				FixtureType("Middle", properties: [
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "other", "Other"),
+				]),
+				FixtureType("Reader", properties: [
+					isRenamed
+						? ("@Received(fulfilledByDependencyNamed: \"mark\", ofType: Mark.self, onlyIfAvailable: true)", "own", "Mark?")
+						: ("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+				FixtureType("Other", properties: [
+					("@Received", "mark", "SendableInstantiator<Mark>"),
+					("@Instantiated", "screenBuilder", "SendableInstantiator<Screen>"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			let mark = Mark()
+			let screen = Screen.mock(mark_Mark: mark)
+			let nextScreen = screen.middle.other.screenBuilder.instantiate()
+			let lastScreen = nextScreen.middle.other.screenBuilder.instantiate()
+			print([screen, nextScreen, lastScreen].map { $0.middle.reader.\(isRenamed ? "own" : "mark") === mark })
+			""",
+			printed: "[true, true, true]",
+		)
+	}
+
 	/// The same, but `Alarm` stands beside the folder, which then needs nothing in another form and gets the `Mark`.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
