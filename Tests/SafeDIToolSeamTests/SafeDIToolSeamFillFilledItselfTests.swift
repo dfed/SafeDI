@@ -121,6 +121,27 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		        let outer: Outer = __safeDI_outer(up: __safeDI_placeOptionalBuilder.outer_firstBuilder(SafeDIScope_PlaceOptional.outer_firstBuilder_Values()))
 		        self.init(outer: outer)
 		    }
+
+		    /// For code you write that gives no `placeOptionalBuilder`: every place that it builds is `nil`.
+		    /// To give it, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`, and call the initializer that takes it.
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Caller.SafeDIScope_PlaceOptional.__safeDI_Builder<__safeDI_Built> {
+		            .init(outer_firstBuilder: { _ in __safeDI_noScope_Outer_SafeDICarrierScope_First({ __safeDI_noScope_Caller_SafeDIScope_PlaceOptional_FirstFill_Scope(__safeDI_builder) }) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Outer_SafeDICarrierScope_First<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_FirstCarrier<__safeDI_Built> {
+		            .init(first: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional_FirstFill_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Caller.SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built> {
+		            .init(first_secondBuilder: { _ in __safeDI_noScope_FirstFill_SafeDICarrierScope_Second({ __safeDI_noScope_SecondFill_SafeDICarrierScope_PlaceOptional(__safeDI_builder) }) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_FirstFill_SafeDICarrierScope_Second<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> FirstFill.__safeDI_SecondCarrier<__safeDI_Built> {
+		            .init(second: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_SecondFill_SafeDICarrierScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built> {
+		            .init(place: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_placeOptionalBuilder: __safeDI_noScope_Caller_SafeDIScope_PlaceOptional({ nil }))
+		    }
 		}
 
 		extension Caller {
@@ -129,15 +150,29 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		""")
 	}
 
+	/// SafeDI 2.4.6 never asked the app for a place inside a fill’s own fill, and gave it `nil`. Where the app’s type for the
+	/// place reads what nothing hands it, a place built only if available is still `nil`, and a required one an error, as below.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceNil_whenValueOfTheOuterFillIsReadBehindSendableInnerBuilder(reversed: Bool) async throws {
+		try await assertPlaceIsLeftNil(in: Self.valueBehindSendableInnerBuilder(isRequired: false), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceNil_whenInnerFillDoesNotReceiveWhatTheOuterFillHolds(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool) async throws {
+		try await assertPlaceIsLeftNil(in: Self.stampTheInnerFillDoesNotReceive(isReceivedFromCaller: isReceivedFromCaller, isReadOnlyIfAvailable: isReadOnlyIfAvailable, isRequired: false), reversed: false)
+	}
+
 	/// The caller’s code would have to capture the value in the `@Sendable` function that builds the inner fill, in every app,
 	/// also where nothing reads it. So the app is told how to have the value handed on, as where one library builds both types.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsDeclarationBoundOnPath_whenValueOfTheOuterFillIsReadBehindSendableInnerBuilder() async {
-		let app = Self.app("", outer: [Self.builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [Self.forwardedValue, Self.builder("second", of: "SecondFill", as: "Second", isSendable: true)], live: [Self.receivedValue])
+		let app = Self.valueBehindSendableInnerBuilder(isRequired: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds on the path where `Caller` calls `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: (any Place)?` (`place` of `placeOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds above `Caller`’s call of `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
 			\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill` declares `value: Value` here.
 			"""
 		}) {
@@ -150,20 +185,14 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsDeclarationBoundOnPath_whenInnerFillDoesNotReceiveWhatTheOuterFillHolds(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool) async {
-		let app = Self.app(
-			"",
-			caller: (isReceivedFromCaller ? ["@Instantiated public let stamp: Stamp"] : []) + ["@Instantiated public let outer: Outer"],
-			outer: [Self.builder("first", of: "FirstFill", as: "First")],
-			firstFill: [isReceivedFromCaller ? "@Received public let stamp: Stamp" : "@Instantiated public let stamp: Stamp", Self.builder("second", of: "SecondFill", as: "Second")],
-			live: [isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let stamp: Stamp?" : "@Received public let stamp: Stamp"],
-		)
+		let app = Self.stampTheInnerFillDoesNotReceive(isReceivedFromCaller: isReceivedFromCaller, isReadOnlyIfAvailable: isReadOnlyIfAvailable, isRequired: true)
 		let receive = isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let stamp: Stamp?" : "@Received let stamp: Stamp"
-		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds on the path where `Caller` calls `SecondFill`"
+		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds above `Caller`’s call of `SecondFill`"
 		let notHandedOn = isReceivedFromCaller ? "`Caller`’s values" : "that value"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let declaration = isReceivedFromCaller ? "\(fixtures["Upper"]!["Upper.swift"]):12:5: note: `Caller`" : "\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill`"
 			return """
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `stamp: Stamp\(isReadOnlyIfAvailable ? "?" : "")`, which \(holder), but `Caller` passes the builder for `SecondFill`’s `place: (any Place)?` (`place` of `placeOptionalBuilder`) on from its own caller, which cannot hand it \(notHandedOn). Declare `\(receive)` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `stamp: Stamp\(isReadOnlyIfAvailable ? "?" : "")`, which \(holder), but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it \(notHandedOn). Declare `\(receive)` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
 			\(declaration) declares `stamp: Stamp` here.
 			"""
 		}) {
@@ -192,8 +221,9 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			try moduleInfoBytes.append(#require(FileManager.default.contents(atPath: moduleInfoPath)).count)
 			work.append(whole.work.merging(beneath.work, uniquingKeysWith: -))
 		}
-		// Each fill adds a level with one member, and the function that builds it with the one that makes its builders.
-		#expect(functions == [18, 34, 66])
+		// Each fill adds a level with one member, the function that builds it with the one that makes its builders, and the two
+		// that give its level `nil` in the initializer kept for code people wrote.
+		#expect(functions == [37, 69, 133])
 		#expect(Self.growsNoFasterThanTheChain(codeBytes))
 		#expect(Self.growsNoFasterThanTheChain(moduleInfoBytes))
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
@@ -374,6 +404,40 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			type("Root", ["@Instantiated public let caller: Caller"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(isRoot: true)\n"),
 		]
 		return LibraryOwnTreeApp(name: name, text: modules.joined(separator: "\n\n"), openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil, openedValues: "{ () -> [(any Place)?] in\n\(opened)\n}()")
+	}
+
+	/// The innermost value reads what the outer fill is forwarded, which the `Sendable` builder of the inner fill can’t capture.
+	private static func valueBehindSendableInnerBuilder(isRequired: Bool) -> LibraryOwnTreeApp {
+		app(
+			"value-behind-sendable-inner-builder",
+			outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")],
+			firstFill: [forwardedValue, builder("second", of: "SecondFill", as: "Second", isSendable: true)],
+			live: [receivedValue],
+			isRequired: isRequired,
+			opened: "return [((Root().caller.outer.first.instantiate(Value(1)) as! FirstFill).second.instantiate() as! SecondFill).place]",
+		)
+	}
+
+	/// The outer fill builds the stamp, or receives it from the caller, and the innermost value reads it, but the inner fill
+	/// doesn’t receive it.
+	private static func stampTheInnerFillDoesNotReceive(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool, isRequired: Bool) -> LibraryOwnTreeApp {
+		app(
+			"stamp-the-inner-fill-does-not-receive",
+			caller: (isReceivedFromCaller ? ["@Instantiated public let stamp: Stamp"] : []) + ["@Instantiated public let outer: Outer"],
+			outer: [builder("first", of: "FirstFill", as: "First")],
+			firstFill: [isReceivedFromCaller ? "@Received public let stamp: Stamp" : "@Instantiated public let stamp: Stamp", builder("second", of: "SecondFill", as: "Second")],
+			live: [isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let stamp: Stamp?" : "@Received public let stamp: Stamp"],
+			isRequired: isRequired,
+			opened: "return [((Root().caller.outer.first.instantiate() as! FirstFill).second.instantiate() as! SecondFill).place]",
+		)
+	}
+
+	/// Compares the app with the same types in one module, which build the place.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func assertPlaceIsLeftNil(in app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[true]", splitProbe: "(\(app.probe)).map { $0 == nil }", filesToDelete: &files)
 	}
 
 	/// Two fills that are each forwarded so many values, of which the place inside both reads the first and the last of each.

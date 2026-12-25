@@ -2878,7 +2878,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	private static func mirrorSource(of typeName: String, in fixture: GraphFuzzerFixture, forwarding requiredParameters: [GraphFuzzerMirrorProperty] = []) throws -> String {
-		try mirror(of: typeName, in: fixture, forwarding: requiredParameters).source(conformance: "", stamp: nil)
+		try mirror(of: typeName, in: fixture, forwarding: requiredParameters).source(conformance: "")
 	}
 
 	/// The runs of `fixture` with its value-oracle run, in both of which the generated mock of `mockedTypeName` is edited

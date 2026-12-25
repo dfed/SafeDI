@@ -800,7 +800,9 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 	mutating func mock_typesBuilderWithMockAttributes_whenMainActorTypeWithoutMockAttributesReceivesType(swiftLanguageMode: String) async throws {
 		// `Host` is isolated to the main actor by its declaration, which SafeDI does not read, and spells no
 		// `mockAttributes`. Its mock builds the `Leaf` it receives, which nothing provides, so it calls the main-actor
-		// builder in that isolation, and the preview's closure compiles only where the builder is isolated.
+		// builder in that isolation. `hostOverrides()` is on no actor, so its closure has only the isolation the builder's
+		// type gives it, and its call of `Leaf`'s main-actor `mock()` compiles only where the builder is isolated. A closure
+		// in a main-actor function would take that function's isolation, whatever the builder's type.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -823,9 +825,13 @@ struct SafeDIToolMockBuilderIsolationTests: ~Copyable {
 				""",
 				"""
 				#if DEBUG
+				func hostOverrides() -> Host.SafeDIOverrides {
+				    .init(leaf: { .mock() })
+				}
+
 				@MainActor
 				func hostPreview() -> Host {
-				    Host.mock(safeDIOverrides: .init(leaf: { .mock() }))
+				    Host.mock(safeDIOverrides: hostOverrides())
 				}
 				#endif
 				""",

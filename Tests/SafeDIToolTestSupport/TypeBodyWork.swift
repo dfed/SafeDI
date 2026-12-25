@@ -45,7 +45,7 @@ enum TypeBodyWork {
 	/// The steps that every fixture with a value received from above takes.
 	static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .findingWrappersAndSendableBuilders, .settlingReadsOfRoot]
 
-	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
+	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot, .writingFunctionLines]
 
 	/// What generating the types `fixture` gives for each of `sizes` costs, in the module `moduleName`, which a library type with
 	/// open places needs.

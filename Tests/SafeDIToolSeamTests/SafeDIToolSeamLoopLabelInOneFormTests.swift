@@ -120,6 +120,57 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// A root builds `Hub` and `Upper`, whose library keeps a type of its own above `Hub`. No loop builds that type again, so
+	/// its name, that of a type the loop takes the label into or another, doesn't decide whether the two calls share the
+	/// functions of `Hub`'s levels.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenLibraryKeepsTypeOfTheNameOfOneTheLoopBuildsAgain(isReversed: Bool) async throws {
+		var files = [String]()
+		for keptName in ["A", "Shelf"] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.featureKeepingItsLoop(isReversed: isReversed),
+				Self.module("Outer", [
+					Self.keptType(keptName, ["@Instantiated let hub: Hub"]),
+					Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(keptName)"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: ["Feature"]),
+				Self.app(
+					root: ["@Instantiated let tag: Tag", "@Instantiated let hub: Hub", "@Instantiated let upper: Upper", "@Instantiated let panel: Panel"],
+					fill: [App.Read.instance.declaration],
+					types: [
+						Self.type("Panel", ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let page: Page"]),
+						Self.type("Page", [App.Read.wrapper.declaration]),
+					],
+					isReversed: isReversed,
+					importing: ["Feature", "Outer"],
+				),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.append(file.replacing(#/_[0-9A-F]{16}(?![0-9A-Za-z])/#, with: "").replacing("Shelf", with: "A"))
+		}
+		#expect(files[0] == files[1])
+	}
+
+	/// The first reader of the label is the same for all six functions, so every error stands at one place in the source, and
+	/// their texts order them.
+	@Test
+	mutating func generate_throwsUnpassableCycleLabelsInTheOrderOfTheirTexts_whenSixLoopsShareOneReader() async {
+		let indices = 0..<6
+		let modules = [
+			Self.featureOfTypesSharingReader(indices.map { index in
+				("Page\(index)", ["@Instantiated public let tagged\(5 - index)Builder: SendableInstantiator<Tagged\(5 - index)>"])
+			}, declaringTagAgain: indices.map { index in
+				("Tagged\(index)", ["@Instantiated public let page\(5 - index)Builder: SendableInstantiator<Page\(5 - index)>"])
+			}),
+			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			indices.map { Self.diagnostic(page: "Page\($0)", tagged: "Tagged\(5 - $0)", fixtures: fixtures) }.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The library keeps the types of its loop to itself, and the app declares a type of the name of one of them. The app's
 	/// run spells the library's type of that name with its module's.
 	@Test(arguments: ["A", "B", "Reader"])
@@ -161,6 +212,26 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// Each library above `Hub` keeps a type of the name of one that `Hub`'s loop hands the label, so each adds a parameter of
+	/// its own to the function that all their calls share. One more library costs the same whatever the count of the others.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_addsToTheSharedFunctionWhatEachCallAdds_whenEveryLibraryAboveKeepsTypeOfTheNameOfOneInTheLoop() async {
+		var steps = [Int]()
+		for libraries in [5, 10, 20] {
+			let names = (0..<libraries).map { "Shell\($0)" }
+			await steps.append(stepsAnsweringReads(of: [Self.featureKeepingItsLoop(isReversed: false)] + names.enumerated().map { index, name in
+				Self.module(name, [
+					Self.keptType("A", ["@Instantiated let hub: Hub"]),
+					Self.type("Upper\(index)", isSeam: true, ["@Instantiated let kept: A"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: ["Feature"])
+			} + [
+				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>"] + names.indices.map { "@Instantiated let upper\($0): Upper\($0)" }, fill: [App.Read.wrapper.declaration], importing: ["Feature"] + names),
+			], countedAs: .comparingLibraryLevels))
+		}
+		#expect(steps == [234, 474, 954])
 	}
 
 	/// The library also builds the type that holds the place outside the loop, so its file lists the place by that way or by
@@ -381,6 +452,27 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 			type("B", ["@Instantiated public let tag: \(tagOfB)", "@Instantiated public let aBuilder: SendableInstantiator<A>"], isReversed: isReversed),
 			type("Hub", isSeam: true, hub + ["@Instantiated public let aBuilder: SendableInstantiator<A>"], isReversed: isReversed),
 		] + types)
+	}
+
+	/// A library whose `Hub` builds each of `pages`, which hold the place and receive the instance, and whose `taggedTypes`
+	/// declare the label again as a lazy wrapper.
+	private static func featureOfTypesSharingReader(_ pages: [(name: String, declarations: [String])], declaringTagAgain taggedTypes: [(name: String, declarations: [String])]) -> ModuleFixture {
+		module("Feature", [
+			"public protocol Api: AnyObject, Sendable {}",
+			type("Tag"),
+			type("Reader", [App.Read.instance.declaration]),
+			type("Hub", isSeam: true, pages.indices.map { "@Instantiated public let page\($0)Builder: SendableInstantiator<Page\($0)>" }),
+		]
+			+ pages.map { type($0.name, ["@Instantiated public let api: any Api", "@Instantiated public let reader: Reader"] + $0.declarations) }
+			+ taggedTypes.map { type($0.name, ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>"] + $0.declarations) })
+	}
+
+	/// The error for the function that builds `page`, whose loop declares the label again in `tagged`.
+	private static func diagnostic(page: String, tagged: String, fixtures: [String: FixturePaths]) -> String {
+		"""
+		\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: \(page) -> LiveApi. A dependency cycle builds `\(page)` again beneath `\(tagged)`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `\(page)` one value of `tag`. `\(page)` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+		\(fixtures["Feature"]!["\(tagged).swift"]):8:5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+		"""
 	}
 
 	/// The library with a loop of types that only it names.

@@ -37,7 +37,7 @@ struct SafeDIToolReadsFromAboveValueTests {
 		guard compileVerificationIsEnabled else { return }
 		let outcomes = try #require(try await readsFromAboveOutcomes.value)
 		let outcome = try #require(outcomes[shape.tree.name])
-		#expect(outcome == nil, "\(outcome ?? "")")
+		#expect(outcome == .holdsTheSameInstances)
 	}
 
 	@Test(arguments: [false, true])
@@ -111,51 +111,11 @@ struct SafeDIToolReadsFromAboveValueTests {
 	}
 }
 
-/// What is wrong with each app by name, or `nil` where every place holds what it does in the tree written out.
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private let readsFromAboveOutcomes = SharedTestWork { () async throws -> [String: String?]? in
-	var filesToDelete = [URL]()
-	defer {
-		for fileToDelete in filesToDelete {
-			try? FileManager.default.removeItem(at: fileToDelete)
-		}
-	}
-	var outcomes = [String: String?]()
-	var graphs = [DifferentialValueGraph]()
-	for shape in ReadsFromAboveShape.inBothOrders {
-		let tree = shape.tree
-		do {
-			let output = try await executeSafeDIToolTest(
-				swiftFileContent: [tree.fixture],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				// The comparison below compiles the generated code with the fixture.
-				skipCompileVerification: true,
-			)
-			graphs.append(DifferentialValueGraph(
-				name: tree.name,
-				path: DifferentialValuePath(
-					fixtureFiles: ["\(tree.name)Fixture.swift": tree.fixture, "\(tree.name)HandBuilt.swift": tree.handBuiltTree],
-					generatedFiles: output.generatedFiles ?? [:],
-					swiftLanguageMode: shape.swiftLanguageMode,
-				),
-				probePairs: [DifferentialValueProbePair(
-					name: tree.name,
-					featureExpression: tree.walk("\(tree.declarations[0].name)()"),
-					knownRightExpression: tree.walk(tree.expectedRoot),
-				)],
-			))
-		} catch {
-			outcomes[tree.name] = .some("\(error)")
-		}
-	}
-	guard let comparisons = try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete) else { return nil }
-	for (graph, comparison) in zip(graphs, comparisons) {
-		outcomes[graph.name] = switch comparison.result {
-		case let .success(result): .some(result.differences.isEmpty ? nil : result.report)
-		case let .failure(error): .some("\(error)")
-		}
-	}
-	return outcomes
+/// How each app fares by name, judged against the tree written out.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private let readsFromAboveOutcomes = SharedTestWork { () async throws -> [String: UnrolledProductionTree.Outcome]? in
+	let shapes = ReadsFromAboveShape.inBothOrders
+	guard let outcomes = try await UnrolledProductionTree.outcomes(of: shapes.map { ($0.tree, $0.swiftLanguageMode) }) else { return nil }
+	return Dictionary(uniqueKeysWithValues: zip(shapes.map(\.tree.name), outcomes))
 }
 
 struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
@@ -236,6 +196,13 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		Values
 		Forwarded = - values: Values
 		Instance = - forwarded: Forwarded
+		"""),
+		// The wrapper is read where only the instance is declared: `nil`, so `Other` waits for no `x` and the two are made as declared.
+		ReadsFromAboveShape("WrapperBesideInstance", """
+		Root = + x: X; + other: Other
+		Other = + reader: Reader
+		Reader = -? x: LazilyInstantiated<X>
+		X
 		"""),
 		// A plain wrapper read where only a `Sendable` one is declared above, and a plain one beside: `nil`.
 		ReadsFromAboveShape("OtherWrapperBeside", """
@@ -346,6 +313,8 @@ struct ReadsFromAboveShape: Sendable, CustomTestStringConvertible {
 		loops("TwoTypes", b: "-? x: X", c: "-? x: Y", s: "+ x: Y"),
 		// The root declares `x: Y` too, which the first round's `C` gets.
 		loops("TwoTypesBeneathOne", root: "+ x: Y; ", b: "-? x: X", c: "-? x: Y", s: "+ x: Y"),
+		// A type and the protocol it fulfills: every `B` gets the value `S` declares under the protocol, and every `C` gets `nil`.
+		loops("ProtocolAndType", b: "-? x: any Shape = X", c: "-? x: X", s: "+ x: any Shape = X"),
 		// An instance and a builder of its type.
 		loops("InstanceAndBuilder", b: "-? x: X", c: "-? x: Instantiator<X>", s: "+ x: X"),
 		// A wrapper under a name of the receive's own, and its instance: nothing provides either in the first round.

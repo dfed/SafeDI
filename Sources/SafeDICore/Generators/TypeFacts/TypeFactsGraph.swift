@@ -3497,6 +3497,9 @@ struct TypeFactsGraph: Sendable {
 			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
 		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
+		// One node above the roots, last, which leads to each: a node none but itself dominates is beneath it.
+		let aboveRoots = nodes.count
+		let dominatorTree = DominatorTree(immediateDominators: dominators.enumerated().map { $1 == $0 ? aboveRoots : $1 } + [aboveRoots], root: aboveRoots)
 		/// A type as one tree builds it.
 		struct TypeInTree: Hashable {
 			let tree: Int32
@@ -3505,9 +3508,6 @@ struct TypeFactsGraph: Sendable {
 		func typeInTree(builtBy node: Int) -> TypeInTree {
 			TypeInTree(tree: nodes[node].key.tree, type: builtTypes[node])
 		}
-		/// The dominators as a tree with one node above the graph's roots, the last: the nodes no node of the graph dominates
-		/// but themselves are beneath it.
-		let dominatorTree = DominatorTree(immediateDominators: dominators.enumerated().map { $1 == $0 ? nodes.count : $1 } + [nodes.count], root: nodes.count)
 		// The same with a lazily instantiated property and the constant it stands for as one node: a cycle entered as one
 		// closes at the other.
 		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, builtType: typeInTree(builtBy:))
@@ -3517,9 +3517,8 @@ struct TypeFactsGraph: Sendable {
 				successorsByValue[declarationsByValue[source]].append(declarationsByValue[Int(graph.edgeTargets[edge])])
 			}
 		}
-		// One node above the roots, last, which leads to each.
 		successorsByValue.append(graph.rootNodes.map { declarationsByValue[$0] })
-		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: nodes.count, successors: successorsByValue), root: nodes.count)
+		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
 		for source in nodes.indices where dominators[source] >= 0 {
@@ -3545,13 +3544,13 @@ struct TypeFactsGraph: Sendable {
 		let buildsOnEveryWay = hasCycle ? BuildsOnEveryWayToPlaces(sources: leftPredecessors) { node in
 			nodes[node].key.leaf == .hole ? nil : TypeProperty(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
 		} : nil
-		var starts = [TypeProperty: SiblingOrder.Start]()
+		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
 				let start: SiblingOrder.Start = buildsOnEveryWay?.everyWay(from: target, passes: source) == true ? .afterSiblings : .last
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
-				starts[key] = max(start, starts[key] ?? start)
+				starts.setValue(max(start, starts[key] ?? start), for: key)
 			}
 		}
 		let holdsSeveralRootsInOneTree = graph.rootNodes.count > 1 && graph.rootNodes.allSatisfy { nodes[$0].key.tree == nodes[0].key.tree }

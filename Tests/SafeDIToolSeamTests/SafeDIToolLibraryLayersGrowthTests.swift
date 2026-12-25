@@ -69,7 +69,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			try await sizes.append(outputSize(of: library.module(layers: layers)).moduleInfoBytes)
 		}
 		let growsByAsMuch = (sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0])
-		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
+		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7).") {
 			#expect(growsByAsMuch)
 		}
 		#expect(Double(sizes[2] - sizes[1]) <= library.mostGrowthForTwoFurtherLayers * Double(sizes[1] - sizes[0]))
@@ -109,8 +109,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
 		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
-		// screen. The library lists it once, with one way more that ends at it. The app asks for the ways of the place twice,
-		// and makes that one way each time, which tells of every screen but one that its declaration isn’t carried.
+		// screen, and each screen’s title is bound on some of those ways alone. The library lists the place once, with
+		// one way more that tells of a title. The app asks for the ways of the place, which looks at each screen’s label a
+		// fixed number of times.
 		var work = [Int]()
 		var listedPlaces = [Int]()
 		for screens in 4...6 {
@@ -119,8 +120,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 				name: "Feature",
 				packageName: "Shop",
 				swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen0Builder: Instantiator<Screen0>"])] + names.enumerated().map { index, name in
-					seamFixtureType(named: name, isFinalClass: true, declarations: (index == screens - 1 ? ["@Instantiated let place: any Place"] : []) + (0..<screens).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
-				},
+					seamFixtureType(named: name, isFinalClass: true, declarations: (index == screens - 1 ? ["@Instantiated let place: any Place"] : []) + (0..<screens).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" } + ["@Instantiated let title\(index): Title"])
+				} + [seamFixtureType(named: "Title", isFinalClass: true, declarations: [])],
 			)
 			let app = ModuleFixture(
 				name: "App",
@@ -139,7 +140,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [1, 1, 1])
-		#expect(work == [8, 10, 12])
+		#expect(work == [22, 28, 34])
 	}
 
 	@Test

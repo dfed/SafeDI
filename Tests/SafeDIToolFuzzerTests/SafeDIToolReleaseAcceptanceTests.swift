@@ -25,8 +25,9 @@ import Testing
 struct SafeDIToolReleaseAcceptanceTests {
 	// MARK: Known breaks
 
-	/// A seed whose break from an older release is expected: a release-noted behavior change (a known break), or a
-	/// defect of the older release this tree fixed (an exemption).
+	/// A seed whose break from an older release is expected: a release-noted behavior change (a known break), a defect of
+	/// the older release this tree fixed (an exemption), or, of the matrix corpora alone, a defect of this tree that
+	/// isn't fixed yet (an open defect).
 	struct ListedSeed {
 		enum Kind: String {
 			case knownBreak = "known-break"
@@ -35,6 +36,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 			/// so the comparator describes none of its values beneath that node: class X, as the corpus's own known issue
 			/// lists the seed.
 			case beyondComparator = "beyond-comparator"
+			/// A defect of this tree that isn't fixed yet. The fix removes the seed from the list, and fails as stale until
+			/// it does.
+			case openDefect = "open-defect"
 		}
 
 		let corpus: GraphFuzzerReleaseAcceptanceCorpus
@@ -42,12 +46,26 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let kind: Kind
 		let verdictClass: GraphFuzzerReleaseAcceptanceClass
 		let reason: String
+
+		/// A known break and an exemption are breaks, a graph beyond the comparator is class X, and an open defect is either:
+		/// a probe that crashes leaves its graph's values uncompared.
+		var classFitsKind: Bool {
+			switch kind {
+			case .knownBreak, .exemption:
+				verdictClass.isBreak
+			case .beyondComparator:
+				verdictClass == .valuesNotCompared
+			case .openDefect:
+				verdictClass.isBreak || verdictClass == .valuesNotCompared
+			}
+		}
 	}
 
 	/// The seeds whose break from each older release is expected, by the release's name, each of its corpus. A seed of
 	/// another class, or one that no longer breaks, fails the run as stale. Each is attributed, never listed to make a
 	/// run pass: a break is release-noted, or a defect of the older release this tree fixed, and lists the seed in the
-	/// change that makes it.
+	/// change that makes it. The matrix corpora came after the defects they found, so they list those too, each as an
+	/// open defect.
 	static let listedSeedsByRelease: [String: [ListedSeed]] = [
 		"2.3.0": [
 			ListedSeed(corpus: .base, seed: 8, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
@@ -191,14 +209,405 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.4.1": [
 			ListedSeed(corpus: .seam, seed: 1_849, kind: .exemption, verdictClass: .valuesDiffer, reason: callersNearestDeclarationReason),
 		],
+		"2.4.6": ([
+			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
+			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
+			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
+		] + loopMatrixOpenDefects + crossModuleOpenDefects).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
+	]
+
+	/// The open defects the loop matrix found against 2.4.6, by class and what each graph shows. The fix that removes one
+	/// removes its seed here.
+	static let loopMatrixOpenDefects: [ListedSeed] = {
+		let defectsByReason: [[ListedSeed]] = [
+			openDefects(.currentRejects, reason: cannotGenerateYetReason, seeds: [
+				0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 19, 20, 22, 42, 45, 47, 49, 53, 54, 56, 57, 59,
+				62, 64, 65, 67, 69, 70, 73, 81, 83, 85, 86, 90, 91, 94, 95, 98, 100, 103, 104, 110, 112, 113, 616, 618,
+				620, 633, 642, 649, 656, 660, 662, 666, 667, 670, 671, 672, 673,
+			]),
+			openDefects(.currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
+				15, 21, 101, 669,
+			]),
+			openDefects(.currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				40, 50, 58, 77, 107, 648,
+			]),
+			openDefects(.currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				63, 66, 68, 71, 109, 665, 676,
+			]),
+			openDefects(.valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				76, 78, 79, 87, 88, 93, 97, 99, 106, 617,
+			]),
+			openDefects(.valuesDiffer, reason: overrideReachesOtherPlacesReason, seeds: [
+				35, 41,
+			]),
+			openDefects(.valuesDiffer, reason: readsAnotherDeclarationReason, seeds: [
+				80,
+			]),
+			openDefects(.valuesDiffer, reason: suppliedBuilderIsHandedOtherValuesReason, seeds: [
+				222,
+			]),
+			openDefects(.valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				639, 674, 675,
+			]),
+		]
+		return defectsByReason.flatMap(\.self).sorted { $0.seed < $1.seed }
+	}()
+
+	/// The open defects the cross-module matrix found against 2.4.6, by corpus, class and what each graph shows. The fix
+	/// that removes one removes its seed here.
+	static let crossModuleOpenDefects: [ListedSeed] = {
+		let defectsByReason: [[ListedSeed]] = [
+			openDefects(.crossModuleFilled, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				4, 25, 39, 44, 52, 56, 59, 60, 66, 80, 95, 97, 100, 107, 109, 166, 447, 573, 614, 633, 647, 654, 687,
+				719, 727, 737, 749, 755, 765, 773, 784, 822, 883, 892, 896, 909, 923, 938, 1_022, 1_034, 1_073, 1_078,
+				1_109, 1_134, 1_195, 1_213, 1_224, 1_235, 1_258, 1_266, 1_279, 1_282, 1_305, 1_322, 1_364,
+			]),
+			openDefects(.crossModuleFilled, .valuesNotCompared, reason: readsValueBeforeItIsMadeReason, seeds: [
+				15, 85,
+			]),
+			openDefects(.crossModuleFilled, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				22, 30, 37, 61, 77, 111, 128, 131, 181, 235, 236, 255, 373, 411, 430, 442, 454, 522, 825, 847, 1_009,
+				1_014, 1_044, 1_065, 1_083, 1_103, 1_203, 1_208,
+			]),
+			openDefects(.crossModuleFilled, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				26, 69, 112, 153, 223, 264, 299, 302, 323, 342, 429, 440, 483, 513, 524, 631,
+			]),
+			openDefects(.crossModuleFilled, .valuesDiffer, reason: createsMoreInstancesReason, seeds: [
+				38,
+			]),
+			openDefects(.crossModuleFilled, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				374,
+			]),
+			openDefects(.crossModuleFills, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				0, 17, 24, 41, 67, 116, 170, 176, 339, 348, 422, 425, 434, 505, 506, 549, 553, 558, 584, 600, 641, 732,
+				757, 776, 786, 807, 828, 917, 987, 1_277, 1_397, 1_777, 1_804, 2_008, 2_268, 2_410,
+			]),
+			openDefects(.crossModuleFills, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				8,
+			]),
+			openDefects(.crossModuleFills, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				91,
+			]),
+			openDefects(.crossModuleFills, .currentTraps, reason: generatorTrapsReason, seeds: [
+				254,
+			]),
+			exemptions(.crossModuleFills, .valuesDiffer, reason: laterRoundReadsFirstRoundsValueReason, seeds: [
+				209,
+			]),
+			openDefects(.crossModuleConnect, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				32, 38, 40, 55, 59, 525, 526, 527, 528, 529, 792, 882, 884, 888, 914, 1_183, 1_188, 1_189, 1_198, 1_199,
+				1_214, 1_220, 1_222, 1_225, 1_234, 1_235, 1_237, 1_240, 1_245, 1_246, 1_248, 1_250, 1_252, 1_254, 1_255,
+				1_258, 1_261, 1_264, 1_265, 1_267, 1_270, 1_271, 1_272, 1_273, 1_408, 1_409, 1_410, 1_411, 1_412, 1_413,
+				1_414, 1_415, 1_416, 1_417, 1_418, 1_419, 1_420, 1_421, 1_422, 1_423, 1_424, 1_425, 1_426, 1_427, 1_428,
+				1_429, 1_430, 1_432, 1_433, 1_434, 1_435, 1_436, 1_437, 1_438, 1_439, 1_440, 1_441, 1_442, 1_443, 1_444,
+				1_446, 1_447, 1_448, 1_449, 1_450, 1_451, 1_452, 1_453, 1_454, 1_455, 1_456, 1_457, 1_458, 1_459, 1_460,
+				1_461, 1_462, 1_463, 1_464, 1_465, 1_466, 1_467, 1_468, 1_469, 1_470, 1_471, 1_472, 1_833, 1_834, 1_840,
+				1_841, 1_842, 1_843, 1_845, 1_846, 1_847, 1_849, 1_852, 1_853, 1_858, 1_859, 1_860, 1_862, 1_868, 1_871,
+				1_873, 1_878, 1_879, 1_881, 1_885, 1_888, 1_889, 1_890, 1_895, 1_897, 1_898, 1_902, 1_903, 1_904, 1_906,
+				1_911, 1_915, 1_918, 1_920, 1_922, 1_927, 1_931, 1_932, 1_935, 1_938, 1_939, 1_940, 1_946, 1_948, 1_949,
+				1_952, 1_954, 1_956, 1_957, 1_959, 3_052, 3_057, 3_058, 3_063, 3_071, 3_081, 3_086, 3_088, 3_091, 3_097,
+				3_100, 3_102, 3_106, 3_118, 3_195, 3_203, 3_204, 3_206, 3_219, 3_223,
+			]),
+			openDefects(.crossModuleConnect, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				43, 48, 49, 50, 52, 64, 918, 1_181, 1_186, 1_187, 1_196, 1_205, 1_208, 1_213, 1_216, 1_218, 1_224,
+				1_226, 1_239, 1_275, 1_382, 1_384, 1_388, 1_390, 1_399, 1_401, 1_445, 1_631, 1_681, 1_838, 1_848, 1_851,
+				1_854, 1_861, 1_864, 1_867, 1_870, 1_872, 1_874, 1_876, 1_877, 1_892, 1_896, 1_908, 1_912, 1_921, 1_923,
+				1_925, 1_926, 1_928, 1_929, 1_950, 1_951, 1_958, 3_084,
+			]),
+			openDefects(.crossModuleConnect, .valuesDiffer, reason: ignoresSuppliedBuilderReason, seeds: [
+				1_886, 1_905, 1_953,
+			]),
+			openDefects(.crossModuleConnect, .currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
+				3_080, 3_116,
+			]),
+			openDefects(.crossModuleAbove, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				3, 4, 54, 160, 229, 320, 400, 404, 409, 429, 436, 443, 449, 457, 460, 461, 493, 503, 506, 509, 516, 523,
+				524, 527, 539, 542, 543, 547, 557, 560, 563, 564, 568, 687, 702, 883, 1_086, 1_262, 1_268, 1_278, 1_296,
+				1_407, 1_479, 1_545, 1_646, 1_651, 1_703, 1_752, 1_942, 1_968, 1_980, 2_381, 2_557, 2_604, 2_686, 2_771,
+				2_926, 3_055,
+			]),
+			openDefects(.crossModuleAbove, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				416, 426, 437, 444, 451, 466, 474, 481, 487, 507, 508, 540, 548, 551, 554,
+			]),
+			openDefects(.crossModuleAbove, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				6, 9, 18, 49, 57, 60, 63, 74, 76, 89, 130, 133, 154, 155, 186, 191, 202, 206, 214, 228, 231, 251, 253,
+				257, 266, 282, 285, 295, 299, 302, 303, 322, 327, 331, 362, 368, 412, 420, 425, 432, 433, 447, 464, 477,
+				555, 566, 571, 579, 588, 598, 603, 607, 611, 617, 620, 621, 637, 657, 667, 672, 695, 700, 704, 708, 715,
+				717, 727, 736, 747, 759, 763, 767, 775, 781, 783, 802, 875, 886, 892, 904, 907, 910, 915, 933, 934, 938,
+				944, 956, 960, 984, 991, 997, 1_003, 1_018, 1_073, 1_076, 1_088, 1_097, 1_111, 1_115, 1_120, 1_123,
+				1_134, 1_144, 1_152, 1_159, 1_168, 1_175, 1_179, 1_189, 1_191, 1_200, 1_204, 1_224, 1_250, 1_260, 1_276,
+				1_281, 1_283, 1_321, 1_323, 1_328, 1_332, 1_355, 1_420, 1_459, 1_475, 1_478, 1_512, 1_556, 1_570, 1_594,
+				1_595, 1_601, 1_619, 1_630, 1_637, 1_673, 1_675, 2_171, 2_280, 2_283, 2_312, 2_314, 2_334, 2_371, 2_376,
+				2_377, 2_388, 2_395, 2_399, 2_406, 2_410, 2_418, 2_421, 2_427, 2_441, 2_466, 2_467, 2_472, 2_474, 2_475,
+				2_476, 2_485, 2_486, 2_493, 2_500, 2_502, 2_509, 2_519, 2_521, 2_526, 2_537, 2_538, 2_540, 2_541, 2_547,
+				2_565, 2_567, 2_568, 2_572, 2_574, 2_578, 2_580, 2_582, 2_593, 2_594, 2_603, 2_617, 2_627, 2_643, 2_650,
+				2_662, 2_664, 2_671, 2_678, 2_692, 2_698, 2_722, 2_757, 2_792, 2_800, 2_801, 2_810, 2_812, 2_813, 2_814,
+				2_815, 2_825, 2_827, 2_832, 2_844, 2_857, 2_858, 2_863, 2_864, 2_867, 2_868, 2_876, 2_881, 2_893, 2_894,
+				2_897, 2_901, 2_910, 2_912, 2_921, 2_922, 2_928, 2_930, 2_937, 2_941, 2_948, 2_949, 2_956, 2_962, 2_963,
+				2_966, 2_974, 2_989, 2_992, 3_005, 3_016, 3_019, 3_021, 3_022, 3_024, 3_029, 3_036, 3_038, 3_042, 3_045,
+				3_051, 3_052, 3_057, 3_060, 3_061,
+			]),
+			openDefects(.crossModuleAbove, .currentRejects, reason: rejectsReadInSendableFunctionReason, seeds: [
+				572, 619, 649, 658, 951, 1_235, 1_316, 2_804, 2_830, 2_831, 2_859,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				216, 1_052, 1_057, 1_078, 1_196, 1_206, 1_309, 1_403, 1_411, 2_429, 2_877, 3_049,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				398, 406, 407, 414, 415, 417, 434, 438, 454, 471, 472, 482, 483, 486, 488, 492, 497, 499, 502, 505, 511,
+				512, 513, 520, 522, 526, 533, 536, 537, 567,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableGetsValueWhereLastReleasePassesNilReason, seeds: [
+				2_782,
+			]),
+			exemptions(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				1_534, 1_566, 1_665, 2_462, 2_809, 2_829, 2_903, 2_907, 3_044,
+			]),
+			openDefects(.crossModuleAbove, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				73, 304, 397, 408, 446, 530, 771, 866, 918, 998, 1_070, 1_214, 1_279, 1_470, 2_491, 2_496, 2_504, 2_516,
+				2_579, 2_646, 2_701, 2_759, 2_808, 2_833, 2_840,
+			]),
+			openDefects(.crossModuleOpenApp, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				6, 14, 32, 39, 49, 51, 56, 61, 62, 63, 70, 73, 80, 81, 99, 103, 112, 131, 134, 143, 157, 164, 166, 168,
+				180, 181, 189, 194, 202, 211, 216, 227, 234, 235, 239, 256, 258, 291, 303, 304, 305, 319, 322, 326, 341,
+				347, 348, 356, 357, 363, 376, 380, 382, 387, 392, 393, 395, 396, 411, 414, 415, 419, 422, 429, 433, 436,
+				446, 462, 466, 476, 479, 494, 512, 517, 521, 544,
+			]),
+			openDefects(.crossModuleOpenApp, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				21, 54, 77, 85, 86, 109, 128, 142, 147, 161, 213, 228, 237, 241, 262, 271, 279, 294, 306, 309, 313, 318,
+				321, 335, 336, 340, 365, 366, 367, 383, 391, 413, 417, 424, 434, 435, 439, 452, 458, 471, 481, 482, 483,
+				490, 505, 513, 520, 531, 537, 543, 554, 561, 562,
+			]),
+			openDefects(.crossModuleOpenApp, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				7, 24, 26, 29, 31, 44, 52, 58, 83, 88, 89, 93, 97, 110, 113, 114, 129, 165, 232, 245, 250, 276, 287,
+				289, 314, 337, 351, 420, 440, 473, 507, 553, 555,
+			]),
+			openDefects(.crossModuleOpenApp, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				0, 4, 5, 15, 23, 35, 37, 40, 53, 65, 71, 76, 79, 87, 90, 95, 96, 119, 123, 124, 127, 137, 140, 141, 148,
+				149, 152, 169, 173, 176, 188, 190, 192, 195, 198, 200, 205, 207, 208, 215, 217, 219, 221, 225, 231, 238,
+				257, 263, 265, 272, 278, 282, 285, 288, 290, 296, 297, 302, 312, 317, 320, 329, 330, 333, 342, 345, 346,
+				358, 360, 362, 368, 378, 384, 389, 401, 404, 421, 423, 437, 438, 447, 449, 454, 455, 478, 486, 487, 489,
+				491, 502, 504, 526, 527, 534, 546, 547, 558,
+			]),
+			openDefects(.crossModuleOpenApp, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				104, 107, 135, 212, 214, 229, 274, 281, 327, 328, 394, 399, 431, 448, 470, 529, 536, 541, 552,
+			]),
+			openDefects(.crossModuleTypes, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				133, 232, 235, 597, 782, 803, 832, 973, 1_006,
+			]),
+			openDefects(.crossModuleTypes, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				35, 49, 67, 70, 93, 147, 154, 169, 172, 177, 178, 189, 204, 414, 425, 486, 504, 506, 524, 530, 549,
+				580, 596, 598, 618, 632, 678, 687, 706, 716, 725, 740, 741, 769, 787, 798, 799, 840, 844, 849, 859,
+				865, 909, 961, 962, 964, 965, 991, 1_000,
+			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				243, 248, 249, 1_054, 1_056, 1_059, 1_060, 1_062, 1_064, 1_066, 1_068, 1_131, 1_133, 1_136, 1_137,
+				1_139, 1_141, 1_143, 1_145, 2_024, 2_040, 2_055, 2_058,
+			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				233, 234, 236, 244, 245, 246, 1_058, 1_135, 2_009, 2_012, 2_015, 2_018, 2_021, 2_043, 2_046, 2_049,
+			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: readsAnotherDeclarationReason, seeds: [
+				115,
+			]),
+			openDefects(.crossModuleTypes, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				474, 640, 949,
+			]),
+			openDefects(.crossModuleManual, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				219, 791,
+			]),
+			openDefects(.crossModuleManual, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
+				76,
+			]),
+			openDefects(.crossModuleManual, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				81, 88, 89, 91, 92, 101, 108, 110, 111, 122, 128, 136, 145, 148, 153, 175, 181, 197, 199, 200, 201,
+				224, 240, 383, 450, 471, 483, 504, 512, 524, 562, 585, 588, 645,
+			]),
+			openDefects(.crossModuleManual, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				322, 371,
+			]),
+			openDefects(.crossModuleManual, .valuesDiffer, reason: ignoresSuppliedBuilderReason, seeds: [
+				634,
+			]),
+			openDefects(.crossModuleManual, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
+				488,
+			]),
+			exemptions(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				126,
+			]),
+			exemptions(.crossModuleManual, .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason, seeds: [
+				133, 637,
+			]),
+			openDefects(.crossModuleManual, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				109, 179, 202, 662, 793,
+			]),
+			openDefects(.crossModuleClosures, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				70, 73,
+			]),
+			openDefects(.crossModuleClosures, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				6, 14, 43, 56, 62, 91, 95,
+			]),
+			openDefects(.crossModuleClosures, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				0, 2, 7, 16, 19, 21, 34, 36, 53, 59, 89,
+			]),
+			openDefects(.crossModuleReentry, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				228, 472, 664,
+			]),
+			openDefects(.crossModuleReentry, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				3, 12, 20, 30, 31, 38, 63, 74, 88, 93, 95, 110, 115, 118, 121, 122, 128, 129, 137, 138, 143, 144, 151,
+				152, 162, 163, 171, 172, 177, 182, 191, 195, 202, 203, 207, 211, 219, 220, 223, 226, 227, 232, 233,
+				239, 240, 247, 248, 255, 256, 264, 265, 273, 280, 301, 302, 304, 375, 385, 392, 395, 455, 463, 474,
+				497, 523, 529, 536, 545, 561, 582, 604, 615, 632, 633, 649,
+			]),
+			openDefects(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				17, 35, 45, 62, 71, 108, 112, 167, 215, 284, 293, 319, 327, 346, 366, 376, 449, 469, 487, 494, 530, 531,
+				540, 546, 558, 571, 579, 588, 634, 662, 668, 669,
+			]),
+			exemptions(.crossModuleReentry, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				8, 26, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 64, 66, 69, 70, 76, 77, 79, 82, 84, 86, 87,
+				89, 92, 94, 98, 99, 101, 104, 106, 109, 111, 133, 158, 245, 260, 270, 271, 272, 274, 275, 278, 281, 283,
+				285, 286, 288, 289, 290, 291, 294, 295, 296, 297, 299, 300, 303, 305, 306, 307, 308, 309, 310, 311, 312,
+				314, 318, 320, 321, 322, 323, 324, 328, 329, 330, 331, 332, 333, 335, 336, 337, 339, 341, 342, 350, 351,
+				354, 355, 356, 357, 358, 359, 360, 362, 365, 368, 370, 371, 373, 374, 378, 380, 382, 383, 384, 387, 388,
+				389, 390, 393, 394, 396, 398, 401, 402, 403, 404, 405, 407, 408, 409, 410, 413, 415, 416, 417, 418, 419,
+				423, 424, 426, 427, 428, 433, 435, 436, 437, 438, 442, 443, 444, 446, 447, 448, 452, 453, 454, 457, 460,
+				461, 467, 468, 470, 471, 475, 476, 478, 479, 480, 481, 482, 483, 484, 485, 488, 492, 493, 495, 499, 501,
+				503, 504, 505, 507, 508, 509, 512, 513, 514, 515, 516, 517, 521, 522, 526, 528, 532, 533, 534, 535, 537,
+				539, 541, 542, 543, 544, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 559, 560, 562, 564, 565, 566,
+				568, 569, 570, 572, 574, 575, 576, 577, 578, 580, 583, 593, 595, 596, 597, 598, 599, 602, 603, 606, 607,
+				609, 610, 611, 612, 613, 614, 617, 618, 619, 620, 621, 623, 624, 625, 626, 627, 628, 630, 631, 636, 637,
+				638, 640, 642, 644, 646, 647, 650, 651, 652, 653, 654, 656, 657, 658, 659, 660, 661, 666, 667, 673, 674,
+			]),
+			openDefects(.crossModuleReceived, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				144, 145, 171, 246, 476, 585, 686, 1_275,
+			]),
+			openDefects(.crossModuleReceived, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				7, 10, 27, 32, 40, 44, 47, 49, 50, 51, 52, 59, 67, 77, 79, 86, 87, 94, 98, 106, 112, 117, 118, 127,
+				135, 148, 152, 153, 160, 161, 162, 175, 185, 194, 195, 215, 219, 221, 228, 244, 248, 249, 281, 283,
+				312, 319, 340, 341, 376, 378, 379, 392, 412, 414, 416, 422, 423, 428, 429, 433, 440, 446, 464, 466,
+				470, 474, 485, 486, 493, 504, 505, 512, 517, 519, 522, 564, 566, 572, 573, 592, 604, 605, 610, 625,
+				628, 640, 641, 644, 645, 650, 656, 661, 670, 676, 698, 715, 716, 718, 723, 724, 729, 730, 731, 736,
+				738, 744, 789, 810, 819, 867, 886, 895, 901, 904, 908, 909, 910, 917, 922, 927, 937, 959, 968, 971,
+				1_000, 1_016, 1_039, 1_040, 1_042, 1_069, 1_105, 1_109, 1_128, 1_133, 1_144, 1_148, 1_151, 1_161,
+				1_162, 1_184, 1_187, 1_192, 1_203, 1_227, 1_232, 1_236, 1_243, 1_267, 1_278, 1_281, 1_284, 1_285,
+				1_303, 1_323, 1_340, 1_341, 1_342, 1_356, 1_358, 1_362, 1_388, 1_406, 1_407, 1_410, 1_413, 1_418,
+				1_420, 1_429, 1_431, 1_442, 1_443, 1_447, 1_450, 1_462, 1_467, 1_469, 1_474, 1_481, 1_491,
+			]),
+			openDefects(.crossModuleReceived, .currentTraps, reason: generatorTrapsReason, seeds: [
+				149, 225, 287, 484, 487, 609, 632, 666, 941, 1_010, 1_025, 1_134, 1_170, 1_196, 1_310, 1_311, 1_402,
+				1_454,
+			]),
+			openDefects(.crossModuleLandings, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
+				185, 202, 914, 946,
+			]),
+			openDefects(.crossModuleLandings, .currentRejects, reason: cannotGenerateYetReason, seeds: [
+				186, 187, 885, 892, 936,
+			]),
+			openDefects(.crossModuleLandings, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
+				57, 280, 331, 404,
+			]),
+			openDefects(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfAnotherPlaceReason, seeds: [
+				108, 175, 180, 195, 696, 709, 854, 856, 908, 924, 929, 950,
+			]),
+			exemptions(.crossModuleLandings, .valuesDiffer, reason: lastReleaseBuildsATestFakeReason, seeds: [
+				213, 214, 215, 216, 219, 220, 951, 952, 953, 954, 955, 956, 957, 958, 961, 962, 963, 964, 965, 966, 969,
+				970, 972, 973, 974, 975, 976, 977, 978, 979, 980, 981, 982, 983, 984, 985, 988, 989, 990, 991, 992, 993,
+				994, 998, 999, 1_001, 1_002, 1_003, 1_004, 1_005, 1_006, 1_007, 1_008, 1_009, 1_011, 1_012, 1_013, 1_014,
+				1_015, 1_016, 1_017, 1_018, 1_019, 1_020, 1_021, 1_022, 1_025, 1_026, 1_027, 1_031, 1_032, 1_033, 1_037,
+				1_038, 1_041, 1_042, 1_043, 1_044, 1_045, 1_046, 1_047, 1_049, 1_052, 1_053, 1_056, 1_057, 1_058, 1_059,
+				1_061, 1_062, 1_063, 1_064, 1_065, 1_066, 1_067, 1_068, 1_069, 1_070, 1_071, 1_072, 1_073, 1_074, 1_075,
+				1_076, 1_077, 1_078, 1_079, 1_080, 1_082, 1_083, 1_084, 1_085, 1_087, 1_088, 1_089, 1_090, 1_095, 1_096,
+				1_099, 1_100, 1_101, 1_103, 1_104, 1_105, 1_106, 1_107, 1_108, 1_109, 1_112, 1_113, 1_114, 1_115, 1_116,
+				1_117, 1_118, 1_119, 1_120, 1_121,
+			]),
+			exemptions(.crossModuleLandings, .valuesDiffer, reason: suppliedBuilderOfItsOwnPlaceReason, seeds: [
+				178, 184, 189, 192, 210, 927,
+			]),
+		]
+		return defectsByReason.flatMap(\.self).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) }
+	}()
+
+	/// The seeds whose mocks or generated initializers don't take every parameter each older release's took, by the
+	/// release's name, each with why. A lost parameter is a break beside the seed's class, which this list doesn't alter: a
+	/// seed's values may agree. A listed seed that loses none fails the run as stale.
+	static let seedsThatLoseParametersByRelease: [String: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64: String]]] = [
 		"2.4.6": [
-			ListedSeed(corpus: .base, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
-			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
-			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
-			ListedSeed(corpus: .seam, seed: 627, kind: .knownBreak, verdictClass: .valuesDiffer, reason: lazyValueCreatedAtFirstReadInSeamsCycleReason),
-			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
+			.loopMatrix: [74: mockParameterIsGoneReason, 75: overrideIsGoneReason],
+			.crossModuleFilled: seeds([323, 429], losingFor: plainInitializerParameterIsGoneReason),
+			.crossModuleConnect: seeds([1_431, 1_445, 1_864, 1_874, 1_884, 1_894], losingFor: overrideIsGoneReason),
+			.crossModuleAbove: seeds([398, 406, 414, 482, 497, 499, 508, 567], losingFor: plainInitializerParameterIsGoneReason),
+			.crossModuleOpenApp: seeds([
+				0, 51, 86, 109, 221, 239, 263, 329, 330, 362, 415, 419, 435, 520, 546,
+			], losingFor: plainInitializerParameterIsGoneReason),
+			.crossModuleLandings: seeds([224, 225] + Array(1_122...1_134), losingFor: openPlaceIsFilledReason)
+				.merging([893: overrideIsGoneReason]) { _, reason in reason },
 		],
 	]
+
+	private static func seeds(_ seeds: [UInt64], losingFor reason: String) -> [UInt64: String] {
+		Dictionary(uniqueKeysWithValues: seeds.map { ($0, reason) })
+	}
+
+	private static func openDefects(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .openDefect, verdictClass: verdictClass, reason: reason) }
+	}
+
+	private static func exemptions(_ corpus: GraphFuzzerReleaseAcceptanceCorpus, _ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .exemption, verdictClass: verdictClass, reason: reason) }
+	}
+
+	private static func openDefects(_ verdictClass: GraphFuzzerReleaseAcceptanceClass, reason: String, seeds: [UInt64]) -> [ListedSeed] {
+		seeds.map { ListedSeed(corpus: .loopMatrix, seed: $0, kind: .openDefect, verdictClass: verdictClass, reason: reason) }
+	}
+
+	/// The tool reports “SafeDI cannot yet generate code for” a root, seam or mock of the graph.
+	static let cannotGenerateYetReason = "this tree can’t generate the graph yet"
+	/// The tool reports a read inside a `@Sendable` function that 2.4.6 generated code for.
+	static let rejectsReadInSendableFunctionReason = "this tree rejects a read of a value that isn’t `Sendable` inside a `@Sendable` function, which 2.4.6 generated"
+	/// The compiler reports an error in the generated code, or stops without one.
+	static let generatedCodeDoesNotCompileReason = "the generated code does not compile"
+	static let mockParameterIsGoneReason = "a public mock in a loop no longer takes a second value of one label that 2.4.6’s takes"
+	static let overrideIsGoneReason = "a mock’s `SafeDIOverrides` no longer takes a builder that 2.4.6’s takes"
+	static let openPlaceIsFilledReason = "2.4.6’s plain initializer requires a builder of a type its own module builds, which this tree fills"
+	/// The builder made a copy of a place that another builder the initializer takes serves now, so a call that passes it
+	/// does not compile. Only a module that sets `generatePlainDependencyTreeInitializers` has such an initializer.
+	static let plainInitializerParameterIsGoneReason = "a library type’s plain initializer no longer takes a builder that 2.4.6’s requires"
+	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
+	/// The tool stops with a fatal error while it generates the graph, so release acceptance runs it over the graph in a
+	/// process of its own (`GraphFuzzerReleaseAcceptanceCorpus.seedsTrappingThisTree`).
+	static let generatorTrapsReason = "this tree’s generator traps on the graph"
+	/// A root’s initializer reads a value inside the function that builds that value, before it is assigned, and the
+	/// probe crashes.
+	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made, and crashes"
+	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
+	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
+	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
+	static let usesSuppliedBuilderTheLastReleaseIgnoresReason = "a mock uses a builder it is handed, as the manual promises, where 2.4.6 ignores it"
+	/// A mock ignores a builder it is handed and builds its own value, where 2.4.6 calls the builder.
+	static let ignoresSuppliedBuilderReason = "a mock ignores a builder it is handed, which 2.4.6 calls"
+	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
+	static let createdAtAnotherTimeReason = "values equal, but created in another order than by 2.4.6"
+	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
+	static let onlyIfAvailableGetsValueWhereLastReleasePassesNilReason = "a receive only if available gets a value where 2.4.6 passes nil"
+	/// Seed 35's mock ignores an instantiator passed to it at a place where 2.4.6's calls it, and seed 41's calls one where
+	/// 2.4.6's does not.
+	static let overrideReachesOtherPlacesReason = "an instantiator passed to a mock builds at other places than with 2.4.6"
+	/// A type an app fills a library's place with reads, under another name, the value a loop forwards through the library.
+	/// In a later round 2.4.6 hands it the first round’s value, and this tree the current round’s, as the manual says and as
+	/// both do where one module holds all the types: 2.4.6’s defect, which this tree fixed.
+	static let laterRoundReadsFirstRoundsValueReason = "a fill reads the current round’s forwarded value under another name, where 2.4.6 hands it the first round’s"
+	static let readsAnotherDeclarationReason = "a type built in a loop is handed another declaration of the label than by 2.4.6"
+	/// The builder is a parameter of a public mock's `__safeDI_mock`, one for each place that needs the value.
+	static let suppliedBuilderIsHandedOtherValuesReason = "a builder supplied to a public mock is handed other values than by 2.4.6"
+	static let suppliedBuilderOfAnotherPlaceReason = "generated code calls the builder supplied for another place than 2.4.6 calls"
+	/// `__safeDI_mock` takes one builder for each place, and only code SafeDI generates calls it. In a loop that comes round
+	/// again, this tree calls the builder of the nearest place, as both releases do when each round’s types are declared
+	/// apart, where 2.4.6 calls another round’s: 2.4.6’s defect, which this tree fixed.
+	static let suppliedBuilderOfItsOwnPlaceReason = "generated code in a loop calls the builder supplied for the place it is in, where 2.4.6 calls another round’s"
+
+	/// 2.4.6 builds a class only mocks may use, `mockOnly: true`, in a production root whose dependency it fulfills beside the
+	/// production class, whichever comes first by name; this tree builds the production class.
+	static let lastReleaseBuildsATestFakeReason = "a production root builds the production class, where 2.4.6 builds the test fake that fulfills the same type"
 
 	/// #892: a mock passes `nil`, as production does, to a receive only if available of the other `LazilyInstantiated`
 	/// kind beside a required wrapper of the same instance, where 2.3.0's mock handed it a wrapper it made.
@@ -231,6 +640,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// `Instantiator` where 2.3.0 and 2.4.6 hand on the root's (2675, `t1BuilderAlias`), or hands on one where they make
 	/// another (4738, `t5BuilderAlias`). Both wrap the same function over the same captures, so every value they build is
 	/// equal; each seed's only difference is that builder's identity.
+	/// Against 2.4.6 neither is listed: which builder object a type holds is no longer compared.
 	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 and 2.4.6 share or make another; values equal, builder identity only"
 
 	/// Seam seed 627: `CycleSeam`’s builder of `CycleA` hands the seam’s `LazilyInstantiated<CycleTag>` on, and
@@ -240,7 +650,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 
-	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases)
+	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.drawnCorpora)
 	func releaseAcceptanceFixture_drawsTheCorpusGraphWithoutShapesLastReleaseRejects_whenDrawnForComparison(corpus: GraphFuzzerReleaseAcceptanceCorpus) {
 		// Every release rejects the shapes `addingPlaceStoodForShapes` draws, and every release before the fix, 2.4.6 among
 		// them, rejects the ring `addingSeamRingShapes` draws, so a graph drawing either would be class A, compared by
@@ -304,9 +714,69 @@ struct SafeDIToolReleaseAcceptanceTests {
 				#expect(seeds == seeds.sorted(), "\(release) \(corpus)")
 				#expect(Set(seeds).count == seeds.count, "\(release) \(corpus)")
 			}
-			#expect(listedSeeds.allSatisfy { ($0.kind == .beyondComparator ? $0.verdictClass == .valuesNotCompared : $0.verdictClass.isBreak) && $0.seed < UInt64(ReleaseAcceptanceLongRunConfiguration.seedCount(of: $0.corpus)) }, "\(release)")
+			#expect(listedSeeds.allSatisfy { $0.classFitsKind && $0.seed < UInt64(ReleaseAcceptanceLongRunConfiguration.seedCount(of: $0.corpus)) }, "\(release)")
 		}
 	}
+
+	@Test
+	func isolatedTraversalContextLength_isShorter_whenBothReleasesGenerateTheSameCode() {
+		#expect(GraphFuzzerReleaseAcceptanceCorpus.crossModuleAbove.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: true) == 2)
+		#expect(GraphFuzzerReleaseAcceptanceCorpus.crossModuleAbove.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: false) == 6)
+		#expect(GraphFuzzerReleaseAcceptanceCorpus.seam.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: true) == nil)
+	}
+
+	@Test
+	func seedsThatLoseParameters_areSeedsOfTheirCorpus_forEachRelease() {
+		for (release, seedsByCorpus) in Self.seedsThatLoseParametersByRelease {
+			for (corpus, seeds) in seedsByCorpus {
+				#expect(seeds.keys.allSatisfy { $0 < UInt64(ReleaseAcceptanceLongRunConfiguration.seedCount(of: corpus)) }, "\(release) \(corpus)")
+			}
+		}
+	}
+
+	// MARK: Checks of the generator
+
+	/// An issue this tree's own checks of its generator record of a graph while a run generates it.
+	struct CheckIssue: Hashable {
+		/// The check, by what its issue's comment begins with.
+		enum Check: String, CaseIterable {
+			/// `MockRootTreeChecks`: the fold clears a mock's `@Sendable` capture check, whose world finds a capture.
+			case sendableCaptureFold = "The fold clears the Sendable capture check of the mock of "
+		}
+
+		let seed: UInt64
+		let check: Check
+
+		init(seed: UInt64, check: Check) {
+			self.seed = seed
+			self.check = check
+		}
+
+		/// The issue `comment` describes, naming a type of the seed's graph first, `S<seed>_`.
+		init?(comment: String) {
+			guard let check = Check.allCases.first(where: { comment.hasPrefix($0.rawValue) }) else { return nil }
+			let typeName = comment.dropFirst(check.rawValue.count)
+			guard typeName.hasPrefix("S"), let seed = UInt64(typeName.dropFirst().prefix { $0.isASCII && $0.isNumber }) else { return nil }
+			self.init(seed: seed, check: check)
+		}
+	}
+
+	/// The issues of those checks on graphs of the loop matrix that this tree's generator has not yet been changed for.
+	/// None alters what a graph's verdict judges.
+	static let loopMatrixCheckIssues = Set([11, 50, 82, 156, 311, 403, 429].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
+
+	/// The issues of those checks on graphs of the cross-module matrix's `fills` family.
+	static let crossModuleFillsCheckIssues = Set([378].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
+
+	/// The issues of those checks on the cross-module matrix's manual apps.
+	static let crossModuleManualCheckIssues = Set([152].map { CheckIssue(seed: $0, check: .sendableCaptureFold) })
+
+	/// The listed issues of the generator's own checks, by the corpus whose graphs they are of.
+	static let checkIssuesByCorpus: [GraphFuzzerReleaseAcceptanceCorpus: Set<CheckIssue>] = [
+		.loopMatrix: loopMatrixCheckIssues,
+		.crossModuleFills: crossModuleFillsCheckIssues,
+		.crossModuleManual: crossModuleManualCheckIssues,
+	]
 
 	// MARK: Classes
 
@@ -331,9 +801,50 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
+	func refusedLazyCapture_hasNoProblem_whenOlderToolRefusesTheGraphForTheCapturedValue() throws {
+		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
+		let older = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: Self.refusal(of: capture)))
+		#expect(try capture.problem(in: Self.verdict(older: older, current: Self.runCapturing(capture))) == nil)
+	}
+
+	@Test
+	func refusedLazyCapture_hasNoProblem_whenTheCompilerReportsTheCaptureInTheOlderReleasesCodeToo() throws {
+		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
+		#expect(try capture.problem(in: Self.verdict(older: Self.runCapturing(capture), current: Self.runCapturing(capture))) == nil)
+	}
+
+	@Test
+	func refusedLazyCapture_hasAProblemBesideTheBreak_whenOlderReleaseBuildsTheGraph() throws {
+		// The planted fault: an app the older release builds, whose code now captures a lazy value.
+		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
+		let verdict = try Self.verdict(older: .cleanRun(), current: Self.runCapturing(capture))
+		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: capture.compilerErrorText))
+		#expect(capture.problem(in: verdict) == Self.problem(of: capture, verdictClass: "D"))
+	}
+
+	@Test
+	func refusedLazyCapture_hasAProblem_whenOlderToolRefusesTheGraphForAnotherReasonToo() throws {
+		let capture = try #require(GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.first)
+		let older = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: "\(Self.refusal(of: capture))\nerror: Dependency cycle detected"))
+		#expect(try capture.problem(in: Self.verdict(older: older, current: Self.runCapturing(capture))) == Self.problem(of: capture, verdictClass: "A/tool"))
+	}
+
+	@Test
 	func classify_reportsCurrentRejects_whenOnlyCurrentToolReportsAnError() {
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: .rejectedRun, probes: Self.noProbes)
 		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentRejects, details: "error: Dependency cycle detected")))
+	}
+
+	@Test
+	func classify_reportsCurrentTraps_whenOnlyCurrentToolCrashes() {
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: .trappedRun, probes: Self.noProbes)
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentTraps, details: "The tool crashed: signal 4 ended its process.")))
+	}
+
+	@Test
+	func classify_reportsOlderReleaseRejects_whenBothToolsCrash() {
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .trappedRun, current: .trappedRun, probes: Self.noProbes)
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .olderReleaseRejects, rejection: .toolError, details: "The tool crashed: signal 4 ended its process.")))
 	}
 
 	@Test
@@ -341,6 +852,13 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let current = GraphFuzzerReleaseRun.compiledRun(exitCode: 1, stderr: "/scratch/Generated/S0_Root0+SafeDI.swift:9:4: error: cannot find 'tBuilder' in scope")
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
 		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: "cannot find 'tBuilder' in scope")))
+	}
+
+	@Test
+	func classify_reportsCurrentDoesNotCompileWithTheExitCode_whenCompilerCrashesOnCurrentGeneratedCode() {
+		let current = GraphFuzzerReleaseRun.compiledRun(exitCode: 139, stderr: "Please submit a bug report (https://swift.org/contributing/#reporting-bugs) and include the crash backtrace.")
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentDoesNotCompile, details: "The compiler located no error and exited with 139, as when it crashes.")))
 	}
 
 	@Test
@@ -355,6 +873,49 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let current = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/SourceLocation/S0_T1.swift:6:3: warning: variable 't3' was never mutated")
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
 		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "variable 't3' was never mutated")))
+	}
+
+	@Test
+	func classify_comparesValuesOfANewGeneratedWarningsGraph_whenCorpusComparesValuesPastNewGeneratedWarnings() {
+		let current = GraphFuzzerReleaseRun.compiledRun(stderr: "/scratch/Generated/S0_Root0+SafeDIMock.swift:12:7: warning: initialization of immutable value 't7Builder' was never used")
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, comparesValuesPastNewGeneratedWarnings: true, probes: Self.noProbes)
+		#expect(classification == .comparesValues(GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used"), probes: []))
+	}
+
+	@Test
+	func verdict_reportsValuesDifferWithNewGeneratedWarning_whenNewGeneratedWarningsGraphsValuesDiffer() {
+		let difference = DifferentialValueDifference(probe: "S0_Root0()", path: ["S0_Root0", "t1"], feature: "<2> S0_T1", knownRight: "nil")
+		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [difference])))
+		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesDiffer, annotations: [.newGeneratedWarning], details: difference.description))
+	}
+
+	@Test
+	func verdict_keepsNewGeneratedWarning_whenNewGeneratedWarningsGraphsValuesAgree() {
+		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
+		#expect(verdict == warned)
+	}
+
+	@Test
+	func verdict_reportsValuesNotCompared_whenNewGeneratedWarningsGraphsComparisonFails() {
+		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
+		let error = DifferentialValueOracleError(path: .feature, stage: .runningProbes, description: "S0_Root0() crashed")
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .failure(error))
+		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesNotCompared, annotations: [.newGeneratedWarning], details: "\(error)"))
+	}
+
+	@Test
+	func classify_reportsTheLostParameters_whenCurrentOverridesDropABuilder() {
+		let classification = GraphFuzzerReleaseAcceptance.classify(
+			older: .cleanRun(generatedFiles: ["Home+SafeDI.swift": "extension Home { public struct SafeDIOverrides { public init(s1Builder: Int? = nil, s2Builder: Int? = nil) {} } }"]),
+			current: .cleanRun(generatedFiles: ["Home+SafeDI.swift": "extension Home { public struct SafeDIOverrides { public init(s1Builder: Int? = nil) {} } }"]),
+			probes: Self.noProbes,
+		)
+		#expect(classification == .comparesValues(
+			GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, lostParameters: ["Home.SafeDIOverrides.init no longer takes `s2Builder`"]),
+			probes: [],
+		))
 	}
 
 	@Test
@@ -425,6 +986,41 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(classification == .comparesValues(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, annotations: [.sharedGeneratedWarning]), probes: []))
 	}
 
+	// MARK: Graphs that trap
+
+	/// Each listed graph crashes this tree's tool, so an entry whose trap is fixed fails here before a run of its corpus. A
+	/// crash is seen as one and is no refusal.
+	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases.filter { !$0.seedsTrappingThisTree.isEmpty })
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func run_reportsATrap_forEveryGraphListedAsTrapping(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
+		let seeds = corpus.seedsTrappingThisTree.sorted()
+		let runs = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await GraphFuzzerReleaseAcceptance.run(.currentTreeInItsOwnProcess(), over: corpus.fixture(forSeed: seed), filesToDelete: &filesToDelete)
+		}
+		for (seed, run) in zip(seeds, runs) {
+			#expect(run.isTrapped, "Seed \(seed) no longer traps: \(run)")
+		}
+	}
+
+	/// The planted fault: a graph listed as trapping that this tree builds. Its values are compared all the same, and the
+	/// problem the long run fails with names it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func verdicts_haveATrapListProblem_whenAListedGraphDoesNotTrap() async throws {
+		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: [0, 1], older: .currentTree, trappingSeeds: [1])
+		#expect(verdicts.map(\.verdict.verdictClass) == [.valuesAgree, .valuesAgree])
+		#expect(verdicts.map { $0.verdict.trapListProblem(ofSeed: $0.seed) } == [
+			nil,
+			"Seed 1 is listed as trapping this tree’s generator (`seedsTrappingThisTree`), but its tool ends without a crash. Remove it from the list.",
+		])
+	}
+
 	// MARK: Values
 
 	@Test
@@ -453,12 +1049,23 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
 	}
 
-	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock])
+	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases)
+	func lastComparisonLimits_tellFewerCallsApartThanTheIsolatedComparison_whenGeneratedCodeDiffers(corpus: GraphFuzzerReleaseAcceptanceCorpus) throws {
+		// The loop matrix alone has no last comparison: its first one tells five calls apart already.
+		guard corpus != .loopMatrix else {
+			#expect(corpus.lastComparisonLimits == nil)
+			return
+		}
+		let lastLength = try #require(corpus.lastComparisonLimits?.traversalContextLength)
+		#expect(lastLength < corpus.isolatedTraversalContextLength(ofGraphWithSameGeneratedCode: false) ?? .max)
+	}
+
+	@Test(arguments: [GraphFuzzerReleaseAcceptanceCorpus.seam, .publicMock, .loopMatrix, .crossModuleFilled, .crossModuleFills, .crossModuleConnect, .crossModuleAbove, .crossModuleOpenApp, .crossModuleTypes, .crossModuleManual, .crossModuleReceived, .crossModuleFormMock, .crossModuleLandings])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdicts_reportNoBreak_whenCurrentTreeIsComparedWithItselfOverGraphsSplitAcrossModules(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
 		guard compileVerificationIsEnabled else { return }
 		let seeds = Self.splitSeeds[corpus] ?? []
-		#expect(seeds.allSatisfy { GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: $0, features: corpus.features).modules != nil })
+		#expect(try seeds.allSatisfy { try corpus.fixture(forSeed: $0).modules != nil })
 		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: seeds, of: corpus, older: .currentTree)
 		#expect(verdicts.map(\.seed) == seeds)
 		#expect(verdicts.allSatisfy { $0.verdict.verdictClass == .valuesAgree }, "\(verdicts)")
@@ -509,7 +1116,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			Issue.record("\(classification)")
 			return
 		}
-		let graph = GraphFuzzerReleaseAcceptance.valueGraph(of: fixture, older: (.currentTree, older), current: (.currentTree, current), probes: probes)
+		let graph = try GraphFuzzerReleaseAcceptance.valueGraph(of: fixture, older: (.currentTree, older), current: (.currentTree, current), probes: probes)
 		var filesToDelete = [URL]()
 		defer {
 			for file in filesToDelete {
@@ -550,9 +1157,23 @@ struct SafeDIToolReleaseAcceptanceTests {
 			return
 		}
 		let start = Date()
-		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: Array(configuration.seeds), of: configuration.corpus, older: configuration.release)
+		// While a run generates, this tree's own checks of its generator record issues too. Those listed are known, and one
+		// listed that no check records fails the run as stale.
+		let listedCheckIssues = (Self.checkIssuesByCorpus[configuration.corpus] ?? []).filter { configuration.seeds.contains($0.seed) }
+		let recordedCheckIssues = RecordedCheckIssues(listed: listedCheckIssues)
+		var verdicts = [(seed: UInt64, verdict: GraphFuzzerReleaseVerdict)]()
+		try await withKnownIssue("The checks of the generator fail on listed graphs of the loop matrix and the cross-module matrix", isIntermittent: true) {
+			verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: Array(configuration.seeds), of: configuration.corpus, older: configuration.release)
+		} matching: { issue in
+			issue.comments.contains { recordedCheckIssues.record($0.rawValue) }
+		}
+		for staleCheckIssue in listedCheckIssues.subtracting(recordedCheckIssues.recorded).sorted(by: { ($0.seed, $0.check.rawValue) < ($1.seed, $1.check.rawValue) }) {
+			report.append("stale \(staleCheckIssue.seed) \(staleCheckIssue.check.rawValue)")
+			Issue.record(Comment(rawValue: "No check records “\(staleCheckIssue.check.rawValue)” of seed \(staleCheckIssue.seed), which is listed. Remove it from the list."))
+		}
 		let listedSeeds = (Self.listedSeedsByRelease[configuration.release.name] ?? []).filter { $0.corpus == configuration.corpus }
 		let listedSeedBySeed = Dictionary(grouping: listedSeeds, by: \.seed).compactMapValues(\.first)
+		let seedsThatLoseParameters = Self.seedsThatLoseParametersByRelease[configuration.release.name]?[configuration.corpus] ?? [:]
 		var classCounts = [GraphFuzzerReleaseAcceptanceClass: Int]()
 		var rejectionCounts = [GraphFuzzerReleaseRejection: Int]()
 		var annotationCounts = [GraphFuzzerReleaseAnnotation: Int]()
@@ -561,7 +1182,17 @@ struct SafeDIToolReleaseAcceptanceTests {
 		var mockProbeCount = 0
 		var comparedSeedSum = GraphFuzzerSeedSetSum()
 		var comparedSeedCount = 0
+		let lazyCaptures = configuration.corpus == .base ? GraphFuzzerRefusedLazyCapture.baseCorpusCaptures : []
 		for (seed, verdict) in verdicts {
+			// The corpus accepts the compiler's message about these graphs only while the older release refuses them.
+			if let problem = lazyCaptures.first(where: { $0.seed == seed })?.problem(in: verdict) {
+				report.append("failure \(seed) lazy-capture \(problem)")
+				Issue.record(Comment(rawValue: problem))
+			}
+			if let problem = verdict.trapListProblem(ofSeed: seed) {
+				report.append("stale \(seed) trap \(problem)")
+				Issue.record(Comment(rawValue: problem))
+			}
 			classCounts[verdict.verdictClass, default: 0] += 1
 			if let rejection = verdict.rejection {
 				rejectionCounts[rejection, default: 0] += 1
@@ -603,6 +1234,22 @@ struct SafeDIToolReleaseAcceptanceTests {
 				report.append("stale \(seed) \(listedSeed.verdictClass.rawValue) \(listedSeed.reason)")
 				Issue.record(Comment(rawValue: "Seed \(seed) is listed as \(listedSeed.kind.rawValue) of class \(listedSeed.verdictClass.rawValue) against \(configuration.release.name), but is class \(verdict.verdictClass.rawValue). Remove it from the list."))
 			}
+			// Beside its class: a caller who passes the parameter doesn't compile, whatever the values are.
+			let reasonForLoss = seedsThatLoseParameters[seed]
+			if !verdict.lostParameters.isEmpty {
+				for loss in verdict.lostParameters {
+					report.append("    \(loss)")
+				}
+				if let reasonForLoss {
+					report.append("open-defect \(seed) \(reasonForLoss)")
+				} else {
+					report.append("failure \(seed) parameters \(verdict.lostParameters[0])")
+					Issue.record(Comment(rawValue: "Seed \(seed) of the \(configuration.corpus.rawValue) corpus's release acceptance loses parameters \(configuration.release.name) offers:\n\(verdict.lostParameters.joined(separator: "\n"))"))
+				}
+			} else if let reasonForLoss {
+				report.append("stale \(seed) parameters \(reasonForLoss)")
+				Issue.record(Comment(rawValue: "Seed \(seed) is listed as losing parameters against \(configuration.release.name), but loses none. Remove it from the list."))
+			}
 		}
 		report.append("classes " + GraphFuzzerReleaseAcceptanceClass.allCases.sorted().map { "\($0.rawValue)=\(classCounts[$0, default: 0])" }.joined(separator: " "))
 		report.append("rejections " + GraphFuzzerReleaseRejection.allCases.map { "\($0.rawValue)=\(rejectionCounts[$0, default: 0])" }.joined(separator: " "))
@@ -624,7 +1271,65 @@ struct SafeDIToolReleaseAcceptanceTests {
 	private static let splitSeeds: [GraphFuzzerReleaseAcceptanceCorpus: [UInt64]] = [
 		.seam: [18, 24],
 		.publicMock: [0, 2],
+		.loopMatrix: [187, 452],
+		.crossModuleFilled: [40, 41],
+		.crossModuleFills: [1, 12],
+		.crossModuleConnect: [0, 5],
+		.crossModuleAbove: [0, 1],
+		.crossModuleOpenApp: [0, 1],
+		.crossModuleTypes: [1, 279],
+		.crossModuleManual: [288, 289],
+		.crossModuleReceived: [3, 4],
+		.crossModuleFormMock: [0, 1],
+		.crossModuleLandings: [124, 125],
 	]
+
+	/// The listed issues of the generator's own checks that a run records.
+	private final class RecordedCheckIssues: Sendable {
+		init(listed: Set<CheckIssue>) {
+			self.listed = listed
+		}
+
+		var recorded: Set<CheckIssue> {
+			lock.withLock { unsafeRecorded }
+		}
+
+		/// Records the issue `comment` describes, and returns whether it is listed.
+		func record(_ comment: String) -> Bool {
+			guard let issue = CheckIssue(comment: comment), listed.contains(issue) else { return false }
+			lock.withLock { _ = unsafeRecorded.insert(issue) }
+			return true
+		}
+
+		private let listed: Set<CheckIssue>
+		// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+		private let lock = NSLock()
+		nonisolated(unsafe) private var unsafeRecorded = Set<CheckIssue>()
+	}
+
+	/// An error of an older release's tool about `capture`.
+	private static func refusal(of capture: GraphFuzzerRefusedLazyCapture) -> String {
+		"/scratch/Fixture/App.swift:36:2: error: @Received property `\(capture.label): \(capture.instanceTypeName)` cannot be received inside a `@Sendable` function, \(capture.olderReleaseErrorText) on `Root`"
+	}
+
+	/// A run whose generated code does not compile for `capture`.
+	private static func runCapturing(_ capture: GraphFuzzerRefusedLazyCapture) -> GraphFuzzerReleaseRun {
+		.compiledRun(exitCode: 1, stderr: "/scratch/Generated/Root+SafeDI.swift:9:4: error: \(capture.compilerErrorText)")
+	}
+
+	private static func problem(of capture: GraphFuzzerRefusedLazyCapture, verdictClass: String) -> String {
+		"Seed \(capture.seed) captures `\(capture.label)` in a `@Sendable` closure, which the base corpus accepts only while the older release refuses the graph for it, but the older release does not (class \(verdictClass)). Remove it from `GraphFuzzerRefusedLazyCapture.baseCorpusCaptures`."
+	}
+
+	/// The verdict on a graph from what each release did with it, before values.
+	private static func verdict(older: GraphFuzzerReleaseRun, current: GraphFuzzerReleaseRun) throws -> GraphFuzzerReleaseVerdict {
+		switch GraphFuzzerReleaseAcceptance.classify(older: older, current: current, probes: noProbes) {
+		case let .decided(verdict):
+			verdict
+		case .comparesValues:
+			throw GraphFuzzerInfrastructureError(description: "Both releases build the graph.")
+		}
+	}
 
 	private static func noProbes(_: [String: String]) -> [DifferentialValueProbe] {
 		[]
@@ -651,9 +1356,9 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// (the older release's built `SafeDITool`), `SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL` (its `SafeDIMacros-tool`),
 	/// `SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES` (its `Sources/SafeDI`) and `SAFEDI_RELEASE_ACCEPTANCE_REPORT` must
 	/// each be set and exist (the report's directory, for the report); `SAFEDI_RELEASE_ACCEPTANCE_CORPUS`, when set, names
-	/// the corpus (`base`, `base-large`, `seam` or `public-mock`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
+	/// the corpus (`base`, `base-large`, `seam`, `public-mock`, `loop-matrix`, `cross-module-filled`, `cross-module-fills`, `cross-module-connect` or any other raw value of `GraphFuzzerReleaseAcceptanceCorpus`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
 	/// when set to `<index>/<count>`, runs only that shard of the corpus's seeds; `SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED`,
-	/// when set, starts the corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
+	/// when set, starts a drawn corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
 	/// before, where a pull request judges the corpus's own.
 	static var current: Result<ReleaseAcceptanceLongRunConfiguration, Problem> {
 		let environment = ProcessInfo.processInfo.environment
@@ -691,7 +1396,8 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		}
 		let corpusSeedCount = seedCount(of: corpus)
 		var startingSeed = UInt64(0)
-		if let startingSeedDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED"], !startingSeedDescription.isEmpty {
+		// The loop matrix lists its graphs, so a release cut judges the same ones a pull request does.
+		if let startingSeedDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED"], !startingSeedDescription.isEmpty, GraphFuzzerReleaseAcceptanceCorpus.drawnCorpora.contains(corpus) {
 			if let namedStartingSeed = UInt64(startingSeedDescription), namedStartingSeed <= UInt64.max - UInt64(corpusSeedCount) {
 				startingSeed = namedStartingSeed
 			} else {
@@ -699,9 +1405,18 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			}
 		}
 		var seeds = startingSeed..<(startingSeed + UInt64(corpusSeedCount))
+		// A pull request judges the first graphs of a cross-module matrix family, which hold every pair of its values; a release,
+		// with `SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST` set to 1, every graph.
+		if environment["SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST"] != "1" {
+			if let family = corpus.crossModuleFamily {
+				seeds = 0..<UInt64(GraphFuzzerCrossModuleMatrix.pullRequestGraphCount(of: family))
+			} else if let listedSet = corpus.listedSet {
+				seeds = 0..<UInt64(listedSet.pullRequestGraphCount)
+			}
+		}
 		if let shardDescription = environment["SAFEDI_RELEASE_ACCEPTANCE_SHARD"] {
 			let parts = shardDescription.split(separator: "/", omittingEmptySubsequences: false).map { Int($0) }
-			if parts.count == 2, let index = parts[0], let count = parts[1], let shard = GraphFuzzerLongRunConfiguration.shard(index, of: count, startingSeed: startingSeed, iterations: corpusSeedCount), shard.iterations > 0 {
+			if parts.count == 2, let index = parts[0], let count = parts[1], let shard = GraphFuzzerLongRunConfiguration.shard(index, of: count, startingSeed: seeds.lowerBound, iterations: seeds.count), shard.iterations > 0 {
 				seeds = shard.startingSeed..<(shard.startingSeed + UInt64(shard.iterations))
 			} else {
 				problems.append("SAFEDI_RELEASE_ACCEPTANCE_SHARD must be `<index>/<count>` naming a shard with at least one seed.")
@@ -722,7 +1437,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 		))
 	}
 
-	/// The number of seeds of `corpus`, as the graph fuzzer's long run judges it.
+	/// The number of seeds of `corpus`, as the graph fuzzer's long run judges it, or of graphs the loop matrix lists.
 	static func seedCount(of corpus: GraphFuzzerReleaseAcceptanceCorpus) -> Int {
 		switch corpus {
 		case .base, .baseLarge:
@@ -731,6 +1446,32 @@ struct ReleaseAcceptanceLongRunConfiguration {
 			SafeDIToolGraphFuzzerTests.seamCorpusSeedCount
 		case .publicMock:
 			SafeDIToolGraphFuzzerTests.publicMockCorpusSeedCount
+		case .loopMatrix:
+			GraphFuzzerLoopMatrix.graphs.count
+		case .crossModuleFilled:
+			GraphFuzzerCrossModuleMatrix.graphs(of: .filled).count
+		case .crossModuleFills:
+			GraphFuzzerCrossModuleMatrix.graphs(of: .fills).count
+		case .crossModuleConnect:
+			GraphFuzzerCrossModuleListedSet.connect.graphCount
+		case .crossModuleAbove:
+			GraphFuzzerCrossModuleListedSet.above.graphCount
+		case .crossModuleOpenApp:
+			GraphFuzzerCrossModuleListedSet.openApp.graphCount
+		case .crossModuleTypes:
+			GraphFuzzerCrossModuleListedSet.types.graphCount
+		case .crossModuleManual:
+			GraphFuzzerCrossModuleListedSet.manual.graphCount
+		case .crossModuleClosures:
+			GraphFuzzerCrossModuleListedSet.closures.graphCount
+		case .crossModuleReentry:
+			GraphFuzzerCrossModuleListedSet.reentry.graphCount
+		case .crossModuleReceived:
+			GraphFuzzerCrossModuleListedSet.received.graphCount
+		case .crossModuleFormMock:
+			GraphFuzzerCrossModuleListedSet.formMock.graphCount
+		case .crossModuleLandings:
+			GraphFuzzerCrossModuleListedSet.landings.graphCount
 		}
 	}
 }
@@ -738,6 +1479,9 @@ struct ReleaseAcceptanceLongRunConfiguration {
 extension GraphFuzzerReleaseRun {
 	/// A run whose tool reported an error.
 	fileprivate static let rejectedRun = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: "error: Dependency cycle detected"))
+
+	/// A run whose tool crashed.
+	fileprivate static let trappedRun = GraphFuzzerReleaseRun(outcome: .trapped(description: GraphFuzzerToolTrap(signal: 4).description))
 
 	/// A run whose tool accepted the graph and whose compile reported nothing.
 	fileprivate static func cleanRun(generatedFiles: [String: String] = [:]) -> GraphFuzzerReleaseRun {

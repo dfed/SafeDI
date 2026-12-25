@@ -4355,18 +4355,18 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			        let token = SendableLazilyInstantiated<Value?>(__safeDI_token_)
 			        @inline(never) func __safeDI_auth(token: SendableLazilyInstantiated<Value?>) -> Value {
 			            let detailBuilder = SendableInstantiator<Detail> {
-			                __safeDI_detailBuilder(token: LazilyInstantiated<Value?> { token.instance })
+			                __safeDI_detailBuilder(token: token)
 			            }
 			            return Value(detailBuilder: detailBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(token: LazilyInstantiated<Value?>) -> Detail {
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(token: SendableLazilyInstantiated<Value?>) -> Detail {
 			            let auth: Value? = token.instance // Declared as Detail.auth
 			            return Detail(auth: auth)
 			        }
 			        let auth: Value = __safeDI_auth(token: token)
 			        @inline(never) @Sendable nonisolated func __safeDI_auth_(token: Value?) -> Value {
 			            let detailBuilder = SendableInstantiator<Detail> {
-			                __safeDI_detailBuilder(token: LazilyInstantiated<Value?> { token })
+			                __safeDI_detailBuilder(token: SendableLazilyInstantiated<Value?> { token })
 			            }
 			            return Value(detailBuilder: detailBuilder)
 			        }

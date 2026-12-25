@@ -268,6 +268,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
+		.listingLabelsOutOfReach: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
 		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
@@ -281,7 +282,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingBuildersOfFilledFamilies: Unit(of: .world, asserting: .noInteraction),
 		.joiningNamesBoundBySeam: Unit(of: .seam, asserting: .noInteraction),
 		.findingMembersOfFillersLevels: Unit(of: .seam, asserting: .noInteraction),
+		.findingPlacesAskedForBefore: Unit(of: .seam, asserting: .noInteraction),
+		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
+		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCallPathLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.namingValuesBindings: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -316,6 +320,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingPlaceWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlacesByTreeWalk: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.buildingMockRootWorld: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.readingMockTreeNamesReach: Unit(of: .world, asserting: .noInteraction),
@@ -470,6 +476,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// what it writes, since each root writes the functions of the types it builds.
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
+		.findingBuildsOnEveryWayToPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Each public mock with places of its own is walked and listed once, for what it writes, and what two build alike is
@@ -495,6 +502,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each mock hands its own calls what its own `mock()` takes.
 		.settlingReadsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
+		// Each line a root writes is written once.
+		.writingFunctionLines: Unit(of: .productionRoot, asserting: .boundedByOutput),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		// The module declaration IDs no freeze gives (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root and its own
 		// slots, so what one world adds, never what another world's root adds.

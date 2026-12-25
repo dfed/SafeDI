@@ -1809,6 +1809,17 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!integrations.matches(acceptanceFailure))
 	}
 
+	@Test(arguments: [
+		(GraphFuzzerKnownIssue.Signature.seamRejectsGraphInlineAccepts(containing: "one value"), GraphFuzzerFailure.Kind.seamRejectsGraphInlineAccepts),
+		(.compilerError(containing: "one value"), .generatedCodeDoesNotCompile),
+	])
+	func knownIssueMatches_isFalse_whenAnUndocumentedErrorStandsBesideTheDocumentedOne(signature: GraphFuzzerKnownIssue.Signature, kind: GraphFuzzerFailure.Kind) {
+		let knownIssue = GraphFuzzerKnownIssue(reason: "r", signatures: [signature], seeds: [1])
+		let documented = "A.swift:1:1: error: takes one value\nA.swift:2:1: note: declared here"
+		#expect(knownIssue.matches(GraphFuzzerFailure(seed: 1, kind: kind, details: documented)))
+		#expect(!knownIssue.matches(GraphFuzzerFailure(seed: 1, kind: kind, details: "\(documented)\nB.swift:1:1: error: something else")))
+	}
+
 	@Test
 	func integrationsDisagreeFailure_returnsNil_whenOutputsDifferOnlyByPluginHeader() {
 		// Every file the plugin writes opens with its header.
@@ -2298,6 +2309,30 @@ struct SafeDIToolGraphFuzzerTests {
 		let a: S7_A = __safeDI_a(tag: nil)
 		"""
 		#expect(GraphFuzzerOracle.nilArgumentCountsThroughBuilderFunctions(in: ["S7_Root+SafeDI.swift": file], typeNamePrefix: "S7_", excluding: []) == ["S7_Reader(tag:)": 1])
+	}
+
+	@Test
+	func nilArgumentFailure_isNil_whenInlinesSharedFunctionTakesAWrapperOfNil() {
+		// The shape of seam corpus seed 1599: a root's function takes a lazily instantiated wrapper, since one of its callers
+		// has one, so the other caller wraps its `nil`, where a seam's fill takes the `nil` itself.
+		let fixture = GraphFuzzerFixture(seed: 7, swiftFileContent: [
+			"@Instantiable(generateDependencyTree: true)\npublic final class S7_Screen: Instantiable {\n\tpublic init(reader: S7_Reader) {\n\t\tself.reader = reader\n\t}\n\n\t@Instantiated let reader: S7_Reader\n}\n",
+		])
+		let inlineFiles = ["S7_Root+SafeDI.swift": """
+		func __safeDI_reader(tag: LazilyInstantiated<S7_Tag?>, user: S7_User) -> S7_Reader {
+		    S7_Reader(tag: tag.instance, user: user)
+		}
+		let first = __safeDI_reader(tag: LazilyInstantiated<S7_Tag?> { nil }, user: user)
+		let second = __safeDI_reader(tag: LazilyInstantiated<S7_Tag?> { tag.instance }, user: user)
+		"""]
+		#expect(GraphFuzzerOracle.nilArgumentCountsThroughBuilderFunctions(in: inlineFiles, typeNamePrefix: "S7_", excluding: []) == ["S7_Reader(tag:)": 1])
+		#expect(GraphFuzzerOracle.nilArgumentKeysInSharedBuilderFunctions(in: inlineFiles, typeNamePrefix: "S7_", excluding: []) == ["S7_Reader(tag:)"])
+		func failure(seamFile: String) -> GraphFuzzerFailure? {
+			let seam = GraphFuzzerToolOutcome.accepted(generatedFiles: ["S7_Root+SafeDI.swift": seamFile], warnings: [])
+			return GraphFuzzerToolRuns(fixture: fixture, firstOutcome: seam, secondOutcome: seam, inlineOutcome: .accepted(generatedFiles: inlineFiles, warnings: [])).nilArgumentFailure
+		}
+		#expect(failure(seamFile: "let first = S7_Reader(tag: nil, user: user)\nlet second = S7_Reader(tag: tag, user: user)") == nil)
+		#expect(failure(seamFile: "let first = S7_Reader(tag: nil, user: nil)")?.details.prefix { $0 != "\n" } == "`S7_Reader(user:)` is passed `nil` 1 times with the seam and 0 without it.")
 	}
 
 	/// A seam's generated file whose plain enum holds `cases`, each `case <name>(<name>_Values)`, and whose initializer
@@ -7999,17 +8034,17 @@ struct SafeDIToolGraphFuzzerTests {
 		var seedsTraversingPastTheBatchBudget = Set<UInt64>()
 		/// The seeds whose value graphs' probes meet the instantiators of a root's loops of builders at every lap, so that
 		/// describing each meeting anew spends even 100,000 traversals, each listed by name so that only its graphs are
-		/// compared with `DifferentialValueLimits.numberedInstantiatorsFuzzerGraph`, which describes each instantiator once
-		/// and compares more strictly than the batch.
-		var seedsComparedWithNumberedInstantiators = Set<UInt64>()
+		/// compared with `DifferentialValueLimits.loopsOfBuildersFuzzerGraph`, which calls each builder once beneath the
+		/// same last calls.
+		var seedsWithLoopsOfBuilders = Set<UInt64>()
 
 		/// The seeds whose value graphs the value oracle compares each on its own, with their limits:
 		/// `DifferentialValueLimits.isolatedFuzzerGraph` for those whose value-oracle fixture is known not to compile and
-		/// `seedsTraversingPastTheBatchBudget`, and `numberedInstantiatorsFuzzerGraph` for
-		/// `seedsComparedWithNumberedInstantiators`.
+		/// `seedsTraversingPastTheBatchBudget`, and `loopsOfBuildersFuzzerGraph` for
+		/// `seedsWithLoopsOfBuilders`.
 		var isolatedValueGraphSeeds: [UInt64: DifferentialValueLimits] {
 			Dictionary(uniqueKeysWithValues: SafeDIToolGraphFuzzerTests.isolatedValueOracleSeeds(of: knownIssues).union(seedsTraversingPastTheBatchBudget).map { ($0, DifferentialValueLimits.isolatedFuzzerGraph) })
-				.merging(seedsComparedWithNumberedInstantiators.map { ($0, DifferentialValueLimits.numberedInstantiatorsFuzzerGraph) }) { isolated, _ in isolated }
+				.merging(seedsWithLoopsOfBuilders.map { ($0, DifferentialValueLimits.loopsOfBuildersFuzzerGraph) }) { isolated, _ in isolated }
 		}
 	}
 
@@ -8030,13 +8065,12 @@ struct SafeDIToolGraphFuzzerTests {
 		errorMarkers: [GraphFuzzerOracle.guardedMockParameterErrorMarker],
 		errorGraphCounts: corpusErrorGraphCounts,
 		valueOracleCounts: corpusValueOracleCounts,
-		seedsComparedWithNumberedInstantiators: corpusSeedsComparedWithNumberedInstantiators,
+		seedsWithLoopsOfBuilders: corpusSeedsWithLoopsOfBuilders,
 	)
 
 	/// Seeds whose root's mock meets the instantiators of its loops of builders at every lap: described anew at each
-	/// meeting, 1677 spends 100,000 traversals in 407 s and 2675 grows past 8 GB, and numbered (each instantiator
-	/// described once) both are compared in about 30 s.
-	static let corpusSeedsComparedWithNumberedInstantiators: Set<UInt64> = [1_677, 2_675]
+	/// meeting, 1677 spends 100,000 traversals in 407 s and 2675 grows past 8 GB.
+	static let corpusSeedsWithLoopsOfBuilders: Set<UInt64> = [1_677, 2_675]
 
 	/// How many of the corpus's graphs the tool rejects with the error of a hand-written mock's parameter whose
 	/// dependency an inactive `#if` clause declares (`GraphFuzzerOracle.guardedMockParameterErrorMarker`): every graph
@@ -10440,6 +10474,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedyRelabelLeavesSeamLabelInTwoFormsReason = "An error at a receive that a declaration of its label hides advises relabeling the hiding declaration, which leaves a seam's tree receiving the label in two forms, which a seam rejects (\"Receive `t0Builder` the same way in every type of the tree\"; seed 1935: relabeling `t0Builder: SendableInstantiator<S1935_T0>` on `S1935_T2` leaves `S1935_T1` receiving `t0Builder: Instantiator<S1935_T0>?` and `S1935_T4` receiving `t0Builder: Instantiator<S1935_T0>`)"
 	static let remedySeamProvidingWrapperUndeclaredReason = "A seam's error for one label its tree receives in two forms advises declaring on the seam the wrapper that provides the others, which no type that builds the seam declares, so the seam's receive is then unfulfilled, or a dependency cycle through the wrapper's type (seed 871: `FormsUser` -> `FormsScreen` -> `FormsUser`; remedyRuns_leaveNoErrorAtTheSeam_whenTheProvidingFormIsAWrapperTheSeamsCallerDoesNotDeclare: Root declares `user: S1_User` and builds S1_Seam, which receives `user: LazilyInstantiated<S1_User>?` only if available and builds S1_Child, which requires `user: S1_User`, and the error says to declare `@Received let user: LazilyInstantiated<S1_User>` on S1_Seam). Plan row I8 owns the fix"
 	static let valueOracleSendableTreeReceivingInstantiatorReason = "A value-oracle fixture limit: a root's mock accepts a `SendableInstantiator` tree that receives a non-`Sendable` `Instantiator` from outside, which production rejects under any host, so the fixture that calls the mock beside production is rejected (Intended: an oracle limit, not a SafeDI defect; seed 2764: `S2764_Root1` builds `t3Builder: SendableInstantiator<S2764_T1>`, and `S2764_T1` receives `t2Builder: Instantiator<S2764_T2>`, which cannot be received inside a `@Sendable` function)"
+	static let loopLazyWrapperCapturedByASendableBuilderReason = "A `Sendable` builder in a loop captures a `LazilyInstantiated` declared above it (Intended: SafeDI leaves this to the compiler, which reports the capture; accepted only while the last stable release refuses the graph for the same value, 2.4.6 with an error of its own, which release acceptance checks: `GraphFuzzerRefusedLazyCapture`)"
 	static let remedySendableWrapperNamesOneDeclarationReason = "An error at a receive inside a `@Sendable` function advises declaring the captured property as its `Sendable` wrapper on the one root its chain starts at, and at the receive, where another root declares the property, or another type receives it, as the wrapper that is not `Sendable`: the receive is then unfulfilled beneath the other root, or hidden beneath the other receiver (remedyRuns_leaveNoErrorAtTheReceive_whenAnotherRootDeclaresThePropertyTheSendableBuilderCannotCapture: Root0 builds T1 through `SendableInstantiator<T1>` and Root1 as a constant, each declares `t2Builder: Instantiator<T2>`, and T1 receives it). Naming every declaration whose `@Sendable` chain reaches the receive leaves out, in the base corpus's seeds 1436 and 4829, a root that reaches it on a chain that is not `@Sendable`, or the mock of a type that receives it"
 
 	/// Seeds in `0..<corpusSeedCount` whose graphs fail today, grouped by shape. Every fix first adds a graph of
@@ -10681,6 +10716,11 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
+		),
+		GraphFuzzerKnownIssue(
+			reason: loopLazyWrapperCapturedByASendableBuilderReason,
+			signatures: GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.map { .compilerError(containing: $0.compilerErrorText) },
+			seeds: GraphFuzzerRefusedLazyCapture.baseCorpusCaptures.map(\.seed),
 		),
 		GraphFuzzerKnownIssue(
 			reason: compileTimeAssertionsDifferBetweenIntegrationsReason,

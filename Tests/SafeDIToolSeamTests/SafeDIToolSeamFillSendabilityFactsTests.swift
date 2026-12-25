@@ -178,8 +178,12 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		let report = try await Self.report(ofRoot: "Root") {
 			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		let links = (0..<length).map { "Link\($0) as link\($0)Builder: Instantiator<Link\($0)>: column true" }
-		#expect(Self.nodeSendability(of: report) == ["Root: column false"] + links + ["Tail as tailBuilder: SendableInstantiator<Tail>: column true"])
+		var expected = ["Root: column false"]
+		for index in 0..<length {
+			expected.append("Link\(index) as link\(index)Builder: Instantiator<Link\(index)>: column true")
+		}
+		expected.append("Tail as tailBuilder: SendableInstantiator<Tail>: column true")
+		#expect(Self.nodeSendability(of: report) == expected)
 	}
 
 	// MARK: Private

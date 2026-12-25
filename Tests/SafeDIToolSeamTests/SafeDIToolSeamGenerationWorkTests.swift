@@ -171,6 +171,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
+		// Finding the values made anew on the way round runs only where a library's loop comes back through another library type,
+		// which no seam shape here does: `SafeDIToolLibraryLoopThroughAnotherLibraryTests` counts it.
+		// Finding the places that SafeDI 2.4.6 asked for runs only where nothing can fill a place built only if available, which
+		// no seam shape here has: `SafeDIToolLibraryPlaceNothingCanFillTests` counts it.
 		// Writing a root's loops runs only for a root whose tree holds a loop of builders, which no seam shape here does:
 		// `SafeDIToolTypeBodyWorkTests` counts it.
 		// Finding the routes of filled calls, listing their variants, asking which labels a call answers `nil`, gathering what
@@ -181,6 +185,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the member of the level that a library type has in another library type's tree runs only where a library type
 		// fills the place of another and its own places are filled too, which no seam shape here draws:
 		// `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it.
+		// Listing the places a library type leaves `nil` runs only where its initializer can't ask for a place that SafeDI 2.4.6
+		// left `nil` without a word, which no seam shape here holds: `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it
+		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -238,6 +245,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingMockSendableCapture,
 			.findingMockWorldsRowArrivals,
 			.findingOwedFacts,
+			.findingPlacesAskedForBefore,
 			.findingPlacesOfMockTypes,
 			.findingPlaceWays,
 			.findingPublicMockActorExtractionLocals,
@@ -256,6 +264,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCaptures,
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
+			.findingValuesMadeAnew,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
 			.foldingLoopReentries,
@@ -302,6 +311,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.layingOutRootBodyNested,
 			.layingOutTypeKeyViews,
 			.listingFilledFamiliesOfCalls,
+			.keepingHiddenValuesOfPlaces,
+			.listingPlacesLeftNil,
 			.listingTreesOfPublicMocks,
 			.listingVariantsOfFilledCalls,
 			.makingBuildersOfFilledFamilies,
@@ -561,7 +572,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// the same few properties whatever N is.
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
-			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.callInsideFillBesideReenteringFill(count: count), under: .moduleInfo))
+			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofLibraryTypeCalledByPages(count: 0)), under: .moduleInfo))
 		}
 		#expect(steps == [60, 116, 228, 452])
 	}
@@ -576,12 +587,52 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
 			let frame = seamFixtureType(named: "Frame", isSeam: true, declarations: (0..<count).map { "@Instantiated public let screen\($0): Screen\($0)" })
-			var modules = Self.callInsideFillBesideReenteringFill(count: count, placeCount: 1, calledSeam: "Frame")
+			var modules = Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: 1, places: .ofLibraryTypeCalledByPages(count: 0))
 			modules.insert(ModuleFixture(name: "Shell", packageName: "Shop", swiftFileContent: (screens + [frame]).map { "import SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]), at: 2)
-			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: modules[3].swiftFileContent.map { "import Shell\n\($0)" }, dependencies: ["Core", "Session", "Shell"])
+			let appFiles = modules[3].swiftFileContent.map { "import Shell\n" + $0.replacingOccurrences(of: "outer: Outer", with: "frame: Frame") }
+			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: appFiles, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
 		#expect(steps == [98, 242, 722, 2_450])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_gathersWhatFillsHideOncePerOwnPlace_whenHiddenLabelsAndPlacesOfFillGrow() async throws {
+		// `Outer`’s fill of `Inner`’s second place has N places of `Outer`’s own, and each is told of the N labels the fill of
+		// the first place declares. Each place gathers them for itself, as in 2.4.6, so this grows with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
+		}
+		#expect(steps == [40, 144, 544, 2_112])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_keepsEachHiddenValueOncePerPlace_whenCallsPresentingSamePlacesGrow(areCallsInsideFill: Bool) async throws {
+		// N pages each call `Deep`, which passes up the same four places, so each place is presented N times, by a
+		// call whose path holds all N pages. A place keeps each value it cannot read once. Keeping the list of each call made
+		// what the places keep until the last call is presented grow with N².
+		var kept = [Int]()
+		for count in [4, 8, 16, 32] {
+			let modules = areCallsInsideFill ? Self.fillsBesideReenteringFill(hiddenLabelCount: 4, placeCount: 4, places: .ofLibraryTypeCalledByPages(count: count)) : Self.pagesCallingLibraryType(pageCount: count, placeCount: 4)
+			try await kept.append(Self.work(in: .keepingHiddenValuesOfPlaces, ofModules: modules, under: .moduleInfo))
+		}
+		#expect(kept == (areCallsInsideFill ? [116, 180, 308, 564] : [60, 92, 156, 284]))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_findsEachValueOnPathToPublicMockCallByItsLabel_whenValuesCalledMockReceivesGrow() async throws {
+		// `Outer`'s public mock binds N values and calls `Inner`'s, which receives them and passes up a place built inside a
+		// `@Sendable` function. Each value the place cannot read is the one `Outer` binds, found by its label. Reading all N
+		// for each of them made it grow with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.publicMockCallReceivingValues(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [6, 10, 18, 34])
 	}
 
 	@Test(arguments: [true, false])
@@ -690,26 +741,86 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		]
 	}
 
-	/// A seam `Outer` that calls `Inner` and fills its two places. The fill of the first declares `count` labels and builds
-	/// `Inner` again. The fill of the second calls `Deep`, whose places, `count` of them unless `placeCount` says how many,
-	/// `App` fills. `App`'s root builds `calledSeam`.
-	private static func callInsideFillBesideReenteringFill(count: Int, placeCount: Int? = nil, calledSeam: String = "Outer") -> [ModuleFixture] {
-		let places = 0..<(placeCount ?? count)
-		let core = ["public protocol First {}", "public protocol Second {}"] + places.map { "public protocol Gadget\($0) {}" } + [
+	/// The places beneath the fill of `Inner`’s second place in `fillsBesideReenteringFill(hiddenLabelCount:placeCount:places:)`.
+	private enum PlacesInsideFill {
+		/// The fill declares them, so they are `Outer`’s own.
+		case ofFillItself
+		/// `Deep` declares them, which `count` pages beside one another in the fill each call. No page, and the fill calls it.
+		case ofLibraryTypeCalledByPages(count: Int)
+	}
+
+	/// A seam `Outer` that calls `Inner`, whose first place it fills with a type that declares `hiddenLabelCount` labels and
+	/// builds `Inner` again, and whose second it fills with a type beneath which `placeCount` places stand that `App` fills.
+	private static func fillsBesideReenteringFill(hiddenLabelCount: Int, placeCount: Int, places: PlacesInsideFill) -> [ModuleFixture] {
+		let gadgets = (0..<placeCount).map { "@Instantiated public let gadget\($0): any Gadget\($0)" }
+		let (secondDeclarations, pages) = switch places {
+		case .ofFillItself:
+			(gadgets, [String]())
+		case let .ofLibraryTypeCalledByPages(count):
+			if count == 0 {
+				(["@Instantiated public let deep: Deep"], [])
+			} else {
+				((0..<count).map { "@Instantiated public let page\($0): Page\($0)" }, (0..<count).map { seamFixtureType(named: "Page\($0)", declarations: ["@Instantiated public let deep: Deep"]) })
+			}
+		}
+		let core = ["public protocol First {}", "public protocol Second {}"] + (0..<placeCount).map { "public protocol Gadget\($0) {}" } + [
 			seamFixtureType(named: "Inner", isSeam: true, declarations: [
 				#"@Instantiated(fulfilledByType: "LocalFirst") public let firstBuilder: ErasedInstantiator<(), any First>"#,
 				"@Instantiated public let second: any Second",
 			]),
-			seamFixtureType(named: "Deep", isSeam: true, declarations: places.map { "@Instantiated public let gadget\($0): any Gadget\($0)" }),
+			seamFixtureType(named: "Deep", isSeam: true, declarations: gadgets),
 		]
-		let session = [
+		let session = pages + [
 			seamFixtureType(named: "Label", declarations: []),
-			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalFirst", fulfilling: "First", declarations: (0..<count).map { "@Instantiated public let label\($0): Label" } + ["@Instantiated public let innerBuilder: Instantiator<Inner>"]),
-			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalSecond", fulfilling: "Second", declarations: ["@Instantiated public let deep: Deep"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalFirst", fulfilling: "First", declarations: (0..<hiddenLabelCount).map { "@Instantiated public let label\($0): Label" } + ["@Instantiated public let innerBuilder: Instantiator<Inner>"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalSecond", fulfilling: "Second", declarations: secondDeclarations),
 			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"]),
 		]
-		let app = places.map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: []) } + [
-			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let called: \(calledSeam)"]),
+		return modulesFillingPlacesOfOuter(core: core, session: session, placeCount: placeCount)
+	}
+
+	/// A seam `Outer` that builds `pageCount` pages, each of which calls `Deep`, whose `placeCount` places `App` fills.
+	private static func pagesCallingLibraryType(pageCount: Int, placeCount: Int) -> [ModuleFixture] {
+		let core = (0..<placeCount).map { "public protocol Gadget\($0) {}" } + [
+			seamFixtureType(named: "Deep", isSeam: true, declarations: (0..<placeCount).map { "@Instantiated public let gadget\($0): any Gadget\($0)" }),
+		]
+		let session = (0..<pageCount).map { seamFixtureType(named: "Page\($0)", declarations: ["@Instantiated public let deep: Deep"]) } + [
+			seamFixtureType(named: "Outer", isSeam: true, declarations: (0..<pageCount).map { "@Instantiated public let page\($0): Page\($0)" }),
+		]
+		return modulesFillingPlacesOfOuter(core: core, session: session, placeCount: placeCount)
+	}
+
+	/// The modules `Core`, `Session`, which declares a seam `Outer`, and `App`, whose root builds `Outer` and fills the places
+	/// of `placeCount` protocols `Gadget0` and on.
+	private static func modulesFillingPlacesOfOuter(core: [String], session: [String], placeCount: Int) -> [ModuleFixture] {
+		let app = (0..<placeCount).map { SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget\($0)", fulfilling: "Gadget\($0)", declarations: []) } + [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let outer: Outer"]),
+		]
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\nimport SafeDI\n\n\($0)" }, dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Core\nimport SafeDI\nimport Session\n\n\($0)" }, dependencies: ["Core", "Session"]),
+		]
+	}
+
+	/// A type `Outer` whose public mock builds `count` values and calls the public mock of `Core`'s `Inner`, which receives them
+	/// and leaves a place open that it builds inside a `@Sendable` function. `Inner`'s initializer is internal, so `Session`
+	/// builds it by its public mock alone. `App`'s mock calls `Outer`'s and fills the place.
+	private static func publicMockCallReceivingValues(count: Int) -> [ModuleFixture] {
+		func declaringPublicMock(_ type: String) -> String {
+			type.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
+		}
+		let values = (0..<count).map { "@Instantiable\npublic struct Value\($0): Instantiable, Sendable {\n    public init() {}\n}" }
+		let core = ["public protocol Gadget: Sendable {}"] + values + [
+			seamFixtureType(named: "Page", declarations: ["@Instantiated public let gadget: any Gadget"]),
+			declaringPublicMock(seamFixtureType(named: "Inner", declarations: (0..<count).map { "@Received public let value\($0): Value\($0)" } + ["@Instantiated public let pageBuilder: SendableInstantiator<Page>"])).replacingOccurrences(of: "public init(", with: "init("),
+		]
+		let session = [
+			declaringPublicMock(seamFixtureType(named: "Outer", declarations: (0..<count).map { "@Instantiated public let value\($0): Value\($0)" } + ["@Instantiated public let inner: Inner"])),
+		]
+		let app = [
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalGadget", fulfilling: "Gadget", declarations: []),
+			seamFixtureType(named: "Screen", declarations: ["@Instantiated public let outer: Outer"]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
 		]
 		return [
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core.map { "import SafeDI\n\n\($0)" }),

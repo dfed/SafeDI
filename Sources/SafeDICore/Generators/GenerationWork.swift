@@ -288,16 +288,16 @@ public struct GenerationWork: Sendable {
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
 		case findingSeamWays
-		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
-		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
-		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
-		/// each way.
-		case comparingFormsOfSeamWays
 		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
 		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
 		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
 		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
 		case findingPlaceWays
+		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
+		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
+		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
+		/// each way.
+		case comparingFormsOfSeamWays
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
@@ -307,8 +307,14 @@ public struct GenerationWork: Sendable {
 		/// around each call hide from a fill inside them, gathered once for the call, and each place the call passes up, with
 		/// what its own list holds of the kind and what the path to the call declares. A type that declares N calls is on the
 		/// path to each of them, so its calls read N² declarations. For a call beneath a filled library, also the declarations
-		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`).
+		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`). And what the
+		/// fills around each of the seam's own places hide from it, gathered for each place, as in 2.4.6.
 		case presentingPassedUpPlaces
+		/// Keeping, until all calls of a seam are presented, what a fill of each place cannot read
+		/// (`DependencyTreeGenerator.SiteAdditions`): each declaration kept, and each list of a call that the places the call
+		/// passes up share. A place keeps the first of each label, so this grows with the places times the hidden values, as in
+		/// 2.4.6, and not with the calls that present one place times what they hide.
+		case keepingHiddenValuesOfPlaces
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
@@ -459,6 +465,10 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
 		/// such findings.
 		case mergingFillFindings
+		/// Listing the declarations a fill of a place can't be handed
+		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
+		/// each way that tells it anew.
+		case listingLabelsOutOfReach
 		/// Finding what the calls inside a public mock call's fills hide from each fill, where the fills close a cycle
 		/// (`TypeFactsGraph.hidingsWhereEachCallMakesItsFills(ofFillsOf:enclosingKeys:)`): each declaration beneath the call's
 		/// own fills, by the edges that lead to it, and each declaration a call among them leaves uncarried. Once per call and
@@ -672,15 +682,27 @@ public struct GenerationWork: Sendable {
 		/// nothing builds, each item, forwarded value and handed field of a body once, to find the labels that anything gives
 		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`).
 		case answeringReadsFromAbove
+		/// Finding whether a level that a type hands on to its own next round, through a library that it calls, holds a value
+		/// that something on the way round makes anew (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's
+		/// levels for each label its level holds, and each body on such a way with its calls, once, and each read there for
+		/// each label. No step where a library has no such loop.
+		case findingValuesMadeAnew
+		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels(isLibraryType:)`):
+		/// each of its levels and their cases, once a module for each library type called, and only where a type that would fill
+		/// a place built only if available is an error.
+		case findingPlacesAskedForBefore
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.
 		case findingMembersOfFillersLevels
 		/// Naming the members of a library type's levels apart (`SeamScopeEnumsByType`): each name tried.
 		case namingMembersOfLevels
+		/// A place of a called library type looked at to list the places a library type leaves `nil` because its initializer can’t
+		/// take a builder for them (`ShapedBuilders.placesLeftNil`).
+		case listingPlacesLeftNil
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
-		/// only through one another, each member the loop's one walk meets and each row.
+		/// only through one another, each row a call of the loop hands on.
 		case orderingRowsOfTypeBodies
 		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
 		/// module.
@@ -703,7 +725,8 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
 		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes and each row a call hands on. It grows with what the root writes.
+		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
+		/// find the builders such functions make themselves, by a function beside them or one they are handed. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
@@ -712,6 +735,9 @@ public struct GenerationWork: Sendable {
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot
+		/// Writing the functions of one root, and those the module's file scope declares, each line at the depth it stands at
+		/// (`RootCode.functionLines(_:)`): each line, once however many functions stand around it.
+		case writingFunctionLines
 		/// Finding whether a module names both a wrapper that is not `Sendable` and a `Sendable` builder
 		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
 		/// types, once for the module. Read again for every root, it grew with the roots times the types.

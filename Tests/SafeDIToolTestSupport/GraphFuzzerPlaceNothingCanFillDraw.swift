@@ -1,0 +1,208 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// A draw from the template (`GraphFuzzerTemplateDraw`) of a place that SafeDI 2.4.6 never asked for, beneath a library type
+/// that fills another library type’s place and is filled itself, where the app’s type for it reads what no builder is handed:
+/// the shape of a fault where SafeDI refused an app that the release before it built.
+///
+/// `Plans`’ seam `Block` builds a `Home`, which `Houses`’ seam `House` fulfills, whose `Den` `Rooms`’ seam `Room` fulfills.
+/// `Streets`’ seam `Street` calls `Block` and sees both. A `Room` holds two windows built only if available, which `App`’s
+/// panes fulfill; each pane reads the `Lamp` that `Block`’s tree holds, or nothing. Every type’s name starts with `S<seed>_`,
+/// so that the comparator compiles many seeds’ graphs into one batch.
+///
+/// What each probe reads: whether each window of the room is built, and whether a place of the `House` itself is, which
+/// SafeDI 2.4.6 asked for.
+///
+/// The axes of the shape matrix the draw draws:
+/// - Where the lamp comes from: drawn (`MakerOfLamp`).
+/// - How the `House` holds its `Room`: drawn (`DenForm`).
+/// - Which windows read the lamp: drawn, so one builder gives `nil` and a pane.
+/// - Whether the `House` has a place of its own: drawn (`houseHasYard`).
+/// - Declaration order: drawn, each type’s properties as listed or in reverse.
+/// - Integrations: both are drawn.
+///
+/// Cells not drawn, each with its reason:
+/// - A required window: SafeDI refuses it, which `SafeDIToolLibraryPlaceNothingCanFillTests` tests.
+/// - A window in a wrapper: a wrapper is never built only if available.
+/// - A `Room` that builds a `House` again: `SafeDIToolLibraryPlaceNothingCanFillTests` tests it.
+/// - A mock: it builds the library’s types itself and hands their places nothing.
+///
+/// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
+/// (`GraphFuzzerTemplateOracle`).
+enum GraphFuzzerPlaceNothingCanFillDraw {
+	/// "NoFillPl" in ASCII.
+	static let randomSeedMask: UInt64 = 0x4E6F46696C6C506C
+
+	/// Where the `Lamp` that a pane reads comes from.
+	enum MakerOfLamp: CaseIterable, Equatable {
+		case house
+		/// `Block`, which a `House` receives it from.
+		case block
+		/// `House` forwards it.
+		case forwarded
+	}
+
+	/// How a `House` holds its `Room`.
+	enum DenForm: CaseIterable, Equatable {
+		case value
+		case instantiator
+		case sendableInstantiator
+	}
+
+	/// One seed’s draw, before it is spelled as source.
+	struct Draw: Equatable {
+		let seed: UInt64
+		let makerOfLamp: MakerOfLamp
+		let denForm: DenForm
+		/// Whether each window’s pane reads the lamp.
+		let paneReadsLamp: [Bool]
+		let houseHasYard: Bool
+		let isReversed: Bool
+		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
+		let integration: MultiModuleIntegration
+
+		/// What starts the name of each of the graph’s types.
+		var typePrefix: String {
+			"S\(seed)_"
+		}
+	}
+
+	static func draw(seed: UInt64) -> Draw {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		return Draw(
+			seed: seed,
+			makerOfLamp: random.element(of: MakerOfLamp.allCases),
+			denForm: random.element(of: DenForm.allCases),
+			paneReadsLamp: random.element(of: [[true, true], [true, false], [false, true]]),
+			houseHasYard: random.percentChance(50),
+			isReversed: random.percentChance(50),
+			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+		)
+	}
+
+	/// The graph of `draw` for the template’s oracle.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
+		GraphFuzzerTemplateOracle.Graph(name: "place nothing can fill seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+	}
+
+	/// The modules of `draw`, each above those before it.
+	static func modules(of draw: Draw) -> [ModuleFixture] {
+		let prefix = draw.typePrefix
+		func instantiated(_ label: String, _ type: String) -> Member {
+			Member(attribute: "@Instantiated", label: label, type: type)
+		}
+		func onlyIfAvailable(_ label: String, _ type: String) -> Member {
+			Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: label, type: "(any \(prefix)\(type))?")
+		}
+		func declaration(of type: String, isLibraryType: Bool = false, isRoot: Bool = false, fulfilling fulfilledType: String? = nil, members: [Member] = []) -> String {
+			let arguments = (isRoot ? ["isRoot: true"] : [])
+				+ (isLibraryType ? ["generateDependencyTree: true"] : [])
+				+ (fulfilledType.map { ["fulfillingAdditionalTypes: [(any \(prefix)\($0)).self]"] } ?? [])
+			return Self.declaration(
+				of: prefix + type,
+				macro: "@Instantiable" + (arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))"),
+				conformances: fulfilledType.map { ", \(prefix)\($0)" } ?? "",
+				members: draw.isReversed ? members.reversed() : members,
+			)
+		}
+		let lamp = "\(prefix)Lamp"
+		let receivedLamp = Member(attribute: "@Received", label: "lamp", type: lamp)
+		let lampOfHouse = switch draw.makerOfLamp {
+		case .house: instantiated("lamp", lamp)
+		case .block: receivedLamp
+		case .forwarded: Member(attribute: "@Forwarded", label: "lamp", type: lamp)
+		}
+		let den = switch draw.denForm {
+		case .value: instantiated("den", "any \(prefix)Den")
+		case .instantiator: Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Room\")", label: "den", type: "ErasedInstantiator<(), any \(prefix)Den>")
+		case .sendableInstantiator: Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Room\")", label: "den", type: "SendableErasedInstantiator<(), any \(prefix)Den>")
+		}
+		let home = Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)House\")", label: "home", type: "ErasedInstantiator<\(draw.makerOfLamp == .forwarded ? lamp : "()"), any \(prefix)Home>")
+		let windows = draw.paneReadsLamp.indices.map { onlyIfAvailable("window\($0)", "Window\($0)") }
+		let plans = [
+			"import SafeDI\n",
+			(["Home", "Den", "Yard"] + draw.paneReadsLamp.indices.map { "Window\($0)" }).map { "public protocol \(prefix)\($0): Sendable {}\n" }.joined(),
+			declaration(of: "Lamp"),
+			declaration(of: "Block", isLibraryType: true, members: (draw.makerOfLamp == .block ? [instantiated("lamp", lamp)] : []) + [home]),
+		]
+		let houses = [
+			"import Plans\nimport SafeDI\n",
+			declaration(of: "House", isLibraryType: true, fulfilling: "Home", members: [lampOfHouse, den] + (draw.houseHasYard ? [onlyIfAvailable("yard", "Yard")] : [])),
+		]
+		let rooms = [
+			"import Plans\nimport SafeDI\n",
+			declaration(of: "Room", isLibraryType: true, fulfilling: "Den", members: windows),
+		]
+		let streets = [
+			"import Houses\nimport Plans\nimport Rooms\nimport SafeDI\n",
+			declaration(of: "Street", isLibraryType: true, members: [instantiated("block", "\(prefix)Block")]),
+		]
+		let app = [
+			"import Houses\nimport Plans\nimport Rooms\nimport SafeDI\nimport Streets\n",
+			declaration(of: "Fence", fulfilling: "Yard"),
+			declaration(of: "Root", isRoot: true, members: [instantiated("street", "\(prefix)Street")]),
+		] + draw.paneReadsLamp.enumerated().map { index, readsLamp in
+			declaration(of: "Pane\(index)", fulfilling: "Window\(index)", members: readsLamp ? [receivedLamp] : [])
+		}
+		return [
+			("Plans", plans, []),
+			("Houses", houses, ["Plans"]),
+			("Rooms", rooms, ["Plans"]),
+			("Streets", streets, ["Plans", "Houses", "Rooms"]),
+			("App", app, ["Plans", "Houses", "Rooms", "Streets"]),
+		].map { name, declarations, dependencies in
+			ModuleFixture(
+				name: name,
+				packageName: "town",
+				swiftFileContentByFilePath: ["\(name).swift": declarations.joined(separator: "\n")],
+				dependencies: dependencies,
+			)
+		}
+	}
+
+	/// The probes of `draw`’s graph: whether each window of the room is built, and whether the house’s own place is.
+	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		let house = "(\(prefix)Root().street.block.home.instantiate(\(draw.makerOfLamp == .forwarded ? "\(prefix)Lamp()" : "")) as! \(prefix)House)"
+		let room = "(\(house).den\(draw.denForm == .value ? "" : ".instantiate()") as! \(prefix)Room)"
+		return draw.paneReadsLamp.enumerated().map { index, readsLamp in
+			GraphFuzzerTemplateDraw.ProbePath(name: "window \(index)", expression: "\(room).window\(index) == nil ? \"no window\" : \"a window\"", expected: readsLamp ? "no window" : "a window")
+		} + (draw.houseHasYard ? [GraphFuzzerTemplateDraw.ProbePath(name: "yard", expression: "\(house).yard == nil ? \"no yard\" : \"a yard\"", expected: "a yard")] : [])
+	}
+
+	private struct Member {
+		let attribute: String
+		let label: String
+		let type: String
+	}
+
+	private static func declaration(of type: String, macro: String = "@Instantiable", conformances: String = "", members: [Member] = []) -> String {
+		"""
+		\(macro)
+		public final class \(type): Instantiable\(conformances), @unchecked Sendable {
+		    public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(members.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+
+		\(members.map { "    \($0.attribute) public let \($0.label): \($0.type)\n" }.joined())}
+
+		"""
+	}
+}

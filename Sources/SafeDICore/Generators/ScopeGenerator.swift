@@ -926,9 +926,6 @@ actor ScopeGenerator: Sendable {
 		// Every tier takes every builder, after its parameters: a hole is required. Each tier takes a builder under its own
 		// label (`SeamSignature.Builder.narrowerTierLabels`). An initializer people call declares no underscored name, which
 		// would keep it out of the module's symbol graph.
-		func plainBuilderParameters(inTierAt tier: AccessLevel) -> [String] {
-			signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \($0.readableParameterType.asSource)" }
-		}
 		func generatedOnlyBuilderParameters(inTierAt tier: AccessLevel) -> [String] {
 			signature.builders.map { builder in
 				let label = builder.generatedOnlyArgumentLabel(inTierAt: tier)
@@ -937,9 +934,6 @@ actor ScopeGenerator: Sendable {
 		}
 		// No parameter has a default: every call writes every argument, so a hand-written call fails to compile when the
 		// tree comes to take another parameter, rather than passing `nil` for it.
-		func plainParameterList(of parameters: [SeamSignature.Parameter], inTierAt tier: AccessLevel) -> String {
-			(parameters.map { $0.plainSpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + plainBuilderParameters(inTierAt: tier)).joined(separator: ", ")
-		}
 		func generatedOnlyParameterList(of parameters: [SeamSignature.Parameter], inTierAt tier: AccessLevel) -> String {
 			(parameters.map { $0.generatedOnlySpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + generatedOnlyBuilderParameters(inTierAt: tier)).joined(separator: ", ")
 		}
@@ -955,6 +949,10 @@ actor ScopeGenerator: Sendable {
 			return "\(bodyIndent)let \(parameter.property.label) = \(wrapperType.asSource)(\(parameter.internalName))"
 		}
 		let tierParameters = signature.tiers.map(signature.parameters(ofTierAt:))
+		// The places the tree gives `nil` because no initializer as visible as the type can take a builder for them.
+		let placesLeftNilDocumentation = seamRoot.placesLeftNil.map { place in
+			"\(Self.standardIndent)/// `\(place.property.label)` of `\(place.ownerType.asSource)` is `nil`: a `\(signature.tiers[0].spelledOnGeneratedDeclaration)` initializer can’t take a builder for it.\(place.accessCause.map { " " + SeamAccessExplanation.causeSentence($0, receivers: []) } ?? "")\n"
+		}.joined()
 		var initializers = [String]()
 		for (index, tier) in signature.tiers.enumerated() {
 			let parameters = tierParameters[index]
@@ -1024,27 +1022,64 @@ actor ScopeGenerator: Sendable {
 			\(body)
 			\(Self.standardIndent)}
 			"""
-			if seamRoot.generatesPlainInitializers, !takesNoArgument {
-				// The plain initializer forwards its values, so the closures the other one holds capture its own parameters
-				// and never what its caller wrote.
-				// A builder that takes nothing is handed to the generated-only initializer as the levels of its builder, every member
-				// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
-				var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums)
-				var bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
-				let forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
-					+ signature.builders.map { builder in
-						"\(builder.generatedOnlyArgumentLabel(inTierAt: tier)): \(levelsWithoutScope.call(ofLevel: builder.enumKey, handing: builder.label(inTierAt: tier)))"
+			/// An initializer for people that takes `builderLabels`, each under its builder's key, and gives `nil` for the
+			/// signature's other builders. It hands its values to the tier's other initializer for people, or, `toGeneratedOnly`, to
+			/// the one only generated code calls.
+			func plainInitializer(documentation: String, builderLabels: [SeamSignature.ScopeEnum.Key: String], toGeneratedOnly: Bool) -> String {
+				let plainParameters = parameters.map { $0.plainSpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) }
+					+ signature.builders.compactMap { builder in
+						builderLabels[builder.enumKey].map { "\($0.spelledAsArgumentLabel): \(builder.readableParameterType.asSource)" }
 					}
+				var bodyLines = [String]()
+				let forwardedArguments: [String]
+				if toGeneratedOnly {
+					// The plain initializer forwards its values, so the closures the other one holds capture its own parameters
+					// and never what its caller wrote.
+					// A builder that takes nothing is handed to the generated-only initializer as the levels of its builder, every member
+					// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
+					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums)
+					bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
+					forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
+						+ signature.builders.map { builder in
+							"\(builder.generatedOnlyArgumentLabel(inTierAt: tier)): \(levelsWithoutScope.call(ofLevel: builder.enumKey, handing: builderLabels[builder.enumKey] ?? ReservedName.nilBuilderSource))"
+						}
+				} else {
+					forwardedArguments = parameters.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.label)" }
+						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? ReservedName.nilBuilderSource)" }
+				}
 				bodyLines.append("\(bodyIndent)self.init(\(forwardedArguments.joined(separator: ", ")))")
-				initializers.append("""
-				\(marker ?? "")\(plainDocumentation)
-				\(declarationPrefix)(\(plainParameterList(of: parameters, inTierAt: tier))) {
+				return """
+				\(documentation)
+				\(declarationPrefix)(\(plainParameters.joined(separator: ", "))) {
 				\(bodyLines.joined(separator: "\n"))
 				\(Self.standardIndent)}
-				""")
+				"""
+			}
+			if seamRoot.generatesPlainInitializers, !takesNoArgument {
+				let builderLabels = Dictionary(signature.builders.map { ($0.enumKey, $0.label(inTierAt: tier)) }, uniquingKeysWith: { first, _ in first })
+				initializers.append((marker ?? "") + placesLeftNilDocumentation + plainInitializer(documentation: plainDocumentation, builderLabels: builderLabels, toGeneratedOnly: true))
 				initializers.append(generatedOnlyInitializer)
 			} else {
-				initializers.append((marker ?? "") + generatedOnlyInitializer)
+				initializers.append((marker ?? "") + placesLeftNilDocumentation + generatedOnlyInitializer)
+			}
+			// The initializer that SafeDI 2.4.6 gave this tier for code people write, beside the one that also takes what the levels
+			// of library types that fill places lead to: with the setting off, only where it took no argument, since the other
+			// one was generated code's alone.
+			if let buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels,
+			   seamRoot.generatesPlainInitializers || parameters.isEmpty && buildersBesideFulfillersLevels.isEmpty
+			{
+				let labelsLeftNil = signature.builders.filter(\.leadsOnlyThroughFulfillersLevels).map { "`\($0.label(inTierAt: tier))`" }
+				let howToGiveThem = seamRoot.generatesPlainInitializers
+					? "call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
+					: "set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`, and call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
+				initializers.append(plainInitializer(
+					documentation: """
+					\(Self.standardIndent)/// For code you write that gives no \(labelsLeftNil.joined(separator: " or ")): every place that \(labelsLeftNil.count == 1 ? "it builds" : "they build") is `nil`.
+					\(Self.standardIndent)/// To give \(labelsLeftNil.count == 1 ? "it" : "them"), \(howToGiveThem).
+					""",
+					builderLabels: Dictionary(buildersBesideFulfillersLevels.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first }),
+					toGeneratedOnly: !seamRoot.generatesPlainInitializers,
+				))
 			}
 		}
 		// The scope types of the seam's builders before the initializers that build them. A case's forwarded value is as

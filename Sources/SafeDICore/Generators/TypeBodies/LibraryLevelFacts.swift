@@ -54,8 +54,10 @@ struct LibraryLevelFacts: Hashable {
 		let fields: [Field]
 		/// The labels whose reads by the case's fill pass wrappers (`TypeBody.Member.labelsPassingWrappers`).
 		let labelsPassingWrappers: Set<String>
-		/// `TypeBody.Member.loopParameters`.
-		let loopParameters: [TypeBody.LoopParameter]
+		/// The values among what the library hands at the case that a loop of its tree takes as parameters and the module may
+		/// read as lazy wrappers. Which types' functions take them is no fact of the level: the library's file names those types
+		/// without their modules, so what they are would follow the names on the way of each call (`CallsOfLibraryLevelGroup`).
+		let loopParameters: Set<Property>
 		/// What fills the case, where it is a place the call fills.
 		let fill: Fill?
 		/// The levels the case holds, the outermost first.
@@ -102,13 +104,15 @@ struct LibraryLevelGroup: Hashable {
 	let factsByLevel: [LibraryLevel: LibraryLevelFacts]
 }
 
-/// The calls that give a group of levels the same facts, as far as the levels' function reads one of them.
+/// The calls that give a group of levels the same facts, as far as the levels' function, or a check of it, reads them.
 struct CallsOfLibraryLevelGroup {
 	/// The call whose tree reaches the most levels, which tells the order of the levels around the group: where one
 	/// library calls another that reaches the group too, the caller's.
 	var widest: LibraryCallReach
 	/// The call whose tree reaches the fewest, which names the group's functions: a library added above it renames none.
 	var narrowest: LibraryCallReach
+	/// `TypeBody.Member.loopParameters` of each level of the group, by case, over every call.
+	var loopParametersByLevel: [LibraryLevel: [Set<TypeBody.LoopParameter>]]
 }
 
 /// A library's call, by how many levels it reaches, then by where the module's declarations first reach it: what no type's

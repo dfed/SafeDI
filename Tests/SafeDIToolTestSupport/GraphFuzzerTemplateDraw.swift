@@ -407,6 +407,16 @@ enum GraphFuzzerTemplateOracle {
 		try await generation(of: graph).isAccepted
 	}
 
+	/// The first line of the error the tool refuses `graph` with, or `nil` where it accepts it, without compiling anything.
+	static func rejection(of graph: Graph) async throws -> String? {
+		switch try await generation(of: graph) {
+		case let .rejected(causeLine):
+			causeLine
+		case .accepted:
+			nil
+		}
+	}
+
 	/// One graph to judge: its name, its modules, and its probes with what each reads.
 	struct Graph {
 		let name: String
@@ -442,7 +452,7 @@ enum GraphFuzzerTemplateOracle {
 			case let .rejected(causeLine):
 				outcomes[index] = .rejected(causeLine: causeLine)
 			case let .accepted(modules):
-				accepted.append((index, modules))
+				accepted.append((index, modules.map { $0.withModuleWideTypesNamed(for: index) }))
 			}
 		}
 		guard compileVerificationIsEnabled else {
@@ -492,6 +502,23 @@ enum GraphFuzzerTemplateOracle {
 		/// What a batch of graphs must share to compile together: each module's name, package and dependencies.
 		var layout: String {
 			"\(name) \(packageName) \(dependencies.joined(separator: ","))"
+		}
+
+		/// The module with `graph` in the name of each type its generated code declares once for the module, such as the
+		/// ones that hold what a mock's loops configure, so that a batch of graphs can share the module.
+		func withModuleWideTypesNamed(for graph: Int) -> GeneratedModule {
+			let declaration = /^(?:nonisolated )?(?:final class|class|struct|enum|protocol|actor) (__safeDI_\w+)/.anchorsMatchLineEndings()
+			let names = Set(generatedFiles.values.flatMap { $0.matches(of: declaration).map { String($0.output.1) } }).sorted()
+			guard !names.isEmpty else { return self }
+			return GeneratedModule(
+				name: name,
+				packageName: packageName,
+				dependencies: dependencies,
+				fixtureFiles: fixtureFiles,
+				generatedFiles: generatedFiles.mapValues { code in
+					code.replacing(/__safeDI_\w+/) { names.contains(String($0.output)) ? "\($0.output)_g\(graph)" : String($0.output) }
+				},
+			)
 		}
 
 		/// The module for the value comparator, its files' names starting with `prefix`.
@@ -550,8 +577,8 @@ enum GraphFuzzerTemplateOracle {
 
 	/// Compiles `batch`, graphs of one layout, with the shared compile check (`verifyModulesCompile`): each module of every
 	/// graph in one compile, with `-package-name`, `ExistentialAny` and the verifier's warning filter. A warning is its
-	/// graph's by the prefix of its file's name. When the batch does not compile, each graph is compiled alone, so that a
-	/// failure is its own graph's.
+	/// graph's by the prefix of its file's name. When the batch does not compile, each half of it is compiled instead,
+	/// down to one graph, so that a failure is its own graph's.
 	/// - Returns: Each graph's outcome by its index: `nil` for one that compiled without a warning in its generated code.
 	private static func compileOutcomes(of batch: [(index: Int, modules: [GeneratedModule])]) async throws -> [(Int, Outcome?)] {
 		var filesToDelete = [URL]()
@@ -600,17 +627,15 @@ enum GraphFuzzerTemplateOracle {
 			}
 		}
 		guard batch.count > 1 else {
-			// Fixture source that does not compile on its own is the draw's error, not the generator's.
-			guard case let .inputsFailedOnTheirOwn(result) = failure.failure else {
+			// Fixture source that does not compile on its own is the draw's error, not the generator's, unless it calls the
+			// mock the tool generates, which it never compiles without.
+			guard case let .inputsFailedOnTheirOwn(result) = failure.failure, !(result.stderr + result.stdout).contains("has no member 'mock'") else {
 				return [(batch[0].index, .generatedCodeDoesNotCompile(causeLine: "\(failure.moduleName): " + causeLine(of: firstErrorLine(of: failure.result.stderr + failure.result.stdout))))]
 			}
 			throw GraphFuzzerInfrastructureError(description: "The fixture of graph \(batch[0].index) does not compile on its own: " + firstErrorLine(of: result.stderr + result.stdout))
 		}
-		var outcomes = [(Int, Outcome?)]()
-		for graph in batch {
-			try await outcomes += compileOutcomes(of: [graph])
-		}
-		return outcomes
+		let middle = batch.count / 2
+		return try await compileOutcomes(of: Array(batch[..<middle])) + compileOutcomes(of: Array(batch[middle...]))
 	}
 
 	/// The outcome of one graph's comparison, whose pairs are `probePaths`' probes beside what the draw says each reads.

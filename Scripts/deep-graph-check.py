@@ -109,6 +109,13 @@ def graph_nested_builders(depth):
     return [("App", [], source)]
 
 
+def graph_nested_loops_with_actors(depth):
+    """A root above `depth` pages, each declaring a loop of its own and opened from the loop of the page before it, with
+    an `actor` that takes that loop's builder, so each page's functions are declared inside the function of the one
+    before it."""
+    return SHAPES.shape_nested_loops_with_actors(depth)
+
+
 def graph_long_cycle(depth):
     """A root, with a mock, that holds an `Instantiator` of the first of `depth` screens on one cycle of `Instantiator`s,
     and of the first of `depth` features built by value, the last of which declares the root's `mark` again and holds an
@@ -234,6 +241,7 @@ GRAPHS = {
     "chain of callers": graph_chain_of_callers,
     "received chain": graph_received_chain,
     "nested builders": graph_nested_builders,
+    "nested loops with actors": graph_nested_loops_with_actors,
     "long cycle": graph_long_cycle,
     "seam under a seam": graph_seam_under_seam,
     "place beneath a chain": graph_place_beneath_chain,

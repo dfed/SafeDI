@@ -384,7 +384,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
-		// app reads all of it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c). So these
+		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
 		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingFillTrees, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
@@ -420,7 +420,33 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
 		// (the test above), which over the first layers is more than the ways grow by.
 		#expect(stepsThatGrowFaster == [.findingSeamWays])
-		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [32, 180, 544, 1_236])
+		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [104, 648, 1_960, 3_972])
+	}
+
+	/// Each way to the place of a library binds a label of its own, which the others lack. A library that hands the place on,
+	/// or fills it with a type that leaves a place of its own, and an app above that library work for each way and what it
+	/// tells anew, never for each way times the labels of all.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheWays_whenLibraryHandsOnOrFillsPlaceWhoseWaysEachBindLabelOfTheirOwn(isFilled: Bool) async throws {
+		var workOfMiddle = [[GenerationWork.Step: Int]]()
+		var workOfApp = [[GenerationWork.Step: Int]]()
+		for layers in [3, 4, 5] {
+			let modules = Self.libraryAbovePlace(layers: layers, fillingIt: isFilled)
+			let workBeneathMiddle = try await countedWork(of: Array(modules.prefix(1)))
+			let workBeneathApp = try await countedWork(of: Array(modules.prefix(2)))
+			workOfMiddle.append(workBeneathApp.merging(workBeneathMiddle) { $0 - $1 })
+			try await workOfApp.append(countedWork(of: modules).merging(workBeneathApp) { $0 - $1 })
+		}
+		func countsThatGrowFasterThanTheWays(_ work: [[GenerationWork.Step: Int]]) -> [GenerationWork.Step: [Int]] {
+			Dictionary(uniqueKeysWithValues: GenerationWork.Step.allCases.map { step in (step, work.map { $0[step, default: 0] }) }).filter { _, counts in
+				// Twice the ways are one layer more too, and a way holds the labels of each layer: two times the work and a
+				// little more. A way that holds the labels of every other way is four times the work.
+				!(counts[2] - counts[1]).isAtMost(3, times: counts[1] - counts[0])
+			}
+		}
+		#expect(countsThatGrowFasterThanTheWays(workOfMiddle) == [:])
+		#expect(countsThatGrowFasterThanTheWays(workOfApp) == [:])
 	}
 
 	// MARK: Shapes
@@ -647,13 +673,46 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		return [module("Lib", library), module("App", fills + [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
 	}
 
-	private static func screenWhoseTypesShareAPlace(places: Int, typesInFill: Int) -> [ModuleFixture] {
+	/// A library whose screens each open two of the next layer, each under a label of its own, and whose last screens each
+	/// hold the place, a library whose one type builds the first screen and leaves to the app the place, or the one its own
+	/// fill of the place has, and that app. The ways to the place double with each layer.
+	private static func libraryAbovePlace(layers: Int, fillingIt isFilled: Bool) -> [ModuleFixture] {
+		let firstOfLastLayer = 1 << layers
 		let library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
-			+ (0..<places).map { finalClass("Tab\($0)", ["@Instantiated let panel: Panel"]) }
-			+ [seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" })]
-		let app = [finalClass("Value"), fill("Fill", of: "Place", ["@Received let value: Value", "@Instantiated let part0: Part0"])]
-			+ (0..<typesInFill).map { finalClass("Part\($0)", ["@Received let value: Value"] + ($0 + 1 < typesInFill ? ["@Instantiated let part\($0 + 1): Part\($0 + 1)"] : [])) }
-			+ [root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"])]
+			+ (1..<(2 * firstOfLastLayer)).map { screen in
+				seamFixtureType(
+					named: "Screen\(screen)",
+					isSeam: screen == 1,
+					isFinalClass: true,
+					declarations: screen < firstOfLastLayer
+						? [2 * screen, 2 * screen + 1].map { "@Instantiated let screen\($0): Screen\($0)" }
+						: ["@Instantiated let panel\(screen): Panel"],
+				)
+			}
+		return [
+			module("Lib", library),
+			module(
+				"Middle",
+				(isFilled ? [placeProtocol("Detail"), fill("MiddleFill", of: "Place", ["@Instantiated let detail: any Detail"])] : [])
+					+ [seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen1: Screen1"])],
+				importing: ["Lib"],
+			),
+			module("App", [fill("Fill", of: isFilled ? "Detail" : "Place", []), root("Root", ["@Instantiated let shell: Shell"])], importing: ["Lib", "Middle"]),
+		]
+	}
+
+	private static func screenWhoseTypesShareAPlace(places: Int, typesInFill: Int) -> [ModuleFixture] {
+		var library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
+		for place in 0..<places {
+			library.append(finalClass("Tab\(place)", ["@Instantiated let panel: Panel"]))
+		}
+		library.append(seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" }))
+		var app = [finalClass("Value"), fill("Fill", of: "Place", ["@Received let value: Value", "@Instantiated let part0: Part0"])]
+		for part in 0..<typesInFill {
+			let nextPart = part + 1 < typesInFill ? ["@Instantiated let part\(part + 1): Part\(part + 1)"] : []
+			app.append(finalClass("Part\(part)", ["@Received let value: Value"] + nextPart))
+		}
+		app.append(root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"]))
 		return [module("Lib", library), module("App", app, importing: ["Lib"])]
 	}
 

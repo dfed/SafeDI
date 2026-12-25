@@ -186,6 +186,7 @@ extension DependencyTreeGenerator {
 				fillContexts.append(FillContext(hidden: hidings[ScopeGenerator.fillKey(of: fillHole)] ?? FillReentryHidings(), fillHole: fillHole, declaredLabels: fillAround.declaredLabels))
 			}
 			let way = WayToSite(contents: contents, insideFills: UnreadableInsideFills(fillContexts.map { ($0, HiddenFromFill($0, fillingModule: seamModule)) }), labelsToldAnew: placedSite.labelsToldAnew)
+			GenerationWork.record(way.insideFills.count, by: .presentingPassedUpPlaces)
 			if let firstSite = placedSite.firstSite {
 				let ownSite = ownSiteByPlacedSite[firstSite]
 				ownSiteByPlacedSite.append(ownSite)
@@ -353,6 +354,7 @@ extension DependencyTreeGenerator {
 		private let builderFunctionNames: Set<String>
 		private let unrenamedBuilderNames: Set<String>
 		private var namesBoundByEarlierBuilders = Set<String>()
+		private var lastNameByUnrenamedName = [String: String]()
 
 		init(builderLabels: [String], builderFunctionNames: Set<String>, parameters: [SeamSignature.Parameter]) {
 			self.builderFunctionNames = builderFunctionNames.union(parameters.filter(\.isDeferred).map(\.internalName))
@@ -370,13 +372,16 @@ extension DependencyTreeGenerator {
 					NamesConsultedInTurn([builderFunctionNames, namesBoundByEarlierBuilders, unrenamedBuilderNames], exceptFromTheLast: unrenamedName),
 					by: .namingSeamBuilders,
 				)
-				var name = unrenamedName
+				// The reserved names only grow, so every name before the one last bound for the same label is still reserved: a
+				// place on many ways has a builder of one label for each, which would try the names of all before it.
+				var name = lastNameByUnrenamedName[unrenamedName] ?? unrenamedName
 				while reservedNames.contains(name) {
 					name = "\(name)_".spelledAsJoinedIdentifier
 				}
 				return name
 			}()
 			namesBoundByEarlierBuilders.insert(name)
+			lastNameByUnrenamedName[unrenamedName] = name
 			return name
 		}
 	}
@@ -580,7 +585,7 @@ extension DependencyTreeGenerator {
 		var passedUpHoles = [PassedUpHole]()
 		let ownSites = Set(ownSitePaths.map { SeamSignature.Hole.Site(seamType: seamType, path: $0) })
 		var takenSites = ownSites
-		// Of each site, what the calls add on each of the ways its hole stands for (`SeamSignature.Hole.ways`): a declaration
+		// Of each site, what the calls add on each of the ways its hole stands for (`SeamSignature.Hole.waysToldAnew`): a declaration
 		// one way leaves uncarried is none of another way that holds its label.
 		var additionsBySite = [SeamSignature.Hole.Site: [SiteAdditions]]()
 		// Many calls build one seam, and hand up its places alike, so what each place holds is worked out once.
@@ -678,6 +683,7 @@ extension DependencyTreeGenerator {
 				additionsBySite[hole.site] = additions
 			}
 		}
+		GenerationWork.record(additionsBySite.values.reduce(0) { $0 + $1.reduce(0) { $0 + $1.keptCount } }, by: .keepingHiddenValuesOfPlaces)
 		var ownSiteAdditions = [[Property]: SiteAdditions]()
 		for path in ownSitePaths {
 			ownSiteAdditions[path] = additionsBySite[SeamSignature.Hole.Site(seamType: seamType, path: path)]?.first
@@ -698,9 +704,9 @@ extension DependencyTreeGenerator {
 						let labelsOfCalledSeam = Set(way.cycleReentryDeclarations.map(\.property.label))
 						passedUpHole.cycleReentryDeclarations += additions.cycleReentryDeclarations.filter { !labelsOfCalledSeam.contains($0.property.label) }
 					}
-					return passedUpHole
+					return (hole: passedUpHole, labelsTold: presentedWay.labelsTold)
 				}
-				return (innerSeamType, typesToCall, route, SeamSignature.Hole.joining(holeOfEachWay) ?? hole, declaringSeamLabel)
+				return (innerSeamType, typesToCall, route, SeamSignature.Hole.joining(telling: holeOfEachWay) ?? hole, declaringSeamLabel)
 			},
 			ownSiteAdditions,
 		)
@@ -807,22 +813,37 @@ extension DependencyTreeGenerator {
 	private struct PresentedPlace {
 		init(_ hole: SeamSignature.Hole) {
 			place = SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole)
-			ways = hole.ways.map(Way.init)
+			var ways = [Way]()
+			var fieldLabels = Set<String>()
+			for (hole, labelsTold) in hole.waysToldAnew {
+				let labelsOfFields = Set(hole.fields.map(\.property.label))
+				if let labelsTold {
+					// Of a label it tells nothing of, the way holds what the first does.
+					ways.append(Way(hole, labelsTold: labelsTold, fieldLabels: fieldLabels.subtracting(labelsTold).union(labelsOfFields)))
+				} else {
+					fieldLabels = labelsOfFields
+					ways.append(Way(hole, labelsTold: nil, fieldLabels: labelsOfFields))
+				}
+			}
+			self.ways = ways
 		}
 
 		let place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
 		let ways: [Way]
 
-		/// The hole of one of the ways the place's hole stands for (`SeamSignature.Hole.ways`).
+		/// The hole of one of the ways the place's hole stands for, with the labels it tells of
+		/// (`SeamSignature.Hole.waysToldAnew`), and the labels of every field the place carries on it.
 		struct Way {
-			init(_ hole: SeamSignature.Hole) {
+			init(_ hole: SeamSignature.Hole, labelsTold: Set<String>?, fieldLabels: Set<String>) {
 				self.hole = hole
-				fieldLabels = Set(hole.fields.map(\.property.label))
+				self.labelsTold = labelsTold
+				self.fieldLabels = fieldLabels
 				reenteringCallDeclarations = ReenteringList(hole.reenteringCallDeclarations.map(Reentering.init))
 				reenteringPlaceFields = ReenteringList(hole.reenteringPlaceFields.map(Reentering.init))
 			}
 
 			let hole: SeamSignature.Hole
+			let labelsTold: Set<String>?
 			let fieldLabels: Set<String>
 			let reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>
 			let reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>
@@ -942,6 +963,11 @@ extension DependencyTreeGenerator {
 		/// What the levels on the way to every call that presents the site carry besides the site's own fields, `nil` before
 		/// the first call is added.
 		private var fieldsHandedOn: [SeamSignature.Hole.Field]?
+
+		/// How many declarations the site keeps, and lists it shares with the other places of a call.
+		var keptCount: Int {
+			declarations.count + otherDeclarationsBoundOnPathsToCalls.count + reenteringCallDeclarations.lists.count + reenteringPlaceFields.lists.count
+		}
 
 		/// Adds what a call that presents the site leaves uncarried, from a call that needs the builder `@Sendable` when
 		/// `isSendable`: `pathDeclarations`, which are bound on its path, for `reason`, then `uncarriedDeclarations`, then
@@ -2249,6 +2275,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
+		/// The holes of the findings merged into this one, its own among them (`merging(_:)`).
+		private(set) var holesOfMergedFindings = [SeamSignature.Hole]()
 		/// Every place the finding holds for, which its message names, where the fills of several places give it (`merging(_:)`),
 		/// or `nil` for the one place it names of its own (`ownPlace`).
 		var mergedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]?
@@ -2337,6 +2365,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			guard var merged = findings.min(by: { $0.precedesInSourceOrder($1) }), findings.count > 1 else { return findings.first }
 			let places = findings.flatMap(\.namedPlaces)
 			GenerationWork.record(places.count, by: .mergingFillFindings)
+			merged.holesOfMergedFindings = findings.map(\.hole)
 			merged.mergedPlaces = eachPlaceOnce(places)
 			// Before the first of them, the declaration is before every one.
 			let properties = findings.compactMap(\.propertyToDeclareBefore)

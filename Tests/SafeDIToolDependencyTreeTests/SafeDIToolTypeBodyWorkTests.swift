@@ -129,10 +129,102 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_growsWithTheLoop_whenMembersDeclaringAValueAgainDouble() async throws {
-		// The loop above, where every second member declares one of them again: each reaches the reader from
-		// many members, and a member still meets it once for each call that hands it on. The sizes stay small because the test
-		// support checks each graph's receives over every route too, and those double with every few members of this loop.
+	mutating func run_growsWithTheLoop_whenMembersThatBuildAnActorDouble() async throws {
+		// Each member builds an actor that receives the next member's builder, which the actor's function makes itself.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let member\($0)Builder: Instantiator<Member\($0)>" })]
+				+ (0..<size).flatMap { member in
+					[
+						seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let cache\(member): Cache\(member)"]),
+						Self.actor(named: "Cache\(member)", declarations: ["@Received let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>"]),
+					]
+				}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenTypesBetweenLoopsOfTwoTypesAndTheirActorDouble() async throws {
+		// Every link hands the actor at the end the builder that `Root` and `Home` each make in a loop of their own.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let link0Builder: Instantiator<Link0>"]
+			let links = (0..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < size ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Instantiated let cache: Cache"])
+			}
+			return [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"] + loop),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let link0Builder: Instantiator<Link0>"]),
+				Self.actor(named: "Cache", declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+			] + links
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoops_whenLoopsInsideOneAnotherThatEachHoldAnActorDouble() async throws {
+		// Each page binds a loop of its own and builds the next page, whose functions stand inside its own function. A line
+		// is written once, however many functions stand around it.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { Self.nestedLoopsWithActors(pageCount: $0) }
+		let work = try await work(ofSizes: [10, 20, 40]) { Self.nestedLoopsWithActors(pageCount: $0) }
+		#expect([10, 20, 40].map { work[$0][.writingFunctionLines] } == [127, 257, 517])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenTypesBetweenLoopsOfTwoTypesAndAnActorDouble() async throws {
+		// `Root` and `Home` each declare the loop, and every step down to the actor hands on what makes the builder.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { stepCount in
+			let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let step0Builder: Instantiator<Step0>"]
+			return [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"] + loop),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let step0Builder: Instantiator<Step0>"]),
+			] + (0..<stepCount).map { step in
+				seamFixtureType(named: "Step\(step)", isFinalClass: true, declarations: ["@Instantiated let step\(step + 1): Step\(step + 1)"])
+			} + [
+				Self.actor(named: "Step\(stepCount)", declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+			]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor() async throws {
+		// The indentation of functions inside one another grows with the square of the depth, as it did in 2.4.6, which took
+		// about 4,000, 9,700, 27,500 and 87,000 bytes. These are the bytes of today’s text: more is a loss at small depths too.
+		var byteCounts = [Int]()
+		for pageCount in [5, 10, 20, 40] {
+			let output = try await executeSafeDIToolTest(
+				swiftFileContent: Self.nestedLoopsWithActors(pageCount: pageCount),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+			byteCounts.append(output.dependencyTreeFiles["Root+SafeDI.swift"]?.utf8.count ?? 0)
+		}
+		#expect(byteCounts == [4_844, 11_054, 28_300, 80_800])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_settlesAsMuchForEachRoot_whenRootsThatBuildTheirActorsDouble() async throws {
+		// Every root builds the same loops, whose actors each take a builder, so each root adds the same to settle.
+		let work = try await work(ofSizes: [2, 4, 8]) { rootCount in
+			(0..<rootCount).map { root in
+				seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])
+			} + Self.nestedLoopsWithActors(pageCount: 5).dropFirst()
+		}
+		#expect(work[8][.settlingReadsOfRoot] - work[4][.settlingReadsOfRoot] == 2 * (work[4][.settlingReadsOfRoot] - work[2][.settlingReadsOfRoot]))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenMembersDeclaringAValueAgainAreAdded() async throws {
+		// The loop above, where every second member declares one of them again: each reaches the reader from many members, and
+		// a member still meets it once for each call that hands it on. Which value is declared again repeats every four
+		// members, so each size is a multiple of four. The sizes stay small because the test support checks each graph's
+		// receives over every route too, and those double with every few members of this loop.
 		try await expectLinearWork(inSizes: (8, 12, 20)) { size in
 			Self.loopReadByItsLastMember(size: size, valueCount: 2) { member in member % 2 == 1 && member < size - 1 ? [member / 2 % 2] : [] }
 		}
@@ -353,6 +445,11 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
+	private static func actor(named name: String, declarations: [String]) -> String {
+		seamFixtureType(named: name, isFinalClass: true, declarations: declarations)
+			.replacingOccurrences(of: "final class \(name)", with: "actor \(name)")
+	}
+
 	/// A loop of `size` builders, each of which builds the next and the one after it, whose last member reads the root's
 	/// `valueCount` lazy values, and in which each member declares again the values `declaringAgain` names.
 	private static func loopReadByItsLastMember(size: Int, valueCount: Int, declaringAgain: (Int) -> [Int]) -> [String] {
@@ -402,6 +499,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func expectLinearWork(inSizes sizes: (Int, Int, Int), sourceLocation: SourceLocation = #_sourceLocation, of fixture: (Int) -> [String]) async throws {
 		try await TypeBodyWork.expectLinear(inSizes: sizes, filesToDelete: &filesToDelete, sourceLocation: sourceLocation, of: fixture)
+	}
+
+	/// A root above `pageCount` pages, each with a loop of its own, whose screen builds the next page, and all but the first
+	/// with an actor that receives the builder of the loop before it.
+	private static func nestedLoopsWithActors(pageCount: Int) -> [String] {
+		let pages = (0..<pageCount).map { page in
+			let cache = page > 0 ? ["@Instantiated let cache\(page): Cache\(page)"] : []
+			return seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let screen\(page)Builder: Instantiator<Screen\(page)>"] + cache)
+		}
+		let screens = (0..<pageCount).map { page in
+			let nextPage = page + 1 < pageCount ? ["@Instantiated let page\(page + 1)Builder: Instantiator<Page\(page + 1)>"] : []
+			return seamFixtureType(named: "Screen\(page)", isFinalClass: true, declarations: nextPage + ["@Received let screen\(page)Builder: Instantiator<Screen\(page)>"])
+		}
+		let caches = (1..<pageCount).map { page in
+			actor(named: "Cache\(page)", declarations: ["@Received let screen\(page - 1)Builder: Instantiator<Screen\(page - 1)>"])
+		}
+		return [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])] + pages + screens + caches
 	}
 
 	/// Expects a build that is refused for what a `@Sendable` function captures to find it in work that adds twice as much

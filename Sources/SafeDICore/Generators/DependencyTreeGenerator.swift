@@ -977,7 +977,10 @@ public actor DependencyTreeGenerator {
 	private static func rootTree(writtenFor job: RootWritingJob, bodies: TypeBodies, functionsDeclaredOnce: [String: FunctionDeclaredOncePerModule], findsCaptures: Bool) throws -> RootScopeInfo {
 		let root = job.root
 		let scope = root.scope
-		let reads = RootReads(root: job.body, in: bodies)
+		var reads = RootReads(root: job.body, in: bodies)
+		if findsCaptures, reads.mayCaptureNonSendableWrapper() {
+			reads.leaveOutParametersThatEveryCallHandsNil()
+		}
 		let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 			throw mismatch

@@ -37,6 +37,20 @@ struct SeamRoot: Sendable {
 	/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
 	/// No signature, call or guard reads it, so no caller depends on another module's setting.
 	var generatesPlainInitializers = false
+	/// The builders of the initializer that each tier keeps for code people wrote, beside the one that also takes the
+	/// builders only the levels of library types that fill places lead to
+	/// (`SeamSignature.Builder.leadsOnlyThroughFulfillersLevels`), or `nil` where the seam takes none of those.
+	var buildersBesideFulfillersLevels: [BuilderBesideFulfillersLevels]?
+	/// The places the tree gives `nil` because the seam's widest initializer can't take a builder for them.
+	var placesLeftNil = [DependencyTreeGenerator.PlaceLeftNil]()
+
+	/// A builder of the initializer that asks for nothing beneath the level of a library type that fills a place.
+	struct BuilderBesideFulfillersLevels: Sendable {
+		let key: SeamSignature.ScopeEnum.Key
+		/// The label each tier takes it under.
+		let labelByTier: [AccessLevel: String]
+	}
+
 	/// What no step after a seam's signature is settled changes, held once: a seam root is copied wherever a pass hands it
 	/// on, and copying the signature's and the routes' storage retained each of them on every copy.
 	private let fixed: Fixed

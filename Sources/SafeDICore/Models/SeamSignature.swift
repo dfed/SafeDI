@@ -1749,6 +1749,37 @@ public struct SeamSignature: Sendable {
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
 	public let holes: [Hole]
+	/// The sites of the places the builders reach without the level of a library type that fills a place and is filled itself:
+	/// those SafeDI 2.4.6 asked for. Such a level describes a library type, which `isLibraryType` tells, and what its own
+	/// fills lead to is the rest of what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
+	func sitesReachedBesideFulfillersLevels(isLibraryType: (TypeDescription) -> Bool) -> Set<Hole.Site> {
+		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		var sites = Set<Hole.Site>()
+		var visitedKeys = Set<ScopeEnum.Key>()
+		var keysToVisit = builders.map(\.enumKey)
+		var visitedCases = 0
+		defer { GenerationWork.record(scopeEnums.count + visitedCases, by: .findingPlacesAskedForBefore) }
+		while let visitedKey = keysToVisit.popLast() {
+			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
+			let isFulfillersLevel = visitedKey.describedType.map(isLibraryType) ?? false
+			visitedCases += scopeEnum.cases.count
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .place(placeSites):
+					sites.formUnion(placeSites)
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _):
+					keysToVisit.append(innerKey)
+				case let .fill(_, _, innerKey, _, _):
+					if !isFulfillersLevel {
+						keysToVisit.append(innerKey)
+					}
+				}
+			}
+		}
+		return sites
+	}
+
 	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them
 	/// where `onePlacePerCase` is `false`, and otherwise one place for each case of the seam's enums (`Hole.fillCaseKey`:
 	/// the seam, the enum and the case), and the scope enums, each case of a place with that place's site alone.
@@ -2158,7 +2189,7 @@ public struct SeamSignature: Sendable {
 
 	/// A builder of the generated initializer, over a root scope enum.
 	public struct Builder: Codable, Sendable {
-		public init(enumKey: ScopeEnum.Key, label: String, internalName: String, parameterType: TypeDescription, readableParameterType: TypeDescription, takesBuilderStruct: Bool, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, narrowingInnerSeam: TypeDescription?, narrowerTierLabels: [AccessLevel: String] = [:]) {
+		public init(enumKey: ScopeEnum.Key, label: String, internalName: String, parameterType: TypeDescription, readableParameterType: TypeDescription, takesBuilderStruct: Bool, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, narrowingInnerSeam: TypeDescription?, narrowerTierLabels: [AccessLevel: String] = [:], leadsOnlyThroughFulfillersLevels: Bool = false) {
 			self.enumKey = enumKey
 			self.label = label
 			self.internalName = internalName
@@ -2170,6 +2201,7 @@ public struct SeamSignature: Sendable {
 			self.accessCause = accessCause
 			self.narrowingInnerSeam = narrowingInnerSeam
 			self.narrowerTierLabels = narrowerTierLabels
+			self.leadsOnlyThroughFulfillersLevels = leadsOnlyThroughFulfillersLevels
 		}
 
 		/// The key of the root enum the builder is handed.
@@ -2197,6 +2229,10 @@ public struct SeamSignature: Sendable {
 		/// apart from its own parameters and those of the tiers wider than it, so a narrower parameter never renames a wider
 		/// tier's builder.
 		public internal(set) var narrowerTierLabels = [AccessLevel: String]()
+		/// Whether every place the builder builds lies beneath the level of a library type that fills another library's place,
+		/// here or in a library type this one calls. SafeDI 2.4.6 asked for no such builder and gave the places `nil`, so the
+		/// seam keeps an initializer without them for the code people wrote (`SeamRoot.buildersBesideFulfillersLevels`).
+		public let leadsOnlyThroughFulfillersLevels: Bool
 
 		/// The label the initializer only generated code calls takes the builder under.
 		public var generatedOnlyArgumentLabel: String {
@@ -2225,6 +2261,7 @@ public struct SeamSignature: Sendable {
 				tierAccess: tierAccess,
 				accessCause: accessCause,
 				narrowingInnerSeam: narrowingInnerSeam,
+				leadsOnlyThroughFulfillersLevels: leadsOnlyThroughFulfillersLevels,
 			)
 		}
 	}
@@ -2724,6 +2761,15 @@ public struct SeamCall: Sendable {
 	/// Every place the call's builders reach, in the order they reach them: every tier takes every builder.
 	public var holes: [SeamSignature.Hole] {
 		calledBuilders.holes
+	}
+
+	/// Why the call hands `nil` at a case that a type of the module would fill, by the case (`Hole.fillCaseKey`): the error it
+	/// would be to fill it (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
+	var reasonsLeftNil = [String: String]()
+
+	/// The hole types of the places at those cases.
+	var holeTypesLeftNil: Set<SeamSignature.HoleType> {
+		reasonsLeftNil.isEmpty ? [] : Set(holes.lazy.filter { reasonsLeftNil[$0.fillCaseKey] != nil }.map(\.holeType))
 	}
 
 	/// The `SeamSignature.guardTypeName` of the signature the call was generated from.

@@ -1017,7 +1017,7 @@ enum FillFindingsFromFacts {
 		// each with the scope that first declares it, and the declaration of the scope that builds each, which every walk to
 		// it meets first: each builds one type, since the world keys a declaration by the type that declares it.
 		var scopes = [DeclarationID]()
-		var declaredByFillNode = [DeclarationID: Set<Property>]()
+		var declaredByFillOfCall = [DeclarationID: [DeclarationID: Set<Property>]]()
 		var closers = [(property: Property, source: DeclarationID, closedOn: ScopeGenerator.BuiltDeclaration)]()
 		var parentByScope = [DeclarationID: DeclarationID]()
 		func closedOn(at target: DeclarationID) -> (property: Property, declaration: ScopeGenerator.BuiltDeclaration)? {
@@ -1051,11 +1051,8 @@ enum FillFindingsFromFacts {
 				guard let declaredByNode = declaredByFills.of(declaration, in: world) else { return .declined(.fillWithoutNode) }
 				callsPassingFills.append(declaration)
 				work += declaredByNode.count
-				for (node, declared) in declaredByNode where targets.contains(node) {
-					// One node two calls fill is one declaration of the world beneath both fills: a receive there leaves the
-					// fills wherever one of them declares no form it reads, so the node holds what every fill declares.
-					declaredByFillNode[node] = declaredByFillNode[node].map { $0.intersection(declared) } ?? declared
-				}
+				// Kept per call: two calls can each fill a place with one node, and each enters it beneath what its own fill declares.
+				declaredByFillOfCall[declaration] = declaredByNode
 			}
 			for target in targets.reversed() {
 				if builtOutsideCallFills.contains(target), let (property, closedOn) = closedOn(at: target) {
@@ -1107,7 +1104,7 @@ enum FillFindingsFromFacts {
 		let fillAncestors = world.property(of: fill).map { [FillAncestor(property: $0, builtType: type(of: fill), unnamedTypesAboveCount: 0)] } ?? []
 		// A call's fill beneath this one is entered only beneath what it declares, which every walk below applies; a cycle
 		// closed beside it is not modeled where that call takes an enclosing call's fills by name.
-		guard world.makesFillsAtEveryCall || declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
+		guard world.makesFillsAtEveryCall || declaredByFillOfCall.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 		// The scopes each received property reaches from the fill's node with no declaration that provides it above them,
 		// and those among them that provide it, whose own alias of it reads their own.
 		var reachedByProperty = [Property: (above: Set<DeclarationID>, providing: Set<DeclarationID>)]()
@@ -1122,8 +1119,9 @@ enum FillFindingsFromFacts {
 					providing.insert(declaration)
 					continue
 				}
-				// A fill's node is entered only beneath what the fill declares.
-				for target in built(from: declaration) where providedByScope[target] != nil && !holds(declaredByFillNode[target], property) && reached.insert(target).inserted {
+				// A fill's node is entered only beneath what the fill the call passes declares.
+				let declaredByFill = declaredByFillOfCall[declaration]
+				for target in built(from: declaration) where providedByScope[target] != nil && !holds(declaredByFill?[target], property) && reached.insert(target).inserted {
 					toVisit.append(target)
 				}
 			}

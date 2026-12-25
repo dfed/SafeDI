@@ -71,7 +71,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		let moduleInfoGrowsByAsMuch = (sizes[2].moduleInfoBytes - sizes[1].moduleInfoBytes).isAtMost(1, times: sizes[1].moduleInfoBytes - sizes[0].moduleInfoBytes)
 		let codeGrowsByAsMuch = (sizes[2].codeBytes - sizes[1].codeBytes).isAtMost(1, times: sizes[1].codeBytes - sizes[0].codeBytes)
-		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
+		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7).") {
 			#expect(moduleInfoGrowsByAsMuch)
 		}
 		// Until then two further layers add at most half as much again as the two before them, as a square does.
@@ -125,10 +125,24 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheDepth_whenThePlaceStandsDeepBesideALoop() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for depth in [50, 100, 200] {
-			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, isBesideLoop: true)]))
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: .beside)]))
 		}
 		#expect(work.allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
+	}
+
+	/// A chain that leads to a loop, or stands beneath a type of one, compares the labels above each of its types, and each
+	/// type of this chain declares one: the count grows with the square of the depth, and no other step does. Twice the depth
+	/// is just under four times the count.
+	@Test(arguments: [ChainAtALoop.leadingToIt, .beneathIt])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesTheLabelsAboveEachTypeOfTheChain_whenTheChainLeadsToALoopOrStandsBeneathOne(chain: ChainAtALoop) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for depth in [50, 100, 200] {
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: chain)]))
+		}
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [.comparingFormsOfSeamWays])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == (chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]))
 	}
 
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
@@ -162,9 +176,12 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces])
-		// `Home` calls each room, on a path that declares all the rooms.
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces, .listingLabelsOutOfReach])
+		// `Home` calls each room, on a path that declares all the rooms, and the fill of each room’s place can be handed none of
+		// them, places times places, as in 2.4.6.
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
+		#expect(work.map { $0[.listingLabelsOutOfReach, default: 0] } == [840, 3_280, 12_960])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [840, 3_280, 12_960])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
@@ -234,6 +251,47 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(stepsOfBodies.contains) == [])
 	}
 
+	/// Each type of a loop declares a place beside a builder of the next type and one of a library type that enters the loop again.
+	/// Finding which builds every way to a place goes through, for the order each builds these in, takes the same work for each
+	/// further type of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [8, 16, 32]
+		for size in sizes {
+			try await work.append(countedWork(of: [Self.loopOfPages(size: size)]))
+		}
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [294, 574, 1_134])
+		let steps: Set<GenerationWork.Step> = [.findingBuildsOnEveryWayToPlaces, .bindingTypeBodies]
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(steps.contains) == [])
+	}
+
+	/// A root that would capture a library's own lazy value answers its rows a second time (`RootReads`). That visits what each
+	/// call hands, so it grows with the library types an app fills, with the calls of one and with the types that read it in a fill.
+	@Test(arguments: OwnLazyValueDimension.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesInProportionToTheApp_whenLibraryTypesReceiveTheirOwnLazyValue(growing dimension: OwnLazyValueDimension) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			let modules = Self.librariesThatReceiveTheirOwnLazyValue(
+				count: dimension == .libraryTypes ? size : 2,
+				callsOfEach: dimension == .calls || dimension == .callsAndReaders ? size : 2,
+				readersOfEach: dimension == .readers || dimension == .callsAndReaders ? size : 2,
+			)
+			try await work.append(countedWork(of: modules))
+		}
+		#expect(work.allSatisfy { $0[.settlingReadsOfRoot, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter { $0 == .settlingReadsOfRoot } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesCodeThatCompiles_whenLibraryTypesReceiveTheirOwnLazyValue() async throws {
+		_ = try await executeSafeDIToolMultiModuleTest(modules: Self.librariesThatReceiveTheirOwnLazyValue(count: 2, callsOfEach: 3, readersOfEach: 2), integration: .moduleInfo, compileVerification: .recordingIssues, filesToDelete: &filesToDelete)
+	}
+
 	/// The shape whose library module's peak memory piece 3 measures with a public mock (`libraryOfScreensInCycles`), at a size
 	/// small enough to compile: the measurement's input is code that compiles.
 	@Test
@@ -243,6 +301,36 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	// MARK: Shapes
+
+	/// `count` library types that receive their own lazy value only if available, which an app holds. The fill of each builds
+	/// the library type again behind `callsOfEach` types with a `Sendable` builder of their own, where no call has the value,
+	/// and `readersOfEach` types beneath the fill receive it.
+	private static func librariesThatReceiveTheirOwnLazyValue(count: Int, callsOfEach: Int, readersOfEach: Int) -> [ModuleFixture] {
+		var rooms = [String]()
+		var app = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated public let room\($0): LazilyInstantiated<Room\($0)>" })]
+		for index in 0..<count {
+			let room = "@Received(onlyIfAvailable: true) public let room\(index): LazilyInstantiated<Room\(index)>?"
+			let isSendable = ", @unchecked Sendable"
+			rooms.append("public protocol View\(index): Sendable {}")
+			rooms.append(seamFixtureType(named: "Room\(index)", isSeam: true, isFinalClass: true, declarations: [room, "@Instantiated public let view\(index): SendableLazilyInstantiated<any View\(index)>"], conformances: isSendable))
+			let doors = (0..<callsOfEach).map { "Door\(index)x\($0)" }
+			let readers = (0..<readersOfEach).map { "Reader\(index)x\($0)" }
+			app.append(
+				seamFixtureType(named: "LocalView\(index)", isFinalClass: true, declarations: (doors + readers).map { "@Instantiated public let \($0.lowercased()): \($0)" }, conformances: ", View\(index)\(isSendable)")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [View\(index).self])\n"),
+			)
+			for door in doors {
+				app.append(seamFixtureType(named: door, isFinalClass: true, declarations: ["@Instantiated public let next\(index)Builder: SendableInstantiator<Room\(index)>"], conformances: isSendable))
+			}
+			for reader in readers {
+				app.append(seamFixtureType(named: reader, isFinalClass: true, declarations: [room], conformances: isSendable))
+			}
+		}
+		return [
+			ModuleFixture(name: "Rooms", packageName: "Shop", swiftFileContent: rooms),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Rooms\n\n" + $0 }, dependencies: ["Rooms"]),
+		]
+	}
 
 	/// `count` library types of `Core`, each with a place for a `Service` of its own beneath a page that forwards an event, and
 	/// a library type of `Session` that reaches them through a binary tree of types and fills each place with a type that
@@ -288,37 +376,52 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 
 	/// `length` library types, each building the one before it and two types of its own.
 	private static func chainOfLibraryTypes(_ length: Int, eachHoldsAPlace: Bool = false) -> ModuleFixture {
-		module((0..<length).flatMap { index -> [String] in
-			let libraryBelow = index > 0 ? ["@Instantiated let library\(index - 1): Library\(index - 1)"] : []
+		var types = [String]()
+		for index in 0..<length {
+			if eachHoldsAPlace {
+				types.append(placeProtocol("Place\(index)"))
+			}
+			types.append(finalClass("Part\(index)x0", ["@Instantiated let part\(index)x1: Part\(index)x1"]))
+			types.append(finalClass("Part\(index)x1"))
+			let libraryBefore = index > 0 ? ["@Instantiated let library\(index - 1): Library\(index - 1)"] : []
 			let place = eachHoldsAPlace ? ["@Instantiated let place\(index): any Place\(index)"] : []
-			let parts = [
-				finalClass("Part\(index)x0", ["@Instantiated let part\(index)x1: Part\(index)x1"]),
-				finalClass("Part\(index)x1"),
-				seamFixtureType(
-					named: "Library\(index)",
-					isSeam: true,
-					isFinalClass: true,
-					declarations: libraryBelow + place + ["@Instantiated let part\(index)x0: Part\(index)x0"],
-				),
-			]
-			return eachHoldsAPlace ? [placeProtocol("Place\(index)")] + parts : parts
-		})
+			let declarations = libraryBefore + place + ["@Instantiated let part\(index)x0: Part\(index)x0"]
+			types.append(seamFixtureType(named: "Library\(index)", isSeam: true, isFinalClass: true, declarations: declarations))
+		}
+		return module(types)
 	}
 
-	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills, and with
-	/// `isBesideLoop` over two types as well that build each other, one of which holds the place too.
-	private static func placeBeneathChain(libraryTypes: Int, depth: Int, isBesideLoop: Bool = false) -> ModuleFixture {
+	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills or, with
+	/// `loop` leading to it, builds two types that build each other. With another `loop`, the chain stands beside or beneath those.
+	private static func placeBeneathChain(libraryTypes: Int, depth: Int, loop: ChainAtALoop? = nil) -> ModuleFixture {
 		let place = #"@Instantiated(fulfilledByType: "Filler") let api: any Api"#
-		let loop = isBesideLoop ? [
-			finalClass("Ping", [place, "@Instantiated let pongBuilder: Instantiator<Pong>"]),
+		let entersLoop = ["@Instantiated let pingBuilder: Instantiator<Ping>", "@Instantiated let pongBuilder: Instantiator<Pong>"]
+		let buildsChain = "@Instantiated let shared0: Shared0"
+		let chainEnd = loop == .leadingToIt ? entersLoop : [place]
+		let loopTypes = loop == nil ? [] : [
+			finalClass("Ping", [loop == .beneathIt ? buildsChain : place, "@Instantiated let pongBuilder: Instantiator<Pong>"]),
 			finalClass("Pong", ["@Instantiated let pingBuilder: Instantiator<Ping>"]),
-		] : []
+		]
 		let chain = (0..<depth).map { index in
-			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : [place])
+			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : chainEnd)
 		}
-		let declarations = ["@Instantiated let shared0: Shared0"] + (isBesideLoop ? ["@Instantiated let pingBuilder: Instantiator<Ping>", "@Instantiated let pongBuilder: Instantiator<Pong>"] : [])
+		let declarations = switch loop {
+		case nil, .leadingToIt:
+			[buildsChain]
+		case .beside:
+			[buildsChain] + entersLoop
+		case .beneathIt:
+			entersLoop
+		}
 		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: declarations) }
-		return module([placeProtocol("Api")] + chain + loop + libraries)
+		return module([placeProtocol("Api")] + chain + loopTypes + libraries)
+	}
+
+	/// Where a chain stands to two types that build each other.
+	enum ChainAtALoop {
+		case beside
+		case leadingToIt
+		case beneathIt
 	}
 
 	/// `Home` holds `placeCount` places. `Host` builds it and fills each with a type that holds a place for a `Gadget`, which
@@ -385,6 +488,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				finalClass("Walker", ["@Instantiated let stage0Builder: Instantiator<Stage0>", "@Instantiated(onlyIfAvailable: true) let glow: (any Glow)?"], conformances: ", Prop, @unchecked Sendable"),
 			].map { "import Stages\n\n" + $0 }, dependencies: ["Stages"]),
 		]
+	}
+
+	/// A library type, `Shelf`, that enters a loop of `size` pages, each of which declares a place, a builder of the next page and
+	/// one of the library type `Door`, which builds the first page again.
+	private static func loopOfPages(size: Int) -> ModuleFixture {
+		module([
+			placeProtocol("Badge"),
+			seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
+			seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
+		] + (0..<size).map { index in
+			let next = (index + 1) % size
+			return finalClass("Page\(index)", ["@Instantiated let badge: any Badge", "@Instantiated let page\(next)Builder: Instantiator<Page\(next)>", "@Instantiated let doorBuilder: Instantiator<Door>"])
+		})
 	}
 
 	/// The module `Stages`: `size` library types in a loop, the first of which declares `first`.
@@ -501,4 +617,12 @@ extension Int {
 	fileprivate func isAtMost(_ factor: Int, times smaller: Int) -> Bool {
 		self * 10 <= smaller * factor * 11
 	}
+}
+
+/// What grows in an app whose library types receive their own lazy value.
+enum OwnLazyValueDimension: CaseIterable {
+	case libraryTypes
+	case calls
+	case readers
+	case callsAndReaders
 }

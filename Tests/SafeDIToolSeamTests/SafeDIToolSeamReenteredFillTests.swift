@@ -226,9 +226,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second(up: up.second()) })
 		        }
 		        @inline(never) func __safeDI_second(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
-		            let up_subBBuilder_secondBuilder = up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values())
 		            let subBBuilder = Instantiator<SubB> {
-		                __safeDI_subBBuilder(up: up_subBBuilder_secondBuilder)
+		                __safeDI_subBBuilder(up: up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()))
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
@@ -1948,6 +1947,89 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
 			"""
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueOfOneRoute_whenTwoCallsInsideFillBuiltAgainPassTheSamePlaceUp() async throws {
+		// The fill of `second` calls `Inner` itself and through `Aside`, and `Host` passes `Inner`'s place `gizmo` up for both.
+		// The fill hides `x` from each call, and the error names the one declaration once.
+		let fixture = Fixture(
+			xIsFinalClass: true,
+			featureTypes: ["public protocol Gizmo {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let gizmo: any Gizmo"])],
+			middleTypes: [seamFixtureType(named: "Aside", declarations: ["@Instantiated let inner: Inner"])],
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultSecondDeclarations: ["@Instantiated let inner: Inner", "@Instantiated let aside: Aside"],
+			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: ["@Received(onlyIfAvailable: true) let x: X?"])],
+		)
+		try await expectThrowsUnlessHostFillsEveryPlace(fixture, readerFile: "DefaultGizmo.swift") { readerLocation, fixtures in
+			"""
+			\(readerLocation): error: `DefaultGizmo` receives `x: X?`, which `DefaultFirst` declares on the path from the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) to the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			"""
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueItsPlaceBinds_whenFillAroundCallHidesValueOfTheSameLabel() async throws {
+		// The fill of `second` calls `Inner`, whose place `gizmo` binds `x` itself, so the `x` of `DefaultFirst`, which a fill
+		// inside the fill of `second` cannot read, is none `DefaultGizmo` asks for.
+		let fixture = Fixture(
+			featureTypes: ["public protocol Gizmo {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let gizmo: any Gizmo"])],
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultSecondDeclarations: ["@Instantiated let inner: Inner"],
+			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: ["@Received(onlyIfAvailable: true) let x: X?"])],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+
+		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Top.__safeDI_FirstCarrier<__safeDI_Built> {
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> SubA.__safeDI_FirstCarrier<__safeDI_Built> {
+		    .init(first: { __safeDI_placeBuilder() })
+		}
+
+		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> SubB.__safeDI_SecondCarrier<__safeDI_Built> {
+		    .init(second: { __safeDI_placeBuilder() })
+		}
+
+		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Top.__safeDI_SecondCarrier<__safeDI_Built> {
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		extension Root {
+		    public init() {
+		        func __safeDI_gizmoBuilder() -> Host.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(top_firstBuilder: { _ in __safeDI_level_Top_13455DFFCEDBD935(__safeDI_placeBuilder: { __safeDI_top_firstBuilder() }) }, top_secondBuilder: { _ in __safeDI_level_Top_666994786B0C541B(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
+		        }
+		        func __safeDI_top_firstBuilder() -> Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(subB_secondBuilder: { values in __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
+		        }
+		        func __safeDI_subB_secondBuilder() -> Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(inner: { _ in __safeDI_inner() })
+		        }
+		        func __safeDI_inner() -> Inner.__safeDI_GizmoCarrier<any Gizmo> {
+		            .init(gizmo: { values_x in DefaultGizmo(x: values_x) })
+		        }
+		        func __safeDI_host() -> Host {
+		            _ = Host.__safeDI_Host_0DE83D65F9FB4BF9.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Host(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
+		        }
+		        let host: Host = __safeDI_host()
+		        self.init(host: host)
+		    }
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, fixture, samples: [DifferentialValueSample(type: "X", expression: "X()")])
 	}
 
 	@Test
@@ -3724,9 +3806,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultFirst(mid: mid)
 		        }
 		        @inline(never) func __safeDI_mid(x: X?, up: SafeDIScope_Gadget.Mid_Scope.__safeDI_Builder<any Gadget>) -> Mid {
-		            let up_relayBuilder_secondBuilder = up.relayBuilder_secondBuilder(SafeDIScope_Gadget.Mid_Scope.relayBuilder_secondBuilder_Values())
 		            let relayBuilder = Instantiator<Relay> {
-		                __safeDI_relayBuilder(x: x, up: up_relayBuilder_secondBuilder)
+		                __safeDI_relayBuilder(x: x, up: up.relayBuilder_secondBuilder(SafeDIScope_Gadget.Mid_Scope.relayBuilder_secondBuilder_Values()))
 		            }
 		            return Mid(relayBuilder: relayBuilder)
 		        }
@@ -4645,9 +4726,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(first: { __safeDI_first(up: up.first()) })
 		        }
 		        @inline(never) func __safeDI_first(up: SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>) -> DefaultFirst {
-		            let up_relayBuilder_secondBuilder = up.relayBuilder_secondBuilder(SafeDIScope_Gadget.DefaultFirst_Scope.relayBuilder_secondBuilder_Values())
 		            let relayBuilder = Instantiator<Relay> {
-		                __safeDI_relayBuilder(up: up_relayBuilder_secondBuilder)
+		                __safeDI_relayBuilder(up: up.relayBuilder_secondBuilder(SafeDIScope_Gadget.DefaultFirst_Scope.relayBuilder_secondBuilder_Values()))
 		            }
 		            return DefaultFirst(relayBuilder: relayBuilder)
 		        }

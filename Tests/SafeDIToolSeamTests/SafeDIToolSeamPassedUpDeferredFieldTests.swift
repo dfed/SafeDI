@@ -1233,9 +1233,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -1457,9 +1456,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -1768,9 +1766,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder), up_above: up_above, up_above2: up_above2.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>, up_above: SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.__safeDI_Builder<any GadgetService>, up_above2: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_above2_workerBuilder = up_above2.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_above2_workerBuilder)
+		                __safeDI_workerBuilder(up: up_above2.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            let thingBuilder = ErasedInstantiator<(), any ThingService>(up.thingBuilder(SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.thingBuilder_Values(workerBuilder: workerBuilder)))
 		            let gadgetBuilder = SendableErasedInstantiator<(), any GadgetService>(up_above.gadgetBuilder(SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.gadgetBuilder_Values()))
@@ -2021,9 +2018,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -2288,9 +2284,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_worker(up: up_workerBuilder)
+		                __safeDI_worker(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.HoleImpl_Scope.thing_Values(workerBuilder: workerBuilder))
 		            return HoleImpl(workerBuilder: workerBuilder, thing: thing)
@@ -2519,9 +2514,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -2777,9 +2771,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -3016,9 +3009,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -3259,9 +3251,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -3528,9 +3519,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -3757,9 +3747,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -3972,9 +3961,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -4185,9 +4173,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -4509,9 +4496,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(gadget: { values in __safeDI_gadget(up: up.gadget(values)) })
 		        }
 		        @inline(never) func __safeDI_gadget(up: SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>) -> GadgetImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_Gizmo.GadgetImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_Gizmo.GadgetImpl_Scope.workerBuilder_Values()))
 		            }
 		            return GadgetImpl(workerBuilder: workerBuilder)
 		        }
@@ -4782,9 +4768,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -5035,9 +5020,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -5292,9 +5276,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -5796,9 +5779,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -6019,9 +6001,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -6241,9 +6222,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -6464,9 +6444,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -6727,9 +6706,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -6998,9 +6976,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -7269,9 +7246,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -7646,9 +7622,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -7864,9 +7839,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -8093,9 +8067,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -8316,9 +8289,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -8635,9 +8607,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -8862,9 +8833,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -9076,9 +9046,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -9301,9 +9270,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }
@@ -9546,9 +9514,8 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
 		        }
 		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
-		            let up_workerBuilder = up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(up: up_workerBuilder)
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
 		            }
 		            return HoleImpl(workerBuilder: workerBuilder)
 		        }

@@ -1235,9 +1235,8 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
 			        @inline(never) func __safeDI_service(up: SafeDIScope_Api.DefaultService_Scope.__safeDI_Builder<any Api>) -> DefaultService {
-			            let up_tBuilder = up.tBuilder(SafeDIScope_Api.DefaultService_Scope.tBuilder_Values())
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: mark, up: up_tBuilder)
+			                __safeDI_tBuilder(mark: mark, up: up.tBuilder(SafeDIScope_Api.DefaultService_Scope.tBuilder_Values()))
 			            }
 			            let up_cBuilder = up.cBuilder(SafeDIScope_Api.DefaultService_Scope.cBuilder_Values(tBuilder: tBuilder))
 			            let cBuilder = Instantiator<C> {
@@ -2441,6 +2440,128 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			    }
 			}
 			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsBuilderOfHandedLevelWithForwardedValue_whenLibraryAboveFillsPlaceWithTypeThatHoldsPlaceOfItsOwn() async throws {
+		// As above, with a library between `Middle` and `App`: its `LiveGadget` fills `gadget` and holds `gear`, a place only
+		// `App` can build. So `Cover` is handed levels that lead to `gear`, and `Inner`'s instantiator, which forwards `name`,
+		// calls the builder of the one it hands on with `name`.
+		let feature = Self.forwardingInner(rootDeclarations: [
+			"@Instantiated public let screenBuilder: Instantiator<Screen>",
+			#"@Instantiated(fulfilledByType: "DefaultService") public let serviceBuilder: ErasedInstantiator<String, any Service>"#,
+		])
+		let middle = [
+			Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Forwarded public let name: String", "@Instantiated public let gadget: any Gadget"]),
+			seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let inner: Inner"]),
+		]
+		let upper = [
+			"public protocol Gear {}",
+			Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received(onlyIfAvailable: true) public let id: Int?", "@Instantiated public let gear: any Gear"]),
+			seamFixtureType(named: "Cover", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let outer: Outer"]),
+		]
+		let app = [
+			Self.fulfillingType(named: "LiveGear", fulfilling: "Gear", declarations: []),
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let cover: Cover"]),
+		]
+		func modules(_ content: ([String]) -> [String]) -> [ModuleFixture] {
+			Self.modules(feature: content(feature), middle: content(middle), app: []).dropLast() + [
+				ModuleFixture(name: "Upper", packageName: "Other", swiftFileContent: content(upper).map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: content(app).map { "import Feature\nimport Middle\nimport Upper\n\n" + $0 }, dependencies: ["Feature", "Middle", "Upper"]),
+			]
+		}
+		let libraryModules = modules { $0 }
+		let output = try await executeSafeDIToolMultiModuleTest(modules: libraryModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Upper"]?.generatedFiles["Upper.swift"] == generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+
+		extension Cover {
+		    nonisolated public enum SafeDIScope_Gear {
+		        nonisolated public struct outer_gadgetBuilder_Values {
+		            public var id: Int? { __safeDI_id.instance }
+		            public let __safeDI_id: LazilyInstantiated<Int?>
+
+		            init(id: LazilyInstantiated<Int?>) {
+		                __safeDI_id = id
+		            }
+		        }
+
+		        nonisolated public enum LiveGadget_Scope {
+		            nonisolated public struct gear_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let gear: (gear_Values) -> __safeDI_Built
+
+		                public init(gear: @escaping (gear_Values) -> __safeDI_Built) {
+		                    self.gear = gear
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let outer_gadgetBuilder: (outer_gadgetBuilder_Values) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(outer_gadgetBuilder: @escaping (outer_gadgetBuilder_Values) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.outer_gadgetBuilder = outer_gadgetBuilder
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_id: @autoclosure @escaping () -> Int?, __safeDI_gearBuilder: SafeDIScope_Gear.__safeDI_Builder<any Gear>) {
+		        let id = LazilyInstantiated<Int?>(__safeDI_id)
+		        @inline(never) func __safeDI_gadgetBuilder(up: Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(inner_defaultService_ServiceBuilder: { values in __safeDI_inner_defaultService_ServiceBuilder(up: up.inner_defaultService_ServiceBuilder(values)) })
+		        }
+		        @inline(never) func __safeDI_inner_defaultService_ServiceBuilder(up: Inner.__safeDI_DefaultService_ServiceCarrier<Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>>) -> Inner.__safeDI_DefaultService_ServiceCarrier<Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(screenBuilder: __safeDI_screenBuilder(up: up.screenBuilder), serviceBuilder: { values_screenBuilder in { [up_builder = up.serviceBuilder(values_screenBuilder)] in __safeDI_serviceBuilder(id: id, up: up_builder($0)) } })
+		        }
+		        @inline(never) func __safeDI_screenBuilder(up: Inner.__safeDI_DefaultService_ServiceCarrier_Screen<Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>>) -> Inner.__safeDI_DefaultService_ServiceCarrier_Screen<Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(serviceBuilder: { values_id in { [up_builder = up.serviceBuilder(values_id)] in __safeDI_serviceBuilder(id: LazilyInstantiated<Int?> { values_id }, up: up_builder($0)) } })
+		        }
+		        @inline(never) func __safeDI_serviceBuilder(id: LazilyInstantiated<Int?>, up: Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>) -> Outer.SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { values in __safeDI_gadget(id: id, up: up.gadget(values)) })
+		        }
+		        @inline(never) func __safeDI_gadget(id: LazilyInstantiated<Int?>, up: SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>) -> LiveGadget {
+		            let gear: any Gear = up.gear(SafeDIScope_Gear.LiveGadget_Scope.gear_Values())
+		            return LiveGadget(id: id.instance, gear: gear)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gear.LiveGadget_Scope.__safeDI_Builder<any Gear>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_AD4C651C0A7C179B.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_gearBuilder.outer_gadgetBuilder(SafeDIScope_Gear.outer_gadgetBuilder_Values(id: id)))
+		        self.init(outer: outer)
+		    }
+		}
+
+		extension Cover {
+		    public enum __safeDI_Cover_F780DAE1225653C7 {}
+		}
+		""", "Unexpected output \(output.modules["Upper"]?.generatedFiles["Upper.swift"] ?? "")")
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = modules(inlineFixture)
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: libraryModules),
+			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: inlineOutput, modules: inlineModules),
+			probes: [
+				DifferentialValueProbe("Root()"),
+				DifferentialValueProbe(#"Root().cover.outer.inner.screenBuilder.instantiate(4).serviceBuilder.instantiate("n")"#),
+				DifferentialValueProbe(#"Root().cover.outer.inner.serviceBuilder.instantiate("m")"#),
+			],
+			filesToDelete: &filesToDelete,
 		)
 	}
 

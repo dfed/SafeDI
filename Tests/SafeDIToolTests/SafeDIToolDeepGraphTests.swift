@@ -81,6 +81,16 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_buildsEveryPageAndCache_whenLoopsThatHoldActorsNestDeeperThanSmallStackRecursesFor() async throws {
+		let generated = try await generatedOnSmallStack(Self.nestedLoopsWithActors(depth: Self.depth))
+
+		// The file is thousands of lines, so the levels it builds stand in for its text. The first page holds no actor.
+		#expect(Self.levels(named: "Page", builtIn: generated["Root+SafeDI.swift"]) == Self.everyLevel)
+		#expect(Self.levels(named: "Cache", builtIn: generated["Root+SafeDI.swift"]) == Self.everyLevel.subtracting([0]))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_buildsEveryScreenAndFeature_whenCyclesAreLongerThanSmallStackRecursesFor() async throws {
 		let generated = try await generatedOnSmallStack(Self.longCycle(depth: Self.depth))
 
@@ -356,6 +366,25 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 		for feature in 0..<depth {
 			let following = feature + 1 < depth ? [("@Instantiated", "feature\(feature + 1)", "Instantiator<Feature\(feature + 1)>")] : []
 			types.append(type("Feature\(feature)", [("@Received", "service", "Service")] + following))
+		}
+		return types
+	}
+
+	/// A root above `depth` pages, each declaring a loop of its own and opened from the loop of the page before it, with an
+	/// `actor` that takes that loop's builder, so each page's functions are declared inside the function of the one before it.
+	private static func nestedLoopsWithActors(depth: Int) -> [String] {
+		func instantiator(_ name: String, macro: String = "@Instantiated") -> (String, String, String) {
+			(macro, "\(name.prefix(1).lowercased())\(name.dropFirst())Builder", "Instantiator<\(name)>")
+		}
+		var types = [type("Root", attribute: "@Instantiable(isRoot: true)", [instantiator("Page0")])]
+		for page in 0..<depth {
+			let cache = page > 0 ? [("@Instantiated", "cache\(page)", "Cache\(page)")] : []
+			let following = page + 1 < depth ? [instantiator("Page\(page + 1)")] : []
+			types.append(type("Page\(page)", [instantiator("Screen\(page)")] + cache))
+			types.append(type("Screen\(page)", following + [instantiator("Screen\(page)", macro: "@Received")]))
+			if page > 0 {
+				types.append(type("Cache\(page)", [instantiator("Screen\(page - 1)", macro: "@Received")]).replacingOccurrences(of: "final class", with: "actor"))
+			}
 		}
 		return types
 	}

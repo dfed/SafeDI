@@ -1362,9 +1362,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 			            return N2(n1Builder: n1Builder, v2: v2)
 			        }
 			        @inline(never) func __safeDI_n1Builder(v2: LazilyInstantiated<V2>, up: __safeDI_ApiCarrier_N1<any Api>) -> N1 {
-			            let up_n0Builder = up.n0Builder()
 			            let n0Builder = Instantiator<N0> {
-			                __safeDI_n0(v2: v2, up: up_n0Builder)
+			                __safeDI_n0(v2: v2, up: up.n0Builder())
 			            }
 			            return N1(n0Builder: n0Builder)
 			        }

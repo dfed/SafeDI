@@ -168,29 +168,6 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		}
 	}
 
-	/// The fill builds again what stands above the place on one way alone, a lazily instantiated property.
-	@Test(arguments: [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesTheWayTheCycleClosesOn_whenOnlyOneOfTwoWaysLeadsThroughTheDeclarationTheFillBuildsLazily(closingWayIsDeclaredFirst: Bool) async {
-		await expectError(
-			feature: [
-				"public protocol Api {}",
-				seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
-				seamFixtureType(named: "Shell", declarations: ["@Instantiated let lazyPanel: LazilyInstantiated<Panel>"]),
-				Self.home(Self.ordered("@Instantiated let shell: Shell", "@Instantiated let panel: Panel", inOrder: closingWayIsDeclaredFirst)),
-			],
-			app: [
-				seamFixtureType(named: "Step", declarations: ["@Instantiated let lazyPanel: LazilyInstantiated<Panel>"]),
-				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
-			],
-		) { fixtures in
-			"""
-			\(fixtures["App"]!["Step.swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `Step`, beneath `LiveApi`, which fills it, instantiates `lazyPanel: LazilyInstantiated<Panel>`, which `Home`’s tree is building where it builds `api` (Home -> shell -> Shell -> lazyPanel -> Panel -> api -> LiveApi -> stepBuilder -> Step -> lazyPanel, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `Panel` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `Step` builds `Panel` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`; declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies; or give `lazyPanel` on `Step` another label, so the cycle closes at `api` itself.
-			\(fixtures["Feature"]!["Shell.swift"]):7:5: note: `Shell` instantiates `lazyPanel: LazilyInstantiated<Panel>` here.
-			"""
-		}
-	}
-
 	/// Two places of one type, whose fills close a cycle on the same declaration, on the way the library’s file doesn’t list.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -212,6 +189,29 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 				\(fixtures["Feature"]!["Home.swift"]):\(closingWayIsDeclaredFirst ? 8 : 9):5: note: `Home` instantiates `shellBuilder: Instantiator<Shell>` here.
 				"""
 			}.joined(separator: "\n")
+		}
+	}
+
+	/// The fill builds again what stands above the place on one way alone, a lazily instantiated property.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesTheWayTheCycleClosesOn_whenOnlyOneOfTwoWaysLeadsThroughTheDeclarationTheFillBuildsLazily(closingWayIsDeclaredFirst: Bool) async {
+		await expectError(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
+				seamFixtureType(named: "Shell", declarations: ["@Instantiated let lazyPanel: LazilyInstantiated<Panel>"]),
+				Self.home(Self.ordered("@Instantiated let shell: Shell", "@Instantiated let panel: Panel", inOrder: closingWayIsDeclaredFirst)),
+			],
+			app: [
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let lazyPanel: LazilyInstantiated<Panel>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
+			],
+		) { fixtures in
+			"""
+			\(fixtures["App"]!["Step.swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `Step`, beneath `LiveApi`, which fills it, instantiates `lazyPanel: LazilyInstantiated<Panel>`, which `Home`’s tree is building where it builds `api` (Home -> shell -> Shell -> lazyPanel -> Panel -> api -> LiveApi -> stepBuilder -> Step -> lazyPanel, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `Panel` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `Step` builds `Panel` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`; declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies; or give `lazyPanel` on `Step` another label, so the cycle closes at `api` itself.
+			\(fixtures["Feature"]!["Shell.swift"]):7:5: note: `Shell` instantiates `lazyPanel: LazilyInstantiated<Panel>` here.
+			"""
 		}
 	}
 

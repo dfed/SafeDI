@@ -1,12 +1,12 @@
 name: Release Acceptance
 
-# Checks that every graph of the base, seam and public mock corpora, and of the
-# base corpus drawn with six or seven types (base-large), that the last stable
-# release accepts still compiles and builds the same values: it builds that
-# release's tool, macros and runtime sources once, runs each corpus through the
-# release and through this commit in shards of its own
-# (SafeDIToolReleaseAcceptanceTests/longRun), and combines their reports
-# (.github/scripts/combine-release-acceptance-reports.py). See
+# Checks that every graph of the base, seam and public mock corpora, of the
+# base corpus drawn with six or seven types (base-large), and of the listed
+# loop matrix, that the last stable release accepts still compiles and builds
+# the same values: it builds that release's tool, macros and runtime sources
+# once, runs each corpus through the release and through this commit in shards
+# of its own (SafeDIToolReleaseAcceptanceTests/longRun), and combines their
+# reports (.github/scripts/combine-release-acceptance-reports.py). See
 # .claude/rules/fuzzer-release-acceptance.md.
 #
 # No release is named here. .github/last-stable-release.txt names it, and
@@ -199,10 +199,25 @@ jobs:
           retention-days: 1
 
   # Shards of each corpus: four of the base corpus's 5000 seeds, four of the
-  # large base corpus's 5000, four of the seam corpus's 2000 and two of the
-  # public mock corpus's 1000.
+  # large base corpus's 5000, four of the seam corpus's 2000, two of the
+  # public mock corpus's 1000 and two of the graphs the loop matrix lists.
   # combine-release-acceptance checks that each corpus's shards cover it once,
   # so a change to a corpus's shard count changes its argument there too.
+  # The loop matrix's shards judge its graphs in about 13 minutes on four cores,
+  # taken together.
+  # Each cross-module matrix family's shard judges the graphs that hold every
+  # pair of its values (110 filled apps, 388 fills apps), or, with
+  # `long_draws`, its whole list (1,366 and 2,512), which runs before a release
+  # cut and never in ci.yml's call. The cross-module matrix's connect apps take
+  # two shards: the 921 that hold every pair of their kits' values, or, with
+  # `long_draws`, all 3,225. The matrix's above apps take two shards: the 370
+  # that hold every value of their kits, or all 3,073; its openapp apps one: the
+  # 115 that hold every pair of their values, or all 567. Its types and manual
+  # apps take one shard each: the 250 and 300 that hold every value and most
+  # pairs of values, or all 2,061 and 899; its closures apps one: all 97. Its reentry, recv
+  # and formmock apps take one shard each: the 115, 250 and 120 that hold every
+  # pair of values and most triples, or all 676, 1,499 and 591. Its landings apps
+  # take one shard: the 240 that hold every value and most pairs, or all 1,281.
   release-acceptance:
     name: Compare with the Last Stable Release on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]
@@ -229,6 +244,22 @@ jobs:
           - { corpus: seam, shard: 3, shards: 4 }
           - { corpus: public-mock, shard: 0, shards: 2 }
           - { corpus: public-mock, shard: 1, shards: 2 }
+          - { corpus: loop-matrix, shard: 0, shards: 2 }
+          - { corpus: loop-matrix, shard: 1, shards: 2 }
+          - { corpus: cross-module-filled, shard: 0, shards: 1 }
+          - { corpus: cross-module-fills, shard: 0, shards: 1 }
+          - { corpus: cross-module-connect, shard: 0, shards: 2 }
+          - { corpus: cross-module-connect, shard: 1, shards: 2 }
+          - { corpus: cross-module-above, shard: 0, shards: 2 }
+          - { corpus: cross-module-above, shard: 1, shards: 2 }
+          - { corpus: cross-module-openapp, shard: 0, shards: 1 }
+          - { corpus: cross-module-types, shard: 0, shards: 1 }
+          - { corpus: cross-module-manual, shard: 0, shards: 1 }
+          - { corpus: cross-module-closures, shard: 0, shards: 1 }
+          - { corpus: cross-module-reentry, shard: 0, shards: 1 }
+          - { corpus: cross-module-recv, shard: 0, shards: 1 }
+          - { corpus: cross-module-formmock, shard: 0, shards: 1 }
+          - { corpus: cross-module-landings, shard: 0, shards: 1 }
     defaults:
       run:
         shell: bash
@@ -276,6 +307,7 @@ jobs:
           SAFEDI_RELEASE_ACCEPTANCE_CORPUS: ${{ matrix.corpus }}
           SAFEDI_RELEASE_ACCEPTANCE_SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED: ${{ inputs.starting_seed }}
+          SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST: ${{ inputs.long_draws && '1' || '' }}
           # A caller's bundle is built for coverage, which this job does not
           # collect, so its profiles go to the runner's temporary directory.
           LLVM_PROFILE_FILE: ${{ runner.temp }}/release-acceptance-%p.profraw
@@ -356,6 +388,22 @@ jobs:
             echo "::error::The two-laps floor did not run and pass: its gate skipped it, or the filter no longer names it."
             exit 1
           fi
+      # Every app of the spelling draw's selection compiled and judged
+      # (SafeDIToolGraphFuzzerSpellingDrawTests), of which the ordinary suite
+      # judges a part; see "One property in every spelling, at every place" in
+      # .claude/rules/fuzzer-corpora.md. The step above has checked that compile
+      # verification is on.
+      - name: Judge Every App of the Spelling Draw
+        if: ${{ !cancelled() }}
+        env:
+          SAFEDI_SPELLING_DRAW_EVERY_APP: 1
+          LLVM_PROFILE_FILE: ${{ runner.temp }}/spelling-draw-%p.profraw
+        run: |
+          .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter '^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerSpellingDrawTests/' 2>&1 | tee "$RUNNER_TEMP/spelling-draw.txt"
+          if ! grep -qE 'Test outcomes_failOnlyAsKnown_inEverySelectedApp\(\) passed after ' "$RUNNER_TEMP/spelling-draw.txt"; then
+            echo "::error::The spelling draw's every app did not run and pass: its gate skipped it, or the filter no longer names it."
+            exit 1
+          fi
 
   combine-release-acceptance:
     name: Check Release Acceptance on Linux
@@ -380,4 +428,6 @@ jobs:
       - name: Combine
         # Into the log as well as the summary, so the counts can be read
         # through the API, which serves no step summary.
-        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          SAFEDI_RELEASE_ACCEPTANCE_WHOLE_LIST: ${{ inputs.long_draws && '1' || '' }}
+        run: python3 .github/scripts/combine-release-acceptance-reports.py reports base=4 base-large=4 seam=4 public-mock=2 loop-matrix=2 cross-module-filled=1 cross-module-fills=1 cross-module-connect=2 cross-module-above=2 cross-module-openapp=1 cross-module-types=1 cross-module-manual=1 cross-module-closures=1 cross-module-reentry=1 cross-module-recv=1 cross-module-formmock=1 cross-module-landings=1 | tee -a "$GITHUB_STEP_SUMMARY"

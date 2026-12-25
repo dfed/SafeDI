@@ -115,6 +115,12 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.sendableAndPlainOpening, reversed: reversed)
 	}
 
+	@Test(arguments: placeBesideBuilderBackIntoLoop, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheBuilderBackIntoTheLoop_whenLoopThroughAnotherLibraryDeclaresItBesideThePlace(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: placeInLoopOfLibrarysTypes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPlace_whenLoopOfLibrarysTypesBuildsItInAnyPropertyOrder(app: LibraryApp) async throws {
@@ -514,6 +520,36 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		}
 	}()
 
+	/// `Page`, which fills the place of a lower library’s `Frame`, declares a place, `badge`, beside a builder that leads back to
+	/// `Page` alone: `Screen`, a type the lower library generates a tree for, builds `Frame` again. The app’s type at `badge`
+	/// receives that builder. `Shelf` enters the loop at `Frame`, at `Screen` or at both, and `plain` leads to no place.
+	private static let placeBesideBuilderBackIntoLoop: [LibraryApp] = {
+		let frame = "@Instantiated let frameBuilder: SendableInstantiator<Frame>"
+		let screen = "@Instantiated let screen: SendableInstantiator<Screen>"
+		let places = ["@Instantiated let badge: any Badge", "@Instantiated(onlyIfAvailable: true) let badge: (any Badge)?"]
+		return places.flatMap { place in
+			[[frame], [screen], [frame, screen], [screen, frame]].map { entries in
+				LibraryApp(
+					name: ([place] + entries).joined(separator: ", "),
+					protocols: ["Badge", "Content"],
+					lowerLibrary: [
+						LibraryAppType("Screen", .seam, ["@Instantiated let frameBuilder: Instantiator<Frame>"]),
+						LibraryAppType("Frame", .plain, ["@Instantiated(fulfilledByType: \"Page\") let contentBuilder: SendableErasedInstantiator<(), any Content>"]),
+					],
+					library: [
+						LibraryAppType("Shelf", .seam, entries),
+						LibraryAppType("Page", .conforming("Content"), [place, "@Instantiated let plain: Plain", "@Instantiated let screenBuilder: SendableInstantiator<Screen>"]),
+						LibraryAppType("Plain"),
+					],
+					app: [
+						LibraryAppType("LiveBadge", .fulfilling("Badge"), ["@Received let screenBuilder: SendableInstantiator<Screen>"]),
+						LibraryAppType("Root", .root, ["@Instantiated let shelf: Shelf"]),
+					],
+				)
+			}
+		}
+	}()
+
 	/// `Screen` is opened with a value of its own each time: by `Root`, through `Home`, and again by the type that fills its
 	/// place, in either way's rounds.
 	private static let newValuePerOpeningAtTwoPlaces = LibraryApp(
@@ -640,8 +676,8 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 
 	/// `Holder` declares ten values at its place, so the place's closure takes a struct of them under the name `values`, and
 	/// a builder in the place captures what it reads of the struct under `values_token` or, from the values before the
-	/// last run, `values1_first`. The instance of a lazy value would stand under
-	/// `valuesInstance_…`. `Screen`, above it, declares a value under each of those names.
+	/// last run, `values1_first`. No code is written under
+	/// `valuesInstance_…`, a name that only begins like those. `Screen`, above it, declares a value under each of the names.
 	private static let labelsBesideNineValues: [LibraryApp] = ["values", "values_token", "values1_first", "valuesInstance_token", "`values_my token`", "`values1_my first`"].flatMap { label in
 		["(fulfilledByType: \"Fill\") let place: any Place", "(fulfilledByType: \"Fill\") let placeBuilder: ErasedInstantiator<(), any Place>"].map { place in
 			LibraryApp(

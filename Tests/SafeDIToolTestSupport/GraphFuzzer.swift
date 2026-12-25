@@ -352,6 +352,13 @@ struct GraphFuzzerFixture: Equatable {
 		for module in presentModules {
 			lists[module] = (modulesListingEveryModuleBeneath.contains(module) ? module.transitiveDependencies : moduleInfoDependencies[module] ?? module.dependencies).filter(presentModules.contains)
 		}
+		// A module whose file names what its build lists (`GraphFuzzerModule.listedModulesMarker`) lists that, whatever the
+		// integration, as the cross-module matrix's apps say.
+		for (module, content) in zip(modules, swiftFileContent) {
+			if let listedModules = GraphFuzzerModule.listedModules(declaredIn: content) {
+				lists[module] = listedModules.filter(presentModules.contains)
+			}
+		}
 		return lists
 	}
 
@@ -448,6 +455,9 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 	case seamDependency = "FuzzSession"
 	case seamModule = "FuzzFeature"
 	case samePackageCaller = "FuzzApp"
+	/// The module above `samePackageCaller`, in package `shop`, which only an app of the cross-module matrix with six
+	/// modules has (`GraphFuzzerCrossModuleListedApp`).
+	case topCaller = "FuzzTop"
 	case otherPackageCaller = "FuzzOther"
 
 	init?(declaredIn content: String) {
@@ -462,6 +472,15 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 	/// `package_name` and Tuist a target without `SWIFT_PACKAGE_NAME`. Its files spell `public` wherever the draw chose
 	/// `package` (`droppingPackageAccess(from:)`).
 	static let packageNameOmittedMarker = ", without a package"
+
+	/// The line of a file whose module's integration reports the condition `DEBUG` to the tool, as the compile of every
+	/// graph defines it: a module that writes its own `#if DEBUG` reads one way to both only then.
+	static let reportsDebugMarker = "// The integration reports DEBUG."
+
+	/// The conditions the tool is told a module of `contents` builds under (`reportsDebugMarker`).
+	static func activeCompilationConditions(declaredIn contents: some Sequence<String>) -> [String] {
+		contents.contains { $0.split(separator: "\n", maxSplits: 3).prefix(3).contains { $0 == reportsDebugMarker } } ? ["DEBUG"] : []
+	}
 
 	/// Whether `content`'s first line names its module and says the module has no package.
 	static func omitsPackageName(declaredIn content: String) -> Bool {
@@ -478,13 +497,26 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 		content.hasPrefix(marker) && content.prefix { $0 != "\n" }.hasSuffix(holeFulfillerMarker)
 	}
 
+	/// What follows the module's name on a file's first line, then the modules its build lists, space-separated: the
+	/// `.safedi` files the tool is handed for it, in place of those `GraphFuzzerFixture.dependencyLists` would list. The
+	/// cross-module matrix's listed apps (`GraphFuzzerCrossModuleListedApp`) list every module beneath, or only those a build that
+	/// names its direct dependencies hands the tool.
+	static let listedModulesMarker = ", lists "
+
+	/// The modules `content`'s first line says its module's build lists, or `nil` where it says nothing of them.
+	static func listedModules(declaredIn content: String) -> [GraphFuzzerModule]? {
+		let firstLine = content.prefix { $0 != "\n" }
+		guard content.hasPrefix(marker), let range = firstLine.range(of: listedModulesMarker) else { return nil }
+		return firstLine[range.upperBound...].split(separator: " ").compactMap { GraphFuzzerModule(rawValue: String($0)) }
+	}
+
 	var name: String {
 		rawValue
 	}
 
 	var packageName: String {
 		switch self {
-		case .seamDependency, .seamModule, .samePackageCaller:
+		case .seamDependency, .seamModule, .samePackageCaller, .topCaller:
 			"shop"
 		case .seamDependencyBase:
 			"core"
@@ -509,6 +541,8 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 			[.seamDependency]
 		case .samePackageCaller, .otherPackageCaller:
 			[.seamModule]
+		case .topCaller:
+			[.samePackageCaller]
 		}
 	}
 
@@ -531,7 +565,7 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 		switch self {
 		case .seamDependencyLeaf, .seamDependencyBase, .seamDependency, .seamModule:
 			false
-		case .samePackageCaller, .otherPackageCaller:
+		case .samePackageCaller, .topCaller, .otherPackageCaller:
 			true
 		}
 	}
@@ -553,8 +587,10 @@ enum GraphFuzzerModule: String, CaseIterable, Comparable {
 			0
 		case .samePackageCaller:
 			1
-		case .otherPackageCaller:
+		case .topCaller:
 			2
+		case .otherPackageCaller:
+			3
 		}
 	}
 
@@ -13874,7 +13910,8 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// The same, of `Sendable` wrappers.
 	case sendableBuildersReceivingEachOther
 	/// A member of such a loop whose builder function takes cycle parameters, which a function of its own wraps
-	/// (`__safeDI_tBuilder_received`), passing the declaring scope's values.
+	/// (`__safeDI_tBuilder_received`), passing the declaring scope's values, or a member a `__safeDI_make_…` function makes
+	/// from what another such function returns.
 	case receivedLoopMemberWithCycleParameters
 	/// The same, of a `Sendable` member, whose wrapping function is `@Sendable`.
 	case sendableReceivedLoopMemberWithCycleParameters
@@ -17582,6 +17619,11 @@ struct GraphFuzzerFailure: Equatable {
 	/// For `valueOracleFixtureRejected`, each line of the tool's diagnostics that reports an error: a known issue of that
 	/// kind documents the failure only when every one of them contains the text of one of its rejection signatures.
 	var rejectionErrorLines: [String] = []
+	/// Each line of the details that reports an error, the tool's or the compiler's.
+	var detailsErrorLines: [Substring] {
+		details.split(separator: "\n").filter { $0.contains("error: ") }
+	}
+
 	/// For `renamedGraphDiffers`, what differs: a known issue of that kind documents the failure only when one of its
 	/// signatures names exactly this.
 	var renamedGraphDifference: GraphFuzzerOutcomeDifference.Aspect?
@@ -17828,7 +17870,8 @@ struct GraphFuzzerKnownIssue: Equatable {
 	/// How a failure of a known shape shows itself. Toolchains word the same defect differently, or crash on it,
 	/// so a shape lists each way it is known to fail; a known seed that fails any other way is a new failure.
 	enum Signature: Equatable {
-		/// The generated code fails to compile with an error whose message contains this text.
+		/// The generated code fails to compile, and the message of each error contains this text or that of another
+		/// `compilerError` signature of the issue: a documented error beside an undocumented one is a new failure.
 		case compilerError(containing: String)
 		/// The generated code compiles, drawing a warning whose message contains this text.
 		case compilerWarning(containing: String)
@@ -17843,7 +17886,8 @@ struct GraphFuzzerKnownIssue: Equatable {
 		/// The graph split across modules gives other results under the two multi-module integrations, in the
 		/// aspect whose description contains this text.
 		case integrationsDiffer(containing: String)
-		/// The tool rejects the graph with the seam, with an error whose text contains this, and accepts it without.
+		/// The tool rejects the graph with the seam, and accepts it without, and each error it reports contains this text
+		/// or that of another `seamRejectsGraphInlineAccepts` signature of the issue.
 		case seamRejectsGraphInlineAccepts(containing: String)
 		/// The tool accepts a graph in one module with its seam, and rejects it without, with an error whose text contains
 		/// this.
@@ -17985,8 +18029,16 @@ struct GraphFuzzerKnownIssue: Equatable {
 	func matches(_ failure: GraphFuzzerFailure) -> Bool {
 		signatures.contains { signature in
 			switch signature {
-			case let .compilerError(text):
-				failure.kind == .generatedCodeDoesNotCompile && failure.details.contains(text)
+			case .compilerError:
+				failure.kind == .generatedCodeDoesNotCompile && !failure.detailsErrorLines.isEmpty && failure.detailsErrorLines.allSatisfy { errorLine in
+					signatures.contains { signature in
+						if case let .compilerError(text) = signature {
+							errorLine.contains(text)
+						} else {
+							false
+						}
+					}
+				}
 			case let .compilerWarning(text):
 				failure.kind == .generatedCodeDrawsWarning && failure.details.contains(text)
 			case .compilerCrashInGeneratedMock:
@@ -17997,8 +18049,16 @@ struct GraphFuzzerKnownIssue: Equatable {
 				failure.kind == .fixtureDoesNotCompile && failure.details.contains(text)
 			case let .integrationsDiffer(text):
 				failure.kind == .integrationsDiffer && failure.details.prefix { $0 != "\n" }.contains(text)
-			case let .seamRejectsGraphInlineAccepts(text):
-				failure.kind == .seamRejectsGraphInlineAccepts && failure.details.contains(text)
+			case .seamRejectsGraphInlineAccepts:
+				failure.kind == .seamRejectsGraphInlineAccepts && !failure.detailsErrorLines.isEmpty && failure.detailsErrorLines.allSatisfy { errorLine in
+					signatures.contains { signature in
+						if case let .seamRejectsGraphInlineAccepts(text) = signature {
+							errorLine.contains(text)
+						} else {
+							false
+						}
+					}
+				}
 			case let .seamAcceptsGraphInlineRejects(text):
 				failure.kind == .seamAcceptsGraphInlineRejects && failure.details.contains(text)
 			case let .integrationsDisagree(text):
@@ -19332,7 +19392,7 @@ enum GraphFuzzerOracle {
 	/// not. A base corpus graph is compared by its value-oracle graph (`GraphFuzzerValueOracleRun.valueGraph`): each
 	/// root's mock and each mirrored mock with its production build, in one path, with no exemption. The graphs of a seed
 	/// of `isolatedSeeds` are compared on their own, outside the batch, with the limits it lists for the seed
-	/// (`DifferentialValueLimits.isolatedFuzzerGraph` or `numberedInstantiatorsFuzzerGraph`): a seed whose known compile
+	/// (`DifferentialValueLimits.isolatedFuzzerGraph` or `loopsOfBuildersFuzzerGraph`): a seed whose known compile
 	/// failure would make the batch compile each graph again on its own, or one whose probes traverse more wrappers than
 	/// the batch's budget allows, which a larger budget for every graph would slow down.
 	static func valueComparisons(
@@ -19670,7 +19730,7 @@ enum GraphFuzzerOracle {
 
 	/// How many constructions in the code in `generatedFiles` a literal `nil` reaches through a builder function it
 	/// generates, keyed as `nilArgumentCounts(in:typeNamePrefix:excluding:)` keys them: for each call
-	/// `__safeDI_f(label: nil)`, each construction of a type whose name begins with `typeNamePrefix`, but those of
+	/// `__safeDI_f(label: nil)`, or one that passes a wrapper of `nil`, each construction of a type whose name begins with `typeNamePrefix`, but those of
 	/// `excludedTypeNames`, in the body of the declaration of `__safeDI_f` the call reaches that passes `label: label`. The
 	/// call reaches the declaration of its name whose body holds it, else the last one before it, else the first after it.
 	/// Such a `nil` is a cycle parameter of a function a lazy cycle closes on, which the function's constructions read by
@@ -19689,7 +19749,7 @@ enum GraphFuzzerOracle {
 				return (source.substring(with: match.range(at: 1)), match.range.location, NSRange(location: bodyStart + 1, length: max(0, bodyEnd - bodyStart - 2)))
 			}
 			for call in calls(in: contents, calleeExpression: #"(?<![A-Za-z0-9_.])(__safeDI_[A-Za-z0-9_]+)\("#) {
-				let labels = call.arguments.filter { $0.value == "nil" }.map(\.label)
+				let labels = call.arguments.filter { handsNil($0.value) }.map(\.label)
 				let namesakes = declarations.filter { $0.name == call.callee }
 				guard !labels.isEmpty,
 				      let declaration = namesakes.last(where: { NSLocationInRange(call.location, $0.body) })
@@ -20428,11 +20488,14 @@ enum GraphFuzzerOracle {
 		let presentModules = Set(modules)
 		let dependencyLists = fixture.dependencyLists(modules: modules, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies)
 		let moduleFixtures = GraphFuzzerModule.allCases.filter(presentModules.contains).map { module in
-			ModuleFixture(
+			let contentByFilePath = Dictionary(uniqueKeysWithValues: modules.indices.filter { modules[$0] == module }.map { (fileNames[$0], swiftFileContent[$0]) })
+			return ModuleFixture(
 				name: module.name,
 				packageName: module.packageName,
-				swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: modules.indices.filter { modules[$0] == module }.map { (fileNames[$0], swiftFileContent[$0]) }),
+				swiftFileContentByFilePath: contentByFilePath,
 				dependencies: (dependencyLists[module] ?? []).map(\.name),
+				activeCompilationConditions: GraphFuzzerModule.activeCompilationConditions(declaredIn: modules.indices.lazy.filter { modules[$0] == module }.map { fixture.swiftFileContent[$0] }),
+				mockConditionalCompilation: contentByFilePath.keys.sorted().lazy.compactMap { mockConditionalCompilation(declaredIn: contentByFilePath[$0] ?? "") }.first,
 				omitsPackageName: fixture.modulesOmittingPackageName.contains(module),
 			)
 		}
@@ -20478,6 +20541,16 @@ enum GraphFuzzerOracle {
 		} catch {
 			throw GraphFuzzerInfrastructureError(description: "The test harness failed for seed \(fixture.seed) before or after SafeDITool ran: \(error)")
 		}
+	}
+
+	/// The condition the `#SafeDIConfiguration` of `content` wraps mocks in, which the harness expects the module's fixture
+	/// to name, or `nil` where it names none: the cross-module matrix's listed apps spell their configurations as the matrix
+	/// wrote them.
+	private static func mockConditionalCompilation(declaredIn content: String) -> String? {
+		guard let range = content.range(of: #"#SafeDIConfiguration\([^\n]*mockConditionalCompilation: "([^"]*)""#, options: .regularExpression) else { return nil }
+		let declaration = content[range]
+		guard let start = declaration.range(of: "mockConditionalCompilation: \"")?.upperBound else { return nil }
+		return String(declaration[start...].prefix { $0 != "\"" })
 	}
 
 	/// `contents`, a module's combined output, as the files `executeSafeDIToolTest` writes for one module, each with the
@@ -21032,6 +21105,8 @@ enum GraphFuzzerOracle {
 						precedingPlainParameters = parameters
 						continue
 					}
+					// An argument-less initializer after its tier's is the form SafeDI 2.4.6 wrote, kept for code people wrote.
+					guard !parameters.isEmpty || tiers.last.map({ $0.seamTypeName == extendedType && $0.access == access }) != true else { continue }
 					let readableParameters = precedingPlainParameters.flatMap { $0.count == parameters.count ? $0 : nil }
 					precedingPlainParameters = nil
 					tiers.append((extendedType, access, parameters, readableParameters))

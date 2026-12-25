@@ -25,8 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// How often a library type opens a level of the builders its caller hands it, when its own types build one another in a
-/// loop. A library’s type opens the level of the type it builds next each time it is built, with the values it declares
-/// itself, since a type of the app that fills a place further down may read them. A level kept from an earlier round would
+/// loop. A library’s type opens the level of the type it builds next each time that type’s builder is called, with the
+/// values it declares itself, since a type of the app that fills a place further down may read them. A level kept from an earlier round would
 /// hand it the values of that round. So a round opens as many levels as it builds objects, and never more.
 struct SafeDIToolLibraryLevelsOpenedPerRoundTests: ~Copyable {
 	// MARK: Initialization
@@ -48,12 +48,45 @@ struct SafeDIToolLibraryLevelsOpenedPerRoundTests: ~Copyable {
 	mutating func generatedCode_opensOneLevelForEachObject_whenLibraryEntersLoopAtTwoTypes(pages: Int, rounds: Int) async throws {
 		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: Self.library(pages: pages))]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: Self.program(pages: pages, rounds: rounds), filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: Self.program(pages: pages, walk: """
+		    var page0 = library.page0Builder.instantiate()
+		    var built = 1
+		    for _ in 0..<\(rounds) {
+		\((1..<pages).map { "        let page\($0) = page\($0 - 1).page\($0)Builder.instantiate()" }.joined(separator: "\n"))
+		        page0 = page\(pages - 1).page0Builder.instantiate()
+		        built += \(pages)
+		    }
+		    print("levels opened: \\(opened.count), pages built: \\(built)")
+		"""), filesToDelete: &filesToDelete)
 
 		if let printed {
-			// The library opens the level of `Page1` for its own builder, and the walk builds a `Page0` before the first round.
+			// The library opens the level of `Page1` once for its own builder, and each round opens one for every page it
+			// builds. The walk builds a `Page0` before the first round, whose level the program hands in.
 			let built = 1 + pages * rounds
-			#expect(printed == "levels opened: \(1 + built), pages built: \(built)\n")
+			#expect(printed == "levels opened: \(built), pages built: \(built)\n")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_opensLevelOncePerCallOfItsBuilder_whenLevelTakesNoValue() async throws {
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: Self.library(pages: 3))]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: Self.program(pages: 3, walk: """
+		    print("levels opened for the library: \\(opened.count)")
+		    let page0 = library.page0Builder.instantiate()
+		    print("after building a page: \\(opened.count)")
+		    for _ in 0..<3 { _ = page0.page1Builder.instantiate() }
+		    print("after three calls of its builder: \\(opened.count)")
+		"""), filesToDelete: &filesToDelete)
+
+		if let printed {
+			#expect(printed == """
+			levels opened for the library: 1
+			after building a page: 1
+			after three calls of its builder: 4
+
+			""")
 		}
 	}
 
@@ -70,8 +103,8 @@ struct SafeDIToolLibraryLevelsOpenedPerRoundTests: ~Copyable {
 	}
 
 	/// A program that fills the library’s place by hand, as the code generated for an app does, counts the levels the library
-	/// opens, and walks the loop `rounds` times.
-	private static func program(pages: Int, rounds: Int) -> String {
+	/// opens, and runs `walk`, which reads `library` and the count in `opened`.
+	private static func program(pages: Int, walk: String) -> String {
 		"""
 		final class Motor: Engine {}
 		final class Opened { var count = 0 }
@@ -88,14 +121,7 @@ struct SafeDIToolLibraryLevelsOpenedPerRoundTests: ~Copyable {
 		func walk() {
 		    let opened = Opened()
 		    let library = Library(__safeDI_engineBuilder: .init(page0Builder: level0(opened), page1Builder: { _ in opened.count += 1; return level1(opened) }))
-		    var page0 = library.page0Builder.instantiate()
-		    var built = 1
-		    for _ in 0..<\(rounds) {
-		\((1..<pages).map { "        let page\($0) = page\($0 - 1).page\($0)Builder.instantiate()" }.joined(separator: "\n"))
-		        page0 = page\(pages - 1).page0Builder.instantiate()
-		        built += \(pages)
-		    }
-		    print("levels opened: \\(opened.count), pages built: \\(built)")
+		\(walk)
 		}
 		walk()
 		"""

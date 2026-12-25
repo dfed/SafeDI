@@ -92,10 +92,10 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
-		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
 		}
-		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}
 	}
@@ -155,7 +155,8 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		}
 		// A place that a call passes up says of each value bound on the way to the call that the caller can’t read it, so the
 		// places times the values above them are presented, as the module’s `.safedi` lists them.
-		#expect(stepsThatGrowFaster == [.presentingPassedUpPlaces])
+		#expect(stepsThatGrowFaster == [.presentingPassedUpPlaces, .keepingHiddenValuesOfPlaces])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [272, 1_056, 4_160, 16_512])
 	}
 
 	// MARK: Shapes

@@ -316,6 +316,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of a ring of screens, the row's number its length, each receiving `service` and
                                holding an `Instantiator` of the next, the last one's of the first. It compares 1,000
                                screens with 2,000.
+  RAC-ring-with-actors         one module: the root holds an `Instantiator` of every screen of a ring, the row's number
+                               its length. Each screen builds an actor that receives the builder of the next screen,
+                               which the actor's function makes itself. It compares 500 screens with 1,000.
+  RNA-nested-loops-with-actors one module: a chain of pages, the row's number its length, each with a loop of its own and
+                               an actor that receives the builder of the page's before it, so each page's functions
+                               stand inside the function of the page before it. It compares 160 pages with 320.
   SS-seams-over-one-shared-tree
                                one module: a binary tree of 200 types, each receiving `service`, and the row's number
                                of seams, each receiving `service` and instantiating the tree's first type, so every
@@ -1794,6 +1800,36 @@ def shape_ring(screens, mock=False):
     return [("App", [], source)]
 
 
+def shape_ring_with_actors(screens):
+    """One module: a root that holds an `Instantiator` of each of `screens` screens on one cycle. Each screen builds a cache,
+    an `actor` that receives the `Instantiator` of the next screen, the last one's of the first, so the function that
+    constructs each cache makes that builder itself."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [builder(screen) for screen in range(screens)])
+    for screen in range(screens):
+        _, label, type_ = builder((screen + 1) % screens)
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Instantiated", f"cache{screen}", f"Cache{screen}")])
+        source += declaration("@Instantiable", f"Cache{screen}", [("@Received", label, type_)]).replace("final class", "actor")
+    return [("App", [], source)]
+
+
+def shape_nested_loops_with_actors(pages):
+    """One module: a root that holds an `Instantiator` of the first of `pages` pages. Each page declares the `Instantiator`
+    of its screen, which holds that `Instantiator` too and the next page's, and each page but the first builds a cache, an
+    `actor` that receives the `Instantiator` of the screen before it. The function that constructs a cache makes that
+    builder itself, so each page's functions are declared inside the function of the page before it."""
+    def instantiator(name):
+        return f"{name[0].lower()}{name[1:]}Builder", f"Instantiator<{name}>"
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", *instantiator("Page0"))])
+    for page in range(pages):
+        cache = [("@Instantiated", f"cache{page}", f"Cache{page}")] if page else []
+        source += declaration("@Instantiable", f"Page{page}", [("@Instantiated", *instantiator(f"Screen{page}"))] + cache)
+        following = [("@Instantiated", *instantiator(f"Page{page + 1}"))] if page + 1 < pages else []
+        source += declaration("@Instantiable", f"Screen{page}", following + [("@Received", *instantiator(f"Screen{page}"))])
+        if page:
+            source += declaration("@Instantiable", f"Cache{page}", [("@Received", *instantiator(f"Screen{page - 1}"))]).replace("final class", "actor")
+    return [("App", [], source)]
+
+
 def shape_self_holding(screens):
     """One module: a root that instantiates `service` and the first of `screens` screens. Screen i receives `service`,
     receives `tracker` only if available, which nothing instantiates, so the root keeps 2.4.3's path in 2.4.4, holds an
@@ -2077,6 +2113,20 @@ GROWTH_ROWS = {
     # against 0.744 s and 2.794 s (3.75) with main's tool in the same container, as CH grows; its limits are a
     # doubling's, as CH's are.
     "RG-ring-of-instantiators": (lambda screens: shape_ring(screens), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RAC: RG's ring with an actor in each screen, whose function makes the builder of the next screen itself, 500 screens
+    # against 1,000. On a four-core Linux machine, a release build: 0.283 s and 0.509 s (1.80), 58.0 MB and 75.4 MB (1.30),
+    # 249,743 and 501,243 bytes of code (2.01), 1.20 G and 2.33 G instructions (1.93). Settling which loop's builder a
+    # function makes by asking every caller again for each screen would show here. The root binds the loop, so no function
+    # stands inside another; RNA has those.
+    "RAC-ring-with-actors": (lambda screens: shape_ring_with_actors(screens), (500, 1000), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # RNA: a chain of loops, each with an actor that receives the builder of the loop before it, 160 pages against 320, so
+    # that each page's functions stand inside the function of the page before it. On the same machine: 0.224 s and 0.361 s
+    # (1.61), 50.9 MB and 64.4 MB (1.26), 901,820 and 3,343,100 bytes of code (3.71), 0.73 G and 1.46 G instructions
+    # (2.01). The indentation of functions inside one another grows with the square of the depth, as in 2.4.6, which writes
+    # 1,117,919 and 4,286,559 bytes (`generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor` in
+    # SafeDIToolTypeBodyWorkTests keeps the bytes at four depths); the work must not. Where each level indented the lines
+    # inside it again, the instructions grew 3.84 times.
+    "RNA-nested-loops-with-actors": (lambda pages: shape_nested_loops_with_actors(pages), (160, 320), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 3.9}),
     # SS: 20 seams against 40, each writing the whole tree of 200 types, under the default limits: the code doubles
     # (1.9995), and the fixed cost of the module's types leaves the time and instructions under it. Each seam's world
     # builds the facts, records and text of the same types again. On a four-core Linux machine, a release build of the

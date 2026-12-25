@@ -35,6 +35,7 @@ struct WaysToPlaces {
 			let node = declarations.graph.nodes[declaration]
 			guard node.key.leaf == .none else { continue }
 			var filledHoleTypes = Set<SeamSignature.HoleType>()
+			filledHoleTypes.formUnion(node.scope.seamCall?.holeTypesLeftNil ?? [])
 			var isPlaceHere = false
 			for child in declarations.children(of: declaration) {
 				let childNode = declarations.graph.nodes[child.declaration]

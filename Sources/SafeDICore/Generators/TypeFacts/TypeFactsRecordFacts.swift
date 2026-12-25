@@ -222,8 +222,8 @@ struct TypeFactsRecordFacts {
 		struct Frozen: Sendable {
 			/// The facts of each record `table` was frozen with under one of `keys` that `isIncluded`, each made once and
 			/// counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out from
-			/// the types its components reach, which every signature pass of every seam reads, making for itself only the facts
-			/// of the records that pass freezes anew or that no key names.
+			/// the types its components’ own trees build, which every signature pass of every seam reads, making for itself only
+			/// the facts of the records that pass freezes anew or that no key names.
 			init(ofRecordsOf table: ScopeTable, forKeys keys: some Sequence<TypeDescription>, where isIncluded: (ScopeRecord) -> Bool) {
 				var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
 				for key in keys {

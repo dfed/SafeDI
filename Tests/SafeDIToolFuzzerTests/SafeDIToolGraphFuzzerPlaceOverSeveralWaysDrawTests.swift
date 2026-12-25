@@ -24,8 +24,15 @@ import Testing
 /// The draw of a place that several ways lead to, which bind the labels its fill reads differently
 /// (`GraphFuzzerPlaceOverSeveralWaysDraw`), judged by the template's oracle (`GraphFuzzerTemplateOracle`).
 ///
-/// It does without the same tests of the template as `SafeDIToolGraphFuzzerValueHandedOnDrawTests`, for the reasons that suite
-/// gives.
+/// The template's tests this suite does without:
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
+///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
+///   floor's seeds to pass, and only a judged graph passes. No seed finds a fact of a further way lost, as the draw says.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerPlaceOverSeveralWaysDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

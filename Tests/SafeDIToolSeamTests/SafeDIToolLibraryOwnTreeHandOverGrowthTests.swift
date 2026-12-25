@@ -68,9 +68,11 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			try await bytes.append(output(ofLastOf: Self.chainOfMiddleLibraries(length)).moduleInfoBytes)
 		}
 		let growsNoFasterThanTheChain = Self.growsNoFasterThanTheChain(bytes)
-		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(growsNoFasterThanTheChain)
 		}
+		// Measured: 2,778, 4,166 and 7,399 bytes.
+		#expect(bytes[2] <= 8_000)
 	}
 
 	/// The work of the last middle library is what a chain takes beyond the chain one library shorter.
@@ -88,10 +90,12 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
-		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
+		#expect(work.map { $0[.readingInnerRoutes, default: 0] } == [556, 1_984, 7_432])
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [87, 163, 411])
+		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
 		}
-		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (piece 3’s head 4).") {
+		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (left to the release after 2.4.7).") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}
 	}
@@ -141,7 +145,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		// `Garage` hands each of its places every value bound before it, one by one and in order, as its `.safedi` lists them,
-		// until a place stores its position among its type’s declarations (piece 3’s head 4). So these two grow with the pairs of
+		// until a place stores its position among its type’s declarations (left to the release after 2.4.7). So these two grow with the pairs of
 		// calls, and are held to the exact counts. On the way through each call the walk holds the form of every label `Garage`
 		// declares, so that step is 22 times the calls squared and 56 for each call. The place
 		// beneath each call also says of every builder bound on the way to the call that a caller can’t read it.
@@ -155,13 +159,13 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	/// label, the members are told apart by type.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksNoMoreForPlacesOfOneLabel_thanForPlacesOfLabelsApart() async throws {
+	mutating func generate_worksNoMoreButToNameMembers_forPlacesOfOneLabelThanOfLabelsApart() async throws {
 		for lists in Self.lengths {
 			let work = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: true))
 			let workOfLabelsApart = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: false))
 			#expect(work[.findingMembersOfFillersLevels, default: 0] >= lists)
-			// Only a member that shares its label is named apart: with one name tried for each but the first, and one more for the
-			// second, in both families of the level.
+			// Only a member that shares its name is named apart. A place takes one name to try for each but the first and one more
+			// for the second, and the second of the places of the titles one more, each time the level’s members are named: twice.
 			#expect(work[.namingMembersOfLevels, default: 0] - workOfLabelsApart[.namingMembersOfLevels, default: 0] == 2 * lists + 2)
 			#expect(GenerationWork.Step.allCases.filter { $0 != .namingMembersOfLevels && work[$0, default: 0] > workOfLabelsApart[$0, default: 0] } == [])
 		}
@@ -169,7 +173,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsMembersInProportionToThePlaces_whenOneLibraryTypeFillsPlacesOfOneLabel() async throws {
+	mutating func generate_worksInProportionToThePairsOfPlaces_whenOneLibraryTypeFillsPlacesOfOneLabel() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for lists in Self.lengths {
 			try await work.append(countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: true)))
@@ -187,18 +191,48 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	}
 
 	/// Each place of `Row` that `Home`’s module fills gives `Row`’s level in `Home`’s tree one member at the place of the list.
-	/// Only the look-ups and names of these members are judged: each place is handed the values of the places before it, whose
-	/// pairs other steps count.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsAndNamesMembersInProportionToFillersOwnPlaces_whenEachIsFilledByTypeThatLeavesItsOwnOpen() async throws {
+	mutating func generate_worksInProportionToThePairsOfFillersOwnPlaces_whenEachIsFilledByTypeThatLeavesItsOwnOpen() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for titles in Self.lengths {
 			try await work.append(countedWork(of: Self.libraryThatFillsPlaces(ofLists: 2, sharingLabel: true, titles: titles)))
 		}
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
-		#expect(Self.growsNoFasterThanTheChain(work.map { $0[.findingMembersOfFillersLevels, default: 0] }))
-		#expect(Self.growsNoFasterThanTheChain(work.map { $0[.namingMembersOfLevels, default: 0] }))
+		#expect(work.map { $0[.findingMembersOfFillersLevels, default: 0] } == [10, 18, 34])
+		#expect(work.map { $0[.namingMembersOfLevels, default: 0] } == [32, 56, 104])
+		// Each place is handed the values of the places before it, so these grow with the pairs of the places of `Row`, and are
+		// held to the exact counts.
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
+		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
+			.readingInnerRoutes: [54, 202, 786],
+			.comparingFormsOfSeamWays: [652, 1_836, 5_932],
+			.holdingWorldFacts: [3_132, 5_300, 10_212],
+			.bindingTypeBodies: [190, 386, 970],
+			.comparingLibraryLevels: [26, 64, 188],
+			.answeringReadsFromAbove: [55, 113, 277],
+			.orderingRowsOfTypeBodies: [59, 117, 281],
+			.hashingWorldValues: [622, 1_382, 3_862],
+		])
+	}
+
+	/// `Garage` can’t ask for the `package` places beneath its engine, so it lists them, is shaped again without them and keeps
+	/// the initializer of SafeDI 2.4.6. The places of its lamp, which it asks for, are looked at for the list too.
+	@Test(arguments: ["public", "package"])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes(access: String) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for places in Self.lengths {
+			try await work.append(countedWork(of: Self.libraryThatAsksForPlaces(places, access: access)))
+		}
+		#expect(work.map { $0[.listingPlacesLeftNil, default: 0] } == (access == "package" ? [16, 32, 64] : [0, 0, 0]))
+		// `Garage` hands each place every value bound before it, so these four grow with the pairs of places, whether or not the
+		// initializer asks for them, and are held to the exact counts.
+		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.keepingHiddenValuesOfPlaces, .bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [88, 240, 736])
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [230, 430, 1_022] : [123, 223, 519]))
+		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
+		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
 	}
 
 	/// The library’s own code and `.safedi` hold no name that grows with the places.
@@ -242,9 +276,11 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			bytes.append(bytesOfPlaces)
 		}
 		let addsNoMoreForTheSameValues = Self.addsNoMoreForTheSameValues(bytes)
-		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (piece 3’s head 4).") {
+		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (left to the release after 2.4.7).") {
 			#expect(addsNoMoreForTheSameValues)
 		}
+		// Measured: 8,730 and 12,765 bytes with 8 places, 26,797 and 31,963 with 32.
+		#expect(bytes[1][1] <= 35_000)
 	}
 
 	// MARK: Shapes
@@ -324,6 +360,28 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			} + [
 				"import Lists\n\n" + type("Home", isLibraryType: true, indices.map { "@Instantiated let list\($0): List\($0)" }),
 			], dependencies: ["Lists", "Rows"]),
+		]
+	}
+
+	/// `Garage`, whose car’s engine leaves `places` open, each `access`, and whose lamp leaves as many `public` ones open.
+	private static func libraryThatAsksForPlaces(_ places: Int, access: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Cars", packageName: "Shop", swiftFileContent: [
+				"public protocol Drive: AnyObject {}",
+				type("Car", isLibraryType: true, [#"@Instantiated(fulfilledByType: "Motor") let drive: any Drive"#]),
+			]),
+			ModuleFixture(name: "Motors", packageName: "Shop", swiftFileContent: [
+				"public protocol Engine: AnyObject {}",
+				"import Cars\n\n" + type("Motor", isLibraryType: true, conformances: ", Drive", [#"@Instantiated(fulfilledByType: "Piston") let engine: any Engine"#]),
+			], dependencies: ["Cars"]),
+			ModuleFixture(name: "Garages", packageName: "Shop", swiftFileContent: (0..<places).flatMap { place in
+				["\(access) protocol Spark\(place): AnyObject {}", "public protocol Bulb\(place): AnyObject {}"]
+			} + [
+				"import Cars\nimport Motors\n\n" + type("Piston", isLibraryType: true, conformances: ", Engine", (0..<places).map { #"@Instantiated(fulfilledByType: "Plug\#($0)", onlyIfAvailable: true) let spark\#($0): (any Spark\#($0))?"# })
+					.replacingOccurrences(of: "public", with: access),
+				type("Lamp", isLibraryType: true, (0..<places).map { #"@Instantiated(fulfilledByType: "Glass\#($0)", onlyIfAvailable: true) let bulb\#($0): (any Bulb\#($0))?"# }),
+				"import Cars\nimport Motors\n\n" + type("Garage", isLibraryType: true, ["@Instantiated let car: Car", "@Instantiated let lamp: Lamp"]),
+			], dependencies: ["Cars", "Motors"]),
 		]
 	}
 

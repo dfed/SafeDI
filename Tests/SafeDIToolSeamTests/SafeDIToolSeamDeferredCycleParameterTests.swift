@@ -460,7 +460,7 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping @Sendable () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = SendableInstantiator<B> {
 			                __safeDI_bBuilder(tag: $0)
@@ -470,12 +470,12 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
 			            let aBuilder = SendableInstantiator<A> {
-			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: __safeDI_apiSendableBuilder.aBuilder())
+			                __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_apiSendableBuilder.aBuilder())
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
 			        let aBuilder = SendableInstantiator<A> {
-			            __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag.instance }, up: __safeDI_apiSendableBuilder.aBuilder())
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiSendableBuilder.aBuilder())
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -633,7 +633,7 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping @Sendable () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = SendableInstantiator<B> {
 			                __safeDI_bBuilder(tag: $0)
@@ -643,12 +643,12 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
 			            let aBuilder = SendableInstantiator<A> {
-			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: __safeDI_apiSendableBuilder.aBuilder())
+			                __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_apiSendableBuilder.aBuilder())
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
 			        let aBuilder = SendableInstantiator<A> {
-			            __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag.instance }, up: __safeDI_apiSendableBuilder.aBuilder())
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiSendableBuilder.aBuilder())
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }

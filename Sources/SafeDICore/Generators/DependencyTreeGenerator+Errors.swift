@@ -2171,9 +2171,25 @@ extension DependencyTreeGenerator {
 		}
 
 		/// An open place of a library type, `seamType`, whose tree calls other library types that build the place's type again
-		/// inside a `@Sendable` function. That function can't capture the level of the library type's builders that leads to the
-		/// place, and the library type is handed none that such a function may read.
+		/// where nothing can hand it what the library type's caller builds for the place.
 		struct UnreachableOpenPlace: Hashable {
+			/// Why nothing can.
+			enum Reason: Hashable {
+				/// The type is built again inside a `@Sendable` function. That function can't capture the level of the library
+				/// type's builders that leads to the place, and the library type is handed none that such a function may read.
+				case insideSendableFunction
+				/// A type on the way to the type built again makes a value anew that the level leading to the place already holds,
+				/// so that the place would be handed the value of the round before.
+				case holdsValueOfAnEarlierRound
+
+				var clause: String {
+					switch self {
+					case .insideSendableFunction: "inside a `@Sendable` function, which cannot read it"
+					case .holdsValueOfAnEarlierRound: "through another library type, and what is built for it there would be handed a value from before that, instead of the one built anew on the way"
+					}
+				}
+			}
+
 			let seamType: TypeDescription
 			/// The type that declares the place.
 			let ownerType: TypeDescription
@@ -2182,12 +2198,13 @@ extension DependencyTreeGenerator {
 			/// Where the module's own code leads to the place (`SeamSignature.Hole.forwardingLocation`).
 			let location: Dependency.DeclarationLocation?
 			let seamModuleName: String?
+			let reason: Reason
 
 			var sourceDiagnostic: SourceDiagnostic {
 				SourceDiagnostic(
 					severity: .error,
 					location: location,
-					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again inside a `@Sendable` function, which cannot read it. To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
+					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again \(reason.clause). To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
 				)
 			}
 		}

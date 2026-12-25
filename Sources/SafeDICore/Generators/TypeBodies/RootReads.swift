@@ -80,11 +80,75 @@ struct RootReads {
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
 		var capturedValue: Int?
+		/// The member of a loop of builders that every call's value is, where a function that constructs an `actor` may make it.
+		var origin = Origin.notAsked
+		/// Whether some call hands a value that no function of its caller makes.
+		var isHandedOtherValue = false
+		/// Whether the function takes what makes the value and not the value (`markRowsHandedMakers(of:)`).
+		var takesMaker = false
+		/// Whether a function that takes what makes the value makes it, and doesn't only hand its parameter on.
+		var isMadeByParameter = false
+		/// The member the function makes itself in place of taking a parameter (`findMembersMadeForActors()`).
+		var madeMember: LoopMember?
+		/// Whether the function hands on what makes the member it may make itself.
+		var handsMakerOn = false
+		/// Whether the function only hands the value on to functions that make it themselves, or to none.
+		var isUnneeded = false
+
+		/// Whether the function makes the value itself.
+		var isMade: Bool {
+			madeMember != nil && !isUnneeded || isMadeByParameter
+		}
+
+		/// Whether the function takes the value as a parameter.
+		var isParameter: Bool {
+			exists && capturedValue == nil && madeMember == nil && !isUnneeded
+		}
+	}
+
+	/// What every call's value of a row is.
+	enum Origin: Equatable {
+		/// No call was asked yet.
+		case notAsked
+		/// The member of a loop of builders, made for the call or bound beside it.
+		case member(LoopMember)
+		/// The calls hand different values, or one that is no such member.
+		case other
+	}
+
+	/// A member of a loop of builders: the function whose body binds the loop and the item's index in that body.
+	struct LoopMember: Hashable {
+		let function: Int
+		let item: Int
+	}
+
+	/// Where a function is declared that can't stand among the root's own: in the function `function`, before its item `item`.
+	struct Place: Equatable {
+		let function: Int
+		let item: Int
 	}
 
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
 	private(set) var functions = [Function]()
 	private(set) var rows = [Row]()
+	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
+	private(set) var places = [Place?]()
+	/// The functions that aren’t `@Sendable` though their body asks for it (`leaveSendableOff`).
+	private var functionsNotSendable = Set<Int>()
+
+	/// A field that a library hands at a member of one of its levels.
+	private struct FieldOfLevel: Hashable {
+		let body: Int
+		let member: Int32
+		let field: Int32
+	}
+
+	/// The fields whose value is a parameter of the library that every call of the root hands `nil`, as far as the answers found
+	/// so far say. Empty until `leaveOutParametersThatEveryCallHandsNil()`.
+	private var parametersHandedNil = Set<FieldOfLevel>()
+	/// The parameters that each of the root's rows is handed to, by the row's index, and what each parameter answers.
+	private var parametersByRow = [Int: [FieldOfLevel]]()
+	private var usesByParameter = [FieldOfLevel: [(caller: Int, call: TypeBody.Call, row: Int)]]()
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
@@ -140,6 +204,7 @@ struct RootReads {
 			}
 		}
 		self.functionByBody = functionByBody
+		places = [Place?](repeating: nil, count: functions.count)
 		rows = [Row](repeating: Row(), count: rowCount)
 		for function in functions {
 			for (row, held) in bodies[function.body].rows.enumerated() {
@@ -153,12 +218,96 @@ struct RootReads {
 		}
 		answerRows(handsUnprovidedValues: handsUnprovidedValues, overridesReceived: handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : [])
 		if capturesRootValues {
+			findMembersMadeForActors()
 			findRootValues()
+			findValuesMadeByParameters()
 		}
 		GenerationWork.record(functions.count + rowSteps, by: step)
 	}
 
 	private var rowSteps = 0
+	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
+	private var rowsTakingMakers = [(function: Int, row: Int32)]()
+
+	/// Answers the rows again, reading what a library hands its places of its own parameters as what the root's calls of the
+	/// library hand it. A parameter only if available that every call hands `nil` is `nil` at each place too, so no function
+	/// takes it or captures it. Asked only where a `@Sendable` function would capture a wrapper that is not `Sendable`.
+	///
+	/// A library whose own tree builds it again under a declaration of the label hands its places other values too, which is an
+	/// error before any root is written (`boundByPassingUpSeam`). What a library hands that another library calls is read as a
+	/// value that is always there. It visits each answer of the root's levels once, and for each parameter that a level reads
+	/// the calls that hand the level on, as many as the root writes.
+	mutating func leaveOutParametersThatEveryCallHandsNil() {
+		let stepsBefore = rowSteps
+		var callersByLevel = [Int: [Int]]()
+		for (caller, function) in functions.enumerated() {
+			for call in bodies[function.body].calls {
+				callersByLevel[Int(call.body), default: []].append(caller)
+			}
+		}
+		var parametersByCaller = [Int: [String: TypeBody.Answer]]()
+		var parametersVisited = Set<FieldOfLevel>()
+		for (caller, function) in functions.enumerated() {
+			let level = bodies[function.body]
+			guard case let .level(key) = level.kind, !level.isDeclaredOncePerModule else { continue }
+			for call in level.calls {
+				for (row, answer) in call.answers.enumerated() {
+					guard case let .field(member, field) = answer else { continue }
+					let handed = level.members[Int(member)]
+					guard handed.fieldsAreParameters[Int(field)] else { continue }
+					let parameter = FieldOfLevel(body: function.body, member: member, field: field)
+					if parametersVisited.insert(parameter).inserted,
+					   let rows = rowsHanded(for: handed.fields[Int(field)].label, byCalls: callersByLevel[function.body] ?? [], of: key.seamType, parametersByCaller: &parametersByCaller)
+					{
+						parametersHandedNil.insert(parameter)
+						for row in rows {
+							parametersByRow[row, default: []].append(parameter)
+						}
+					}
+					if !call.isInPlace, parametersHandedNil.contains(parameter) {
+						usesByParameter[parameter, default: []].append((caller, call, row))
+					}
+				}
+			}
+		}
+		guard !parametersHandedNil.isEmpty else { return }
+		for row in rows.indices {
+			rows[row].form = []
+			rows[row].rootValue = Row.noValue
+			rows[row].capturedValue = nil
+		}
+		answerRows(handsUnprovidedValues: false, overridesReceived: [])
+		findRootValues()
+		GenerationWork.record(rowSteps - stepsBefore, by: .settlingReadsOfRoot)
+	}
+
+	/// Where the root's answers to what the functions `callers` hand the parameter `label` of `library`'s initializer are;
+	/// `nil` where one of them is no call of that library, or always hands a value.
+	private mutating func rowsHanded(for label: String, byCalls callers: [Int], of library: TypeDescription, parametersByCaller: inout [Int: [String: TypeBody.Answer]]) -> [Int]? {
+		var rows = [Int]()
+		for caller in callers {
+			rowSteps += 1
+			let body = bodies[functions[caller].body]
+			guard case .libraryCall = body.kind, body.scope.instantiable.concreteInstantiable == library else { return nil }
+			if parametersByCaller[caller] == nil {
+				rowSteps += body.reads.count
+				parametersByCaller[caller] = Dictionary(body.reads.map { (values[Int($0.value)].property.label, $0.answer) }, uniquingKeysWith: { first, _ in first })
+			}
+			guard case let .row(row) = parametersByCaller[caller]?[label] else { return nil }
+			rows.append(index(ofRow: row, in: caller))
+		}
+		return rows
+	}
+
+	/// Whether some call of the root hands what `answer` finds in the function `function`, for a parameter that a library hands
+	/// its places; `true` for every other answer.
+	func isHandedToParameter(_ answer: TypeBody.Answer, in function: Int) -> Bool {
+		if case let .field(member, field) = answer {
+			!parametersHandedNil.contains(FieldOfLevel(body: functions[function].body, member: member, field: field))
+		} else {
+			true
+		}
+	}
 
 	/// The function that builds the body of index `body`, which the root reaches.
 	func function(ofBody body: Int32) -> Int {
@@ -189,7 +338,9 @@ struct RootReads {
 			above = rows[index(ofRow: row, in: function)]
 		case let .handed(call, row):
 			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
-		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
+		case .field:
+			return isHandedToParameter(answer, in: function) ? form : []
+		case .item, .made, .forwarded, .level, .nothing, .notBoundYet:
 			return form
 		}
 		guard above.exists else { return [] }
@@ -230,6 +381,15 @@ struct RootReads {
 		}
 		while let (caller, row) = changed.popLast() {
 			let body = bodies[functions[caller].body]
+			for parameter in parametersByRow[functions[caller].firstRow + row] ?? [] where parametersHandedNil.remove(parameter) != nil {
+				for use in usesByParameter[parameter] ?? [] {
+					rowSteps += 1
+					let called = function(ofBody: use.call.body)
+					if merge(&self, use.caller, use.call, use.row, functions[called].firstRow + use.row) {
+						changed.append((called, use.row))
+					}
+				}
+			}
 			for use in body.uses(ofRow: row) {
 				rowSteps += 1
 				let call = body.calls[Int(use.call)]
@@ -370,9 +530,254 @@ struct RootReads {
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
 				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.nameHandedOn(of: property)
-				guard isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				guard rows[row].madeMember == nil, !rows[row].takesMaker, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 			}
 		}
+	}
+
+	// MARK: Builders a function makes itself
+
+	/// Finds the builders of a loop that a function which constructs an `actor` makes itself, as its first
+	/// statements, in place of taking them as parameters.
+	///
+	/// Swift takes away what the initializer of an `actor` is handed, and with it all it was built of, unless that is
+	/// `Sendable`. A function can give away what it made itself, and no plain parameter: Swift 6.2 reports "sending
+	/// 'serviceBuilder' risks causing data races" in the Swift 6 language mode. SafeDI can't know what is `Sendable`, and making
+	/// the value in the function asks for nothing: it is made as often and at the same moment as the caller would make it.
+	///
+	/// A function that makes a member of a loop another function binds is declared in that function, beside the loop, and so is
+	/// each function that calls it.
+	private mutating func findMembersMadeForActors() {
+		let constructingActors = functions.indices.dropFirst().filter { functions[$0].sharedName == nil && bodies[functions[$0].body].handsValuesToActor }
+		guard !constructingActors.isEmpty else { return }
+		settle { reads, caller, call, row, called in
+			guard reads.rows[called].exists else { return false }
+			var isChanged = false
+			let origin = reads.origin(of: call.answers[row], in: caller)
+			if reads.rows[called].origin != .other, origin != .notAsked, origin != reads.rows[called].origin {
+				reads.rows[called].origin = reads.rows[called].origin == .notAsked ? origin : .other
+				isChanged = true
+			}
+			if !reads.rows[called].isHandedOtherValue, !reads.hasMaker(call.answers[row], in: caller) {
+				reads.rows[called].isHandedOtherValue = true
+				isChanged = true
+			}
+			return isChanged
+		}
+		var membersMade = Set<LoopMember>()
+		var makingRows = [(function: Int, row: Int, member: LoopMember)]()
+		for index in constructingActors {
+			let body = bodies[functions[index].body]
+			for (row, held) in body.rows.enumerated() {
+				let taken = functions[index].firstRow + row
+				guard case let .member(member) = rows[taken].origin, values[Int(held.value)].property.propertyType.isNonSendableWrapper else { continue }
+				rows[taken].madeMember = member
+				membersMade.insert(member)
+				makingRows.append((index, taken, member))
+			}
+		}
+		markRowsHandedMakers(of: constructingActors)
+		leaveOutUnneededRows(of: membersMade)
+		var toDeclareInside = [(function: Int, place: Place)]()
+		var notSendable = [(function: Int, binding: Int)]()
+		for (index, row, member) in makingRows where !rows[row].isUnneeded || rows[row].handsMakerOn {
+			let binding = bodies[functions[member.function].body]
+			if bodies[functions[index].body].isSendable, !binding.isMadeInSendableFunction(member.item) {
+				notSendable.append((index, member.function))
+			}
+			if member.function > 0 {
+				toDeclareInside.append((index, Place(function: member.function, item: Int(binding.items[member.item].loop))))
+			}
+		}
+		guard !toDeclareInside.isEmpty else { return }
+		var callers = [[Int]](repeating: [], count: functions.count)
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				rowSteps += 1
+				callers[self.function(ofBody: call.body)].append(caller)
+			}
+		}
+		declareInside(toDeclareInside, callers: callers)
+		leaveSendableOff(notSendable, callers: callers)
+	}
+
+	private func origin(of answer: TypeBody.Answer, in caller: Int) -> Origin {
+		switch answer {
+		case let .made(item):
+			return .member(LoopMember(function: caller, item: Int(item)))
+		case let .item(item):
+			// What is bound beside the loop is one more builder of the member, which builds the same.
+			return bodies[functions[caller].body].items[Int(item)].loop >= 0 ? .member(LoopMember(function: caller, item: Int(item))) : .other
+		case let .row(row):
+			let above = rows[index(ofRow: row, in: caller)]
+			// A caller that has no value hands `nil`.
+			return above.exists ? above.origin : .other
+		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
+			return .other
+		}
+	}
+
+	/// Whether the function `caller` can hand what makes the value of `answer`: the function that makes a member of a loop it
+	/// binds, or what it is handed itself. It hands one that gives `nil` where it has no value.
+	private func hasMaker(_ answer: TypeBody.Answer, in caller: Int) -> Bool {
+		switch answer {
+		case .made, .nothing:
+			true
+		case let .item(item):
+			bodies[functions[caller].body].items[Int(item)].loop >= 0
+		case let .row(row):
+			// The function of a level only writes a construction, which has no statement before it that could make a value.
+			!bodies[functions[caller].body].formsLevel && !rows[index(ofRow: row, in: caller)].isHandedOtherValue
+		case .forwarded, .field, .handed, .level, .notBoundYet:
+			false
+		}
+	}
+
+	/// Marks each builder of a function that constructs an `actor` which the calls make in loops of several types, so that the
+	/// function can make none of the members itself: it takes the function that makes the builder, and so does each function
+	/// that only hands the builder on to it. Swift counts what such a parameter gives as the function's own, as it does what a
+	/// function beside it gives, so nothing is asked about what is `Sendable`.
+	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
+		var toVisit = constructingActors.flatMap { index in
+			let body = bodies[functions[index].body]
+			return body.rows.indices.filter { row in
+				let taken = rows[functions[index].firstRow + row]
+				return taken.isParameter && !taken.isHandedOtherValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper
+			}.map { (function: index, row: Int32($0)) }
+		}
+		guard !toVisit.isEmpty else { return }
+		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
+		for (caller, function) in functions.enumerated() where function.sharedName == nil {
+			for (index, call) in bodies[function.body].calls.enumerated() where !call.isInPlace {
+				rowSteps += 1
+				callers[self.function(ofBody: call.body)].append((caller, index))
+			}
+		}
+		while let (function, row) = toVisit.popLast() {
+			let taken = index(ofRow: row, in: function)
+			guard !rows[taken].takesMaker else { continue }
+			rows[taken].takesMaker = true
+			rowsTakingMakers.append((function, row))
+			for (caller, call) in callers[function] {
+				rowSteps += 1
+				if case let .row(above) = bodies[functions[caller].body].calls[call].answers[Int(row)], rows[index(ofRow: above, in: caller)].exists {
+					if rows[index(ofRow: above, in: caller)].madeMember == nil {
+						toVisit.append((caller, above))
+					} else {
+						rows[index(ofRow: above, in: caller)].handsMakerOn = true
+					}
+				}
+			}
+		}
+	}
+
+	/// Finds the functions that take what makes a value and need the value too: they read it, or hand it to a function that
+	/// takes it. Swift warns about a constant nothing reads.
+	private mutating func findValuesMadeByParameters() {
+		for (function, row) in rowsTakingMakers {
+			let body = bodies[functions[function].body]
+			let uses = body.uses(ofRow: Int(row))
+			rowSteps += uses.count
+			rows[index(ofRow: row, in: function)].isMadeByParameter = !body.reads(ofRow: Int(row)).isEmpty || uses.contains { use in
+				let call = body.calls[Int(use.call)]
+				guard !call.isInPlace else { return true }
+				let taken = rows[index(ofRow: use.row, in: self.function(ofBody: call.body))]
+				return taken.isParameter && !taken.takesMaker
+			}
+		}
+	}
+
+	/// Marks each row of `members` that its function neither reads nor hands to a function that takes it, whether the function
+	/// would take the member or make it: Swift warns about a constant nothing reads.
+	private mutating func leaveOutUnneededRows(of members: Set<LoopMember>) {
+		var handedBy = [Int: [Int]]()
+		var needed = Set<Int>()
+		var candidates = [Int]()
+		for function in functions {
+			let body = bodies[function.body]
+			for row in body.rows.indices {
+				let taken = function.firstRow + row
+				guard case let .member(member) = rows[taken].origin, members.contains(member), !rows[taken].takesMaker else { continue }
+				candidates.append(taken)
+				if !body.reads(ofRow: row).isEmpty {
+					needed.insert(taken)
+				}
+				for use in body.uses(ofRow: row) {
+					rowSteps += 1
+					let call = body.calls[Int(use.call)]
+					if call.isInPlace {
+						needed.insert(taken)
+					} else {
+						let called = index(ofRow: use.row, in: self.function(ofBody: call.body))
+						if rows[called].exists, rows[called].madeMember == nil, !rows[called].takesMaker {
+							handedBy[called, default: []].append(taken)
+							if rows[called].origin != rows[taken].origin {
+								needed.insert(taken)
+							}
+						}
+					}
+				}
+			}
+		}
+		var toVisit = Array(needed)
+		while let called = toVisit.popLast() {
+			for taken in handedBy[called] ?? [] {
+				rowSteps += 1
+				if needed.insert(taken).inserted {
+					toVisit.append(taken)
+				}
+			}
+		}
+		for taken in candidates where !needed.contains(taken) {
+			rows[taken].isUnneeded = true
+		}
+	}
+
+	/// Declares each function of `functionsAtPlaces` at its place, with every function that calls it.
+	///
+	/// All calls of such a function hand on the member the place's function binds, so that function stands on every way from
+	/// the root to it, and to whatever calls it. Where a function has two such places, one is inside the other, and it stands
+	/// in the inner.
+	private mutating func declareInside(_ functionsAtPlaces: [(function: Int, place: Place)], callers: [[Int]]) {
+		// The function each one stands in, directly or further out, or itself: a way to the outermost found so far.
+		var outermost = Array(functions.indices)
+		// The walk reaches the outer function first, so the inner places come first here, and the last of one function's.
+		for (function, place) in functionsAtPlaces.sorted(by: { ($0.place.function, $0.place.item, $0.function) > ($1.place.function, $1.place.item, $1.function) }) {
+			var toVisit = [function]
+			while var next = toVisit.popLast() {
+				rowSteps += 1
+				// What stands in an inner function already stands wherever that one does.
+				while outermost[next] != next {
+					rowSteps += 1
+					outermost[next] = outermost[outermost[next]]
+					next = outermost[next]
+				}
+				guard next != place.function else { continue }
+				places[next] = place
+				outermost[next] = place.function
+				toVisit += callers[next]
+			}
+		}
+	}
+
+	/// Leaves `@Sendable` off each function of `functions` and off those between it and the function that binds the member it
+	/// makes: that function’s plain builders call them, never a `@Sendable` closure, and what makes the member isn’t
+	/// `@Sendable` either.
+	private mutating func leaveSendableOff(_ functions: [(function: Int, binding: Int)], callers: [[Int]]) {
+		// What binds the outer member comes first: the walk to it passes every function the walk to an inner one does.
+		for (function, binding) in functions.sorted(by: { ($0.binding, $0.function) < ($1.binding, $1.function) }) {
+			var toVisit = [function]
+			while let next = toVisit.popLast() {
+				rowSteps += 1
+				guard next != binding, functionsNotSendable.insert(next).inserted else { continue }
+				toVisit += callers[next]
+			}
+		}
+	}
+
+	/// Whether the function of index `index` is declared `@Sendable`.
+	func isSendable(function index: Int) -> Bool {
+		bodies[functions[index].body].isSendable && !functionsNotSendable.contains(index)
 	}
 }
