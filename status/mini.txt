@@ -1,1 +1,1 @@
-running 2: 2 parts, 0 macbuilds, 0 values; load 81/66/70 on 10 cores
+running 2: 2 parts, 0 macbuilds, 0 values; load 108/78/74 on 10 cores
