@@ -71,6 +71,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` spells the way to each place through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
 			#expect(growsNoFasterThanTheChain)
 		}
+		// Measured: 2,778, 4,166 and 7,399 bytes.
+		#expect(bytes[2] <= 8_000)
 	}
 
 	/// The work of the last middle library is what a chain takes beyond the chain one library shorter.
@@ -88,6 +90,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
+		#expect(work.map { $0[.readingInnerRoutes, default: 0] } == [556, 1_984, 7_432])
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [87, 163, 411])
 		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
 		}
@@ -152,13 +156,13 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	/// label, the members are told apart by type.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksNoMoreForPlacesOfOneLabel_thanForPlacesOfLabelsApart() async throws {
+	mutating func generate_worksNoMoreButToNameMembers_forPlacesOfOneLabelThanOfLabelsApart() async throws {
 		for lists in Self.lengths {
 			let work = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: true))
 			let workOfLabelsApart = try await countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: false))
 			#expect(work[.findingMembersOfFillersLevels, default: 0] >= lists)
-			// Only a member that shares its label is named apart: with one name tried for each but the first, and one more for the
-			// second, in both families of the level.
+			// Only a member that shares its name is named apart. A place takes one name to try for each but the first and one more
+			// for the second, and the second of the places of the titles one more, each time the level’s members are named: twice.
 			#expect(work[.namingMembersOfLevels, default: 0] - workOfLabelsApart[.namingMembersOfLevels, default: 0] == 2 * lists + 2)
 			#expect(GenerationWork.Step.allCases.filter { $0 != .namingMembersOfLevels && work[$0, default: 0] > workOfLabelsApart[$0, default: 0] } == [])
 		}
@@ -166,7 +170,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsMembersInProportionToThePlaces_whenOneLibraryTypeFillsPlacesOfOneLabel() async throws {
+	mutating func generate_worksInProportionToThePairsOfPlaces_whenOneLibraryTypeFillsPlacesOfOneLabel() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for lists in Self.lengths {
 			try await work.append(countedWork(of: Self.libraryThatFillsPlaces(ofLists: lists, sharingLabel: true)))
@@ -180,18 +184,29 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	}
 
 	/// Each place of `Row` that `Home`’s module fills gives `Row`’s level in `Home`’s tree one member at the place of the list.
-	/// Only the look-ups and names of these members are judged: each place is handed the values of the places before it, whose
-	/// pairs other steps count.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsAndNamesMembersInProportionToFillersOwnPlaces_whenEachIsFilledByTypeThatLeavesItsOwnOpen() async throws {
+	mutating func generate_worksInProportionToThePairsOfFillersOwnPlaces_whenEachIsFilledByTypeThatLeavesItsOwnOpen() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for titles in Self.lengths {
 			try await work.append(countedWork(of: Self.libraryThatFillsPlaces(ofLists: 2, sharingLabel: true, titles: titles)))
 		}
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
-		#expect(Self.growsNoFasterThanTheChain(work.map { $0[.findingMembersOfFillersLevels, default: 0] }))
-		#expect(Self.growsNoFasterThanTheChain(work.map { $0[.namingMembersOfLevels, default: 0] }))
+		#expect(work.map { $0[.findingMembersOfFillersLevels, default: 0] } == [10, 18, 34])
+		#expect(work.map { $0[.namingMembersOfLevels, default: 0] } == [32, 56, 104])
+		// Each place is handed the values of the places before it, so these grow with the pairs of the places of `Row`, and are
+		// held to the exact counts.
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
+		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
+			.readingInnerRoutes: [55, 203, 787],
+			.findingPropertiesFillsBind: [360, 1_080, 3_672],
+			.holdingWorldFacts: [3_132, 5_300, 10_212],
+			.bindingTypeBodies: [190, 386, 970],
+			.comparingLibraryLevels: [26, 64, 188],
+			.answeringReadsFromAbove: [55, 113, 277],
+			.orderingRowsOfTypeBodies: [59, 117, 281],
+			.hashingWorldValues: [622, 1_382, 3_862],
+		])
 	}
 
 	/// The library’s own code and `.safedi` hold no name that grows with the places.
@@ -238,6 +253,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` lists the values bound before a place at each place, until a place stores its position among its type’s declarations (piece 3’s head 4).") {
 			#expect(addsNoMoreForTheSameValues)
 		}
+		// Measured: 8,730 and 12,765 bytes with 8 places, 26,797 and 31,963 with 32.
+		#expect(bytes[1][1] <= 35_000)
 	}
 
 	// MARK: Shapes

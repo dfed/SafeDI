@@ -206,9 +206,9 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		)
 	}
 
-	@Test(arguments: [false, true])
+	@Test(arguments: ["any Badging", "SendableLazilyInstantiated<any Badging>"], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_fillsEveryPlace_whenOneLibraryFillsThreePlacesOfOneLabelBesideOnesLabeledLikeAMember(reversed: Bool) async throws {
+	mutating func generate_fillsEveryPlace_whenOneLibraryFillsThreePlacesOfOneLabelBesideOnesLabeledLikeAMember(badge: String, reversed: Bool) async throws {
 		// The level of `TitledRow` in `Home`’s tree names the second and the third member of `row` apart, and a place that is
 		// labeled `row_` or `row_3` itself keeps its label. `WideList`’s row is of another protocol.
 		try await expectSameValuesAsOneModule(
@@ -220,12 +220,13 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 					("SideList", "row_", "", "any Row"),
 					("LastList", "row_3", "", "any Row"),
 				],
+				badge: badge,
 			),
 			openedValues: """
 			{
 				let home = Root().home
 				let rows: [Any] = [home.shortList.row, home.longList.row.instance, home.wideList.row.instantiate(), home.sideList.row_, home.lastList.row_3]
-				return rows.map { $0 as! TitledRow }.flatMap { [$0.badge as Any, ($0.label as! BadgedLabel).badge as Any] }
+				return rows.map { $0 as! TitledRow }.flatMap { [$0.badge\(badge.hasPrefix("Sendable") ? ".instance" : "") as Any, ($0.label as! BadgedLabel).badge as Any] }
 			}()
 			""",
 			reversed: reversed,
@@ -411,7 +412,7 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 	}
 
 	/// An app whose `Home` builds each of `lists`, library types with a place each, all of which `TitledRow` fills.
-	private static func rowsText(lists: [(name: String, label: String, arguments: String, type: String)]) -> String {
+	private static func rowsText(lists: [(name: String, label: String, arguments: String, type: String)], badge: String = "any Badging") -> String {
 		let properties = lists.map { (label: $0.name.prefix(1).lowercased() + $0.name.dropFirst(), type: $0.name) }
 		return """
 		// module: Base package: shop
@@ -442,12 +443,12 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 
 		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Row.self, Tile.self])
 		public final class TitledRow: Instantiable, Row, Tile, @unchecked Sendable {
-		    public init(badge: any Badging, label: any Label) {
+		    public init(badge: \(badge), label: any Label) {
 		        self.badge = badge
 		        self.label = label
 		    }
 
-		    @Instantiated public let badge: any Badging
+		    @Instantiated public let badge: \(badge)
 		    @Instantiated public let label: any Label
 		}
 
