@@ -3177,8 +3177,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		#endif
 		"""])
 		guard compileVerificationIsEnabled else { return }
-		// The one builder builds both places. The comparator does not call an erased instantiator, so a probe reads the value
-		// `deck`'s builds.
+		// The one builder builds both places. A probe also reads the value `deck`'s builds on its own.
 		let builders = #"liveService_ServiceSendableBuilder: { StubService(name: "service") }"#
 		let inlineArguments = #"service: StubService(name: "service"), serviceBuilder: SendableErasedInstantiator<(), any Service> { StubService(name: "service") }"#
 		try await expectValuesAgreeWithInlineMocks(of: modules, output: output, probes: [
@@ -3328,7 +3327,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		#endif
 		"""])
 		guard compileVerificationIsEnabled else { return }
-		// The comparator does not call an erased instantiator, so a probe reads the value `Screen`'s own builds.
+		// A probe also reads the value `Screen`'s own builder builds on its own.
 		let builders = #"liveService_ServiceSendableBuilder: { StubService(name: "service") }"#
 		let inlineBuilder = #"liveService_ServiceSendableBuilder: { StubService(name: "service") }"#
 		try await expectValuesAgreeWithInlineMocks(of: modules, output: output, probes: [
@@ -3643,7 +3642,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		#endif
 		"""])
 		guard compileVerificationIsEnabled else { return }
-		// The comparator does not call an erased instantiator, so a probe reads the value `deck`'s builds.
+		// A probe also reads the value `deck`'s builder builds on its own.
 		let builder = #"liveService_ServiceBuilder: { StubService(name: "service") }"#
 		// The inline mock takes each value in the order its tree first builds it: `Listed` builds `deck` first.
 		let service = #"service: StubService(name: "service")"#

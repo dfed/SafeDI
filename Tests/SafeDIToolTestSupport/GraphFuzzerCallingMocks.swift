@@ -1201,8 +1201,8 @@ struct GraphFuzzerCallingMockDraw {
 
 	/// What the calling mock and its known-right path build where the mock fills the place: a probe calling the mock and the
 	/// twin's seam initializer, or, for a deferred place, one describing that value and what the place's builder builds for
-	/// `id` 7 as a tuple (`callerAndFill(of:place:)`), since the comparator calls no `ErasedInstantiator` and numbers
-	/// identities per probe. For the seam built again, whose twin reports that the second build passes its builder on
+	/// `id` 7 as a tuple (`callerAndFill(of:place:)`), since the comparator numbers identities
+	/// per probe. For the seam built again, whose twin reports that the second build passes its builder on
 	/// unchanged, the known-right path is the same types built inline (`seamBuiltAgainValueProbes`). `nil` where the twin
 	/// rejects the graph otherwise or the mock passes the place up.
 	var valueProbes: [DifferentialValueProbe]? {
@@ -1385,7 +1385,7 @@ struct GraphFuzzerCallingMockDraw {
 	/// the comparator calls, the outer place in the caller's seam and the inner one in the seam the level between builds
 	/// again. A deferred place's probe is one tuple of the caller, what the outer place's builder builds for `id` 7, the
 	/// level between built from the outer seam, and what the inner place's builder beneath it builds for `id` 7, so the
-	/// comparator, which calls no `ErasedInstantiator`, sees whether each fill receives the value nearest it, the caller's
+	/// comparator, which numbers identities per probe, sees whether each fill receives the value nearest it, the caller's
 	/// or the level between's.
 	private var seamBuiltAgainValueProbes: [DifferentialValueProbe] {
 		let caller = "App.\(names.caller)"
@@ -1411,8 +1411,7 @@ struct GraphFuzzerCallingMockDraw {
 	/// the caller's root initializer in the same types built inline (`GraphFuzzerCallingMockGraph.inlineModules`), where
 	/// the fill holds the wrapper the caller holds, so the comparator, which numbers identities per probe, sees whether the
 	/// mock's fill holds that wrapper or another. A plain place's probe describes the caller, a deferred place's one tuple of
-	/// the caller and what the place's builder builds for `id` 7 (`callerAndFill(of:place:)`), since the comparator calls no
-	/// `ErasedInstantiator`. A second probe reads whether that fill's wrapper holds the instance the caller's does. Where a
+	/// the caller and what the place's builder builds for `id` 7 (`callerAndFill(of:place:)`). A second probe reads whether that fill's wrapper holds the instance the caller's does. Where a
 	/// mocked intermediate type calls the called type, the place is reached through it; where the fill calls the called
 	/// type again, the deferred place's probe also holds what the re-entered place's builder builds for `id` 7, and a third
 	/// probe reads whether the re-entered fill's wrapper holds the caller's instance too.

@@ -230,10 +230,6 @@ struct DifferentialValueProbe: Equatable {
 /// `differentialValueSample(_:)`, which the describer then describes as `<4> T (sample)`, without what it holds: a
 /// sample's contents are the harness's, not the generated code's, and a builder a sample holds is never called.
 struct DifferentialValueSample: Equatable {
-	/// What a graph registers to have its erased instantiators called too, those that forward nothing and those whose
-	/// forwarded properties it registers a sample of: a sample of `Void`.
-	static let callingErasedInstantiators = DifferentialValueSample(type: "Void", expression: "()")
-
 	let type: String
 	let expression: String
 }
@@ -656,27 +652,28 @@ struct DifferentialValueOracleError: Error, CustomStringConvertible {
 /// compared by kind and count only, since which of several alike instances is described first would follow hash
 /// order; an instance an earlier probe held is identified by that probe alone, so two such instances agree; another
 /// leaf whose debug description holds an address or a hash-ordered collection is not canonical; an
-/// `ErasedInstantiator` or a `SendableErasedInstantiator` is traversed only in a graph that registers a sample of `Void`
-/// (`DifferentialValueSample.callingErasedInstantiators`), and an instantiator with forwarded properties of which the
-/// graph registers no sample is not, and a sample is shown without what it holds; a wrapper that limits with a
-/// `traversalContextLength` met beneath the same calls before is not traversed; how often an instance was built, and
-/// in what order, is not seen, so an instance built and discarded is invisible, as is a reordering; when an instance
-/// was built is judged only for a lazily built class instance itself, against the probe's value, as
-/// `DifferentialValueCreationStamp` states with what that leaves unseen; and in a fixture without creation stamps, an
-/// instance a `LazilyInstantiated` or `SendableLazilyInstantiated` closure captures, built before the wrapper, and a
-/// `SendableLazilyInstantiated` instance read before the describer met the
+/// instantiator with forwarded properties of which the graph registers no sample and `DifferentialValueSampleWriter`
+/// can write none is not traversed, a sample is shown without what it holds, and two samples of a closure, or of a
+/// structure or enumeration case that holds nothing, are alike; a wrapper that limits with a `traversalContextLength`
+/// met beneath the same calls before is not traversed; how often an instance was built, and in what order, is not seen,
+/// so an instance built and discarded is invisible, as is a reordering; when an instance was built is judged only for a
+/// lazily built class instance itself, against the probe's value, as `DifferentialValueCreationStamp` states with what
+/// that leaves unseen; and in a fixture without creation stamps, an instance a `LazilyInstantiated` or
+/// `SendableLazilyInstantiated` closure captures, built before the wrapper, and a `SendableLazilyInstantiated` instance
+/// read before the describer met the
 /// wrapper pass too, unless something else holds that instance, which its identity then shows.
 ///
 /// SafeDI's instantiators are classes that take no identity of their own: whether two receivers hold one instantiator or
 /// two that build the same thing is not compared, since `Documentation/Manual.md` promises only that each `instantiate()`
 /// builds the same thing, so each meeting of one is described, and called, alike, and never says `(seen)`. What it builds
-/// keeps its identity. An `Instantiator` or `SendableInstantiator` with no forwarded properties is called twice, and each instance it returns described beneath it (`instantiate()`, `instantiate()
+/// keeps its identity. An instantiator, erased or not, with no forwarded properties is called twice, and each instance it returns described beneath it (`instantiate()`, `instantiate()
 /// again`), so a builder that hands out one instance, or that captures one built outside it, differs from one that
 /// builds anew on each call; beneath a second call each instantiator is called once. One with forwarded properties is
-/// called so with a sample value of them that the graph registers (`DifferentialValueSample`), a fresh one each call
-/// (`instantiate(sample)`, `instantiate(sample) again`), whose class instances the describer shows as `<4> T (sample)`
-/// without what they hold, so that what each receiver beneath the call is handed, the sample or another instance, is
-/// compared. A `LazilyInstantiated` or `SendableLazilyInstantiated` is SafeDI's storage, whose value is its instance,
+/// called so with a sample value of them, a fresh one each call (`instantiate(sample)`, `instantiate(sample) again`): the
+/// one the graph registers (`DifferentialValueSample`), or else one `DifferentialValueSampleWriter` writes from the
+/// path’s own declarations. The describer shows a sample’s class instances, and the strings and numbers it holds, as
+/// `<4> T (sample)` without what they hold, and `(seen)` where it meets one again, so that what each receiver beneath the
+/// call is handed, its own call’s sample, another call’s or an earlier round’s, is compared. A `LazilyInstantiated` or `SendableLazilyInstantiated` is SafeDI's storage, whose value is its instance,
 /// created once at first read, so it is compared by its instance: it takes no identity of its own, and never says
 /// `(seen)`, but every meeting of it takes a number of its own and reads its instance after the rest of the probe's
 /// value (`<4>.instance: <8> C`, then `<6>.instance: <8> C (seen)` where another meeting finds that instance again),
@@ -784,21 +781,24 @@ enum DifferentialValueOracle {
 		filesToDelete: inout [URL],
 	) async throws -> String? {
 		guard compileVerificationIsEnabled else { return nil }
-		return try await describe(path, role: nil, probeGroups: [ProbeGroup(probes: probes, samples: samples)], limits: limits, memo: .current, filesToDelete: &filesToDelete)
+		return try await describe(path, role: nil, probeGroups: [ProbeGroup(probes: probes, samples: samples, path: path)], limits: limits, memo: .current, filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Private
 
 	/// One graph's probes, and the sample values its describer calls an instantiator with forwarded properties with.
 	private struct ProbeGroup {
-		init(probes: [DifferentialValueProbe], samples: [DifferentialValueSample], judgesRetention: Bool = false) {
+		init(probes: [DifferentialValueProbe], samples: [DifferentialValueSample], path: DifferentialValuePath, judgesRetention: Bool = false) {
 			self.probes = probes
 			self.samples = samples
+			writtenSamples = DifferentialValueSampleWriter(path: path).forwardedPropertiesSamples
 			self.judgesRetention = judgesRetention
 		}
 
 		let probes: [DifferentialValueProbe]
 		let samples: [DifferentialValueSample]
+		/// The samples written from the path's own declarations, for the types `samples` holds none of.
+		let writtenSamples: [DifferentialValueSample]
 		/// Whether each probe's describer also runs the retention experiments (`DifferentialValueGraph.judgesRetention`).
 		let judgesRetention: Bool
 	}
@@ -986,19 +986,20 @@ enum DifferentialValueOracle {
 				// One path, which describes each pair's feature expression and then its known-right expression. A failure to
 				// compile or run it is the feature path's, so that the batch falls back to each graph on its own.
 				let probeGroups = graphs.map { graph in
-					ProbeGroup(probes: zip(graph.probes, graph.knownRightProbes ?? []).flatMap { [$0, $1] }, samples: graph.samples)
+					ProbeGroup(probes: zip(graph.probes, graph.knownRightProbes ?? []).flatMap { [$0, $1] }, samples: graph.samples, path: graph.feature)
 				}
 				let pairedSections = try await describedSections(of: merging(graphs.map(\.feature)), role: .feature, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &filesToDelete)
 				featureSections = pairedSections.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
 				knownRightSections = pairedSections.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
 			} else {
-				let probeGroups = graphs.map { ProbeGroup(probes: $0.probes, samples: $0.samples, judgesRetention: $0.judgesRetention) }
+				let featureProbeGroups = graphs.map { ProbeGroup(probes: $0.probes, samples: $0.samples, path: $0.feature, judgesRetention: $0.judgesRetention) }
+				let knownRightProbeGroups = graphs.map { ProbeGroup(probes: $0.probes, samples: $0.samples, path: $0.knownRight, judgesRetention: $0.judgesRetention) }
 				// The two paths share no file, so they are described side by side. The feature path's error is thrown first,
 				// as when the known-right path was described only after it.
 				let featurePath = merging(graphs.map(\.feature))
 				let knownRightPath = merging(graphs.map(\.knownRight))
-				async let featureWork = collectingFilesToDelete { try await describedSections(of: featurePath, role: .feature, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
-				async let knownRightWork = collectingFilesToDelete { try await describedSections(of: knownRightPath, role: .knownRight, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
+				async let featureWork = collectingFilesToDelete { try await describedSections(of: featurePath, role: .feature, probeGroups: featureProbeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
+				async let knownRightWork = collectingFilesToDelete { try await describedSections(of: knownRightPath, role: .knownRight, probeGroups: knownRightProbeGroups, limits: limits, memo: memo, filesToDelete: &$0) }
 				let (describedFeature, describedKnownRight) = await (featureWork, knownRightWork)
 				filesToDelete.append(contentsOf: describedFeature.filesToDelete + describedKnownRight.filesToDelete)
 				featureSections = try describedFeature.result.get()
@@ -1330,6 +1331,8 @@ enum DifferentialValueOracle {
 		let probeCalls = probeGroups.map { group in
 			(["describer.beginGraph()"] + group.samples.map { sample in
 				"describer.registerSample(of: (\(sample.type)).self) { \(sample.expression) }"
+			} + group.writtenSamples.map { sample in
+				"describer.registerWrittenSample(of: (\(sample.type)).self) { \(sample.expression) }"
 			} + group.probes.map { probe in
 				"describer.describe(probe: \(swiftStringLiteral(of: probe.name))\(group.judgesRetention ? ", judgingRetention: true" : "")) { (\(probe.expression(in: role))) as Any }"
 			}).joined(separator: "\n")
@@ -1383,16 +1386,38 @@ enum DifferentialValueOracle {
 		return value
 	}
 
-	/// How many forwarded values without an identity `differentialValueOpeningNumber()` has numbered. Only the probe
-	/// executable's main thread reads or writes it.
+	/// How many samples `differentialValueOpeningNumber()` has numbered in the current probe. Only the probe executable's
+	/// main thread reads or writes it.
 	nonisolated(unsafe) private var openingCount = 0
 
-	/// The next number, for a forwarded `Int` or `String`, which has no identity: each call of an instantiator is handed
-	/// a value of its own, so that a round that reads another round's value differs.
+	/// The next number, for a forwarded value that has no identity, such as an `Int` or a `String`: each call of an
+	/// instantiator is handed a value of its own, so that a round that reads another round's value differs. The numbers
+	/// start anew at each probe.
 	public func differentialValueOpeningNumber() -> Int {
 		openingCount += 1
 		return openingCount
 	}
+
+	/// A sample value of a type whose values have no identity, such as a string: the value `make` returns for an opening
+	/// number. The describer shows it as it shows a class instance, `<4> String (sample)` and then `<4> String (seen)`, so
+	/// that a value of another opening, another builder's or an earlier round's, is a difference, and one path's further
+	/// samples renumber nothing in the other's.
+	public func differentialValueNumberedSample<V: Hashable>(_ make: (Int) -> V) -> V {
+		let value = make(differentialValueOpeningNumber())
+		numberedSampleTypes.insert(ObjectIdentifier(V.self))
+		numberedSamples[AnyHashable(value)] = DifferentialValueSampleObject()
+		return value
+	}
+
+	/// An object that stands for a sample: for one taken as `AnyObject`, or for a numbered value, whose identity it is.
+	public final class DifferentialValueSampleObject {
+		public init() {}
+	}
+
+	/// The current probe's numbered samples, each with the object that stands for it, and their types. Only the probe
+	/// executable's main thread reads or writes them, as `sampleObjects`.
+	nonisolated(unsafe) private var numberedSamples = [AnyHashable: DifferentialValueSampleObject]()
+	nonisolated(unsafe) private var numberedSampleTypes = Set<ObjectIdentifier>()
 
 	/// A value a sample holds in a builder the describer never calls and generated code never reaches, since the
 	/// describer shows a sample without what it holds.
@@ -1407,7 +1432,7 @@ enum DifferentialValueOracle {
 		/// Reads the wrapper's instance after the rest of the probe's value. `isInstantiated` is whether the instance
 		/// was read before the describer met the wrapper.
 		case readInstanceLast(() -> Any, isInstantiated: Bool)
-		case notTraversed(String?)
+		case notTraversed(String)
 	}
 
 	/// The builder of the registered sample value of a type, by the type's identifier.
@@ -1434,20 +1459,6 @@ enum DifferentialValueOracle {
 		}
 	}
 
-	/// How an erased instantiator is traversed: as an instantiator in a graph that registers a sample of `Void`, and not
-	/// at all in any other.
-	private func erasedInstantiatorTraversal<ForwardedProperties>(
-		of forwardedProperties: ForwardedProperties.Type,
-		samples: SampleBuilders,
-		instantiate: @escaping (ForwardedProperties) -> Any,
-	) -> WrapperTraversal {
-		if samples[ObjectIdentifier(Void.self)] == nil {
-			.notTraversed(nil)
-		} else {
-			instantiatorTraversal(of: forwardedProperties, samples: samples, instantiate: instantiate)
-		}
-	}
-
 	extension Instantiator: DescribedWrapper {
 		func wrapperTraversal(samples: SampleBuilders) -> WrapperTraversal {
 			instantiatorTraversal(of: T.ForwardedProperties.self, samples: samples) { self.instantiate($0) }
@@ -1462,13 +1473,13 @@ enum DifferentialValueOracle {
 
 	extension ErasedInstantiator: DescribedWrapper {
 		func wrapperTraversal(samples: SampleBuilders) -> WrapperTraversal {
-			erasedInstantiatorTraversal(of: ForwardedProperties.self, samples: samples) { self.instantiate($0) }
+			instantiatorTraversal(of: ForwardedProperties.self, samples: samples) { self.instantiate($0) }
 		}
 	}
 
 	extension SendableErasedInstantiator: DescribedWrapper {
 		func wrapperTraversal(samples: SampleBuilders) -> WrapperTraversal {
-			erasedInstantiatorTraversal(of: ForwardedProperties.self, samples: samples) { self.instantiate($0) }
+			instantiatorTraversal(of: ForwardedProperties.self, samples: samples) { self.instantiate($0) }
 		}
 	}
 
@@ -1530,18 +1541,36 @@ enum DifferentialValueOracle {
 		}
 
 		/// Begins a graph's probes: no instance an earlier graph's probe held is marked as seen in its probes, and no
-		/// sample value an earlier graph registered is used, and openings are numbered from one again, so that a difference
-		/// in one graph doesn’t move the numbers of the next.
+		/// sample value an earlier graph registered is used. A builder of a string or an integer has a sample in every graph:
+		/// registered here, it is compiled once and not with each graph.
 		public func beginGraph() {
-			openingCount = 0
 			probeByIdentity.removeAll()
 			samples.removeAll()
+			registerSample(of: String.self) { "sample" }
+			registerSample(of: Int.self) { 0 }
 		}
 
 		/// Registers `make`, which builds a value of `type`, as the sample value to call an instantiator whose
 		/// `ForwardedProperties` are `type` with, each call with a value of its own.
+		/// A sample that is a string or an integer is numbered anew for each call, whatever `make` returns, so that no two
+		/// calls take one value.
 		public func registerSample<V>(of type: V.Type, _ make: @escaping () -> V) {
-			samples[ObjectIdentifier(type)] = { make() }
+			samples[ObjectIdentifier(type)] = {
+				let value = make()
+				if let text = value as? String, V.self == String.self {
+					return differentialValueNumberedSample { "\(text) \($0)" }
+				} else if V.self == Int.self {
+					return differentialValueNumberedSample { 1_000_000 + $0 }
+				} else {
+					return value
+				}
+			}
+		}
+
+		/// Registers `make` as `registerSample(of:_:)` does, unless the graph registered a sample of `type` itself.
+		public func registerWrittenSample<V>(of type: V.Type, _ make: @escaping () -> V) {
+			guard samples[ObjectIdentifier(type)] == nil else { return }
+			registerSample(of: type, make)
 		}
 
 		/// - Parameter judgingRetention: Whether to judge, after describing the probe's value, what each SafeDI wrapper it
@@ -1549,6 +1578,9 @@ enum DifferentialValueOracle {
 		public func describe(probe name: String, judgingRetention: Bool = false, value: () -> Any) {
 			alarm(probeTimeLimitInSeconds)
 			probeName = name
+			numberedSamples.removeAll()
+			numberedSampleTypes.removeAll()
+			openingCount = 0
 			numbersByIdentity.removeAll()
 			numbersGiven = 0
 			numbersByCreationStamp.removeAll()
@@ -1857,7 +1889,7 @@ enum DifferentialValueOracle {
 				}
 			case let .notTraversed(reason):
 				guard let lineStart = lineStart() else { return }
-				emit("\(lineStart) (not traversed\(reason.map { ": \($0)" } ?? ""))")
+				emit("\(lineStart) (not traversed: \(reason))")
 			}
 		}
 
@@ -1882,13 +1914,23 @@ enum DifferentialValueOracle {
 
 		private func describe(nonWrapper value: Any, prefix: String, label: String, owner: String, indent: Int, note: String) {
 			let typeName = typeName(of: value)
-			if Self.namesAnAddress(typeName) {
+			if let sample = numberedSample(value) {
+				let (number, isFirstVisit, _) = identity(of: sample)
+				emit("\(prefix)<\(number)> \(typeName)\(note) (\(isFirstVisit ? "sample" : "seen"))")
+			} else if Self.namesAnAddress(typeName) {
 				emit("\(prefix)\(typeName) (address)")
 			} else if Self.dataTypeNames.contains(String(reflecting: type(of: value))), let bytes = value as? any Collection<UInt8> {
 				emit("\(prefix)Data \(bytes.count) bytes \(Self.hexadecimal(Array(bytes)))")
 			} else {
 				describe(mirrored: value, typeName: typeName, prefix: prefix, label: label, owner: owner, indent: indent, note: note)
 			}
+		}
+
+		/// The object that stands for `value` when it is a numbered sample of the current probe. A description that only
+		/// orders the elements of a collection shows the value itself.
+		private func numberedSample(_ value: Any) -> DifferentialValueSampleObject? {
+			guard writesToStandardOutput, numberedSampleTypes.contains(ObjectIdentifier(type(of: value))), let hashable = value as? AnyHashable else { return nil }
+			return numberedSamples[hashable]
 		}
 
 		private func describe(mirrored value: Any, typeName: String, prefix: String, label: String, owner: String, indent: Int, note: String) {
@@ -2831,9 +2873,9 @@ extension GraphFuzzerFixture {
 	/// `.public` type that takes `name: String? = …`, by one passing it a value (`publicMockTypesTakingOwnOptionalName`).
 	/// A mock with a required parameter has no probe: the comparator has no value to pass it, and a feature that needs
 	/// one judged passes probes of its own.
-	/// A root's builder of a tree the comparator does not traverse – `spellSeamBuilder`, `spellHostBuilder` and
-	/// `aliasSeamBuilder`, instantiators whose types forward a value – gets a probe calling it with a sample value,
-	/// so that the seam's tree beneath, and the seam call's arguments, are judged too.
+	/// A root's `spellSeamBuilder`, `spellHostBuilder` and `aliasSeamBuilder`, instantiators whose types forward a value,
+	/// each get a probe calling it with a sample value of its own, so that the seam's tree beneath, and the seam call's
+	/// arguments, are judged too.
 	func differentialValueProbes(generatedFiles: [String: String]) -> [DifferentialValueProbe] {
 		var probes = [DifferentialValueProbe]()
 		let spelledType = swiftFileContent.lazy.flatMap(GraphFuzzerSourceLine.lines).compactMap { line -> String? in
