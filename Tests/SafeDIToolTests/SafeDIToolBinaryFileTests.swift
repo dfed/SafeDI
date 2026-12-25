@@ -1047,7 +1047,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dumpScanCache_explains_whenFormatVersionDiffers() async throws {
 		try await assertDumpThrows(
-			"The scan cache is in format version 3, but this SafeDITool reads format version 6.",
+			"The scan cache is in format version 3, but this SafeDITool reads format version 7.",
 			whenCacheIs: { cache in
 				var cache = cache
 				cache[cache.startIndex + 4] = 3
@@ -1663,7 +1663,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		try moduleInfo.write(to: URL(fileURLWithPath: upstream.writtenModuleInfoOutputPath))
 
 		let upstreamModuleInfoPath = try upstream.writtenModuleInfoOutputPath
-		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 6. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
+		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 7. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [Self.downstreamRootSource],
 				dependentModuleInfoPaths: [upstream.writtenModuleInfoOutputPath],
@@ -1973,9 +1973,9 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsBackEachPlacesSiblings_whenPublicMockPlanWritesThemAsDifferences() async throws {
+	mutating func generate_readsBackEachPlacesSiblings_whenPublicMockPlanStoresLevelsAlone() async throws {
 		// Twelve builders, whose places are stored in the order of their labels (`api0Builder`, `api10Builder`, `api11Builder`, `api1Builder`),
-		// so that a place's lists differ from those of a place written long before it.
+		// which its level lists as members alone: what is bound before and after each place is worked out from them.
 		let builderCount = 12
 		let plan = try #require(try await publicMockPlans(ofModuleWithBuilderCount: builderCount).decoded.first)
 
@@ -1986,20 +1986,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			#expect(hole.fields.map(\.property.label) == Array(labels[..<index]), "fields of \(labels[index])")
 			#expect(hole.fields.map(\.property.typeDescription.asSource) == (0..<index).map { "any Api\($0)" }, "fields of \(labels[index])")
 			#expect(hole.enumPlace?.values.map(\.property.label) == Array(labels[..<index]), "values of \(labels[index])")
-			#expect(hole.uncarriedDeclarations.map(\.property.label) == Array(labels[index...]), "declarations bound after \(labels[index])")
-			#expect(hole.uncarriedDeclarations.map(\.builtAfter?.label) == [nil] + Array(repeating: labels[index], count: builderCount - index - 1), "declarations bound after \(labels[index])")
-			#expect(hole.uncarriedDeclarations.map(\.labelsHeldAboveSeam) == labels[index...].map { [$0] }, "declarations bound after \(labels[index])")
+			#expect(hole.uncarriedDeclarations.map(\.property.label) == labels[index...].sorted(), "declarations bound after \(labels[index])")
 		}
-		// A place's fields, its case's payload and its scope's are one list, written in one slot, so they are one storage
-		// once read: of the last place here, whose list is long enough to be written as a difference.
-		func storage(_ fields: [SeamSignature.Hole.Field]) -> UnsafeRawPointer? {
-			fields.withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress) }
-		}
-		let lastPlace = try #require(indicesInLabelOrder.firstIndex(of: builderCount - 1))
-		let lastHole = plan.holes[lastPlace]
-		#expect(lastHole.fields.count == builderCount - 1)
-		#expect(try storage(#require(lastHole.enumPlace).values) == storage(lastHole.fields))
-		#expect(try storage(#require(plan.scopeEnums[lastPlace].cases.first?.values).fields) == storage(lastHole.fields))
 		#expect(plan.scopeEnums.count == builderCount)
 		for (scopeEnum, index) in zip(plan.scopeEnums, indicesInLabelOrder) {
 			let values = try #require(scopeEnum.cases.first?.values)

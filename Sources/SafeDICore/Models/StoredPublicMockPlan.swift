@@ -24,7 +24,7 @@
 /// (`StoredPublicMockPlans`), beside the signatures of its seams, so a module above reads it rather than building the
 /// mock's whole tree again. A module that computes a plan itself (the SwiftPM plugin's target graph) reads it through
 /// this same type, so no caller reads of a plan what a file does not store.
-public struct StoredPublicMockPlan: Codable, Sendable {
+public struct StoredPublicMockPlan: Sendable {
 	public init(
 		mockedType: TypeDescription,
 		parameters: [Parameter],
@@ -219,6 +219,46 @@ public struct StoredPublicMockPlan: Codable, Sendable {
 
 		public let declaringType: TypeDescription
 		public let dependency: Dependency
+	}
+}
+
+extension StoredPublicMockPlan: Codable {
+	public init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		try self.init(
+			mockedType: container.decode(TypeDescription.self, forKey: .mockedType),
+			parameters: container.decode([Parameter].self, forKey: .parameters),
+			noTierParameters: container.decode([Parameter].self, forKey: .noTierParameters),
+			tiers: container.decode([AccessLevel].self, forKey: .tiers),
+			guardTypeName: container.decode(String.self, forKey: .guardTypeName),
+			levelsRecord: container.decode(LevelsRecord.self, forKey: .levelsRecord),
+			receivers: container.decode([Receiver].self, forKey: .receivers),
+			typesDeclaredEscaping: container.decode([TypeDescription].self, forKey: .typesDeclaredEscaping),
+		)
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(mockedType, forKey: .mockedType)
+		try container.encode(parameters, forKey: .parameters)
+		try container.encode(noTierParameters, forKey: .noTierParameters)
+		try container.encode(tiers, forKey: .tiers)
+		try container.encode(guardTypeName, forKey: .guardTypeName)
+		try container.encode(levelsRecord, forKey: .levelsRecord)
+		try container.encode(receivers, forKey: .receivers)
+		try container.encode(typesDeclaredEscaping, forKey: .typesDeclaredEscaping)
+	}
+
+	/// The fields a plan is written as: the record says the rest.
+	private enum CodingKeys: String, CodingKey {
+		case mockedType
+		case parameters
+		case noTierParameters
+		case tiers
+		case guardTypeName
+		case levelsRecord
+		case receivers
+		case typesDeclaredEscaping
 	}
 }
 
