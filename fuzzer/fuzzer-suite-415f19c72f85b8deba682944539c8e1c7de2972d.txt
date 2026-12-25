@@ -1,2 +1,1 @@
-fuzzer suite on 415f19c72f85b8deba682944539c8e1c7de2972d: FAILED (exit -15); 13 min; ended 2026-12-25T10:23:56Z
-
+fuzzer suite on 415f19c72f85b8deba682944539c8e1c7de2972d: not run (the head was withdrawn and its run ended by hand, 2026-12-25T10:24:45Z; no verdict)
