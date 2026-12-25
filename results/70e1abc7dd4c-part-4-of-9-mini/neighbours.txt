@@ -1,0 +1,5 @@
+mini-part-run: tests run in the clone /Users/dfed/Library/Caches/SafeDIMini/part-clone-31224 of /Users/dfed/Library/Caches/SafeDIMini/gate-5
+xcode: 27B52
+2026-12-25T15:57:30Z
+user gate-5.31224 age 4 s
+31062    00:18 /Applications/Xcode-27.2.0.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-build --build-tests --tra
