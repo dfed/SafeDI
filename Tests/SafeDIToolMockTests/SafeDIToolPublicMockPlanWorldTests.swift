@@ -26,7 +26,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A module whose mock calls another module's public mock and reads no plan of it that module's run stored computes the
-/// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`): it
+/// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.computePublicMockPlans(ofOwnTypes:declaredBy:into:)`): it
 /// promotes the mock's root and reads the plan from facts worked out once for the run, its builders from the one world
 /// the run's mocks with a place share. Each test runs under both integrations that compute
 /// plans: module info whose stored plans are dropped, and the SwiftPM plugin's target graph, which stores none.

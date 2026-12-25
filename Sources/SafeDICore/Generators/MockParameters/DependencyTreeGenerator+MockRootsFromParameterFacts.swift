@@ -44,6 +44,7 @@ extension DependencyTreeGenerator {
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		closedWays: inout DependencyTreeGeneratorError.FillFinding.ClosedWays?,
 		publicMockContext: PublicMockContext?,
+		foreignPublicMockPlans: inout PublicMockPlans,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots)? {
@@ -82,7 +83,7 @@ extension DependencyTreeGenerator {
 		}
 		let receivers = publicFacts?.receivers(ofLabels: labelsOfReceivers)
 
-		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable))
+		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable), foreignPublicMockPlans: &foreignPublicMockPlans)
 
 		let foreignPublicMocks = seams.foreignPublicMocks
 		var roots = MockRootsFromParameterFacts(

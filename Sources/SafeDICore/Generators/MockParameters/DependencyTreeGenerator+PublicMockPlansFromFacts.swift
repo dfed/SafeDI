@@ -30,19 +30,16 @@ struct OwnPublicMockPlans: Sendable {
 }
 
 extension DependencyTreeGenerator {
-	/// The plan of the public mock of each of `types`, declared with `generateMock: .public` among this generator's
-	/// declarations, as its module computes it, reduced to what a calling module reads.
-	func publicMockPlans(ofOwnTypes types: [TypeDescription]) async -> PublicMockPlans {
-		var plans = PublicMockPlans()
-		for (type, result) in await ownPublicMockPlans(ofTypes: types).resultsByType {
-			switch result {
-			case let .success(plan):
-				plans.add(plan: plan.map(StoredPublicMockPlan.init), of: type)
-			case let .failure(error):
-				plans.add(error: error, of: type)
-			}
+	/// Adds to `plans` the plan of the public mock of each of `types`, declared with `generateMock: .public` among this
+	/// generator's declarations by the module `declaringModule`, as that module computes it, reduced to what a calling
+	/// module reads: each the plan or the error computing it threw.
+	/// - Parameter plans: The plans the calling generator holds, which this reads and adds those it computes of other modules
+	///   to: a plan depends on what its own module sees, never on the module that asks for it, and starting with none would
+	///   compute the mocks of every module beneath this one again for each module above it.
+	func computePublicMockPlans(ofOwnTypes types: [TypeDescription], declaredBy declaringModule: ModuleIdentity, into plans: inout PublicMockPlans) async {
+		for (type, result) in await ownPublicMockPlans(ofTypes: types, foreignPublicMockPlans: &plans).resultsByType {
+			plans.add(result.map { $0.map(StoredPublicMockPlan.init) }, of: type, declaredBy: declaringModule)
 		}
-		return plans
 	}
 
 	/// The plan of the public mock of each of `types`, declared with `generateMock: .public` among this generator's
@@ -51,17 +48,18 @@ extension DependencyTreeGenerator {
 	/// mock itself takes and no world. The mock scopes, the context and the facts of the records are made once too; nothing
 	/// outlives the call.
 	///
-	/// A type has no plan where the callers' view (`callersViewPlans(ofOwnTypes:)`), which reads fewer declarations than the
+	/// A type has no plan where the callers' view (`callersViewPlans(ofOwnTypes:foreignPublicMockPlans:)`), which reads fewer declarations than the
 	/// module's own run, holds an erased instantiator whose first generic argument is not the forwarded properties of the
 	/// type it builds. The checks of the module's mock roots together (fills, `@Sendable` captures, cycle labels) are the
 	/// declaring module's run's, which reports them.
-	func ownPublicMockPlans(ofTypes types: [TypeDescription]) async -> OwnPublicMockPlans {
+	/// - Parameter foreignPublicMockPlans: The plans of the public mocks of other modules the caller has computed, which this
+	///   reads and adds to.
+	func ownPublicMockPlans(ofTypes types: [TypeDescription], foreignPublicMockPlans: inout PublicMockPlans) async -> OwnPublicMockPlans {
 		var plans = OwnPublicMockPlans()
 		var receivedPropertiesCache = ReceivedPropertiesCache()
-		var foreignPublicMockPlans = PublicMockPlans()
 		let mockScopes: MockScopes
 		do {
-			mockScopes = try await self.mockScopes(additionalMocksToGenerate: [], mockEmittingModule: emittingModuleToCheck, receivedPropertiesCache: &receivedPropertiesCache, foreignPublicMockPlans: &foreignPublicMockPlans)
+			mockScopes = try await self.mockScopes(additionalMocksToGenerate: [], servesPublicMockRootsAlone: true, mockEmittingModule: emittingModuleToCheck, receivedPropertiesCache: &receivedPropertiesCache, foreignPublicMockPlans: &foreignPublicMockPlans)
 		} catch {
 			for type in types {
 				plans.resultsByType[type] = .failure(error)

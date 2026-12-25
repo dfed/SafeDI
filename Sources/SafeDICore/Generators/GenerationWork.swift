@@ -892,8 +892,8 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
 		case makingRecordFactsMissingFromModule
 		/// Making the record-facts store of a run that no module store serves: one per run of another module's generator whose
-		/// public mock plans a module computes (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`), one for the plans of
-		/// a module's own public mocks as its callers compute them (`DependencyTreeGenerator.callersViewPlans(ofOwnTypes:)`),
+		/// public mock plans a module computes (`DependencyTreeGenerator.computePublicMockPlans(ofOwnTypes:declaredBy:into:)`), one for the plans of
+		/// a module's own public mocks as its callers compute them (`DependencyTreeGenerator.callersViewPlans(ofOwnTypes:foreignPublicMockPlans:)`),
 		/// and one per view of a `query needs` run (`DependencyTreeGenerator.requirements(of:)`), however many plans or types
 		/// the run asks for.
 		case makingRecordFactsStoreOfARun
