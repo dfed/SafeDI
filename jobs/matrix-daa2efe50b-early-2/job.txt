@@ -1,0 +1,5 @@
+kind matrix
+set early
+texts 6
+limit 5400
+asked 2026-12-25T20:52:22Z
