@@ -113,7 +113,7 @@ extension DependencyTreeGenerator {
 			GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
 			let facts = MockParameterFacts(roots: roots.map(\.promoted.worldRoot), recordFacts: &recordFacts)
 			let publicFacts = roots.contains(where: \.generatesPublicMock) ? PublicMockParameterFacts(facts: facts, context: makePublicMockContext(proof: ownAccessProof().proof)) : nil
-			let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: roots.map(\.promoted.worldRoot), asks: roots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), recordFacts: &recordFacts)
+			let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: roots.map(\.promoted.worldRoot), asks: roots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), declarations: facts.graph, recordFacts: &recordFacts)
 			let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
 			var worldAnswersFold = TypeFactsWorldAnswersFold()
 			for (position, root) in roots.enumerated() {

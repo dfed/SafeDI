@@ -5499,4 +5499,455 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let farSignal: any Signal
 	}
 	"""#,
+	"library-fills-builder-of-library-with-fill-that-leaves-place-open": #"""
+	// module: Base package: shop
+	public protocol Pier {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Harbor: Instantiable {
+	    public init(pierBuilder: ErasedInstantiator<(), any Pier>) {
+	        self.pierBuilder = pierBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "LongPier") public let pierBuilder: ErasedInstantiator<(), any Pier>
+	}
+	// module: Middle package: shop
+	import Base
+
+	public protocol Lamp {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Pier).self])
+	public final class LongPier: Instantiable, Pier {
+	    public init(lamp: any Lamp, tide: Tide) {
+	        self.lamp = lamp
+	        self.tide = tide
+	    }
+
+	    @Instantiated public let lamp: any Lamp
+	    @Instantiated public let tide: Tide
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Tide: Instantiable {
+	    public init(backBuilder: Instantiator<Harbor>) {
+	        self.backBuilder = backBuilder
+	    }
+
+	    @Instantiated public let backBuilder: Instantiator<Harbor>
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Buoy {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lamp).self])
+	public final class BrassLamp: Instantiable, Lamp {
+	    public init(tide: Tide, buoy: (any Buoy)?) {
+	        self.tide = tide
+	        self.buoy = buoy
+	    }
+
+	    @Received public let tide: Tide
+	    @Instantiated(onlyIfAvailable: true) public let buoy: (any Buoy)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Coast: Instantiable {
+	    public init(harbor: Harbor) {
+	        self.harbor = harbor
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(coast: Coast, tide: Tide) {
+	        self.coast = coast
+	        self.tide = tide
+	    }
+
+	    @Instantiated public let coast: Coast
+	    @Instantiated public let tide: Tide
+	}
+	"""#,
+	"library-fills-builder-taking-value-with-fill-that-leaves-place-open": #"""
+	// module: Base package: shop
+	public protocol Pier {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Harbor: Instantiable {
+	    public init(pierBuilder: ErasedInstantiator<Tide, any Pier>) {
+	        self.pierBuilder = pierBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "LongPier") public let pierBuilder: ErasedInstantiator<Tide, any Pier>
+	}
+
+	public final class Tide {
+	    public init() {}
+	}
+	// module: Middle package: shop
+	import Base
+
+	public protocol Lamp {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Pier).self])
+	public final class LongPier: Instantiable, Pier {
+	    public init(tide: Tide, harborBuilder: Instantiator<Harbor>, lamp: any Lamp) {
+	        self.tide = tide
+	        self.harborBuilder = harborBuilder
+	        self.lamp = lamp
+	    }
+
+	    @Forwarded public let tide: Tide
+	    @Instantiated public let harborBuilder: Instantiator<Harbor>
+	    @Instantiated public let lamp: any Lamp
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Buoy {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lamp).self])
+	public final class BrassLamp: Instantiable, Lamp {
+	    public init(tide: Tide, buoy: (any Buoy)?) {
+	        self.tide = tide
+	        self.buoy = buoy
+	    }
+
+	    @Received public let tide: Tide
+	    @Instantiated(onlyIfAvailable: true) public let buoy: (any Buoy)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Coast: Instantiable {
+	    public init(harbor: Harbor) {
+	        self.harbor = harbor
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(coast: Coast) {
+	        self.coast = coast
+	    }
+
+	    @Instantiated public let coast: Coast
+	}
+	"""#,
+	"library-fills-two-places-with-fill-that-leaves-place-open": #"""
+	// module: Base package: shop
+	public protocol Pier {}
+
+	public protocol Lamp {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Harbor: Instantiable {
+	    public init(pier: any Pier, lamp: any Lamp) {
+	        self.pier = pier
+	        self.lamp = lamp
+	    }
+
+	    @Instantiated public let pier: any Pier
+	    @Instantiated public let lamp: any Lamp
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Tide: Instantiable {
+	    public init() {}
+	}
+	// module: Middle package: shop
+	import Base
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Pier).self])
+	public final class LongPier: Instantiable, Pier {
+	    public init(lamp: any Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Instantiated public let lamp: any Lamp
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Buoy {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lamp).self])
+	public final class BrassLamp: Instantiable, Lamp {
+	    public init(tide: Tide, buoy: (any Buoy)?) {
+	        self.tide = tide
+	        self.buoy = buoy
+	    }
+
+	    @Instantiated public let tide: Tide
+	    @Instantiated(onlyIfAvailable: true) public let buoy: (any Buoy)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Coast: Instantiable {
+	    public init(harbor: Harbor) {
+	        self.harbor = harbor
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(coast: Coast) {
+	        self.coast = coast
+	    }
+
+	    @Instantiated public let coast: Coast
+	}
+	"""#,
+	"actor-that-leaves-place-open-in-fill-of-library": #"""
+	// module: Base package: shop
+	public protocol Pier: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Harbor: Instantiable, @unchecked Sendable {
+	    public init(pierBuilder: SendableErasedInstantiator<Tide, any Pier>) {
+	        self.pierBuilder = pierBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "LongPier") public let pierBuilder: SendableErasedInstantiator<Tide, any Pier>
+	}
+
+	public final class Tide: @unchecked Sendable {
+	    public init() {}
+	}
+	// module: Middle package: shop
+	import Base
+
+	public protocol Lamp: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Pier).self])
+	public final class LongPier: Instantiable, Pier, @unchecked Sendable {
+	    public init(tide: Tide, harborBuilder: Instantiator<Harbor>, lamp: any Lamp) {
+	        self.tide = tide
+	        self.harborBuilder = harborBuilder
+	        self.lamp = lamp
+	    }
+
+	    @Forwarded public let tide: Tide
+	    @Instantiated public let harborBuilder: Instantiator<Harbor>
+	    @Instantiated public let lamp: any Lamp
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Buoy: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lamp).self])
+	public actor BrassLamp: Instantiable, Lamp {
+	    public init(tide: Tide, buoy: (any Buoy)?) {
+	        self.tide = tide
+	        self.buoy = buoy
+	    }
+
+	    @Received public let tide: Tide
+	    @Instantiated(onlyIfAvailable: true) public let buoy: (any Buoy)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Coast: Instantiable, @unchecked Sendable {
+	    public init(harbor: Harbor) {
+	        self.harbor = harbor
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(coast: Coast) {
+	        self.coast = coast
+	    }
+
+	    @Instantiated public let coast: Coast
+	}
+	"""#,
+	"actor-whose-fill-leaves-place-open": #"""
+	// module: Base package: shop
+	public protocol Pier {}
+
+	@Instantiable(generateDependencyTree: true)
+	public actor Harbor: Instantiable {
+	    public init(pierBuilder: ErasedInstantiator<(), any Pier>, tide: Tide) {
+	        self.pierBuilder = pierBuilder
+	        self.tide = tide
+	    }
+
+	    @Instantiated(fulfilledByType: "LongPier") public let pierBuilder: ErasedInstantiator<(), any Pier>
+	    @Received public let tide: Tide
+	}
+
+	@Instantiable(generateDependencyTree: true, generatedInitializerAttributes: "nonisolated")
+	@MainActor
+	public final class Tide: Instantiable {
+	    public nonisolated init() {}
+	}
+	// module: Middle package: shop
+	import Base
+
+	public protocol Lamp {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Pier).self])
+	public final class LongPier: Instantiable, Pier {
+	    public init(lamp: any Lamp, tide: LazilyInstantiated<Tide>) {
+	        self.lamp = lamp
+	        self.tide = tide
+	    }
+
+	    @Instantiated public let lamp: any Lamp
+	    @Instantiated public let tide: LazilyInstantiated<Tide>
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Buoy {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lamp).self])
+	public final class BrassLamp: Instantiable, Lamp {
+	    public init(tide: LazilyInstantiated<Tide>, buoy: (any Buoy)?) {
+	        self.tide = tide
+	        self.buoy = buoy
+	    }
+
+	    @Received public let tide: LazilyInstantiated<Tide>
+	    @Instantiated(onlyIfAvailable: true) public let buoy: (any Buoy)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Coast: Instantiable {
+	    public init(harbor: Harbor) {
+	        self.harbor = harbor
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(coast: Coast, tide: LazilyInstantiated<Tide>) {
+	        self.coast = coast
+	        self.tide = tide
+	    }
+
+	    @Instantiated public let coast: Coast
+	    @Instantiated public let tide: LazilyInstantiated<Tide>
+	}
+	"""#,
+	"library-built-again-behind-sendable-builder-above-fill-that-leaves-place-open": #"""
+	// module: Base package: shop
+	public protocol Pier: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Harbor: Instantiable, @unchecked Sendable {
+	    public init(pier: any Pier, harborBuilder: SendableInstantiator<Harbor>) {
+	        self.pier = pier
+	        self.harborBuilder = harborBuilder
+	    }
+
+	    @Instantiated public let pier: any Pier
+	    @Instantiated public let harborBuilder: SendableInstantiator<Harbor>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Tide: Instantiable, @unchecked Sendable {
+	    public init(backBuilder: SendableInstantiator<Harbor>) {
+	        self.backBuilder = backBuilder
+	    }
+
+	    @Instantiated public let backBuilder: SendableInstantiator<Harbor>
+	}
+	// module: Middle package: shop
+	import Base
+
+	public protocol Lamp: Sendable {}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Pier).self])
+	public final class LongPier: Instantiable, Pier, @unchecked Sendable {
+	    public init(lamp: any Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Instantiated public let lamp: any Lamp
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	public protocol Buoy: Sendable {}
+
+	public final class AnyTide: @unchecked Sendable {
+	    public init(_ tide: Tide) {}
+	}
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lamp).self])
+	public final class BrassLamp: Instantiable, Lamp, @unchecked Sendable {
+	    public init(tideBuilder: SendableErasedInstantiator<(), AnyTide>, buoy: (any Buoy)?) {
+	        self.tideBuilder = tideBuilder
+	        self.buoy = buoy
+	    }
+
+	    @Received public let tideBuilder: SendableErasedInstantiator<(), AnyTide>
+	    @Instantiated(onlyIfAvailable: true) public let buoy: (any Buoy)?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Coast: Instantiable, @unchecked Sendable {
+	    public init(harbor: Harbor, tideBuilder: SendableErasedInstantiator<(), AnyTide>) {
+	        self.harbor = harbor
+	        self.tideBuilder = tideBuilder
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	    @Instantiated(fulfilledByType: "Tide", erasedToConcreteExistential: true) public let tideBuilder: SendableErasedInstantiator<(), AnyTide>
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(coast: Coast, tideBuilder: SendableErasedInstantiator<(), AnyTide>) {
+	        self.coast = coast
+	        self.tideBuilder = tideBuilder
+	    }
+
+	    @Instantiated public let coast: Coast
+	    @Instantiated(fulfilledByType: "Tide", erasedToConcreteExistential: true) public let tideBuilder: SendableErasedInstantiator<(), AnyTide>
+	}
+	"""#,
 ]

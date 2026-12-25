@@ -79,7 +79,7 @@ struct TypesBuiltAsTwo: Sendable {
 ///
 /// The rules are those of `MockEnteredSlots`, asked once of the module's bodies rather than of each mock's world.
 ///
-/// Cost: three passes over the calls, and five walks that each follow a call once.
+/// Cost: four passes over the calls, and five walks that each follow a call once, all of them once per module.
 struct MockTypePlaces: Sendable {
 	/// - Parameter readsFieldBeforeNearest: Whether the mocks that enter the places build a type of their loops as two types
 	///   (`TypesBuiltAsTwo.areBuilt(inLoops:)`).
@@ -173,6 +173,7 @@ struct MockTypePlaces: Sendable {
 		}
 		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		GenerationWork.record(calls.reduce(bodies.count) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		use = use(in: module)
 	}
 
 	/// What a call enters.
@@ -189,6 +190,9 @@ struct MockTypePlaces: Sendable {
 
 	/// By body, then by call.
 	private(set) var calls: [[Call]]
+	/// What the functions the module declares for the places are asked, found once for every mock that enters them; `nil`
+	/// where none does.
+	private(set) var use: MockEnteredPlacesUse?
 	/// By body: whether its function takes the places entered, with its configuration.
 	private(set) var takesPlaces: [Bool]
 	/// By body: whether a call may build the type beneath one its configurations leave out, where a construction reads a
@@ -329,9 +333,10 @@ struct MockTypePlaces: Sendable {
 		}
 	}
 
-	/// What the functions the module declares for the places are asked (`MockEnteredPlacesUse`).
-	func use(in module: TypeBodies) -> MockEnteredPlacesUse {
-		MockEnteredPlacesUse(
+	/// What the functions the module declares for the places are asked (`MockEnteredPlacesUse`): one look at each call.
+	private func use(in module: TypeBodies) -> MockEnteredPlacesUse {
+		GenerationWork.record(calls.reduce(0) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		return MockEnteredPlacesUse(
 			entersNearest: calls.contains { $0.contains(where: \.entersNearestOfType) },
 			passes: module.bodies.indices.contains { caller in
 				module.bodies[caller].calls.indices.contains { call in

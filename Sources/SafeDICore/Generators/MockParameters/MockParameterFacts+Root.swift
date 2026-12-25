@@ -184,9 +184,8 @@ extension MockParameterFacts {
 				}
 			}
 		}
-		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: node, receivedOnlyByCalls: receivedOnlyByCalls) ?? []
 		// A public mock takes such a value as a parameter, which a function captures; only an internal mock leaves it out.
-		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []
+		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node) { surfacedByPublicMockCalls.contains(properties[Int($0)]) } ?? []
 		return MockRootParameterInputs(
 			receivedProperties: received,
 			requiredReceivedProperties: required,

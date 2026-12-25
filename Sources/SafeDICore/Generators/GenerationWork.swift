@@ -479,6 +479,9 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Joining what reaches each optional read of a world over the calls that pass it through (`SlotPasses.join(_:)`): each
+		/// pass, once per bit the slot it starts from gains.
+		case passingOptionalReads
 		/// Walking a mock world to make the rows it takes (`MockWorldsRows.Builder.addWorlds(_:)`), where the mock worlds'
 		/// pre-pass runs: each world walked. Where homes are written, a world whose root is one call of its own type's home is
 		/// walked only where it has no home without it (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:adding:)`).
@@ -609,8 +612,8 @@ public struct GenerationWork: Sendable {
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
-		/// more explicit spelling of a row, and each row whose value an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markRowsSentToActors()` and `TypeBodies.markLevelsSentToActors(_:ofActors:calledBy:)`).
+		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
+		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
 		/// Finding the ways from the levels that a library type or a public mock is handed to each level that they lead to, once
 		/// for each kind of place and each choice of its two builders (`TypeBody.Library.ways(from:)`): each level reached.
@@ -639,8 +642,7 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
 		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes and each row a call hands on, which tells too, where an actor takes a value, which builders of a loop
-		/// hold something from outside it. It grows with what the root writes.
+		/// root writes and each row a call hands on. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
