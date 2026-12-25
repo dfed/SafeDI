@@ -90,7 +90,11 @@ struct MockParameterFacts {
 			func order(carrierEdges: [Int: SiblingOrder.Start]) -> [(edge: Int, loop: Int32)] {
 				Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: carrierEdges, passedNil: passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
 			}
-			let carrierEdges = starts.map { Dictionary(uniqueKeysWithValues: zip(graph.edgeIndices(from: root), $0).filter { $0.1 != .withSiblings }) }
+			let carrierEdges = starts.map { starts in
+				zip(graph.edgeIndices(from: root), starts).reduce(into: [Int: SiblingOrder.Start]()) { carrierEdges, edgeAndStart in
+					carrierEdges[edgeAndStart.0] = edgeAndStart.1 == .withSiblings ? nil : edgeAndStart.1
+				}
+			}
 			for (position, child) in order(carrierEdges: carrierEdges ?? buildOrder.carrierEdges).enumerated() {
 				positions[child.edge] = Int32(position)
 				inlinePositions[child.edge] = Int32(position)
