@@ -530,6 +530,41 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_handsMockAValueItsMirrorForwards_whenTheTreeReceivesItOnlyIfAvailable() async throws {
+		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: Self.onlyIfAvailableSessionFixture))
+		let plan = GraphFuzzerValueOraclePlan(fixture: Self.onlyIfAvailableSessionFixture, generatedFiles: generatedFiles, storingFixture: Self.onlyIfAvailableSessionFixture)
+
+		#expect(plan.modelFailures == [])
+		#expect(plan.probePairs == [
+			DifferentialValueProbePair(name: "S1_Screen.mock()", featureExpression: "S1_Screen.mock()", knownRightExpression: "S1_ZMirror0().differentialMirrorValue"),
+			DifferentialValueProbePair(
+				name: "S1_Screen.mock(safeDIOverrides: every value received only if available)",
+				featureExpression: "S1_Screen.mock(safeDIOverrides: .init(session: differentialValueSample(S1_Session())))",
+				knownRightExpression: "S1_ZMirror0HandingOptionalValuesHost().mirrorBuilder.instantiate(differentialValueSample(S1_Session())).differentialMirrorValue",
+			),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_handsMockNoOptionalValue_whenTheTreeReceivesItsLabelWithTwoTypes() async throws {
+		// Production hands each receiver the nearest declaration of a label, so no one value above the screen is what a
+		// test's two overrides are.
+		let fixture = Self.fixture([
+			Self.type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let detail: S1_Detail", "@Received(onlyIfAvailable: true) let session: S1_Session?"]),
+			Self.type("S1_Detail", properties: ["@Received(onlyIfAvailable: true) let session: S1_Account?"]),
+			Self.type("S1_Session", properties: []),
+			Self.type("S1_Account", properties: []),
+		])
+		let generatedFiles = try await Self.generatedFiles(of: GraphFuzzerOracle.toolOutcome(of: fixture))
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+
+		#expect(plan.mirrors.map(\.mockedTypeName) == ["S1_Screen"])
+		#expect(plan.mirrorsHandingOptionalValues == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func plan_leavesOutOnlyTheLazyInstanceACycleOfBuildersReceives_whenAnotherLazyInstanceIsReceivedOutsideTheCycle() {
 		// `S1_T3` and `S1_T2` build each other through instantiators, and `S1_T2` receives the root's lazy `S1_T5`; the
 		// leaf, in no cycle, receives the root's lazy `S1_Other`.
@@ -593,6 +628,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			Self.type("S1_Editor", properties: []),
 		])
 
+		// The optional a sample holds is `nil`, which nothing shows; one generated code is handed is a value.
 		#expect(Self.samples(of: fixture).expression(ofType: "S1_Session") == "differentialValueSample(S1_Session(store: S1_Store(), cache: nil, editorBuilder: Instantiator { differentialValueUnreachableSample() }, lazyStore: LazilyInstantiated { differentialValueUnreachableSample() }, count: 0))")
 	}
 
@@ -2402,6 +2438,38 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportNoFailure_whenMockHandsAnOptionalOverrideToEveryReceiver() async throws {
+		let runs = try await Self.valueOracleToolRuns(of: Self.onlyIfAvailableSessionFixture)
+
+		#expect(runs.valueOracle?.plan.mirrorsHandingOptionalValues.map(\.mockedTypeName) == ["S1_Screen"])
+		#expect(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures.isEmpty)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueComparisons_reportOtherValues_whenGeneratedMockLosesAnOptionalOverride() async throws {
+		let runs = try await Self.valueOracleRuns(of: Self.onlyIfAvailableSessionFixture, editingMockOf: "S1_Screen", replacing: "S1_Detail(session: session)", with: "S1_Detail(session: nil)")
+
+		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
+
+		#expect(failure.kind == .mockBuildsOtherValuesThanProduction)
+		// The pair that hands the mock no value sees nothing: both sides hold `nil`.
+		#expect(failure.valueDifferences == [
+			"""
+			probe `S1_Screen.mock(safeDIOverrides: every value received only if available)` at <1> S1_Screen > detail > session:
+			  feature:     session: nil
+			  known right: session: <3> S1_Session (sample)
+			""",
+			"""
+			probe `S1_Screen.mock(safeDIOverrides: every value received only if available)` at <1> S1_Screen > session:
+			  feature:     session: <3> S1_Session (sample)
+			  known right: session: <3> S1_Session (seen, first at <1> S1_Screen > detail > session)
+			""",
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value oracle compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueComparisons_reportNoFailure_whenRootAndMockTakingForwardedValueBuildWhatProductionBuilds() async throws {
 		// The root's instantiator of the forwarding screen is called with a sample, and the screen's mock, which takes the
 		// forwarded value, is compared with its forwarding mirror.
@@ -2661,6 +2729,13 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Editor", properties: ["@Received(onlyIfAvailable: true) let store: S1_Cache?"]),
 		type("S1_Store", properties: []),
 		type("S1_Cache", properties: []),
+	])
+
+	/// A mocked type that receives `session` only if available, as the type it builds does, which nothing provides.
+	private static let onlyIfAvailableSessionFixture = fixture([
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let detail: S1_Detail", "@Received(onlyIfAvailable: true) let session: S1_Session?"]),
+		type("S1_Detail", properties: ["@Received(onlyIfAvailable: true) let session: S1_Session?"]),
+		type("S1_Session", properties: []),
 	])
 
 	/// A mocked type that forwards `session`, which a type it receives receives only if available.

@@ -25,7 +25,8 @@
 /// required parameters are forwarded values, beside the mirror that forwards the same values
 /// (`GraphFuzzerMockMirror`). Each is a Swift expression the probe executable evaluates, a fresh value each time.
 ///
-/// A sample is built by hand from what the fixture declares: `nil` for an optional, a fixed value of a standard type,
+/// A sample is built by hand from what the fixture declares: a sample of the wrapped type for an optional that generated
+/// code is handed, so that a value lost on the way shows, and `nil` where that has none, a fixed value of a standard type,
 /// an empty collection, a closure that does nothing, a plain type's `init()`, an erasing type around a sample of what
 /// it erases, a SafeDI wrapper, and a graph's type through its initializer (or its extension's `instantiate(…)`) with
 /// a sample of each property – the type that fulfills a protocol standing in for the protocol. The describer shows a
@@ -66,6 +67,11 @@ struct GraphFuzzerSampleValues {
 						}
 						continue
 					}
+					if indentation == 0, lines[(index + 1)...].prefix(while: { $0 != "}" }).allSatisfy({ $0.contains("let \(DifferentialValueCreationStamp.label) = ") }) {
+						// Only the creation stamp the comparator's fixtures add: the implicit `init()` too.
+						plainTypeNames.insert(name)
+						continue
+					}
 					guard let initializer = lines[(index + 1)...].lazy.map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { $0.contains("init(") || $0 == "}" }),
 					      case let (initializerModifier, initializerDeclaration) = Self.splittingAccessModifier(of: initializer),
 					      initializerDeclaration.hasPrefix("init("),
@@ -101,9 +107,11 @@ struct GraphFuzzerSampleValues {
 
 	/// An expression of a sample value of `type`, each class instance it holds by value marked as a sample, or `nil` when
 	/// the type has none.
-	func expression(ofType type: String) -> String? {
+	/// - Parameter name: What the describer tells the sample apart by from another of its type, such as the label it is
+	///   handed under.
+	func expression(ofType type: String, named name: String? = nil) -> String? {
 		guard isAvailable else { return nil }
-		return expression(ofType: type, isMarked: true, visiting: [])
+		return expression(ofType: type, mark: .sample(name: name), visiting: [])
 	}
 
 	/// The sample of each type of the graph with forwarded properties that has one: its `ForwardedProperties`, the one
@@ -141,6 +149,23 @@ struct GraphFuzzerSampleValues {
 
 	// MARK: Private
 
+	/// How a class instance is marked for the describer.
+	private enum Mark: Equatable {
+		case none
+		case sample(name: String?)
+
+		func applied(to expression: String) -> String {
+			switch self {
+			case .none:
+				expression
+			case .sample(name: nil):
+				"differentialValueSample(\(expression))"
+			case let .sample(name: name?):
+				"differentialValueSample(\(expression), named: \"\(name)\")"
+			}
+		}
+	}
+
 	private let model: GraphFuzzerMockMirrorModel
 	/// The graph's types the probes can build through an initializer or an extension's `instantiate(…)` that takes a
 	/// sample of each property.
@@ -153,17 +178,17 @@ struct GraphFuzzerSampleValues {
 	private let erasedTypeByErasingTypeName: [String: String]
 
 	/// - Parameters:
-	///   - isMarked: Whether each class instance the value is, or holds as an element, is marked as a sample: true for
-	///     what generated code is handed, false for what a sample holds, which the describer never shows.
+	///   - mark: How each class instance the value is, or holds as an element, is marked: as a sample for what generated
+	///     code is handed, not at all for what a sample holds, which the describer never shows.
 	///   - visiting: The graph's types being built by value around this one, which a type its properties take by value
 	///     again cannot be.
-	private func expression(ofType rawType: String, isMarked: Bool, visiting: Set<String>) -> String? {
+	private func expression(ofType rawType: String, mark: Mark, visiting: Set<String>) -> String? {
 		let type = rawType.trimmingCharacters(in: .whitespaces)
 		if let signature = Self.functionSignature(of: type) {
 			let body: String
 			if signature.returnType == "Void" || signature.returnType == "()" {
 				body = ""
-			} else if let returnValue = expression(ofType: signature.returnType, isMarked: false, visiting: visiting) {
+			} else if let returnValue = expression(ofType: signature.returnType, mark: .none, visiting: visiting) {
 				body = " \(returnValue) "
 			} else {
 				return nil
@@ -172,7 +197,9 @@ struct GraphFuzzerSampleValues {
 				? "{\(body.isEmpty ? " " : body)}"
 				: "{ \(Array(repeating: "_", count: signature.parameterCount).joined(separator: ", ")) in\(body.isEmpty ? " " : body)}"
 		} else if type.hasSuffix("?") {
-			return "nil"
+			// A value a sample holds is never shown, so only one that generated code is handed is worth building.
+			let handedValue = mark == .none ? nil : expression(ofType: Self.removingParentheses(from: String(type.dropLast())), mark: mark, visiting: visiting)
+			return handedValue ?? "nil"
 		} else if type == "Void" || type == "()" {
 			return "()"
 		} else if type.hasPrefix("("), type.hasSuffix(")") {
@@ -180,24 +207,24 @@ struct GraphFuzzerSampleValues {
 			guard !elements.isEmpty else { return nil }
 			var values = [String]()
 			for element in elements {
-				guard let value = expression(ofType: element.type, isMarked: isMarked, visiting: visiting) else { return nil }
+				guard let value = expression(ofType: element.type, mark: mark, visiting: visiting) else { return nil }
 				values.append("\(element.label): \(value)")
 			}
 			return "(\(values.joined(separator: ", ")))"
 		} else if type.hasPrefix("[") {
 			return Self.isDictionaryLiteralType(type) ? "[:]" : "[]"
 		} else if let (name, arguments) = GraphFuzzerMirrorTypes.generic(type) {
-			return genericExpression(ofType: type, name: name, arguments: arguments, isMarked: isMarked, visiting: visiting)
+			return genericExpression(ofType: type, name: name, arguments: arguments, mark: mark, visiting: visiting)
 		} else if let standardValue = Self.standardValues[type] {
 			return standardValue
 		} else {
-			return namedTypeExpression(ofType: type, isMarked: isMarked, visiting: visiting)
+			return namedTypeExpression(ofType: type, mark: mark, visiting: visiting)
 		}
 	}
 
 	/// A wrapper is built without its generic arguments, which every place a sample is written in gives it: an expression
 	/// cannot spell a generic argument that is a function type with attributes.
-	private func genericExpression(ofType type: String, name: String, arguments: [String], isMarked: Bool, visiting: Set<String>) -> String? {
+	private func genericExpression(ofType type: String, name: String, arguments: [String], mark: Mark, visiting: Set<String>) -> String? {
 		let built: String
 		switch name {
 		case "Array", "Set", "Swift.Array", "Swift.Set":
@@ -215,9 +242,9 @@ struct GraphFuzzerSampleValues {
 			built = "\(name) { \(takesForwardedProperties ? "_ in " : "")differentialValueUnreachableSample() }"
 		case "LazilyInstantiated", "SendableLazilyInstantiated":
 			guard arguments.count == 1 else { return nil }
-			if isMarked {
+			if mark != .none {
 				// Generated code reads the instance of a forwarded one for a receiver of the instance.
-				guard let instance = expression(ofType: arguments[0], isMarked: true, visiting: visiting) else { return nil }
+				guard let instance = expression(ofType: arguments[0], mark: mark, visiting: visiting) else { return nil }
 				built = "\(name) { \(instance) }"
 			} else {
 				built = "\(name) { differentialValueUnreachableSample() }"
@@ -226,16 +253,16 @@ struct GraphFuzzerSampleValues {
 			guard plainTypeNames.contains(Self.lastComponent(of: name)) else { return nil }
 			return "\(type)()"
 		}
-		return isMarked ? "differentialValueSample(\(built))" : built
+		return mark.applied(to: built)
 	}
 
-	private func namedTypeExpression(ofType type: String, isMarked: Bool, visiting: Set<String>) -> String? {
+	private func namedTypeExpression(ofType type: String, mark: Mark, visiting: Set<String>) -> String? {
 		let built: String
 		if let declaration = model.types[type], constructibleTypeNames.contains(type) {
 			guard !visiting.contains(type) else { return nil }
 			var arguments = [String]()
 			for dependency in declaration.dependencies {
-				guard let value = expression(ofType: dependency.property.type, isMarked: false, visiting: visiting.union([type])) else { return nil }
+				guard let value = expression(ofType: dependency.property.type, mark: .none, visiting: visiting.union([type])) else { return nil }
 				arguments.append("\(dependency.property.label): \(value)")
 			}
 			built = declaration.isExtension
@@ -243,9 +270,9 @@ struct GraphFuzzerSampleValues {
 				: "\(type)(\(arguments.joined(separator: ", ")))"
 		} else if let scopeTypeName = model.scopeTypeName(of: type), scopeTypeName != type {
 			// A protocol a type of the graph fulfills, which an instance of that type is.
-			return expression(ofType: scopeTypeName, isMarked: isMarked, visiting: visiting)
+			return expression(ofType: scopeTypeName, mark: mark, visiting: visiting)
 		} else if let erasedType = erasedTypeByErasingTypeName[type] {
-			guard let erasedValue = expression(ofType: erasedType, isMarked: false, visiting: visiting) else { return nil }
+			guard let erasedValue = expression(ofType: erasedType, mark: .none, visiting: visiting) else { return nil }
 			built = "\(type)(\(erasedValue))"
 		} else if plainTypeNames.contains(Self.lastComponent(of: type)) {
 			// A helper struct is described by what it holds, which is nothing.
@@ -254,7 +281,7 @@ struct GraphFuzzerSampleValues {
 		} else {
 			return nil
 		}
-		return isMarked ? "differentialValueSample(\(built))" : built
+		return mark.applied(to: built)
 	}
 
 	/// The fixed value of each standard type a fixture spells.
@@ -270,6 +297,12 @@ struct GraphFuzzerSampleValues {
 		"UUID": "Foundation.UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))",
 		"Foundation.UUID": "Foundation.UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))",
 	]
+
+	/// `type` without the parentheses an optional function or existential type needs, `(() -> Void)?`, or as it is.
+	private static func removingParentheses(from type: String) -> String {
+		guard let group = balancedGroup(at: Substring(type)), group.end == type.endIndex, GraphFuzzerMirrorTypes.tupleElements(of: type).isEmpty, group.inner != "" else { return type }
+		return String(group.inner)
+	}
 
 	private static func lastComponent(of type: String) -> String {
 		String(type.split(separator: ".").last ?? Substring(type))
@@ -369,5 +402,36 @@ struct GraphFuzzerSampleValues {
 	/// can name a declaration with `modifier`.
 	private static func isVisibleToTheProbes(_ modifier: String) -> Bool {
 		modifier == "" || modifier == "public" || modifier == "internal" || modifier == "open"
+	}
+}
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension GraphFuzzerFixture {
+	/// A probe calling each generated mock that takes values its tree receives only if available, with a sample of every
+	/// such value it can be handed and of each parameter it requires, each sample named by its parameter, so that an
+	/// override that reaches no receiver, or a receiver handed the required value in its place, differs. A probe's name
+	/// lists what it hands, so two releases' probes are compared where both mocks take the same.
+	func optionalOverrideProbes(generatedFiles: [String: String]) -> [DifferentialValueProbe] {
+		let samples = GraphFuzzerSampleValues(fixture: self, model: GraphFuzzerMockMirrorModel(fixture: self))
+		let mockFileSuffix = "+SafeDIMock.swift"
+		return generatedFiles.sorted { $0.key < $1.key }.filter { $0.key.hasSuffix(mockFileSuffix) }.compactMap { fileName, contents in
+			let optionalValues = GraphFuzzerMockOverrides.overrideFields(contents).filter(GraphFuzzerMockOverrides.isOnlyIfAvailableOverride).compactMap { field in
+				samples.expression(ofType: field.type, named: field.label).flatMap { $0 == "nil" ? nil : (label: field.label, sample: $0) }
+			}
+			let requiredParameters = GraphFuzzerMockOverrides.requiredParameters(contents)
+			let requiredValues = requiredParameters.compactMap { parameter -> (label: String, sample: String)? in
+				// An argument of an autoclosure is the value the closure returns.
+				let argumentType = parameter.type.contains("@autoclosure") ? GraphFuzzerSampleValues.functionSignature(of: parameter.type)?.returnType : parameter.type
+				return argumentType.flatMap { samples.expression(ofType: $0, named: parameter.label) }.map { (label: parameter.label, sample: $0) }
+			}
+			guard !optionalValues.isEmpty, requiredValues.count == requiredParameters.count else { return nil }
+			let mockedType = String(fileName.dropLast(mockFileSuffix.count))
+			let overrides = "safeDIOverrides: .init(\(optionalValues.map { "\($0.label): \($0.sample)" }.joined(separator: ", ")))"
+			return DifferentialValueProbe(
+				name: "\(mockedType).mock(\((requiredValues.map { "\($0.label):" } + ["safeDIOverrides:"] + optionalValues.map { "\($0.label):" }).joined(separator: " ")))",
+				expression: "\(mockedType).mock(\((requiredValues.map { "\($0.label): \($0.sample)" } + [overrides]).joined(separator: ", ")))",
+				knownRightExpression: nil,
+			)
+		}
 	}
 }

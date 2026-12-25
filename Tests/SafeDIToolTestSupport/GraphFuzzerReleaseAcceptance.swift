@@ -164,7 +164,9 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 	/// The probes of `fixture`'s generated files, a graph of the corpus.
 	func probes(of fixture: GraphFuzzerFixture, generatedFiles: [String: String]) throws -> [DifferentialValueProbe] {
 		switch self {
-		case .base, .baseLarge, .seam, .publicMock:
+		case .base, .baseLarge:
+			fixture.differentialValueProbes(generatedFiles: generatedFiles) + fixture.optionalOverrideProbes(generatedFiles: generatedFiles)
+		case .seam, .publicMock:
 			fixture.differentialValueProbes(generatedFiles: generatedFiles)
 		case .loopMatrix:
 			try GraphFuzzerLoopMatrix.source(forSeed: fixture.seed).probes(generatedFiles: generatedFiles, seed: fixture.seed)

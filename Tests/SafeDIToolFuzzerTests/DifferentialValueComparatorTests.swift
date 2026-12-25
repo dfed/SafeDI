@@ -3381,9 +3381,71 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func optionalOverrideProbes_handEachMockItsRequiredAndItsOptionalValues_whenItTakesAnOptionalValue() async throws {
+		let generatedFiles = try await GraphFuzzerOracle.toolRuns(of: Self.requiredValueBesideOptionalOverrideFixture, renamings: []).generatedFiles
+
+		// The row’s mock takes no optional value, and the lamp’s requires one the harness has no sample of.
+		#expect(Self.requiredValueBesideOptionalOverrideFixture.optionalOverrideProbes(generatedFiles: generatedFiles) == [
+			DifferentialValueProbe(
+				name: "S7_Screen.mock(token_S7_Token: safeDIOverrides: token:)",
+				expression: "S7_Screen.mock(token_S7_Token: differentialValueSample(S7_Token(), named: \"token_S7_Token\"), safeDIOverrides: .init(token: differentialValueSample(S7_Token(), named: \"token\")))",
+			),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func optionalOverrideProbes_reportOverrideThatReachesNoReceiver_whenMockHandsTheRequiredValueInItsPlace() async throws {
+		let fixture = Self.requiredValueBesideOptionalOverrideFixture
+		let mockFileName = "S7_Screen+SafeDIMock.swift"
+		let knownRight = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: []).generatedFiles
+		let mockFile = try #require(knownRight[mockFileName])
+		let readsOverride = "S7_Screen(token: token,"
+		try #require(mockFile.contains(readsOverride), "\(mockFile)")
+		var feature = knownRight
+		feature[mockFileName] = mockFile.replacingOccurrences(of: readsOverride, with: "S7_Screen(token: token_S7_Token,")
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixture: fixture, generatedFiles: feature),
+			knownRight: DifferentialValuePath(fixture: fixture, generatedFiles: knownRight),
+			probes: fixture.optionalOverrideProbes(generatedFiles: knownRight),
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparison).differences.map(\.description) == [
+			"""
+			probe `S7_Screen.mock(token_S7_Token: safeDIOverrides: token:)` at <1> S7_Screen > token:
+			  feature:     token: <2> S7_Token (sample token_S7_Token)
+			  known right: token: <2> S7_Token (sample token)
+			""",
+			"""
+			probe `S7_Screen.mock(token_S7_Token: safeDIOverrides: token:)` at <1> S7_Screen > store > token:
+			  feature:     token: <2> S7_Token (seen, first at <1> S7_Screen > token)
+			  known right: token: <4> S7_Token (sample token_S7_Token)
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private static let compilesGeneratedCode: Comment = "The comparator compiles and runs generated code, which SAFEDI_SKIP_COMPILE_CHECK skips"
+
+	/// A mock that takes `token`, which the screen receives only if available, and requires `token_S7_Token`, which it can’t
+	/// build for the store, beside one without optional values and one that requires a value the harness has no sample of.
+	private static let requiredValueBesideOptionalOverrideFixture = GraphFuzzerFixture(seed: 7, swiftFileContent: [
+		"@Instantiable(generateMock: true)\npublic final class S7_Screen: Instantiable {\n\tpublic init(token: S7_Token?, store: S7_Store, row: S7_Row) {\n\t\tself.token = token\n\t\tself.store = store\n\t\tself.row = row\n\t}\n\n\t@Received(onlyIfAvailable: true) let token: S7_Token?\n\t@Instantiated let store: S7_Store\n\t@Instantiated let row: S7_Row\n}\n",
+		"@Instantiable\npublic final class S7_Store: Instantiable {\n\tpublic init(token: S7_Token) {\n\t\tself.token = token\n\t}\n\n\t@Instantiated let token: S7_Token\n}\n\npublic final class S7_Token {\n\tpublic init() {}\n}\n\npublic protocol S7_Bulb {}\n",
+		"@Instantiable(generateMock: true)\npublic final class S7_Row: Instantiable {\n\tpublic init() {}\n}\n",
+		"@Instantiable(generateMock: true)\npublic final class S7_Lamp: Instantiable {\n\tpublic init(bulb: any S7_Bulb, token: S7_Token?) {\n\t\tself.bulb = bulb\n\t\tself.token = token\n\t}\n\n\t@Received let bulb: any S7_Bulb\n\t@Received(onlyIfAvailable: true) let token: S7_Token?\n}\n",
+	])
 
 	/// Two types whose instantiators build one another, each call a new instance.
 	private static let cycleFixture = """
