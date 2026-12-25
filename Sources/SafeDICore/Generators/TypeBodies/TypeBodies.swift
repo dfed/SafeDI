@@ -74,7 +74,7 @@ struct TypeBodies: Sendable {
 			try bind(next.body, as: next.declaration, in: declarations, closuresOfTakenValues: closuresOfTakenValues, buildersOfFillPlaces: buildersOfFillPlaces, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		readLevelsThroughWidestCalls(in: declarations)
-		settleReads(handsOverridesInLoops: declarations.forMockGeneration)
+		settleReads(forMockGeneration: declarations.forMockGeneration)
 	}
 
 	/// Hands a level whose places all hold `nil` where nothing hands a library's own root the level of places built only if
@@ -610,7 +610,7 @@ struct TypeBodies: Sendable {
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, isBuiltInFill: body.isBuiltInFill, library: self.library(body.library, handing: child.declaration), pending: &pending)
 				var item = TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop)
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
-				item.isNeverNil = bindsForOthers && body.library != nil && labeled == nil
+				item.isNeverNil = bindsForTypesBeneath && body.library != nil && labeled == nil
 				body.items.append(item)
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
@@ -1351,18 +1351,19 @@ struct TypeBodies: Sendable {
 	// MARK: What a body reads from above
 
 	/// Whether `read` is of a value that the body's type instantiates and nothing in the module builds, so `mock()` takes it.
-	private func instantiatesUnbuilt(_ read: TypeBody.Read, in body: TypeBody) -> Bool {
-		!body.isRoot && body.library == nil && read.isRequired && body.scope.instantiable.dependencies[Int(read.dependency)].isInstantiated
+	/// No other code than a mock's takes one.
+	private func instantiatesUnbuilt(_ read: TypeBody.Read, in body: TypeBody, forMockGeneration: Bool) -> Bool {
+		forMockGeneration && !body.isRoot && read.isRequired && body.scope.instantiable.dependencies[Int(read.dependency)].isInstantiated
 	}
 
 	/// Answers each read and each row, and finds each body's rows: what it reads itself or
 	/// hands a body it calls, and binds nowhere. A row is added once, turns required and gains each kind of reader once, and
 	/// takes a more explicit spelling as often as its value has one, and each time asks every call of its body once.
 	///
-	/// - Parameter handsOverridesInLoops: Whether a type that needs a label from above in one form still hands what a mock's
-	///   override gives in another to the type it calls to go on around a loop, so that the override reaches its reader in
-	///   every round.
-	private mutating func settleReads(handsOverridesInLoops: Bool) {
+	/// - Parameter forMockGeneration: Whether the bodies are of mocks. There a type that needs a label from above in one form
+	///   still hands what a mock's override gives in another to the type it calls to go on around a loop, so that the override
+	///   reaches its reader in every round.
+	private mutating func settleReads(forMockGeneration: Bool) {
 		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count)
 		var changedRows = [(body: Int, row: Int32)]()
 		// Rows of lazy wrappers, handed on once every row of a value is known (`besideInstance(_:ofBody:)`).
@@ -1378,7 +1379,7 @@ struct TypeBodies: Sendable {
 			}
 			bodies[index].ownNames = Set((bodies[index].items.map(\.property) + bodies[index].forwarded).map(bodies[index].name(of:)))
 			let dependencies = bodies[index].scope.instantiable.dependencies
-			for (position, read) in bodies[index].reads.enumerated() where instantiatesUnbuilt(read, in: bodies[index]) {
+			for (position, read) in bodies[index].reads.enumerated() where instantiatesUnbuilt(read, in: bodies[index], forMockGeneration: forMockGeneration) {
 				unsettled[index].readsOfTakenValues[dependencies[Int(read.dependency)].property.label] = position
 			}
 			for (call, called) in bodies[index].calls.enumerated() {
@@ -1526,7 +1527,7 @@ struct TypeBodies: Sendable {
 		/// Answers the read `read` of the body `index`.
 		func answer(read: Int, in index: Int) {
 			let made = bodies[index].reads[read]
-			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided || instantiatesUnbuilt(made, in: bodies[index]) ? .declaring : [.receiving, .receivingOutsideFills], spelledAs: made.spelling, in: index)
+			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided || instantiatesUnbuilt(made, in: bodies[index], forMockGeneration: forMockGeneration) ? .declaring : [.receiving, .receivingOutsideFills], spelledAs: made.spelling, in: index)
 			bodies[index].reads[read].answer = answer
 			bodies[index].reads[read].form = form
 		}
@@ -1670,7 +1671,7 @@ struct TypeBodies: Sendable {
 			}
 		}
 		handChangedRows()
-		if handsOverridesInLoops {
+		if forMockGeneration {
 			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
 			let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { body in
 				GenerationWork.record(1 + body.calls.count, by: .answeringReadsFromAbove)

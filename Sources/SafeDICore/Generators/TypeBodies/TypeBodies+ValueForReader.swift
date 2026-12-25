@@ -93,8 +93,9 @@ extension TypeBodies {
 		guard !value.isGivenOnlyByOverride else {
 			return body.isRoot ? bindings.filter { origin(of: $0, in: body).isOverride } : []
 		}
-		// A library's own root binds a label once too, and a closure of a value apart from what the closure gives.
-		guard body.isRoot, body.library == nil, bindings.count > 1 else { return bindings }
+		// A library's own root binds a label once too, and a closure of a value apart from what the closure gives. Its values
+		// are all its type's own, so only what a memo gives needs to be kept from the ranks.
+		guard body.isRoot, body.labelsOfMemos.isEmpty, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.
 		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
 			(bodies[Int(built)].isSendable, true)
