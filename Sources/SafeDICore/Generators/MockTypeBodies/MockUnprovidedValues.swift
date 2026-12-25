@@ -44,11 +44,11 @@
 struct MockUnprovidedValues: Sendable {
 	init(of module: TypeBodies, sendableConfigurationTypeNames: Set<String>) {
 		guard module.bodies.contains(where: \.declaresUnprovidedValue) else { return }
-		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
+		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.reduce($1.calls.count) { $0 + $1.answers.count } }, by: .findingHomesOfMockTypes)
 		let callers = MockTypeHomes.callers(in: module)
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		for body in module.bodies where body.isSendable && body.declaresUnprovidedValue {
+		for (index, body) in module.bodies.enumerated() where body.isSendable && body.declaresUnprovidedValue {
 			let spotsHandedOn = Set(body.calls.flatMap(\.answers).compactMap { answer in
 				if case let .item(spot) = answer {
 					spot
@@ -56,22 +56,50 @@ struct MockUnprovidedValues: Sendable {
 					nil
 				}
 			})
-			valuesHandedOn.formUnion(body.reads.lazy.filter { $0.isUnprovided && spotsHandedOn.contains($0.spot) }.map(\.value))
+			for read in body.reads where read.isUnprovided && spotsHandedOn.contains(read.spot) {
+				if case let .row(row) = read.answer {
+					rowsHandedOn.insert(RowOfBody(body: index, row: Int(row)))
+				}
+			}
 		}
+		addCallers(ofRowsHandedOnIn: module)
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
 	}
 
 	private var rootsBuildingActorBesideField = Set<Int>()
-	/// The values that a type built in a `@Sendable` function declares and hands on to one it builds.
-	private var valuesHandedOn = Set<Int32>()
+	/// The rows that a type built in a `@Sendable` function declares and hands on to one it builds, and those that lead to
+	/// them.
+	private var rowsHandedOn = Set<RowOfBody>()
 
-	/// The values that every `@Sendable` function of the mock whose root is `root` gets the override of. Where the mocked type
-	/// is forwarded a value of the same label and type, 2.4.6 hands the override to the types that read it beneath the type
-	/// that declares it, and that type gets it here for them.
-	func handed(besideForwardedValuesOf root: TypeBody, in module: TypeBodies) -> Set<Int32> {
-		guard !root.overridesAlone.isEmpty else { return [] }
-		let forwarded = Set(root.overridesAlone.keys.map { root.forwarded[$0].asUnwrappedProperty })
-		return valuesHandedOn.filter { forwarded.contains(module.values[Int($0)].property) }
+	/// Adds to `rowsHandedOn` each row that hands one of them on. The work grows with what the bodies' calls hand, in a module
+	/// that has such a row.
+	private mutating func addCallers(ofRowsHandedOnIn module: TypeBodies) {
+		guard !rowsHandedOn.isEmpty else { return }
+		var steps = 0
+		var callersByRow = [RowOfBody: [RowOfBody]]()
+		for (index, body) in module.bodies.enumerated() {
+			for call in body.calls {
+				steps += call.answers.count
+				for case let (row, .row(above)) in call.answers.enumerated() {
+					callersByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(RowOfBody(body: index, row: Int(above)))
+				}
+			}
+		}
+		var pending = Array(rowsHandedOn)
+		while let row = pending.popLast() {
+			steps += 1
+			pending += callersByRow[row, default: []].filter { rowsHandedOn.insert($0).inserted }
+		}
+		GenerationWork.record(steps, by: .findingHomesOfMockTypes)
+	}
+
+	/// The values that a `@Sendable` function of the mock whose root is `root` gets the override of, whatever the other
+	/// conditions. Where the mocked type is forwarded a value of the same label and type, 2.4.6 hands the override to the
+	/// types that read it beneath the type that declares it, and that type gets it here for them. The work grows with the
+	/// root's own overrides.
+	func handed(besideForwardedValuesOf root: TypeBody) -> UnprovidedValuesHanded {
+		guard !root.overridesAlone.isEmpty else { return .init() }
+		return UnprovidedValuesHanded(rows: rowsHandedOn, forwarded: Set(root.overridesAlone.keys.map { root.forwarded[$0].asUnwrappedProperty }))
 	}
 
 	/// A type, built as one property.

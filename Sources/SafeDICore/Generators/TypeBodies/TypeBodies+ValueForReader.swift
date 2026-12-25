@@ -393,45 +393,6 @@ extension TypeBodies {
 		}
 	}
 
-	/// Whether `body`, where it reads `value` from above, would be a `@Sendable` function that captures a wrapper that isn’t
-	/// `Sendable`.
-	private func isCapturedNonSendableWrapper(_ value: TypeBody.ReadValue, readBy body: TypeBody) -> Bool {
-		body.isSendable && value.property.propertyType.isNonSendableWrapper
-	}
-
-	/// Whether `answer` is a row of `body` that only an override of a mock gives.
-	private func isGivenOnlyByOverride(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
-		if case let .row(above) = answer {
-			values[Int(body.rows[Int(above)].value)].isGivenOnlyByOverride
-		} else {
-			false
-		}
-	}
-}
-
-/// A row of a body, by the body's index and the row's.
-struct RowOfBody: Hashable {
-	let body: Int
-	let row: Int
-}
-
-extension Dependency {
-	/// Whether `value`, which a mock binds under the dependency’s label, is the dependency. What a type receives or
-	/// instantiates only if available declares no value: the mock offers an override for it, and a value of its unwrapped
-	/// type is one that a type beneath requires.
-	func declares(_ value: Property) -> Bool {
-		let isOnlyIfAvailable = switch source {
-		case .received(onlyIfAvailable: true): true
-		case .received(onlyIfAvailable: false), .aliased, .forwarded, .instantiated: isInstantiatedOnlyIfAvailable
-	/// What a `Sendable` builder captures (`rowsCapturedByBuilders`), a loop hands on only where it is entered again
-	/// (`loopsEnteredAgain(among:)`): only where a `Sendable` builder in the loop captures the value does this apply, since
-	/// SafeDI doesn’t know whether the value’s type is `Sendable`.
-	///
-		}
-		return property == value || !isOnlyIfAvailable && property.asUnwrappedProperty == value.asUnwrappedProperty
-	}
-}
-			let isBuiltBySendableBuilder = body.items[Int(called.spot)].property.propertyType.isSendable
 	/// Whether `body`, which is no mock's root, hands `row` of the body that `called` calls only from an override, because what
 	/// that body needs hides the label from its type.
 	func isLeftToOverride(_ called: TypeBody.Call, row: Int, isHiddenByCalledBody: Bool, by body: TypeBody) -> Bool {
@@ -498,3 +459,50 @@ extension Dependency {
 		let type: ObjectIdentifier
 	}
 
+	/// Whether `body`, where it reads `value` from above, would be a `@Sendable` function that captures a wrapper that isn’t
+	/// `Sendable`.
+	private func isCapturedNonSendableWrapper(_ value: TypeBody.ReadValue, readBy body: TypeBody) -> Bool {
+		body.isSendable && value.property.propertyType.isNonSendableWrapper
+	}
+
+	/// Whether `answer` is a row of `body` that only an override of a mock gives.
+	private func isGivenOnlyByOverride(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
+		if case let .row(above) = answer {
+			values[Int(body.rows[Int(above)].value)].isGivenOnlyByOverride
+		} else {
+			false
+		}
+	}
+}
+
+/// The values that a type built in a `@Sendable` function declares and nothing provides, which a mock hands it for the types
+/// beneath it.
+struct UnprovidedValuesHanded: Sendable {
+	/// The rows of the module's bodies that lead to such a type.
+	var rows = Set<RowOfBody>()
+	/// The values that the mock's own type is forwarded.
+	var forwarded = Set<Property>()
+
+	func contains(_ value: Property, atRow row: Int, ofBody body: Int) -> Bool {
+		forwarded.contains(value) && rows.contains(RowOfBody(body: body, row: row))
+	}
+}
+
+/// A row of a body, by the body's index and the row's.
+struct RowOfBody: Hashable, Sendable {
+	let body: Int
+	let row: Int
+}
+
+extension Dependency {
+	/// Whether `value`, which a mock binds under the dependency’s label, is the dependency. What a type receives or
+	/// instantiates only if available declares no value: the mock offers an override for it, and a value of its unwrapped
+	/// type is one that a type beneath requires.
+	func declares(_ value: Property) -> Bool {
+		let isOnlyIfAvailable = switch source {
+		case .received(onlyIfAvailable: true): true
+		case .received(onlyIfAvailable: false), .aliased, .forwarded, .instantiated: isInstantiatedOnlyIfAvailable
+		}
+		return property == value || !isOnlyIfAvailable && property.asUnwrappedProperty == value.asUnwrappedProperty
+	}
+}
