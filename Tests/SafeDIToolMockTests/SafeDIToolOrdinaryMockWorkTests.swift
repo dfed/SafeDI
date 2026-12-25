@@ -166,6 +166,22 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each type a hub builds builds the hub again, so the hub is built by as many properties as it builds types itself.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksConfigurationFieldsInWorkThatGrowsWithTheTypes_whenEachTypeOfHubBuildsHubAgain() async throws {
+		var steps = [Int]()
+		for sideCount in [10, 20, 40] {
+			let types = [
+				Self.type("Root", ["@Instantiated hubBuilder: Instantiator<Hub>"], hasMock: true),
+				Self.type("Hub", (0..<sideCount).map { "@Instantiated side\($0)Builder: Instantiator<Side\($0)>" }),
+			] + (0..<sideCount).map { Self.type("Side\($0)", ["@Instantiated hubBuilder: Instantiator<Hub>"]) }
+			try await steps.append(cost(ofFiles: ["Hub.swift": Self.file(types)]).work[.askingConfigurationFieldArgument, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// The mocked type forwards more optional values, and a type beneath renames each only if available, so the mock offers an
 	/// override in front of each.
 	@Test

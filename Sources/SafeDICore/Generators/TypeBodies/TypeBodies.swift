@@ -324,6 +324,16 @@ struct TypeBodies: Sendable {
 	/// (`positionsAsFirstReached(in:)`), by the declaration.
 	private var positionsAsFirstReached = [Int]()
 
+	private struct MockConstructionKey: Hashable {
+		/// The type's record, which the module's declarations hold while the bodies are made.
+		let record: ObjectIdentifier
+		let construction: TypeFactsConstruction
+	}
+
+	/// How a mock builds each type, but for the type a property asks for: made at the first call of a type and asked by key
+	/// alone, so a type's arguments and children are read once, however many properties build it.
+	private var mockConstructions = [MockConstructionKey: TypeBody.MockConstruction]()
+
 	private var indexByKey = [Key: Int32]()
 	private struct Spelling: Hashable {
 		let value: Int32
@@ -362,7 +372,7 @@ struct TypeBodies: Sendable {
 
 	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), library: TypeDescription? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
 		let scope = declarations.graph.nodes[declaration].scope
-		let mockConstruction = declarations.forMockGeneration && !isRoot ? Self.mockConstruction(of: declaration, in: declarations) : TypeBody.MockConstruction()
+		let mockConstruction = declarations.forMockGeneration && !isRoot ? mockConstruction(of: declaration, in: declarations) : TypeBody.MockConstruction()
 		let key = Key.type(ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, form: MockForm(mockConstruction), library: library)
 		if let index = indexByKey[key] {
 			return Int(index)
@@ -406,15 +416,21 @@ struct TypeBodies: Sendable {
 
 	/// How a mock builds `declaration`, no root. A type is configured where it builds another type or its construction takes
 	/// a field of its configuration (`NodeRecords.isOverriddenByConfiguration(_:in:)`).
-	private static func mockConstruction(of declaration: Int, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
+	private mutating func mockConstruction(of declaration: Int, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
 		let node = declarations.graph.nodes[declaration]
 		let construction = TypeFactsGraph.construction(of: node, forMockGeneration: true)
+		let key = MockConstructionKey(record: ObjectIdentifier(node.scope.identity), construction: construction)
 		var mockConstruction = TypeBody.MockConstruction()
-		mockConstruction.usesHandWrittenMock = construction == .handWrittenMock
-		mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
-		mockConstruction.hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
-			let child = declarations.graph.nodes[Int(child)]
-			return child.key.leaf == .none && !child.scope.isUnavailableDependency
+		if let found = mockConstructions[key] {
+			mockConstruction = found
+		} else {
+			mockConstruction.usesHandWrittenMock = construction == .handWrittenMock
+			mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
+			mockConstruction.hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
+				let child = declarations.graph.nodes[Int(child)]
+				return child.key.leaf == .none && !child.scope.isUnavailableDependency
+			}
+			mockConstructions[key] = mockConstruction
 		}
 		if !mockConstruction.hasConfiguration, let type = node.property?.typeDescription.asInstantiatedTypeSpelledAsDeclared, type != node.scope.instantiable.concreteInstantiable {
 			mockConstruction.builtAs = type
