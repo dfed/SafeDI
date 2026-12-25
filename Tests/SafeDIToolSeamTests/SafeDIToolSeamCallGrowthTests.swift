@@ -186,6 +186,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			try await names.append(generatedNames(of: modules))
 			try await work.append(countedWork(of: modules)[.declaringLevelsOfHoleTypes, default: 0])
 		}
+		#expect(work[0] > 0)
 		for counts in [names, work] {
 			#expect(counts[1].isAtMost(2, times: counts[0]))
 			#expect(counts[3].isAtMost(2, times: counts[2]))
