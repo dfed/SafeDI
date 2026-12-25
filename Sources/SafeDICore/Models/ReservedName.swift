@@ -306,6 +306,9 @@ public enum ReservedName: Hashable, Sendable {
 		}
 	}
 
+	/// What a function of a library type's own tree takes the level that holds the places beneath its type as.
+	static let levelParameterName = "up"
+
 	/// The name of the parameter through which the function that forms a level of a library another library calls takes what
 	/// the level's places hold, a closure of the function's caller.
 	static let levelPlaceBuilderParameterName = "\(builderFunctionNamePrefix)placeBuilder"

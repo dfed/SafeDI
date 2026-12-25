@@ -22,10 +22,6 @@
 /// reason, so that a reason with no case does not compile. Counted by `TreeFallbackObservation`, which only a test sets.
 /// The counter, its cases and this type expire when the tree is deleted; a kind whose count reaches 0 gets a fatal mode.
 enum TreeFallback: Hashable, Sendable {
-	/// A production root built and generated from its tree, with what forced it.
-	case productionRootTree(TreeForcer)
-	/// A root of a module with seams, built from its tree in the seam world, with what forced it.
-	case seamWorldRootTree(TreeForcer)
 	/// A seam's own root built as a tree, and why.
 	case seamOwnRootTree(SeamOwnRootTreeReason)
 	/// A cycle variant's body built as a tree inside a root its node records lay out.
@@ -48,10 +44,6 @@ enum TreeFallback: Hashable, Sendable {
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
 		switch self {
-		case .productionRootTree:
-			"production root tree"
-		case .seamWorldRootTree:
-			"seam-world root tree"
 		case .seamOwnRootTree:
 			"seam own root tree"
 		case .cycleVariantTreeView:
@@ -79,8 +71,6 @@ enum TreeFallback: Hashable, Sendable {
 	/// The reason within the kind, which a baseline counts by.
 	var reason: String {
 		switch self {
-		case let .productionRootTree(forcer), let .seamWorldRootTree(forcer):
-			forcer.description
 		case let .seamOwnRootTree(reason):
 			reason.description
 		case .cycleVariantTreeView, .mockCallsNeedTree, .drawnGraphTree:
@@ -97,10 +87,8 @@ enum TreeFallback: Hashable, Sendable {
 	}
 }
 
-/// Why a seam's own root is built as a tree (`TreeFallback.seamOwnRootTree`): by its signature's pass, or for its code
-/// where node records do not lay its initializers out. An `Error` only so that a layout's outcome is a `Result`
-/// (`DependencyTreeGenerator.ownSeamRootLayout`): nothing throws it.
-enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
+/// Why a seam's own root is built as a tree (`TreeFallback.seamOwnRootTree`): by its signature's pass.
+enum SeamOwnRootTreeReason: Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it: the tree holds what its facts do not read
 	/// (`DependencyTreeGenerator.treeReadFromFacts(of:declaredTypeNames:)`), a test reads every signature from its tree, or
 	/// a test observes the places of a seam whose own sites the facts read.
@@ -111,12 +99,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
 	/// (`SeamSiteWalk.callsPassingUpPlaces`).
 	case passedUpPlacesNotReadFromFacts
-	/// Built for its code where something reads every tree.
-	case readersOfEveryTree([TreeForcer])
-	/// Built for its code where its node records refuse its world.
-	case recordsRefused(NodeRecordRefusal)
-	/// Built for its code where its node records accept its world but leave a statement of its body out.
-	case notLaidOut
 
 	var description: String {
 		switch self {
@@ -126,12 +108,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"own sites not read from facts"
 		case .passedUpPlacesNotReadFromFacts:
 			"passed-up places not read from facts"
-		case let .readersOfEveryTree(forcers):
-			forcers.map(\.description).joined(separator: ", ")
-		case let .recordsRefused(refusal):
-			refusal.rawValue
-		case .notLaidOut:
-			"not laid out"
 		}
 	}
 }

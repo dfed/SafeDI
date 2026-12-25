@@ -52,9 +52,9 @@ extension NodeRecords {
 		}
 
 		/// The layout of the world whose bodies hold `entries`.
-		static func layout(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld) -> Layout {
+		static func layout(entries: [[BodyEntry]], arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld) -> Layout {
 			var isOtherShape = false
-			let shared = VariantSharedAcrossFamilies(entries: entries, isInSeamTree: isInSeamTree, arrivals: arrivals(), in: world, isOtherShape: &isOtherShape)
+			let shared = VariantSharedAcrossFamilies(entries: entries, arrivals: arrivals(), in: world, isOtherShape: &isOtherShape)
 			return if let shared {
 				.shared(shared)
 			} else if isOtherShape {
@@ -67,9 +67,9 @@ extension NodeRecords {
 		/// The shared variant of the world whose bodies hold `entries`, or `nil` where no variant a call closes a cycle on
 		/// has its place held both in a `@Sendable` function and outside every one.
 		/// - Parameter isOtherShape: Set where one has, in a shape other than the one this lays out: one such variant,
-		///   outside a seam's tree, whose function takes no cycle parameter, held by places the root builds itself of its
+		///   whose function takes no cycle parameter, held by places the root builds itself of its
 		///   concrete type, one of them built in a `@Sendable` function whose body is the variant's own.
-		private init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld, isOtherShape: inout Bool) {
+		private init?(entries: [[BodyEntry]], arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld, isOtherShape: inout Bool) {
 			var closedOn = Set<VariantID>()
 			for case let .closer(closingOn: callee, building: _) in entries.joined() {
 				closedOn.insert(callee)
@@ -107,8 +107,7 @@ extension NodeRecords {
 					entry
 				}
 			}
-			guard !isInSeamTree,
-			      sharedVariants.count == 1,
+			guard sharedVariants.count == 1,
 			      bodiesAgree,
 			      // A world that holds no cycle takes no parameter (`cycleFacts`).
 			      world.cycleFacts.map({ world.parameters(of: sharedVariant, arrivals: arrivals(), in: $0).isEmpty }) != false,

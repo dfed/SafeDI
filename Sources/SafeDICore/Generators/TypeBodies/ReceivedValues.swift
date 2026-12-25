@@ -199,7 +199,7 @@ struct ReceivedValues {
 			!value.acceptsOptional || body.items[Int(item)].property.typeDescription.isOptional
 		case let .forwarded(position):
 			!value.acceptsOptional || body.forwarded[Int(position)].typeDescription.isOptional
-		case .nothing, .notBoundYet, .row, .field, .handed:
+		case .nothing, .notBoundYet, .row, .field, .handed, .level:
 			// Of these a query meets only a row and a read that finds nothing, as `value(of:in:)` says of the others.
 			false
 		}
@@ -215,7 +215,7 @@ struct ReceivedValues {
 			label = body.forwarded[Int(position)].label
 		case .nothing, .notBoundYet:
 			return .passedNil(.providerNotYetBuilt)
-		case .row, .field, .handed:
+		case .row, .field, .handed, .level:
 			// A query builds each library type in place (`DependencyTreeGenerator.receivedValueSupplies()`), so no body it reads
 			// is a level of a library, which alone holds a field or is handed values.
 			return nil
