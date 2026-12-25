@@ -42,7 +42,6 @@ enum WorldCaptureFold {
 		let declaringType: TypeDescription
 		var seamType: TypeDescription?
 		var fillSeamType: TypeDescription?
-		var fillIsPassedOn = false
 	}
 
 	/// A receive, which `captures(in:…)` reports once, whichever wrappers and `@Sendable` functions its chains capture
@@ -350,7 +349,7 @@ enum WorldCaptureFold {
 					// `Sendable` wrapper's, or the function a cycle marks `@Sendable` closes on it.
 					let builtOpens = property.propertyType.isSendable || closings.isMadeSendableByClosingCall(callee, beneath: stack)
 					let builtInside = builtOpens ? Builder(property: property, declaringType: hole.ownerType) : nil
-					let fillBuilder = fill.buildsInSendableFunction ? Builder(property: hole.property, declaringType: hole.ownerType, fillSeamType: hole.scopeSeamType, fillIsPassedOn: hole.enumPlace?.isBuiltBySendableBuilder != true) : nil
+					let fillBuilder = fill.buildsInSendableFunction ? Builder(property: hole.property, declaringType: hole.ownerType, fillSeamType: hole.scopeSeamType) : nil
 					let fieldLabels = Set(world.fields(ofFill: Int(fillIndexByEdge[fill.edge] ?? 0)).map { world.text(ofLabel: WorldLabelID($0.label)) })
 					return CallFunctions(outermost: fillBuilder ?? builtInside, builtInside: builtInside, hole: hole, holes: holes, fieldLabels: fieldLabels)
 				}
@@ -530,7 +529,6 @@ enum WorldCaptureFold {
 							sendableBuilderDeclaringType: builder.declaringType,
 							capturingSeamType: builder.seamType,
 							capturingFillSeamType: builder.fillSeamType,
-							capturingFillIsPassedOn: builder.fillIsPassedOn,
 							wrapperProperty: declaration.property,
 							wrapperDeclaringType: declaration.declaringType,
 							wrapperDeclarationLocation: declaration.declarationLocation,
@@ -613,7 +611,6 @@ enum WorldCaptureFold {
 							sendableBuilderDeclaringType: capturingBuilder.declaringType,
 							capturingSeamType: capturingBuilder.seamType,
 							capturingFillSeamType: capturingBuilder.fillSeamType,
-							capturingFillIsPassedOn: capturingBuilder.fillIsPassedOn,
 							wrapperProperty: wrapper.property,
 							wrapperDeclaringType: wrapper.declaringType,
 							wrapperDeclarationLocation: wrapper.declarationLocation,
@@ -1003,7 +1000,6 @@ extension ScopeGenerator.NonSendableWrapperCapture {
 			sendableBuilderDeclaringType: sendableBuilderDeclaringType,
 			capturingSeamType: capturingSeamType,
 			capturingFillSeamType: capturingFillSeamType,
-			capturingFillIsPassedOn: capturingFillIsPassedOn,
 			wrapperProperty: wrapperProperty,
 			wrapperDeclaringType: wrapperDeclaringType,
 			wrapperDeclarationLocation: wrapperDeclarationLocation,
