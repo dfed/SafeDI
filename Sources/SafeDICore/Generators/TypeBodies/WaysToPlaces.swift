@@ -157,7 +157,7 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
+		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: nil) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
