@@ -309,4 +309,5 @@ extension TypeFactsReceives {
 	/// where the mock's tree holds any loop, another where the type it builds is on a loop.
 	static func offersUnreadBesideLoop(ofLabelOf builder: Property, isOnLoop: Bool, mockReachesLoop: Bool) -> Bool {
 		builder.propertyType.isSendable ? mockReachesLoop : isOnLoop
-	}}
+	}
+}
