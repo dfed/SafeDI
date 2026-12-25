@@ -1169,7 +1169,7 @@ struct RootCode {
 	private func levelRead(_ use: Int32, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
 		let read = levelHeld(use, in: function)
-		return body.levelUses[Int(use)].made.map { source(ofMade: $0, of: read, in: body) } ?? read
+		return body.levelUses[Int(use)].made.map { source(ofMade: $0, of: read, opensLevelFromValues: !body.levelUses[Int(use)].fields.isEmpty, in: body) } ?? read
 	}
 
 	/// The level that the use `use` of a level by the body of `function` reads, of which the body may make another one.
@@ -1249,16 +1249,20 @@ struct RootCode {
 	}
 
 	/// The level `made`, which the function of `body` makes of `handed`, the level it is handed.
-	private func source(ofMade made: TypeBody.MadeLevel, of handed: String, in body: TypeBody) -> String {
+	/// - Parameter opensLevelFromValues: Whether `handed` opens that level with values of the body, which no closure may keep
+	/// alive as long as a type holds a builder: a closure captures the open level.
+	private func source(ofMade made: TypeBody.MadeLevel, of handed: String, opensLevelFromValues: Bool, in body: TypeBody) -> String {
 		let library = body.library.flatMap { module.libraries[$0] }
 		let isCarrier = ReservedName.seamCarrier(ofEnum: made.scopeEnum.type) != nil
 		let members = zip(made.scopeEnum.cases, made.members).map { enumCase, member in
-			let value = switch member {
-			case let .read(way): Self.source(readingAlong: way, from: handed)
-			case let .made(level): source(ofMade: level, of: handed, in: body)
-			}
 			let isLet = isCarrier && enumCase.isLetChildOfCarrier(inSendableEnum: made.scopeEnum.key.isSendable)
-			return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: made.scopeEnum, passedAs: library?.carrierValues)))\(value) }")
+			let capturesLevel = opensLevelFromValues && !isLet
+			let level = capturesLevel ? "level" : handed
+			let value = switch member {
+			case let .read(way): Self.source(readingAlong: way, from: level)
+			case let .made(made): source(ofMade: made, of: level, opensLevelFromValues: opensLevelFromValues && !capturesLevel, in: body)
+			}
+			return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: made.scopeEnum, passedAs: library?.carrierValues), capturing: capturesLevel ? ["level = \(handed)"] : []))\(value) }")
 		}
 		let type = library?.type(of: TypeBody.Level(keys: [made.scopeEnum.key])) ?? made.scopeEnum.type
 		return "\(type.asSource)(\(members.joined(separator: ", ")))"

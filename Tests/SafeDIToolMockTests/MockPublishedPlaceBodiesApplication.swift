@@ -484,4 +484,49 @@ extension MockLibraryTypesApplication {
 		printLamps(from: harbor.clerkBuilder.instantiate().tower.instance.pierBuilder.instantiate())
 		"""# },
 	)
+
+	/// A loop of plain builders whose mocked type builds an object that the loop's other type hands nobody, beside a place that
+	/// each round opens again.
+	static let publishedPlaceInLoopBesideValueOfFirstRound = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Lantern: AnyObject {}
+
+			public protocol Harbor {}
+
+			@Instantiable(generateMock: .public)
+			public final class Store: Instantiable {
+			    public init(lantern: any Lantern, cacheBuilder: Instantiator<Cache>) {
+			        self.lantern = lantern
+			        self.cacheBuilder = cacheBuilder
+			    }
+			    @Instantiated let lantern: any Lantern
+			    @Instantiated let cacheBuilder: Instantiator<Cache>
+			}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init(harbor: LazilyInstantiated<any Harbor>, storeBuilder: Instantiator<Store>) {
+			        self.harbor = harbor
+			        self.storeBuilder = storeBuilder
+			    }
+			    @Instantiated let harbor: LazilyInstantiated<any Harbor>
+			    @Instantiated let storeBuilder: Instantiator<Store>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Lamp: Lantern {}
+		final class Dock: Harbor {}
+		weak var firstLantern: (any Lantern)?
+		@MainActor func laterRounds() -> Instantiator<Store> {
+		    let store = Store.mock(harborBuilder: { Dock() }, lanternBuilder: { Lamp() })
+		    firstLantern = store.lantern
+		    return store.cacheBuilder.instantiate().storeBuilder
+		}
+		let storeBuilder = laterRounds()
+		print("first round’s lantern: \(firstLantern == nil ? "released" : "kept")")
+		print("later round’s harbor: \(type(of: storeBuilder.instantiate().cacheBuilder.instantiate().harbor.instance))")
+		"""# },
+	)
 }
