@@ -196,35 +196,45 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesEveryTypeOnTheShortestWayFromTheFill_whenTheCycleClosesSeveralTypesBeneathIt(longerWayIsDeclaredFirst: Bool) async {
 		await expectError(
-			feature: Self.panelTypes(parents: []) + [Self.home(["@Instantiated let panel: Panel"])],
+			feature: Self.panelTypes(parents: ["Shell"]) + [Self.home(["@Instantiated let shell: Shell"])],
 			app: [
-				seamFixtureType(named: "Closer", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Closer", declarations: ["@Instantiated let shell: Shell"]),
 				seamFixtureType(named: "Near", declarations: ["@Instantiated let closerBuilder: Instantiator<Closer>"]),
 				seamFixtureType(named: "Far", declarations: ["@Instantiated let near: Near"]),
 				seamFixtureType(named: "Step", declarations: Self.ordered("@Instantiated let far: Far", "@Instantiated let near: Near", inOrder: longerWayIsDeclaredFirst)),
 				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let step: Step"]),
 			],
 		) { fixtures in
-			Self.closedCycle(byType: "Closer", chainBeneathFill: "step -> Step -> near -> Near -> closerBuilder -> Closer", in: fixtures)
+			"""
+			\(Self.closedCycle(byType: "Closer", chainToPlace: "Home -> shell -> Shell -> panel -> Panel", chainBeneathFill: "step -> Step -> near -> Near -> closerBuilder -> Closer", on: "shell", building: "Shell", in: fixtures))
+			\(Self.noteOfDeclaration(on: "shell", building: "Shell", byType: "Home", in: fixtures))
+			"""
 		}
 	}
 
-	/// Each of the types closes the cycle by a declaration of its own, and the ways to the first 20 are searched.
+	/// Each type beneath the fill builds another type of the one way to the place again, and the ways to 20 of them are
+	/// searched, the one declared last first.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_saysThatTypesAreLeftOut_whenMoreTypesBeneathTheFillCloseTheCycleThanAreSearched() async {
+	mutating func generate_saysThatTypesAreLeftOut_whenMoreTypesBeneathTheFillCloseCyclesThanAreSearched() async {
 		// Of two digits each, so that the order of the files is the order declared.
 		let numbers = 10...30
 		await expectError(
-			feature: Self.panelTypes(parents: []) + [Self.home(["@Instantiated let panel: Panel"])],
-			app: numbers.map { seamFixtureType(named: "Closer\($0)", declarations: ["@Instantiated let panel: Panel"]) } + [
+			feature: Self.panelTypes(parents: []) + [Self.home(["@Instantiated let link10: Link10"])] + numbers.map { number in
+				seamFixtureType(named: "Link\(number)", declarations: [number < 30 ? "@Instantiated let link\(number + 1): Link\(number + 1)" : "@Instantiated let panel: Panel"])
+			},
+			app: numbers.map { seamFixtureType(named: "Closer\($0)", declarations: ["@Instantiated let link\($0): Link\($0)"]) } + [
 				seamFixtureType(named: "Step", declarations: numbers.map { "@Instantiated let closer\($0)Builder: Instantiator<Closer\($0)>" }),
 				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let step: Step"]),
 			],
 		) { fixtures in
-			numbers.map { number in
-				let beneathFill = number < 30 ? "step -> Step -> " : "… -> "
-				return Self.closedCycle(byType: "Closer\(number)", chainBeneathFill: "\(beneathFill)closer\(number)Builder -> Closer\(number)", in: fixtures)
+			let chainToPlace = "Home -> " + numbers.map { "link\($0) -> Link\($0)" }.joined(separator: " -> ") + " -> panel -> Panel"
+			return numbers.map { number in
+				let beneathFill = number > 10 ? "step -> Step" : "…"
+				return """
+				\(Self.closedCycle(byType: "Closer\(number)", chainToPlace: chainToPlace, chainBeneathFill: "\(beneathFill) -> closer\(number)Builder -> Closer\(number)", on: "link\(number)", building: "Link\(number)", in: fixtures))
+				\(Self.noteOfDeclaration(on: "link\(number)", building: "Link\(number)", byType: number > 10 ? "Link\(number - 1)" : "Home", in: fixtures))
+				"""
 			}.joined(separator: "\n")
 		}
 	}
@@ -547,13 +557,15 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		"\(fixtures["App"]!["LiveApi.swift"]):9:5: error: SafeDI cannot fill the builder for `\(owner)`’s `api: any Api` (`api` of `\(builderLabel)`) in `\(library)`’s dependency tree: `LiveApi`, which fills it, instantiates `\(label): Instantiator<\(type)>`, which `\(library)`’s tree is building where it builds `api` (\(chain)). Code generated outside module `Feature` cannot refer to the function `\(library)`’s initializer builds `\(type)` with, and building it again would hand it other values than `\(library)`’s tree holds. Instantiate `\(library)` where `LiveApi` builds `\(type)` (`@Instantiated let \(library.lowercased())Builder: Instantiator<\(library)>`), so the cycle re-enters through the initializer SafeDI generates for `\(library)`, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies."
 	}
 
-	/// The error for `type`, which stands beneath `LiveApi` by `chainBeneathFill` and builds `Panel`, whose place `LiveApi`
-	/// fills, again.
-	private static func closedCycle(byType type: String, chainBeneathFill: String, in fixtures: [String: FixturePaths]) -> String {
-		"""
-		\(fixtures["App"]!["\(type).swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `\(type)`, beneath `LiveApi`, which fills it, instantiates `panel: Panel`, which `Home`’s tree is building where it builds `api` (Home -> panel -> Panel -> api -> LiveApi -> \(chainBeneathFill) -> panel). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `Panel` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `\(type)` builds `Panel` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`; declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies; or give `panel` on `\(type)` another label, so the cycle closes at `api` itself.
-		\(fixtures["Feature"]!["Home.swift"]):7:5: note: `Home` instantiates `panel: Panel` here.
-		"""
+	/// The error for `closer`, which stands beneath `LiveApi`, the fill of `Panel`’s place, by `chainBeneathFill` and builds
+	/// `type` again as `label`, a property on `chainToPlace`.
+	private static func closedCycle(byType closer: String, chainToPlace: String, chainBeneathFill: String, on label: String, building type: String, in fixtures: [String: FixturePaths]) -> String {
+		"\(fixtures["App"]!["\(closer).swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `\(closer)`, beneath `LiveApi`, which fills it, instantiates `\(label): \(type)`, which `Home`’s tree is building where it builds `api` (\(chainToPlace) -> api -> LiveApi -> \(chainBeneathFill) -> \(label)). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `\(type)` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `\(closer)` builds `\(type)` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies."
+	}
+
+	/// The note at `label`, which builds `type` and is all that `owner` declares.
+	private static func noteOfDeclaration(on label: String, building type: String, byType owner: String, in fixtures: [String: FixturePaths]) -> String {
+		"\(fixtures["Feature"]!["\(owner).swift"]):7:5: note: `\(owner)` instantiates `\(label): \(type)` here."
 	}
 
 	/// The error for a root that leaves the place of `type` unfilled, which names the place by `chain`.
