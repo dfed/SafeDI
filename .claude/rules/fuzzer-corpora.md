@@ -46,6 +46,7 @@ paths:
 - **A lazy wrapper read on its cycle**: `GraphFuzzerLazyReceiveOnCycleDraw`, a template draw whose cells its doc comment lists; its probes count the instances created before each read.
 - **A `mockOnly` fake beside the production type**: `GraphFuzzerMockOnlyFakeDraw`, a template draw whose cells its doc comment lists.
 - `GraphFuzzerValueHandedOnDraw`, `GraphFuzzerLaterRoundValueDraw`: a library type's forwarded value, read at another's place or later.
+- `GraphFuzzerTwoPlacesOfOneLabelDraw`: a library type that fills two places of one label and of different types.
 - **Modules beneath the seam's module** are in `fuzzer-seam-dependencies.md`.
 
 ## A run prints the pins it derives
