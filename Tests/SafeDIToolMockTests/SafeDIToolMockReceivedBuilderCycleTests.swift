@@ -720,11 +720,11 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			        let __safeDI_t1_Unbuildable = t1_Unbuildable
 			        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 			        @Sendable nonisolated func __safeDI_t1Builder(t1: Unbuildable, __safeDI_entered: __safeDI_SendableEntered<T1.SafeDIMockConfiguration>) -> T1 {
-			            let __safeDI_t5Builder__overrides = __safeDI_entered.configuration.t5Builder
+			            let __safeDI_t5Builder__overrides = __safeDI_entered.isLeftOut ? T5.SafeDIMockConfiguration() : __safeDI_entered.configuration.t5Builder
 			            let t5Builder = SendableInstantiator<T5> {
 			                __safeDI_t5Builder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_t5Builder__overrides))
 			            }
-			            let __safeDI_anyT5Builder__overrides = __safeDI_entered.configuration.anyT5Builder
+			            let __safeDI_anyT5Builder__overrides = __safeDI_entered.isLeftOut ? T5.SafeDIMockConfiguration() : __safeDI_entered.configuration.anyT5Builder
 			            let anyT5Builder = SendableErasedInstantiator<(), AnyT5> {
 			                AnyT5(__safeDI_t5Builder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_anyT5Builder__overrides)))
 			            }
@@ -738,7 +738,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			            return if __safeDI_entered.isLeftOut { T5(t0Builder: t0Builder, t1: t1) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t0Builder, t1) } else { T5(t0Builder: t0Builder, t1: t1) }
 			        }
 			        @Sendable nonisolated func __safeDI_t0Builder(t1: Unbuildable, __safeDI_entered: __safeDI_SendableEntered<T0.SafeDIMockConfiguration>) -> T0 {
-			            let __safeDI_t1Builder__overrides = __safeDI_entered.configuration.t1Builder
+			            let __safeDI_t1Builder__overrides = __safeDI_entered.isLeftOut ? T1.SafeDIMockConfiguration() : __safeDI_entered.configuration.t1Builder
 			            let t1Builder = SendableInstantiator<T1> {
 			                __safeDI_t1Builder(t1: t1, __safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_t1Builder__overrides))
 			            }
