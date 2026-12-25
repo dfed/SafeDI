@@ -1733,6 +1733,23 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The function that takes a called public mock’s place is handed a closure that builds the mock’s place, also beneath a
+	/// `Sendable` builder and where the closure captures a value that isn’t `Sendable`.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsPlaceThatTakesValue_whenSendableBuilderCallsPublicMockAndFillReadsValueThatIsNotSendable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .sendableBuilderCallsPublicMockWithPlaceThatTakesValue,
+			order: order,
+			printed: #"""
+			Camp.mock: candle 3, the tent’s fuse
+			Camp.mock, custom lantern: candle 13, the tent’s fuse
+			Camp.mock, bulb: bulb 3, no fuse
+			Camp.mock, bulb, custom lantern: bulb 13, no fuse
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

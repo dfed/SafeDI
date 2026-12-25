@@ -3362,4 +3362,84 @@ extension MockLibraryTypesApplication {
 		print("Menu.mock, custom showcase:", shown(.mock(engineSendableBuilder: { Engine() }, safeDIOverrides: .init(startBuilder: .init(settingsBuilder: .init(showcase: { _ in Showcase.mock(player_SendableSendableBuilder: { Clip() }) }))))))
 		"""# },
 	)
+
+	/// A called public mock’s place takes a value to build, beneath a `Sendable` builder, and what fills the place receives a
+	/// value that isn’t `Sendable`.
+	static let sendableBuilderCallsPublicMockWithPlaceThatTakesValue = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Lighting { var text: String { get } }
+			public struct AnyLighting: Lighting {
+			    public init(_ lighting: any Lighting) { self.lighting = lighting }
+			    public let lighting: any Lighting
+			    public var text: String { lighting.text }
+			}
+			public final class Fuse { public init() {} }
+
+			@Instantiable(generateMock: .public)
+			public final class Lantern: Instantiable {
+			    init(fuse: Fuse, lightingBuilder: ErasedInstantiator<Int, AnyLighting>) {
+			        self.fuse = fuse
+			        self.lightingBuilder = lightingBuilder
+			    }
+			    @Received public let fuse: Fuse
+			    @Instantiated(fulfilledByType: "Candle", erasedToConcreteExistential: true) public let lightingBuilder: ErasedInstantiator<Int, AnyLighting>
+			    public static func lit(by fuse: Fuse, _ builder: @escaping (Int) -> AnyLighting) -> Lantern {
+			        Lantern(fuse: fuse, lightingBuilder: ErasedInstantiator(builder))
+			    }
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable
+			public final class Candle: Lighting, Instantiable {
+			    public init(height: Int, fuse: Fuse) {
+			        self.height = height
+			        self.fuse = fuse
+			    }
+			    @Forwarded let height: Int
+			    @Received public let fuse: Fuse
+			    public var text: String { "candle \(height)" }
+			}
+
+			@Instantiable
+			extension Fuse: Instantiable {
+			    public static func instantiate() -> Fuse { Fuse() }
+			}
+
+			@Instantiable
+			public final class Tent: Instantiable {
+			    public init(fuse: Fuse, lantern: Lantern) {
+			        self.fuse = fuse
+			        self.lantern = lantern
+			    }
+			    @Instantiated let fuse: Fuse
+			    @Instantiated let lantern: Lantern
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Camp: Instantiable {
+			    public init(tentBuilder: SendableInstantiator<Tent>) {
+			        self.tentBuilder = tentBuilder
+			    }
+			    @Instantiated let tentBuilder: SendableInstantiator<Tent>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		struct Bulb: Lighting { let text: String }
+		func shown(_ camp: Camp) -> String {
+		    let tent = camp.tentBuilder.instantiate()
+		    let lighting = tent.lantern.lightingBuilder.instantiate(3)
+		    let candle = lighting.lighting as? Candle
+		    return "\(lighting.text), \(candle.map { $0.fuse === tent.fuse ? "the tent’s fuse" : "another fuse" } ?? "no fuse")"
+		}
+		let entries = Camp.SafeDIOverrides(tentBuilder: .init(lantern: { fuse, builder in Lantern.lit(by: fuse) { builder($0 + 10) } }))
+		print("Camp.mock:", shown(.mock()))
+		print("Camp.mock, custom lantern:", shown(.mock(safeDIOverrides: entries)))
+		print("Camp.mock, bulb:", shown(.mock(candle_AnyLightingSendableBuilder: { AnyLighting(Bulb(text: "bulb \($0)")) })))
+		print("Camp.mock, bulb, custom lantern:", shown(.mock(candle_AnyLightingSendableBuilder: { AnyLighting(Bulb(text: "bulb \($0)")) }, safeDIOverrides: entries)))
+		"""# },
+	)
 }
