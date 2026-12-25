@@ -108,14 +108,15 @@ struct RootReads {
 	///     takes from one value of the root's, rather than taking it.
 	///   - handsUnprovidedValues: Whether a type built in a `@Sendable` function gets the root's override of a value that the
 	///     type declares and nothing provides (`TypeBody.ReadValue.isUnprovidedInSendableFunction`).
+	///   - step: What the work counts as.
 	///   - shared: The function the module declares for a body outside every root, where the root may call it.
-	init(root: Int, in module: TypeBodies, handsUnprovidedValues: Bool = false, shared: (_ body: Int) -> SharedFunction? = { _ in nil }) {
-		self.init(roots: [root], in: module, capturesRootValues: true, handsUnprovidedValues: handsUnprovidedValues, shared: shared)
+	init(root: Int, in module: TypeBodies, handsUnprovidedValues: Bool = false, countedAs step: GenerationWork.Step = .settlingReadsOfRoot, shared: (_ body: Int) -> SharedFunction? = { _ in nil }) {
+		self.init(roots: [root], in: module, capturesRootValues: true, handsUnprovidedValues: handsUnprovidedValues, countedAs: step, shared: shared)
 	}
 
 	/// The reads of every root of `module` together, whose rows are in every form some root's calls hand over.
-	init(everyRootOf module: TypeBodies) {
-		self.init(roots: module.roots, in: module, capturesRootValues: false, handsUnprovidedValues: false) { _ in nil }
+	init(everyRootOf module: TypeBodies, countedAs step: GenerationWork.Step = .settlingReadsOfRoot) {
+		self.init(roots: module.roots, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: step) { _ in nil }
 	}
 
 	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
@@ -123,10 +124,10 @@ struct RootReads {
 	init?(functionsDeclaredOnceIn module: TypeBodies) {
 		let functions = module.bodies.indices.filter { module.bodies[$0].isDeclaredOncePerModule }
 		guard !functions.isEmpty else { return nil }
-		self.init(roots: functions, in: module, capturesRootValues: false, handsUnprovidedValues: false) { _ in nil }
+		self.init(roots: functions, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: .settlingReadsOfRoot) { _ in nil }
 	}
 
-	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, shared: (_ body: Int) -> SharedFunction?) {
+	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
 		instantiables = module.instantiables
@@ -169,7 +170,7 @@ struct RootReads {
 		if capturesRootValues {
 			findRootValues()
 		}
-		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
+		GenerationWork.record(functions.count + rowSteps, by: step)
 	}
 
 	private var rowSteps = 0

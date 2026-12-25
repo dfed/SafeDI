@@ -1371,6 +1371,69 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A closure in place of the call would be handed a function over the fill, which takes the name of each round’s caller. 2.4.6 offers none there.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersNoClosureInPlaceOfCall_whenFillBuildsCallerAgainAndReadsItsValue(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillBuildsCallerOfPublicMockAgain,
+			order: order,
+			printed: #"""
+			House.mock: House 1
+			  roomBuilder(): Room 2 color=white name=forwarded
+			    lamp: Lamp 3
+			      shade: Shade 4 name=forwarded
+			        roomBuilder(): Room 5 color=white name=forwarded
+			          lamp: Lamp 6
+			            shade: Shade 7 name=forwarded
+			House.mock, green room: House 1
+			  roomBuilder(): Room 2 color=green name=forwarded
+			    lamp: Lamp 3
+			      shade: Shade 4 name=forwarded
+			        roomBuilder(): Room 5 color=white name=forwarded
+			          lamp: Lamp 6
+			            shade: Shade 7 name=forwarded
+			"""#,
+		)
+	}
+
+	/// The same where the fill calls the public mock again itself, in a `@Sendable` function, with a builder that the mock takes.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersNoClosureInPlaceOfCall_whenFillCallsPublicMockAgainWithBuilderOfItsOtherPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillCallsPublicMockAgainWithBuilderOfItsOtherPlace,
+			order: order,
+			printed: #"""
+			House.mock, green room: House 1
+			  room: Room 2 color=green
+			    lamp: Lamp 3
+			      shade: Shade 4
+			        lampBuilder(): Lamp 5
+			          shade: Shade 6
+			            lampBuilder(): Lamp 7
+			              shade: Shade 8
+			              tint: Tint 9 text=red
+			          tint: Tint 10 text=red
+			      tint: Tint 11 text=red
+			"""#,
+		)
+	}
+
+	/// A builder for a place that the mock publishes is the same in each round, so the closure in place of the call stays. 2.4.6 offers it too, though its code for these types doesn’t compile.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_usesClosureInPlaceOfCall_whenFillLeadsBackToCallAndReadsPlaceTheMockPublishes() async throws {
+		try await expectReleasedPrint(
+			of: .fillLeadsBackToCallAndReadsPublishedPlace,
+			order: .declared,
+			printed: #"""
+			Menu.mock: false
+			Menu.mock, custom showcase: true
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

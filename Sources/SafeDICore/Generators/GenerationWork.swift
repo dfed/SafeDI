@@ -642,6 +642,10 @@ public struct GenerationWork: Sendable {
 		/// root writes and each row a call hands on, which tells too, where an actor takes a value, which builders of a loop
 		/// hold something from outside it. It grows with what the root writes.
 		case settlingReadsOfRoot
+		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
+		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
+		/// each place that a called public mock leaves to it.
+		case settlingReadsOfMock
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot

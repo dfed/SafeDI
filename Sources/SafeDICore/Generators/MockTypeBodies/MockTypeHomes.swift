@@ -46,7 +46,7 @@ struct MockTypeHomes: Sendable {
 		guard !homes.isEmpty else { return }
 		rootsBuiltBeneathThemselves = Self.rootsBuiltBeneathThemselves(in: module)
 		childrenByRoot = module.roots.reduce(into: [:]) { $0[$1] = Set(module.bodies[$1].calls.map { Int($0.body) }) }
-		let reads = RootReads(everyRootOf: module)
+		let reads = RootReads(everyRootOf: module, countedAs: .settlingReadsOfMock)
 		for (index, function) in reads.functions.enumerated() {
 			rowsByBody[function.body] = module.bodies[function.body].rows.indices.map { reads.rows[reads.index(ofRow: Int32($0), in: index)] }
 		}
@@ -163,7 +163,7 @@ extension MockTypeBodies {
 		let sharesFunctions = !module.bodies[body].isPublicMockRoot
 		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
-		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, shared: shared)
+		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, countedAs: .settlingReadsOfMock, shared: shared)
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.

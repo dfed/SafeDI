@@ -211,7 +211,8 @@ struct SafeDIToolCallingMockOptionalWrapperFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesFillThatHoldsOptionalWrapper_whenBuildLeavesMockConditionInactive() async throws {
 		// In a release build, the fill is generated as it is: it passes the called mock’s optional wrapper where `Fill` requires
-		// `Session`, inside the mock condition the build leaves inactive.
+		// `Session`, inside the mock condition the build leaves inactive. No debug build of these types passes, so it doesn’t
+		// matter that the mock has no closure in place of the call.
 		let graph = Self.graph(caller: .internal, wrapper: .lazilyInstantiated, fill: .requiresValue(buildsCalledTypeAgain: true), mockBuild: .release)
 		let output = try await executeSafeDIToolMultiModuleTest(modules: graph.modules(.mock), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 
@@ -228,31 +229,25 @@ struct SafeDIToolCallingMockOptionalWrapperFillTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            session: (() -> Session)? = nil,
-		            screen: ((@escaping ErasedInstantiator<Int, AnyHole>.Builder, LazilyInstantiated<Session>?) -> Screen)? = nil
+		            session: (() -> Session)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                session: session,
-		                screen: screen
+		                session: session
 		            )
 		        }
 
 		        var session: (() -> Session)? { __safeDI_storage.session }
-		        var screen: ((@escaping ErasedInstantiator<Int, AnyHole>.Builder, LazilyInstantiated<Session>?) -> Screen)? { __safeDI_storage.screen }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                session: (() -> Session)?,
-		                screen: ((@escaping ErasedInstantiator<Int, AnyHole>.Builder, LazilyInstantiated<Session>?) -> Screen)?
+		                session: (() -> Session)?
 		            ) {
 		                self.session = session
-		                self.screen = screen
 		            }
 
 		            let session: (() -> Session)?
-		            let screen: ((@escaping ErasedInstantiator<Int, AnyHole>.Builder, LazilyInstantiated<Session>?) -> Screen)?
 		        }
 		    }
 
@@ -279,11 +274,11 @@ struct SafeDIToolCallingMockOptionalWrapperFillTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_8C12403263F5CE07.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder(), session: session_above)
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping ErasedInstantiator<Int, AnyHole>.Builder, LazilyInstantiated<Session>?) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_8C12403263F5CE07.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder(fill_AnyHoleBuilder ?? { AnyHole(__safeDI_holeBuilder(ticket: $0, session_above: session)) }, session) } else { Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder(), session: session) }
+		            return Screen.__safeDI_mock(fill_AnyHoleBuilder: fill_AnyHoleBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_fill_AnyHoleBuilder(), session: session)
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root(screen: screen, session: session)
 		    }
 		}
