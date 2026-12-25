@@ -90,6 +90,47 @@ struct SafeDIToolLibraryLevelsOpenedPerRoundTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_opensLevelOncePerCallOfItsBuilder_whenPublicMockHoldsPlaceBeneathIt() async throws {
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+			"public final class Engine {\n    public init() {}\n}",
+			seamFixtureType(named: "Desk", isFinalClass: true, declarations: ["@Instantiated public let engine: Engine"]),
+			seamFixtureType(named: "Hall", isFinalClass: true, declarations: ["@Instantiated public let deskBuilder: Instantiator<Desk>"]),
+			seamFixtureType(named: "House", isFinalClass: true, declarations: ["@Instantiated public let hallBuilder: Instantiator<Hall>"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
+		])]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		final class Calls { var levels = 0; var engines = 0 }
+
+		func walk() {
+		    let calls = Calls()
+		    func desk() -> House.SafeDIMockScope_Engine.Desk_Scope.__safeDI_Builder<Engine> {
+		        .init(engine: { _ in calls.engines += 1; return Engine() })
+		    }
+		    func hall() -> House.SafeDIMockScope_Engine.Hall_Scope.__safeDI_Builder<Engine> {
+		        .init(deskBuilder: { _ in calls.levels += 1; return desk() })
+		    }
+		    let house = House.__safeDI_mock(engineBuilder: .init(hallBuilder: { _ in hall() }))
+		    let hallOfHouse = house.hallBuilder.instantiate()
+		    print("levels opened before the first desk: \\(calls.levels)")
+		    for _ in 0..<3 { _ = hallOfHouse.deskBuilder.instantiate() }
+		    print("after three desks: \\(calls.levels), engines built: \\(calls.engines)")
+		}
+		walk()
+		""", filesToDelete: &filesToDelete)
+
+		// The levels are closures that SafeDI writes for the mock that calls this one, so none builds anything itself.
+		if let printed {
+			#expect(printed == """
+			levels opened before the first desk: 0
+			after three desks: 3, engines built: 3
+
+			""")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
