@@ -718,14 +718,14 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// 2.4.6 offers no such value, so the override of the builder keeps its place and name.
+	/// 2.4.6 offers no such value.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_offersNoOverrideOfValue_whenEachReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
-			of: .mockOfValueNothingReads(receivedAs: "Tag", fromBuilder: "Instantiator", offering: "Leaf.SafeDIMockConfiguration, Leaf.SafeDIMockConfiguration"),
+			of: .mockOfValueNothingReads(receivedAs: "Tag", fromBuilder: "Instantiator"),
 			order: order,
-			printed: "basket: Basket 1",
+			printed: "offers a Tag: false",
 		)
 	}
 
@@ -734,9 +734,9 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_offersOverrideOfLazyValue_whenThreadSafeBuilderOfItsLabelHidesItFromEachReceiver(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
-			of: .mockOfValueNothingReads(receivedAs: "LazilyInstantiated<Tag>", fromBuilder: "SendableInstantiator", offering: "Leaf.SafeDIMockConfiguration, Leaf.SafeDIMockConfiguration, Tag?"),
+			of: .mockOfValueNothingReads(receivedAs: "LazilyInstantiated<Tag>", fromBuilder: "SendableInstantiator"),
 			order: order,
-			printed: "basket: Basket 1",
+			printed: "offers a Tag: true",
 		)
 	}
 

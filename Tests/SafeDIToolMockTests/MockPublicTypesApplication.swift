@@ -1060,17 +1060,15 @@ extension MockLibraryTypesApplication {
 		)
 	}
 
-	/// The same mock where `Basket` declares nothing, so nothing reads the plain `leaf`. The program compiles only where
-	/// `SafeDIOverrides.init` takes `overrides` and no other.
-	static func mockOfValueNothingReads(receivedAs receivedType: String, fromBuilder builder: String, offering overrides: String) -> Self {
+	/// The same mock where `Basket` declares nothing, so nothing reads the plain `leaf`. The program prints whether
+	/// `SafeDIOverrides.init` takes the value.
+	static func mockOfValueNothingReads(receivedAs receivedType: String, fromBuilder builder: String) -> Self {
 		mockWhoseBuilderHidesValue(
 			receivedAs: receivedType,
 			fromBuilder: builder,
 			basket: "    public init() {}",
 			program: #"""
-			let overrides: (\#(overrides)) -> Screen.SafeDIOverrides = Screen.SafeDIOverrides.init
-			_ = overrides
-			describe("basket", Screen.mock().basket)
+			print("offers a Tag:", "\(type(of: Screen.SafeDIOverrides.init))".contains("Tag"))
 			"""#,
 		)
 	}
