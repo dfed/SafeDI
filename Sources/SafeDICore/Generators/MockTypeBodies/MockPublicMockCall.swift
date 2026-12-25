@@ -113,7 +113,14 @@ extension MockTypeCodeForm {
 		let optional = taken.prefix(while: \.isOptional)
 		let required = taken.dropFirst(optional.count).first
 		if forwardsValue {
-			return (optional.map(\.name) + [required?.name ?? "{ \(fill) }"]).joined(separator: " ?? ")
+			let sendable = self.builder(for: builder.enumKey.holeType, isSendable: true)?.name
+			return if required == nil, !builder.enumKey.isSendable, optional.contains(where: { $0.name == sendable }) {
+				// Beside a `Sendable` builder, `??` makes the closure `@Sendable` too, and Swift 6.2 fails with "capture of
+				// 'session' with non-Sendable type 'Session' in a '@Sendable' closure".
+				"{ \(optional.map { "if let \($0.name) { \($0.name)($0) }" }.joined(separator: " else ")) else { \(fill) } }"
+			} else {
+				(optional.map(\.name) + [required?.name ?? "{ \(fill) }"]).joined(separator: " ?? ")
+			}
 		} else {
 			let last = required.map { "\($0.name)()" } ?? fill
 			return optional.isEmpty ? "{ \(last) }" : "{ \(optional.map { "if let \($0.name) { \($0.name)() }" }.joined(separator: " else ")) else { \(last) } }"
