@@ -29,21 +29,34 @@ import Foundation
 /// Every type's name starts with `S<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// What each probe reads: that the actor's builder builds a new `Service` at each call, each with `Root`'s `Configuration`,
-/// in the `Screen` that `Root` opens and in the one a `Service` opens.
+/// in the `Screen` that the loop's owner opens and in the one a `Service` opens.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Where the actor is (held by `Screen`, `Screen` itself, a type deeper): drawn.
 /// - The builder's form (plain or `Sendable`): drawn.
 /// - Whether the actor itself takes the builder, a child it builds does, or, where the builder is `Sendable`, both do: drawn.
 /// - Whether a library declares every type but `Root`: drawn.
+/// - How the actor that `Screen` holds is made (directly, by a builder, by a lazy value): drawn where a `Sendable` child takes a
+///   plain builder.
+/// - How the child that takes a plain builder is `Sendable` (not at all, by its declaration, by an extension, on the main
+///   actor): drawn.
+/// - What `Service` holds from outside the loop beside `Configuration` (nothing, an instance of a plain class, a builder that is
+///   forwarded): drawn where a `Sendable` child takes a plain builder.
+/// - What the actor and that child share (nothing, an instance that is `Sendable` by its declaration, by an extension, on the
+///   main actor or as a protocol says): drawn.
+/// - How many types declare the loop (`Root` alone, or a `Home` that `Root` holds too, so that one function is handed builders of
+///   two loops): drawn for a plain builder.
+/// - Whether the loop stands beneath a type that forwards a value: drawn, with the builder that is forwarded.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 ///
 /// Cells not drawn, each with its reason:
 /// - A lazy value of `Service` in the builder's place: the tool rejects the loop it closes as a dependency cycle.
-/// - A plain builder handed to two receivers of which one is an actor, and an actor that a builder or a lazy value makes: Swift 6
-///   refuses each in 2.4.6's code too.
-/// - A plain builder for an actor held deeper than by `Screen`, or for a child of an actor that `Screen` holds: Swift 6 refuses
-///   2.4.6's code, which captures the builder in a function inside another.
+/// - A plain builder handed to two receivers of which one is an actor, and one for an actor that a builder or a lazy value makes,
+///   or for a child of that actor that isn't `Sendable`: Swift 6 refuses each in 2.4.6's code too.
+/// - A plain builder of a loop that two types declare, for a child that isn't `Sendable`: Swift 6 refuses it, since only what is
+///   `Sendable` can take it from a function's plain parameter, and SafeDI doesn't judge what is.
+/// - A plain builder that holds an instance of a plain class or a forwarded builder, for a child that isn't `Sendable`: Swift 6
+///   refuses 2.4.6's code too.
 /// - An erased builder: it differs in its type's spelling alone.
 /// - A type on the main actor or on another global actor: a generated function of that isolation calls its initializer.
 ///
@@ -66,6 +79,43 @@ enum GraphFuzzerBuilderForActorDraw {
 		case sendableInstantiator
 	}
 
+	/// How `Screen` makes the actor it holds.
+	enum Maker: CaseIterable, Equatable {
+		case initializer
+		case instantiator
+		case lazilyInstantiated
+	}
+
+	/// What makes an instance `Sendable`.
+	enum Sendability: CaseIterable, Equatable {
+		case nothing
+		case declaration
+		case `extension`
+		case mainActor
+	}
+
+	/// What `Service` holds from outside the loop, beside `Configuration`.
+	enum Outside: CaseIterable, Equatable {
+		case nothing
+		case plainInstance
+		case forwardedBuilder
+	}
+
+	/// How many types declare the loop's builders.
+	enum LoopOwners: CaseIterable, Equatable {
+		case one
+		case two
+	}
+
+	/// What the actor and the child it builds both hold.
+	enum Shared: CaseIterable, Equatable {
+		case nothing
+		case declaredSendable
+		case sendableByExtension
+		case onMainActor
+		case behindProtocol
+	}
+
 	/// One seed's draw, before it is spelled as source.
 	struct Draw: Equatable {
 		let seed: UInt64
@@ -74,6 +124,11 @@ enum GraphFuzzerBuilderForActorDraw {
 		let childTakesBuilder: Bool
 		/// Whether the actor takes the builder beside the child that does.
 		let actorTakesBuilderToo: Bool
+		let maker: Maker
+		let childSendability: Sendability
+		let outside: Outside
+		let shared: Shared
+		let loopOwners: LoopOwners
 		let typesAreInLibrary: Bool
 		let propertiesAreReversed: Bool
 
@@ -86,15 +141,24 @@ enum GraphFuzzerBuilderForActorDraw {
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let form = random.element(of: Form.allCases)
-		// 2.4.6 makes a plain builder in the function that builds the actor only where these hold.
-		let place = random.element(of: form == .instantiator ? [.screenItself, .heldByScreen] : Place.allCases)
-		let childTakesBuilder = random.percentChance(35) && (form == .sendableInstantiator || place == .screenItself)
+		let childSendability = form == .instantiator && random.percentChance(60) ? random.element(of: Sendability.allCases) : .nothing
+		let isPlainForSendableChild = childSendability != .nothing
+		let place = random.element(of: Place.allCases)
+		let outside = isPlainForSendableChild ? random.element(of: Outside.allCases) : .nothing
+		// What is forwarded reaches the loop of the type it is forwarded to alone.
+		let loopOwners: LoopOwners = form == .instantiator && outside != .forwardedBuilder && random.percentChance(40) ? .two : .one
+		let childTakesBuilder = isPlainForSendableChild || (random.percentChance(35) && loopOwners == .one)
 		return Draw(
 			seed: seed,
 			place: place,
 			form: form,
 			childTakesBuilder: childTakesBuilder,
 			actorTakesBuilderToo: childTakesBuilder && form == .sendableInstantiator && random.percentChance(50),
+			maker: isPlainForSendableChild && place == .heldByScreen ? random.element(of: Maker.allCases) : .initializer,
+			childSendability: childSendability,
+			outside: outside,
+			shared: isPlainForSendableChild ? random.element(of: Shared.allCases) : .nothing,
+			loopOwners: loopOwners,
 			typesAreInLibrary: random.percentChance(50),
 			propertiesAreReversed: random.percentChance(50),
 		)
@@ -118,26 +182,33 @@ enum GraphFuzzerBuilderForActorDraw {
 		let screenBuilderType = "\(draw.form == .sendableInstantiator ? "Sendable" : "")Instantiator<\(prefix)Screen>"
 		let actorsName = draw.place == .screenItself ? "Screen" : "Cache"
 		let receivedService = Member(attribute: "@Received", label: service.label, type: service.type)
-		let actorsMembers = (draw.childTakesBuilder ? [Member(attribute: "@Instantiated", label: "loader", type: "\(prefix)Loader")] : [])
+		let settingsType = draw.shared == .behindProtocol ? "any \(prefix)SettingsProtocol" : "\(prefix)Settings"
+		let actorsMembers = (draw.shared == .nothing ? [] : [Member(attribute: "@Instantiated", label: "settings", type: settingsType)])
+			+ (draw.childTakesBuilder ? [Member(attribute: "@Instantiated", label: "loader", type: "\(prefix)Loader")] : [])
 			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [receivedService] : [])
-		func declaration(of type: String, isRoot: Bool = false, _ members: [Member]) -> String {
+		func declaration(of type: String, isRoot: Bool = false, sendability: Sendability = .declaration, macroArguments: String = "", protocols: String = "", _ members: [Member]) -> String {
 			let isActor = type == actorsName
+			let isNonisolated = !isActor && sendability == .mainActor
 			let members = draw.propertiesAreReversed ? members.reversed() : members
 			return """
-			@Instantiable\(isRoot ? "(isRoot: true)" : "")
-			public \(isActor ? "actor" : "final class") \(prefix)\(type): Instantiable\(isActor || type == "Loader" ? "" : ", @unchecked Sendable") {
-			    public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			\(isNonisolated ? "@MainActor\n" : "")@Instantiable\(isRoot ? "(isRoot: true)" : macroArguments)
+			public \(isActor ? "actor" : "final class") \(prefix)\(type): Instantiable\(protocols)\(!isActor && sendability == .declaration ? ", @unchecked Sendable" : "") {
+			    \(isNonisolated ? "nonisolated " : "")public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
 			\(members.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
 
-			\(members.map { "    \($0.attribute) public \(isActor ? "nonisolated(unsafe) " : "")let \($0.label): \($0.type)\n" }.joined())}
-
+			\(members.map { "    \($0.attribute) public \(isActor || isNonisolated ? "nonisolated(unsafe) " : "")let \($0.label): \($0.type)\n" }.joined())}
+			\(sendability == .extension ? "extension \(prefix)\(type): @unchecked Sendable {}\n" : "")
 			"""
 		}
-		let root = declaration(of: "Root", isRoot: true, [
-			Member(attribute: "@Instantiated", label: "configuration", type: "\(prefix)Configuration"),
+		let configuration = Member(attribute: "@Instantiated", label: "configuration", type: "\(prefix)Configuration")
+		let builders = [
 			Member(attribute: "@Instantiated", label: service.label, type: service.type),
 			Member(attribute: "@Instantiated", label: "screenBuilder", type: screenBuilderType),
-		])
+		]
+		let homes = draw.loopOwners == .two ? [Member(attribute: "@Instantiated", label: "home", type: "\(prefix)Home")] : []
+		let themeBuilderType = "Instantiator<\(prefix)Theme>"
+		let heldFromOutside: [Member]
+		let root: String
 		var types = [
 			"""
 			@Instantiable
@@ -146,19 +217,61 @@ enum GraphFuzzerBuilderForActorDraw {
 			}
 
 			""",
-			declaration(of: "Service", [
-				Member(attribute: "@Received", label: "screenBuilder", type: screenBuilderType),
-				Member(attribute: "@Received", label: "configuration", type: "\(prefix)Configuration"),
-			]),
 		]
+		switch draw.outside {
+		case .nothing:
+			heldFromOutside = []
+			root = declaration(of: "Root", isRoot: true, [configuration] + homes + builders)
+		case .plainInstance:
+			heldFromOutside = [Member(attribute: "@Received", label: "store", type: "\(prefix)Store")]
+			root = declaration(of: "Root", isRoot: true, [configuration, Member(attribute: "@Instantiated", label: "store", type: "\(prefix)Store")] + homes + builders)
+			types.append(declaration(of: "Store", sendability: .nothing, []))
+		case .forwardedBuilder:
+			heldFromOutside = [Member(attribute: "@Received", label: "forwardedThemeBuilder", type: themeBuilderType)]
+			root = declaration(of: "Root", isRoot: true, [
+				configuration,
+				Member(attribute: "@Instantiated", label: "themeBuilder", type: themeBuilderType),
+				Member(attribute: "@Instantiated", label: "workerBuilder", type: "Instantiator<\(prefix)Worker>"),
+			])
+			types.append(declaration(of: "Theme", sendability: .nothing, []))
+			types.append(declaration(of: "Worker", sendability: .nothing, [Member(attribute: "@Forwarded", label: "forwardedThemeBuilder", type: themeBuilderType)] + builders))
+		}
+		if draw.loopOwners == .two {
+			types.append(declaration(of: "Home", sendability: .nothing, builders))
+		}
+		types.append(declaration(of: "Service", [
+			Member(attribute: "@Received", label: "screenBuilder", type: screenBuilderType),
+			Member(attribute: "@Received", label: "configuration", type: "\(prefix)Configuration"),
+		] + heldFromOutside))
+		switch draw.shared {
+		case .nothing:
+			break
+		case .declaredSendable:
+			types.append(declaration(of: "Settings", []))
+		case .sendableByExtension:
+			types.append(declaration(of: "Settings", sendability: .extension, []))
+		case .onMainActor:
+			types.append(declaration(of: "Settings", sendability: .mainActor, []))
+		case .behindProtocol:
+			types.append("public protocol \(prefix)SettingsProtocol: AnyObject, Sendable {}\n")
+			types.append(declaration(of: "Settings", macroArguments: "(fulfillingAdditionalTypes: [\(prefix)SettingsProtocol.self])", protocols: ", \(prefix)SettingsProtocol", []))
+		}
 		if draw.childTakesBuilder {
-			types.append(declaration(of: "Loader", [receivedService]))
+			types.append(declaration(of: "Loader", sendability: draw.childSendability, (draw.shared == .nothing ? [] : [Member(attribute: "@Received", label: "settings", type: settingsType)]) + [receivedService]))
 		}
 		switch draw.place {
 		case .screenItself:
 			types.append(declaration(of: "Screen", actorsMembers))
 		case .heldByScreen:
-			types.append(declaration(of: "Screen", [Member(attribute: "@Instantiated", label: "cache", type: "\(prefix)Cache")]))
+			let cache = switch draw.maker {
+			case .initializer:
+				Member(attribute: "@Instantiated", label: "cache", type: "\(prefix)Cache")
+			case .instantiator:
+				Member(attribute: "@Instantiated", label: "cacheBuilder", type: "Instantiator<\(prefix)Cache>")
+			case .lazilyInstantiated:
+				Member(attribute: "@Instantiated", label: "cache", type: "LazilyInstantiated<\(prefix)Cache>")
+			}
+			types.append(declaration(of: "Screen", [cache]))
 		case .heldDeeper:
 			types.append(declaration(of: "Screen", [Member(attribute: "@Instantiated", label: "holder", type: "\(prefix)Holder")]))
 			types.append(declaration(of: "Holder", [Member(attribute: "@Instantiated", label: "cache", type: "\(prefix)Cache")]))
@@ -181,21 +294,37 @@ enum GraphFuzzerBuilderForActorDraw {
 		case .screenItself:
 			""
 		case .heldByScreen:
-			".cache"
+			switch draw.maker {
+			case .initializer:
+				".cache"
+			case .instantiator:
+				".cacheBuilder.instantiate()"
+			case .lazilyInstantiated:
+				".cache.instance"
+			}
 		case .heldDeeper:
 			".holder.cache"
 		}
 		let takers = (draw.childTakesBuilder ? [(name: "child", path: "screen\(cache).loader")] : [])
 			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [(name: "actor", path: "screen\(cache)")] : [])
 		let build = "holder.serviceBuilder.instantiate()"
-		let service = "root.serviceBuilder.instantiate()"
-		return [("first", "root.screenBuilder.instantiate()"), ("second", "\(service).screenBuilder.instantiate()")].flatMap { round, screen in
-			takers.map { taker in
-				GraphFuzzerTemplateDraw.ProbePath(
-					name: "\(round) round, \(taker.name)",
-					expression: "{ () -> String in let root = \(draw.typePrefix)Root(); let screen = \(screen); let holder = \(taker.path); let first = \(build); let second = \(build); return withExtendedLifetime(root) { \"\\(first === second ? \"one\" : \"two\") \\(first.configuration === root.configuration && second.configuration === root.configuration)\" } }()",
-					expected: "two true",
-				)
+		// What holds the loop's builders.
+		let owners = switch draw.outside {
+		case .nothing, .plainInstance:
+			[(name: "root", path: "root")] + (draw.loopOwners == .two ? [(name: "home", path: "root.home")] : [])
+		case .forwardedBuilder:
+			[(name: "worker", path: "root.workerBuilder.instantiate(root.themeBuilder)")]
+		}
+		let rounds = [(name: "first", screen: "owner.screenBuilder.instantiate()"), (name: "second", screen: "owner.serviceBuilder.instantiate().screenBuilder.instantiate()")]
+		return owners.flatMap { owner in
+			rounds.flatMap { round in
+				takers.map { taker in
+					GraphFuzzerTemplateDraw.ProbePath(
+						name: "\(owner.name), \(round.name) round, \(taker.name)",
+						expression: "{ () -> String in let root = \(draw.typePrefix)Root(); let owner = \(owner.path); let screen = \(round.screen); let holder = \(taker.path); let first = \(build); let second = \(build); return withExtendedLifetime(root) { \"\\(first === second ? \"one\" : \"two\") \\(first.configuration === root.configuration && second.configuration === root.configuration)\" } }()",
+						expected: "two true",
+					)
+				}
 			}
 		}
 	}

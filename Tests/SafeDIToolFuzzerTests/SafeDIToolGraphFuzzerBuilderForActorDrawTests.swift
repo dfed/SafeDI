@@ -47,8 +47,10 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerBuilderForActorDraw.draw(seed:))
 		for place in GraphFuzzerBuilderForActorDraw.Place.allCases {
 			for form in GraphFuzzerBuilderForActorDraw.Form.allCases {
-				let isRefusedBySwift = place == .heldDeeper && form == .instantiator
-				#expect(draws.contains { $0.place == place && $0.form == form } == !isRefusedBySwift, "\(place) \(form)")
+				#expect(draws.contains { $0.place == place && $0.form == form }, "\(place) \(form)")
+			}
+			for loopOwners in GraphFuzzerBuilderForActorDraw.LoopOwners.allCases {
+				#expect(draws.contains { $0.place == place && $0.form == .instantiator && $0.loopOwners == loopOwners && !$0.childTakesBuilder }, "\(place) owners \(loopOwners)")
 			}
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.place == place && $0.childTakesBuilder == isDrawn }, "\(place) child \(isDrawn)")
@@ -56,6 +58,18 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 				#expect(draws.contains { $0.place == place && $0.propertiesAreReversed == isDrawn }, "\(place) reversed \(isDrawn)")
 				#expect(draws.contains { $0.place == place && $0.typesAreInLibrary == isDrawn }, "\(place) library \(isDrawn)")
 			}
+		}
+		for maker in GraphFuzzerBuilderForActorDraw.Maker.allCases {
+			#expect(draws.contains { $0.maker == maker }, "\(maker)")
+		}
+		for sendability in GraphFuzzerBuilderForActorDraw.Sendability.allCases {
+			#expect(draws.contains { $0.form == .instantiator && $0.childTakesBuilder && $0.childSendability == sendability }, "\(sendability)")
+		}
+		for outside in GraphFuzzerBuilderForActorDraw.Outside.allCases {
+			#expect(draws.contains { $0.childTakesBuilder && $0.outside == outside }, "\(outside)")
+		}
+		for shared in GraphFuzzerBuilderForActorDraw.Shared.allCases {
+			#expect(draws.contains { $0.childTakesBuilder && $0.shared == shared }, "\(shared)")
 		}
 	}
 
@@ -122,11 +136,11 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 60
+	private static let floorSeedCount: UInt64 = 100
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 6]
 	/// The least graphs judged.
-	private static let judgedSeedFloor = 60
+	private static let judgedSeedFloor = 100
 	/// Seeds of the floor whose graph the tool refuses today.
 	private static let refusedSeeds: [UInt64] = []
 	/// Seeds of the floor that fail today, and how.
