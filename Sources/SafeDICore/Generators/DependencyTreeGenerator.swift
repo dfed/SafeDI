@@ -1092,6 +1092,15 @@ public actor DependencyTreeGenerator {
 			&& (instantiable.mockInitializer == nil || Self.isPubliclyConstructible(instantiable, withMockMethod: true, extendedTypes: extendedTypeDeclarations))
 	}
 
+	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Folding a root's
+	/// world for a `@Sendable` builder function's captures costs a pass over the world, so only such a module pays for it.
+	/// Every root asks, so the module's types are read once for all of them.
+	lazy var namesNonSendableWrapperAndSendableBuilder: Bool = {
+		let propertyTypes = typeDescriptionToFulfillingInstantiableMap.values.flatMap { $0.dependencies.map(\.property.propertyType) }
+		GenerationWork.record(propertyTypes.count, by: .findingWrappersAndSendableBuilders)
+		return propertyTypes.contains(where: { !$0.isConstant && !$0.isSendable }) && propertyTypes.contains(where: \.isSendable)
+	}()
+
 	/// The emitting module whose constructions need checking, or `nil` when none do: no module was given, or every
 	/// declaration any generated code could construct is `public` or `open`.
 	lazy var emittingModuleToCheck: EmittingModule? = constructsOnlyPublicDeclarations ? nil : emittingModule
