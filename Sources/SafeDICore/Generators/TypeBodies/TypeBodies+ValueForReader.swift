@@ -127,14 +127,62 @@ extension TypeBodies {
 		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
-	/// Whether `binding` is a value that the mock of the root `body` binds for the types beneath it under another name than the
-	/// label.
+	/// Whether `binding` is a value that the mock of the root `body` binds under another name than the label and that reaches a
+	/// reader past a type’s own property instantiated only if available. An override of what is received only if available
+	/// does so only where a type beneath reads it under a rename, as in 2.4.6.
 	private func isBoundApart(_ binding: Binding, in body: TypeBody) -> Bool {
 		let property = switch binding {
 		case let .item(item): body.items[Int(item)].property
 		case let .forwarded(position): body.forwarded[Int(position)]
 		}
-		return body.name(of: property) != property.label && !property.propertyType.isLazilyInstantiated && origin(of: binding, in: body) != .declaredByType
+		let isBoundForTypesBeneath = switch origin(of: binding, in: body) {
+		case .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: true
+		case .overrideOfOnlyIfAvailable: body.overridesReadUnderRename.contains(property.asUnwrappedProperty)
+		case .declaredByType: false
+		}
+		return isBoundForTypesBeneath && body.name(of: property) != property.label && !property.propertyType.isLazilyInstantiated
+	}
+
+	/// By root, the values of the overrides that its mock offers for what is received only if available and that a type beneath
+	/// reads under a rename. A read that a nearer declaration answers, and one beneath a type that needs the label in another
+	/// form (`rowsHidden`), don’t count. The work grows with the bodies’ reads and what their calls hand.
+	func overridesReadUnderRename(rowsHidden: Set<RowOfBody>) -> [Int: Set<Property>] {
+		var callersByRow = [RowOfBody: [RowOfBody]]()
+		var overridesByRow = [RowOfBody: [(root: Int, value: Property)]]()
+		var isRead = Set<RowOfBody>()
+		var steps = 0
+		for index in bodies.indices {
+			let body = bodies[index]
+			let dependencies = body.scope.instantiable.dependencies
+			steps += body.reads.count
+			for read in body.reads {
+				guard case let .row(row) = read.answer, !values[Int(read.value)].isUnprovidedInSendableFunction, dependencies.indices.contains(Int(read.dependency)), case .aliased = dependencies[Int(read.dependency)].source else { continue }
+				isRead.insert(RowOfBody(body: index, row: Int(row)))
+			}
+			for call in body.calls {
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					let called = RowOfBody(body: Int(call.body), row: row)
+					if case let .row(above) = answer {
+						callersByRow[called, default: []].append(RowOfBody(body: index, row: Int(above)))
+					} else if body.isRoot, body.origin(of: answer) == .overrideOfOnlyIfAvailable {
+						let value = values[Int(bodies[called.body].rows[row].value)].property
+						overridesByRow[called, default: []].append((index, Property(label: value.label, typeDescription: value.typeDescription.lazilyInstantiatedInstanceType ?? value.typeDescription).asUnwrappedProperty))
+					}
+				}
+			}
+		}
+		var pending = Array(isRead)
+		var overridesRead = [Int: Set<Property>]()
+		while let row = pending.popLast() {
+			steps += 1
+			for (root, value) in overridesByRow[row, default: []] {
+				overridesRead[root, default: []].insert(value)
+			}
+			pending += callersByRow[row, default: []].filter { !rowsHidden.contains($0) && isRead.insert($0).inserted }
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return overridesRead
 	}
 
 	/// The values, by label, that some mock binds for the types beneath its own under another name than the label. The work
@@ -153,9 +201,11 @@ extension TypeBodies {
 	}
 
 	/// The items of `body` that its type instantiates only if available and a type it builds reads only if available, where
-	/// `valuesBoundApart` holds the value: a mock binds it for the types beneath its own too. A test that sets that value
-	/// reaches such a reader, as in 2.4.6: only a type between that forwards the label, or declares it as a value that is
-	/// always there, or a test that sets the item, gives a nearer one. The work grows with what the body’s calls hand.
+	/// `valuesBoundApart` holds the value: a mock binds it for the types beneath its own too, one of which requires it or
+	/// renames it. A test that sets that value reaches such a reader, as in 2.4.6: only a type between that forwards the
+	/// label, or declares it as a value that is always there, or a test that sets the item, gives a nearer one. Where every
+	/// type beneath the mock receives the value under its label and only if available, the item is the nearer one, also as in
+	/// 2.4.6. The work grows with what the body’s calls hand.
 	func itemsBehindValuesOfMock(in body: TypeBody, valuesBoundApart: Set<Property>) -> [(item: Int32, row: TypeBody.Row)] {
 		var isFound = Set<Int32>()
 		return body.calls.flatMap { called in

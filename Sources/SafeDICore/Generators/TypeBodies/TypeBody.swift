@@ -349,6 +349,9 @@ struct TypeBody: Sendable {
 	private let namesHandedOn: [Property: String]
 	/// By the position in `forwarded` (`RootBindings.overridesAlone`).
 	let overridesAlone: [Int: OverrideAlone]
+	/// The values of a mock root's overrides that a type beneath reads under a rename
+	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
+	var overridesReadUnderRename = Set<Property>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()

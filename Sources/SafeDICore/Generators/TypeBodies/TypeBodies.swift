@@ -1166,6 +1166,9 @@ struct TypeBodies: Sendable {
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: .receiving, spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
+			for (root, overrides) in overridesReadUnderRename(rowsHidden: rowsHidden(optionalRowsByBody: optionalRowsByBody)) {
+				bodies[root].overridesReadUnderRename = overrides
+			}
 			let valuesBoundApart = valuesBoundApart()
 			for index in bodies.indices where !valuesBoundApart.isEmpty && !bodies[index].isRoot {
 				for (item, held) in itemsBehindValuesOfMock(in: bodies[index], valuesBoundApart: valuesBoundApart) {

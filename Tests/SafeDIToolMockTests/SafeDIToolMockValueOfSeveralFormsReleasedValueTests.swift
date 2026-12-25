@@ -1261,12 +1261,13 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 	}
 
 	/// `Vault` declares the lamp only if available, and `Reader` receives it from the mock. What a test sets for the mock reaches
-	/// `Vault`’s `Shelf` past `Vault`’s own lamp, unless the test sets that one, too: the nearer value wins, also in a `Sendable`
-	/// builder. `Cabinet` is forwarded a lamp, which stands nearer than both. Published SafeDI 2.4.6 leaves `Vault`’s own lamp in
-	/// place on some of these ways.
-	@Test(arguments: [false, true])
+	/// `Vault`’s `Shelf` past `Vault`’s own lamp only where `Reader` renames it, and then not where the test sets `Vault`’s, too:
+	/// the nearer value wins, also in a `Sendable` builder. Where `Reader` receives it under its label, `Shelf` gets `Vault`’s
+	/// own. Both are as from published SafeDI 2.4.6, but that with a rename 2.4.6 hands `Shelf` `nil` with nothing set, and the
+	/// set lamp also past the one `Cabinet` is forwarded.
+	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsSetValuePastOwnOptionalProperty_whenNoTypeBetweenForwardsLabel(reversesProperties: Bool) async throws {
+	mutating func mock_handsSetValuePastOwnOptionalPropertyOnlyIfRenamed_whenNoTypeBetweenForwardsLabel(isRenamed: Bool, reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
@@ -1275,7 +1276,9 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 					("@Instantiated", "alarm", "Alarm"),
 				]),
 				FixtureType("Reader", properties: [
-					("@Received(onlyIfAvailable: true)", "lamp", "Mark?"),
+					isRenamed
+						? ("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Mark.self, onlyIfAvailable: true)", "found", "Mark?")
+						: ("@Received(onlyIfAvailable: true)", "lamp", "Mark?"),
 				]),
 				FixtureType("Alarm", properties: [
 					("@Received(onlyIfAvailable: true)", "lamp", "(any Detecting)?"),
@@ -1302,15 +1305,64 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			for overrides in [Screen.SafeDIOverrides(), .init(lamp_Mark: Mark(name: "far")), .init(vault: near), .init(vault: near, lamp_Mark: Mark(name: "far"))] {
 			    let screen = Screen.mock(safeDIOverrides: overrides)
 			    let vault = screen.vault
-			    print([screen.reader.lamp, vault.shelf.lamp, vault.shelfBuilder.instantiate().lamp, vault.cabinetBuilder.instantiate(Mark(name: "cabinet")).shelf.lamp].map { $0?.name ?? "nil" })
+			    print([screen.reader.\(isRenamed ? "found" : "lamp"), vault.shelf.lamp, vault.shelfBuilder.instantiate().lamp, vault.cabinetBuilder.instantiate(Mark(name: "cabinet")).shelf.lamp].map { $0?.name ?? "nil" })
 			}
 			""",
-			printed: #"""
+			printed: """
 			["nil", "own", "own", "cabinet"]
-			["far", "far", "far", "cabinet"]
+			["far", \(isRenamed ? #""far", "far""# : #""own", "own""#), "cabinet"]
 			["nil", "near", "near", "cabinet"]
 			["far", "near", "near", "cabinet"]
-			"""#,
+			""",
+		)
+	}
+
+	/// `Peek` reads the lamp under a rename and lazily in a `Sendable` builder of `Vault`, which declares its own only if
+	/// available. `Alarm` reads the mock’s lamp lazily, and no type beneath the mock renames it, so `Peek` gets `Vault`’s and the
+	/// `@Sendable` function captures no override, as from published SafeDI 2.4.6.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_capturesNoOverrideInSendableFunction_whenReaderSharesOwnOptionalPropertyOfItsOwner(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "middle", "Middle"),
+					("@Instantiated", "alarm", "Alarm"),
+					("@Instantiated", "rowBuilder", "Instantiator<Owner>"),
+				]),
+				FixtureType("Middle", properties: [
+					("@Instantiated", "vaultBuilder", "SendableInstantiator<Vault>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Mark?"),
+					("@Instantiated", "peek", "LazilyInstantiated<Peek>"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(fulfilledByDependencyNamed: \"lamp\", ofType: Mark.self, onlyIfAvailable: true)", "found", "Mark?"),
+				]),
+				FixtureType("Alarm", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "LazilyInstantiated<Mark>?"),
+				]),
+				FixtureType("Owner", properties: [
+					("@Instantiated", "reader", "Reader"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received", "lamp", "Instantiator<Owner>"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for overrides in [Screen.SafeDIOverrides(), .init(lamp_Mark: Mark(name: "set"))] {
+			    let screen = Screen.mock(safeDIOverrides: overrides)
+			    let vault = screen.middle.vaultBuilder.instantiate()
+			    print(screen.alarm.lamp?.instance.name ?? "nil", vault.lamp?.name ?? "nil", vault.peek.instance.found?.name ?? "nil")
+			}
+			""",
+			printed: """
+			nil own own
+			set own own
+			""",
 		)
 	}
 
