@@ -26,7 +26,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A module whose mock calls another module's public mock and reads no plan of it that module's run stored computes the
-/// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`): it
+/// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.computePublicMockPlans(ofOwnTypes:declaredBy:into:)`): it
 /// promotes the mock's root and reads the plan from the root's world, as the declaring module's run reads the plan of a
 /// public mock it leaves with no tree. Each test runs under both integrations that compute
 /// plans: module info whose stored plans are dropped, and the SwiftPM plugin's target graph, which stores none.
@@ -249,9 +249,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		// `Client`'s plan is read from its world by every generator over another module's declarations that computes it:
-		// one in `Services`' run and two in `App`'s, beside `Service`'s in `App`'s.
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		// `Client`'s plan is read from its world once by each run that computes it, `Services`' and `App`'s, and `Service`'s
+		// once by `App`'s.
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -345,7 +345,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -451,7 +451,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1573,7 +1573,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1653,7 +1653,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1730,7 +1730,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1922,7 +1922,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"], files: ["LiveApi.swift": Self.liveApi]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 	}
 
 	@Test
@@ -2022,6 +2022,212 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Gadgets", "Clients"]),
 			Self.app(dependencies: ["Gadgets", "Clients", "Services"]),
 		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesPublicMock_whenDirectoryItsCallersCannotSeeDeclaresPublicMockWithPlace() async throws {
+		// `Services`' configuration adds `Vendor`, so its run compares `Service`'s plan with the one its callers compute, who
+		// don't see `Gizmo`. Each number the types they read from 0 (`TypeFactsModuleTables`), and `Gizmo` takes a number in
+		// the module's alone: a comparison that reads one numbering with the other's tables ends in an index out of range.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: ["""
+			import SafeDI
+
+			public protocol Motor {}
+
+			@Instantiable(generateMock: .public)
+			public final class Gizmo: Instantiable {
+			    public init(motor: any Motor) {
+			        self.motor = motor
+			    }
+
+			    @Instantiated let motor: any Motor
+			}
+			"""], isCheckoutPackage: true),
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import SafeDI
+
+				public protocol Api {}
+				public protocol Store {}
+
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(store: any Store, serviceBuilder: Instantiator<Service>) {
+				        self.store = store
+				        self.serviceBuilder = serviceBuilder
+				    }
+
+				    @Instantiated let store: any Store
+				    @Received let serviceBuilder: Instantiator<Service>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    public init(api: any Api, reader: Reader) {
+				        self.api = api
+				        self.reader = reader
+				    }
+
+				    @Instantiated let api: any Api
+				    @Instantiated let reader: Reader
+				}
+				""",
+				"SafeDIConfiguration.swift": "#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])",
+			], dependencies: ["Vendor"]),
+		], integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Services"]?.generatedFiles["Service+SafeDIMock.swift"] == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Service {
+		    nonisolated public enum SafeDIMockScope_Api {
+		        nonisolated public struct api_Values {}
+
+		        nonisolated public struct serviceBuilder_Values {
+		            public let api: any Api
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let api: (api_Values) -> __safeDI_Built
+		            public let serviceBuilder: (serviceBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+		            public init(api: @escaping (api_Values) -> __safeDI_Built, serviceBuilder: @escaping (serviceBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+		                self.api = api
+		                self.serviceBuilder = serviceBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(api: { _ in __safeDI_builder() }, serviceBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDIMockScope_Store {
+		        nonisolated public struct reader_Values {
+		            public let api: any Api
+		            public let serviceBuilder: Instantiator<Service>
+		        }
+
+		        nonisolated public struct serviceBuilder_Values {
+		            public let api: any Api
+		        }
+
+		        nonisolated public enum Reader_Scope {
+		            nonisolated public struct store_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let store: (store_Values) -> __safeDI_Built
+
+		                public init(store: @escaping (store_Values) -> __safeDI_Built) {
+		                    self.store = store
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(store: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let reader: (reader_Values) -> SafeDIMockScope_Store.Reader_Scope.__safeDI_Builder<__safeDI_Built>
+		            public let serviceBuilder: (serviceBuilder_Values) -> SafeDIMockScope_Store.__safeDI_Builder<__safeDI_Built>
+
+		            public init(reader: @escaping (reader_Values) -> SafeDIMockScope_Store.Reader_Scope.__safeDI_Builder<__safeDI_Built>, serviceBuilder: @escaping (serviceBuilder_Values) -> SafeDIMockScope_Store.__safeDI_Builder<__safeDI_Built>) {
+		                self.reader = reader
+		                self.serviceBuilder = serviceBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(reader: { _ in .init(__safeDI_noScope: __safeDI_builder) }, serviceBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            serviceBuilder: __safeDI_Services_Service_MockConfiguration = .init(),
+		            reader: ((any Store, Instantiator<Service>) -> Reader)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                serviceBuilder: serviceBuilder,
+		                reader: reader
+		            )
+		        }
+
+		        public var serviceBuilder: __safeDI_Services_Service_MockConfiguration { __safeDI_storage.serviceBuilder }
+		        public var reader: ((any Store, Instantiator<Service>) -> Reader)? { __safeDI_storage.reader }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                serviceBuilder: __safeDI_Services_Service_MockConfiguration,
+		                reader: ((any Store, Instantiator<Service>) -> Reader)?
+		            ) {
+		                self.serviceBuilder = serviceBuilder
+		                self.reader = reader
+		            }
+
+		            let serviceBuilder: __safeDI_Services_Service_MockConfiguration
+		            let reader: ((any Store, Instantiator<Service>) -> Reader)?
+		        }
+		    }
+
+		    public static func mock(
+		        apiBuilder: @escaping () -> any Api,
+		        storeBuilder: @escaping () -> any Store,
+		        serviceBuilder: Instantiator<Service>? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Service {
+		        Service.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), storeBuilder: .init(__safeDI_noScope: storeBuilder), serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        apiBuilder __safeDI_apiBuilder: Service.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+		        storeBuilder __safeDI_storeBuilder: Service.SafeDIMockScope_Store.__safeDI_Builder<any Store>,
+		        serviceBuilder: Instantiator<Service>? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Service {
+		        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values())
+		        let __safeDI_apiBuilder_serviceBuilder = __safeDI_apiBuilder.serviceBuilder(SafeDIMockScope_Api.serviceBuilder_Values(api: api))
+		        let __safeDI_storeBuilder_serviceBuilder = __safeDI_storeBuilder.serviceBuilder(SafeDIMockScope_Store.serviceBuilder_Values(api: api))
+		        func __safeDI_serviceBuilder(safeDIOverrides: __safeDI_Services_Service_MockConfiguration) -> Service {
+		            let serviceBuilder = if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
+		                __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides)
+		            } }
+		            let api: any Api = __safeDI_apiBuilder_serviceBuilder.api(SafeDIMockScope_Api.api_Values())
+		            let __safeDI_storeBuilder_reader = __safeDI_storeBuilder_serviceBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder))
+		            let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, __safeDI_storeBuilder_reader: __safeDI_storeBuilder_reader, safeDIOverrides: safeDIOverrides.reader)
+		            return Service.__safeDI_init(api: api, reader: reader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_reader(serviceBuilder: Instantiator<Service>, __safeDI_storeBuilder_reader: SafeDIMockScope_Store.Reader_Scope.__safeDI_Builder<any Store>, safeDIOverrides: ((any Store, Instantiator<Service>) -> Reader)?) -> Reader {
+		            let store: any Store = __safeDI_storeBuilder_reader.store(SafeDIMockScope_Store.Reader_Scope.store_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(store, serviceBuilder) } else { Reader(store: store, serviceBuilder: serviceBuilder) }
+		        }
+		        let serviceBuilder = if let serviceBuilder { serviceBuilder } else { Instantiator<Service> {
+		            __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides.serviceBuilder)
+		        } }
+		        let __safeDI_storeBuilder_reader = __safeDI_storeBuilder.reader(SafeDIMockScope_Store.reader_Values(api: api, serviceBuilder: serviceBuilder))
+		        let reader: Reader = __safeDI_reader(serviceBuilder: serviceBuilder, __safeDI_storeBuilder_reader: __safeDI_storeBuilder_reader, safeDIOverrides: safeDIOverrides.reader)
+		        return Service(api: api, reader: reader)
+		    }
+		}
+
+		extension Service {
+		    public enum __safeDI_Service_mock_8929915EF998D7F8 {}
+		}
+		#endif
+		""", "Unexpected output \(output.modules["Services"]?.generatedFiles["Service+SafeDIMock.swift"] ?? "")")
 	}
 
 	// MARK: Private

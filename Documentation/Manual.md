@@ -1672,7 +1672,7 @@ A target that no SafeDI target depends on, such as your app, passes `isDependedU
 
 Each listed target must also write its `.safedi` file before this target’s script runs. So this target must depend on each one, directly or through another target.
 
-The script reruns when one of the target’s Swift files or one of those `.safedi` files changes. After renaming a module, delete its old `.safedi` from `$BUILT_PRODUCTS_DIR/SafeDI` or clean the build folder: a target that still lists the old name reads the old file.
+The script reruns when one of the target’s Swift files, one of those `.safedi` files, or the `SafeDITool` it runs changes. After renaming a module, delete its old `.safedi` from `$BUILT_PRODUCTS_DIR/SafeDI` or clean the build folder: a target that still lists the old name reads the old file.
 
 The script runs the `SafeDITool` that `tuist install` unpacks into `Tuist/.build`, beside the workspace’s `Tuist/Package.swift`. It looks for that file from the directory that holds `Project.swift` upward, so a project in a subdirectory of the workspace, such as `Projects/Feature/Project.swift`, finds it too. The script passes `SafeDITool` the target’s `SWIFT_ACTIVE_COMPILATION_CONDITIONS` and `OTHER_SWIFT_FLAGS` (see [Reporting active conditions](#reporting-active-conditions)), its module name, and its `SWIFT_PACKAGE_NAME` when it sets one.
 
@@ -1680,7 +1680,7 @@ The script writes the generated code to `SafeDIGenerated.swift`, whose path neve
 
 - **After changing your SafeDI declarations**, build. No `tuist generate` is needed.
 - **After adding a Swift file**, run `tuist generate`, which adds the file to the target’s sources and the script’s inputs. Until then, a target whose `sources` are globs does not compile the file, though the script reads it, so the types it declares fail with `cannot find type` errors, in `SafeDIGenerated.swift` too. A target with buildable folders compiles the file, but the script reads it only when it next runs for another change.
-- **After changing SafeDI’s version**, keep the plugin’s commit and the package’s version in step, and run `tuist install` and `tuist generate`.
+- **After changing SafeDI’s version**, keep the plugin’s commit and the package’s version in step, and run `tuist install` and `tuist generate`. The next build generates every target’s code again, except for a target whose script warns that its inputs do not include the `SafeDITool` it runs: clean the build folder for that one.
 
 You can see this integration in practice in the [ExampleTuistIntegration](../Examples/ExampleTuistIntegration) project.
 
