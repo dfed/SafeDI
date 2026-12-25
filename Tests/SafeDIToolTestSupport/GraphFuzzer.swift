@@ -21098,6 +21098,8 @@ enum GraphFuzzerOracle {
 						precedingPlainParameters = parameters
 						continue
 					}
+					// An argument-less initializer after its tier's is the form SafeDI 2.4.6 wrote, kept for code people wrote.
+					guard !parameters.isEmpty || tiers.last.map({ $0.seamTypeName == extendedType && $0.access == access }) != true else { continue }
 					let readableParameters = precedingPlainParameters.flatMap { $0.count == parameters.count ? $0 : nil }
 					precedingPlainParameters = nil
 					tiers.append((extendedType, access, parameters, readableParameters))

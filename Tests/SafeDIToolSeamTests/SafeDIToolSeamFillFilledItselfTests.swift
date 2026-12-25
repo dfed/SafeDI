@@ -121,6 +121,27 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		        let outer: Outer = __safeDI_outer(up: __safeDI_placeOptionalBuilder.outer_firstBuilder(SafeDIScope_PlaceOptional.outer_firstBuilder_Values()))
 		        self.init(outer: outer)
 		    }
+
+		    /// For code you write that gives no `placeOptionalBuilder`: every place that it builds is `nil`.
+		    /// To give it, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`, and call the initializer that takes it.
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Caller.SafeDIScope_PlaceOptional.__safeDI_Builder<__safeDI_Built> {
+		            .init(outer_firstBuilder: { _ in __safeDI_noScope_Outer_SafeDICarrierScope_First({ __safeDI_noScope_Caller_SafeDIScope_PlaceOptional_FirstFill_Scope(__safeDI_builder) }) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Outer_SafeDICarrierScope_First<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Outer.__safeDI_FirstCarrier<__safeDI_Built> {
+		            .init(first: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_Caller_SafeDIScope_PlaceOptional_FirstFill_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Caller.SafeDIScope_PlaceOptional.FirstFill_Scope.__safeDI_Builder<__safeDI_Built> {
+		            .init(first_secondBuilder: { _ in __safeDI_noScope_FirstFill_SafeDICarrierScope_Second({ __safeDI_noScope_SecondFill_SafeDICarrierScope_PlaceOptional(__safeDI_builder) }) })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_FirstFill_SafeDICarrierScope_Second<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> FirstFill.__safeDI_SecondCarrier<__safeDI_Built> {
+		            .init(second: { __safeDI_builder() })
+		        }
+		        @Sendable nonisolated func __safeDI_noScope_SecondFill_SafeDICarrierScope_PlaceOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> SecondFill.__safeDI_PlaceOptionalCarrier<__safeDI_Built> {
+		            .init(place: { __safeDI_builder() })
+		        }
+		        self.init(__safeDI_placeOptionalBuilder: __safeDI_noScope_Caller_SafeDIScope_PlaceOptional({ nil }))
+		    }
 		}
 
 		extension Caller {
@@ -150,8 +171,9 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			try moduleInfoBytes.append(#require(FileManager.default.contents(atPath: moduleInfoPath)).count)
 			work.append(whole.work.merging(beneath.work, uniquingKeysWith: -))
 		}
-		// Each fill adds a level with one member, and the function that builds it with the one that makes its builders.
-		#expect(functions == [18, 34, 66])
+		// Each fill adds a level with one member, the function that builds it with the one that makes its builders, and the two
+		// that give its level `nil` in the initializer kept for code people wrote.
+		#expect(functions == [37, 69, 133])
 		#expect(Self.growsNoFasterThanTheChain(codeBytes))
 		#expect(Self.growsNoFasterThanTheChain(moduleInfoBytes))
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })

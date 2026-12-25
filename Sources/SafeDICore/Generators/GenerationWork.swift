@@ -622,6 +622,9 @@ public struct GenerationWork: Sendable {
 		case findingMembersOfFillersLevels
 		/// Naming the members of a library type's levels apart (`SeamScopeEnumsByType`): each name tried.
 		case namingMembersOfLevels
+		/// A place of a called library type looked at to list the places a library type leaves `nil` because its initializer can’t
+		/// take a builder for them (`ShapedBuilders.placesLeftNil`).
+		case listingPlacesLeftNil
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each row a call of the loop hands on.

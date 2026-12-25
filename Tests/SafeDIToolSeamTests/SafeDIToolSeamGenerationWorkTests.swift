@@ -181,6 +181,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the member of the level that a library type has in another library type's tree runs only where a library type
 		// fills the place of another and its own places are filled too, which no seam shape here draws:
 		// `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it.
+		// Listing the places a library type leaves `nil` runs only where its initializer can't ask for a place that SafeDI 2.4.6
+		// left `nil` without a word, which no seam shape here holds: `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it
+		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -294,6 +297,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingFilledFamiliesOfCalls,
 			.keepingHiddenValuesOfPlaces,
 			.listingHiddenValuesOfPlaces,
+			.listingPlacesLeftNil,
 			.listingVariantsOfFilledCalls,
 			.makingBuildersOfFilledFamilies,
 			.makingFilledCallPlaceRecord,

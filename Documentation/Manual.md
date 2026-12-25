@@ -1003,6 +1003,10 @@ When a tree cannot fill a place, a seam passes it up through its own builder of 
 
 A seam can fill an inner seam’s place with a type whose own tree holds a place the seam cannot fill, or with a seam whose own hole it cannot fill. The seam’s builder of that place’s type fills it, as it fills the places of its own tree. A generated implementation reads each value it receives from the nearest declaration on its place’s way, as an inline build does: one the inner seam’s tree binds, one the seam binds before its call, or, where no level on the way holds it, one of the filling module.
 
+A seam whose tree fills a place with another module’s seam, and fills a place of that seam too, keeps two readable initializers where the second fill leaves places open that are built only if available. One takes a builder for each of these places. The other takes none of them, and each of these places is `nil` in what it builds; its comment names the builders it leaves out. Generated code always calls an initializer that takes them all. Where the seam’s module doesn’t set `generatePlainDependencyTreeInitializers: true`, only an `init()` without arguments is generated beside the one generated code calls.
+
+Such a place whose type is narrower than the seam stays `nil`, since no initializer as visible as the seam can take a builder for it. The comment of the seam’s initializer names the place and says why. To fill it, make the type as visible as the seam.
+
 A type stops being a hole once the seam’s module reads a declaration that fulfills it ([Which modules to list](#which-modules-to-list)). The seam then builds the type itself, and a hand-written call that passes its builder stops compiling.
 
 A hand-written call fills a builder that takes nothing with a closure that reads what it needs from the calling code:
