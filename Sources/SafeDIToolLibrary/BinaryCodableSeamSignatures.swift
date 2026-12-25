@@ -68,14 +68,12 @@ extension SeamSignature: BinarySchemaMember {
 				BinaryLayoutField("parameters", \.parameters),
 				BinaryLayoutField("tiers", \.tiers),
 				BinaryLayoutField("noTierParameters", \.noTierParameters),
-				BinaryLayoutField("holes", \.holes),
-				BinaryLayoutField("builders", \.builders),
-				BinaryLayoutField("scopeEnums", \.scopeEnums),
+				BinaryLayoutField("levelsRecord", \.levelsRecord),
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
-				BinaryLayoutField("places", \.places),
-				BinaryLayoutField("caseIndexByHole", \.caseIndexByHole),
 			],
-			unwrittenProperties: ["callShapeOfAllButHoles", "guardTypeName"],
+			// The record holds the builders, the levels and, by the level each is a member of, the places. The rest a module that
+			// calls the seam works out.
+			unwrittenProperties: ["holes", "places", "caseIndexByHole", "builders", "scopeEnums", "callShapeOfAllButHoles", "guardTypeName"],
 		)
 	}
 
@@ -85,12 +83,8 @@ extension SeamSignature: BinarySchemaMember {
 			parameters: reader.read(),
 			tiers: reader.read(),
 			noTierParameters: reader.read(),
-			holes: reader.read(),
-			builders: reader.read(),
-			scopeEnums: reader.read(),
+			levelsRecord: reader.read(),
 			typesDeclaredEscaping: reader.read(),
-			places: reader.read(),
-			caseIndexByHole: reader.read(),
 		)
 	}
 
@@ -99,12 +93,8 @@ extension SeamSignature: BinarySchemaMember {
 		writer.write(parameters)
 		writer.write(tiers)
 		writer.write(noTierParameters)
-		writer.write(holes)
-		writer.write(builders)
-		writer.write(scopeEnums)
+		writer.write(levelsRecord)
 		writer.write(typesDeclaredEscaping)
-		writer.write(places)
-		writer.write(caseIndexByHole)
 	}
 }
 
@@ -1282,7 +1272,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("values", \.values),
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
 			],
-			unwrittenProperties: ["propertyLabel"],
+			unwrittenProperties: ["propertyLabel", "property"],
 		)
 	}
 

@@ -2048,6 +2048,8 @@ public struct SeamSignature: Sendable {
 			public let memberValuesTypeName: String?
 			/// The label of the property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var propertyLabel: String?
+			/// The property the case is for, or `nil` in a case made without one.
+			var property: Property?
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {

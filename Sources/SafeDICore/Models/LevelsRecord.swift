@@ -22,8 +22,8 @@
 /// (`StoredPublicMockPlan`) takes: the builders, the levels they open, and the members of each level, each member once,
 /// however many ways through the type's tree lead to it.
 ///
-/// It holds no way to a place and no declaration that a level does not hand on. A module that reads it to call the library
-/// fills the places from it. A run that has to report an error about a fill works out what the error names from the
+/// It holds no way to a place, and of a declaration that a level does not hand on its label alone. A module that reads it to
+/// call the library fills the places from it. A run that has to report an error about a fill works out what the error names from the
 /// declarations in the same file.
 ///
 /// It carries diagnostic payload, where each value and place is declared, so it is not `Equatable`.
@@ -40,8 +40,9 @@ public struct LevelsRecord: Codable, Sendable {
 
 	/// A level: the type a builder is handed, or a type nested in one, with one member for each property that leads to a place.
 	public struct Level: Codable, Sendable {
-		public init(key: SeamSignature.ScopeEnum.Key, typeName: String, rootTypeName: String?, builderLabel: String, takesValuesPositionally: Bool, members: [Member]) {
+		public init(key: SeamSignature.ScopeEnum.Key, moduleName: String?, typeName: String, rootTypeName: String?, builderLabel: String, takesValuesPositionally: Bool, members: [Member]) {
 			self.key = key
+			self.moduleName = moduleName
 			self.typeName = typeName
 			self.rootTypeName = rootTypeName
 			self.builderLabel = builderLabel
@@ -50,6 +51,8 @@ public struct LevelsRecord: Codable, Sendable {
 		}
 
 		public let key: SeamSignature.ScopeEnum.Key
+		/// The module that declares the type the level describes, where SafeDI was told its name.
+		public let moduleName: String?
 		public let typeName: String
 		/// The name of the root level this one is nested in, or `nil` for a root level, which a builder is handed.
 		public let rootTypeName: String?
@@ -64,9 +67,9 @@ public struct LevelsRecord: Codable, Sendable {
 
 	/// A member of a level: a property that is a place, or that leads to one.
 	public struct Member: Codable, Sendable {
-		public init(name: String, propertyLabel: String?, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?) {
+		public init(name: String, property: Property, kind: Kind, values: SeamSignature.ScopeEnum.Values?, memberValuesTypeName: String?) {
 			self.name = name
-			self.propertyLabel = propertyLabel
+			self.property = property
 			self.kind = kind
 			self.values = values
 			self.memberValuesTypeName = memberValuesTypeName
@@ -74,8 +77,8 @@ public struct LevelsRecord: Codable, Sendable {
 
 		/// The member's name, spelled as Swift requires.
 		public let name: String
-		/// The label of the property the member is for, or `nil` where `name` is that label.
-		public let propertyLabel: String?
+		/// The property the member is for, as the type the level describes declares it.
+		public let property: Property
 		public let kind: Kind
 		/// What the member hands to what fills or opens it, whatever its kind; `nil` where it hands nothing.
 		public let values: SeamSignature.ScopeEnum.Values?
@@ -85,8 +88,8 @@ public struct LevelsRecord: Codable, Sendable {
 
 	/// What a member leads to. Each level is named by its key, never copied into the member.
 	public enum Kind: Codable, Sendable {
-		/// A place, which the caller fills or passes up.
-		case place(Place)
+		/// A place, which the caller fills or passes up; `nil` where the library's own tree fills it on every way there.
+		case place(Place?)
 		/// A property that builds the type `level` describes, of the type `levelType` as the library's extension spells it.
 		case nested(level: SeamSignature.ScopeEnum.Key, levelType: TypeDescription, isIndirect: Bool)
 		/// A call of another library, whose root level is `level`. A place of that library is a member of its own levels,
@@ -100,7 +103,7 @@ public struct LevelsRecord: Codable, Sendable {
 	/// A place of the library or mock whose level it is a member of: a property whose type no declaration that module sees
 	/// fulfills. Whether its builder is `@Sendable` follows from the builder whose levels lead to it.
 	public struct Place: Codable, Sendable {
-		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?) {
+		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, labelsWithheld: [String], labelsReplaced: [String]) {
 			self.ownerType = ownerType
 			self.property = property
 			self.instantiatedType = instantiatedType
@@ -110,6 +113,8 @@ public struct LevelsRecord: Codable, Sendable {
 			self.libraryModule = libraryModule
 			self.tierAccess = tierAccess
 			self.accessCause = accessCause
+			self.labelsWithheld = labelsWithheld
+			self.labelsReplaced = labelsReplaced
 		}
 
 		/// The type that declares the property.
@@ -128,5 +133,12 @@ public struct LevelsRecord: Codable, Sendable {
 		public let tierAccess: AccessLevel
 		/// How the narrowest type the place names is proven, or `nil` when every type it names is `public`.
 		public let accessCause: TypeAccessProof.Cause?
+		/// The labels some way to the place declares and hands no value of, but those the place's member says its type binds
+		/// later (`Values.labelsBoundLater`), sorted. A fill that receives one where the place carries no value of it is an
+		/// error. The record doesn't say why: the run that reports the error works it out from the libraries' declarations.
+		public let labelsWithheld: [String]
+		/// The labels of which some way to the place hands a value that is not the one a receive reads there where one module
+		/// holds the library and the fill, sorted. A fill that receives one is an error, whatever the place carries.
+		public let labelsReplaced: [String]
 	}
 }
