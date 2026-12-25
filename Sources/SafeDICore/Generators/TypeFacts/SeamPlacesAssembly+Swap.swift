@@ -127,8 +127,10 @@ extension SeamPlacesDrafts {
 				placesByListed[ListedDeclaration(list: level.declarationList, declaration: index), default: UnionOfDistinct()].add(found)
 			}
 		}
-		let lists = assembly.declarationLists.enumerated().map { listIndex, list in
-			list.enumerated().map { index, declaration in
+		// A fill's entry level lists no declaration with a tree of its own, so its list is kept as it is, not copied.
+		let lists = assembly.declarationLists.enumerated().map { listIndex, list -> [SeamSignature.Places.Declaration] in
+			guard list.contains(where: { $0.buildability != nil }) else { return list }
+			return list.enumerated().map { index, declaration in
 				guard let buildability = declaration.buildability else { return declaration }
 				return declaration.withBuildability(SeamSignature.Places.Buildability(
 					labelsHeldAboveSeam: buildability.labelsHeldAboveSeam,

@@ -252,6 +252,8 @@ extension SeamPlacesDrafts {
 			let (waysToldAnew, fields) = standsFor(entry)
 			GenerationWork.record(waysToldAnew.reduce(0) { $0 + $1.uncarriedDeclarations.count }, by: .listingLabelsOutOfReach)
 			var declarations = [SeamSignature.Places.Declaration]()
+			// Kept for the module's run, a list for every place a call fills, so it is given the room one way needs and no more.
+			declarations.reserveCapacity((waysToldAnew.first?.uncarriedDeclarations.count ?? 0) + fields.count)
 			var labels = Set<String>()
 			for uncarried in waysToldAnew.flatMap(\.uncarriedDeclarations) where labels.insert(uncarried.property.label).inserted {
 				declarations.append(SeamSignature.Places.Declaration(
