@@ -70,6 +70,18 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(Self.growsNoFasterThanTheChain(bytes))
 	}
 
+	/// What the fills around a call hide is hidden from each place the call passes up, so the file could name every hidden
+	/// value once for each place.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesModuleInfoInProportionToThePlaces_whenFillsAroundCallHideAsManyValuesAsItPassesUpPlaces() async throws {
+		var bytes = [Int]()
+		for count in [16, 32, 64] {
+			try await bytes.append(output(ofLastOf: Self.libraryHidingValuesFromPassedUpPlaces(count)).moduleInfoBytes)
+		}
+		#expect(Self.growsNoFasterThanTheChain(bytes))
+	}
+
 	/// The work of the last middle library is what a chain takes beyond the chain one library shorter.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -131,7 +143,7 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	/// A library whose `Screen` builds `values` values and then `places` cards, each with a place for a `Detail`.
 	private static func library(values: Int, places: Int) -> ModuleFixture {
 		let valueTypes = (0..<values).map { type("Value\($0)") }
-		let cards = (0..<places).map { type("Card\($0)", [#"@Instantiated(fulfilledByType: "Detail0") let detail: any Detail"#]) }
+		let cards = (0..<places).map { type("Card\($0)", [#"@Instantiated(fulfilledByType: "Detail10") let detail: any Detail"#]) }
 		let screen = type(
 			"Screen",
 			isLibraryType: true,
@@ -141,13 +153,14 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 	}
 
 	/// `library(values:places:)` beneath `length` middle libraries. Each builds the library type beneath it and fills that
-	/// one’s place with a type that has a place of its own.
+	/// one’s place with a type that has a place of its own. Their numbers are all of two digits, so that no longer name counts
+	/// as growth.
 	private static func chainOfMiddleLibraries(_ length: Int) -> [ModuleFixture] {
 		var modules = [library(values: 8, places: 1)]
-		for index in 0..<length {
+		for index in 10..<(10 + length) {
 			let imports = modules.map { "import \($0.name)" }.joined(separator: "\n") + "\n\n"
-			let detail = type("Detail\(index)", conformances: ", \(index == 0 ? "Detail" : "Section\(index - 1)")", [#"@Instantiated(fulfilledByType: "Detail\#(index + 1)") let next: any Section\#(index)"#])
-			let outer = type("Outer\(index)", isLibraryType: true, ["@Instantiated let opened: \(index == 0 ? "Screen" : "Outer\(index - 1)")"])
+			let detail = type("Detail\(index)", conformances: ", \(index == 10 ? "Detail" : "Section\(index - 1)")", [#"@Instantiated(fulfilledByType: "Detail\#(index + 1)") let next: any Section\#(index)"#])
+			let outer = type("Outer\(index)", isLibraryType: true, ["@Instantiated let opened: \(index == 10 ? "Screen" : "Outer\(index - 1)")"])
 			modules.append(ModuleFixture(
 				name: "Middle\(index)",
 				packageName: "Shop",
@@ -156,6 +169,28 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			))
 		}
 		return modules
+	}
+
+	/// `Outer`, a library type over `Inner`, whose first place it fills with a type that builds `count` values and then
+	/// `Inner` again, and whose second place it fills with one that builds `Deep`, a library type with `count` places.
+	private static func libraryHidingValuesFromPassedUpPlaces(_ count: Int) -> [ModuleFixture] {
+		let numbers = 10..<(10 + count)
+		let core = ["public protocol First: AnyObject {}\n\npublic protocol Second: AnyObject {}"]
+			+ numbers.map { "public protocol Gadget\($0): AnyObject {}" }
+			+ [
+				type("Inner", isLibraryType: true, [#"@Instantiated(fulfilledByType: "LocalFirst") let firstBuilder: ErasedInstantiator<(), any First>"#, "@Instantiated let second: any Second"]),
+				type("Deep", isLibraryType: true, numbers.map { "@Instantiated let gadget\($0): any Gadget\($0)" }),
+			]
+		let session = [
+			type("Label"),
+			type("LocalFirst", conformances: ", First", numbers.map { "@Instantiated let label\($0): Label" } + ["@Instantiated let innerBuilder: Instantiator<Inner>"]),
+			type("LocalSecond", conformances: ", Second", ["@Instantiated let deep: Deep"]),
+			type("Outer", isLibraryType: true, ["@Instantiated let inner: Inner"]),
+		].map { "import Core\n\n" + $0 }
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session, dependencies: ["Core"]),
+		]
 	}
 
 	private static func type(_ name: String, isLibraryType: Bool = false, conformances: String = "", _ declarations: [String] = []) -> String {

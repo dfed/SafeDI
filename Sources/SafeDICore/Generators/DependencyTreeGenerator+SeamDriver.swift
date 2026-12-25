@@ -135,8 +135,8 @@ extension DependencyTreeGenerator {
 		)
 		/// The signatures read from files, by seam: their places are read once the signatures beneath are known.
 		var readSignatures = [TypeDescription: SeamSignature]()
-		for storedSignatures in decodedStoredSignaturesByModuleName.values {
-			for stored in storedSignatures where readSignatures[stored.seamType] == nil {
+		for module in modulesWithStoredSignatures {
+			for stored in decodedStoredSignaturesByModuleName[module.moduleName] ?? [] where readSignatures[stored.seamType] == nil {
 				readSignatures[stored.seamType] = stored.signature
 			}
 		}

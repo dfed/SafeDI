@@ -802,8 +802,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	private static let maximumWorkGrowthPerPathGrowth = 1.1
 
 	/// The steps whose walks hand each scope a copy of what is above it, so that their work grows with the paths times the
-	/// layers: 2.4.1's walks of the same trees, which the fill channel of the per-type facts removes.
-	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls]
+	/// layers: 2.4.1's walks of the same trees, which the fill channel of the per-type facts removes, and the reading of a
+	/// library's record, which spells the way to each place from the library's own type.
+	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls, .readingLevelsRecords]
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func measure(screenCount: Int, shape: Shape) async throws -> Measure {
