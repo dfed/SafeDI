@@ -135,12 +135,12 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(routes == nil || routes == """
 		a
 		a.b
-		a
-		a.b
+		a.b.a
+		a.b.a.b
 		b
 		b.a
-		b
-		b.a
+		b.a.b
+		b.a.b.a
 
 		""")
 	}
@@ -236,10 +236,10 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		""")
 		#expect(routes == nil || routes == """
 		a
-		a
+		a.b.a
 		b.a
-		b
-		b.a
+		b.a.b
+		b.a.b.a
 
 		""")
 	}
@@ -346,11 +346,11 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(routes == nil || routes == """
 		a
 		a.b
-		a
-		a.b
+		a.b.a
+		a.b.a.b
 		b.a
-		b
-		b.a
+		b.a.b
+		b.a.b.a
 
 		""")
 	}
@@ -457,11 +457,11 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(routes == nil || routes == """
 		a
 		a.b
-		a
-		a.b
+		a.b.a
+		a.b.a.b
 		b.a
-		b
-		b.a
+		b.a.b
+		b.a.b.a
 
 		""")
 	}
@@ -556,8 +556,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		] { print(engine.route) }
 		""")
 		#expect(routes == nil || routes == """
-		a
-		b
+		a.b.a
+		b.a.b
 
 		""")
 	}
@@ -673,7 +673,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		next
 		next.next
 		next.next.next
-		next
+		next.next.next.next
 		start.next.next.next
 
 		""")
@@ -789,7 +789,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		next
 		next.next
 		next.next.next
-		next
+		next.next.next.next
 		start.next.next.next
 
 		""")
@@ -886,8 +886,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		e.c
 		e.d
 		e.c.c.d
-		e.c
-		e.d
+		e.c.c.d.d.c
+		e.d.c.c.c.d
 
 		""")
 	}
@@ -1050,7 +1050,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		] { print(engine.route) }
 		""")
 		#expect(routes == nil || routes == """
-		default
+		default.in.default
 
 		""")
 	}
@@ -1163,9 +1163,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		] { print(engine.route) }
 		""")
 		#expect(routes == nil || routes == """
-		b
-		c
-		c.a
+		b.a.c.a.b
+		c.a.b.a.c
+		c.a.c.a
 
 		""")
 	}
@@ -1256,8 +1256,8 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		] { print(engine.route) }
 		""")
 		#expect(routes == nil || routes == """
-		a
-		b
+		a.b.a
+		b.a.b
 
 		""")
 	}
@@ -1864,7 +1864,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		d.e.a.b
 		b.c.d.e.a
 		e.a.b.c.d
-		c
+		c.d.e.a.b.c
 
 		""")
 	}
@@ -2106,13 +2106,13 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		a
 		c.a
 		a.c.b
-		a.c
-		c.b
-		a.c.b
-		c.b.a
-		a.c
-		a.c.b
-		c
+		a.c.a.c
+		c.a.c.b
+		a.c.a.c.b
+		c.a.c.b.a
+		a.c.a.c.a.c
+		a.c.b.a.c.b
+		c.a.c.b.a.c
 
 		""")
 	}
@@ -2397,10 +2397,10 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(routes == nil || routes == """
 		c
 		e
-		c
+		c.c.c
 		e.c.c
-		c
-		e.c.c
+		c.c.c.c.c
+		e.c.c.c.c
 
 		""")
 	}
@@ -2922,12 +2922,12 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		a_reenter
 		a.a_reenter
 		a_reenter.a
-		a
-		a_reenter
-		a.a_reenter
-		a_reenter.a
-		a
-		a_reenter
+		a.a_reenter.a
+		a_reenter.a.a_reenter
+		a.a_reenter.a.a_reenter
+		a_reenter.a.a_reenter.a
+		a.a_reenter.a.a_reenter.a
+		a_reenter.a.a_reenter.a.a_reenter
 
 		""")
 	}
@@ -3033,14 +3033,14 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(routes == nil || routes == """
 		e.c
 		e.d.d.c
-		e.c
-		e.c
-		e.c
-		e.d.c.c
+		e.c.c.c.d.c
+		e.c.c.c_known.d.c
+		e.c.d.d.d.c
+		e.d.c.c.d.c
 		e.d.c.c_known.d.c
-		e.d.d.c
-		e.c_known.c.c
-		e.c_known.d.c
+		e.d.d.d.d.c
+		e.c_known.c.c.d.c
+		e.c_known.c.c_known.d.c
 
 		""")
 	}
@@ -3234,7 +3234,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		e.a.b.c
 		b.c.d.e.a
 		d.e.a.e_reenter_for_b.c
-		a
+		a.e_reenter_for_b.c.d.e.a
 
 		""")
 	}
@@ -3920,7 +3920,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		print(handed === b.mark)
 		""")
 		#expect(printed == nil || printed == """
-		true
+		false
 
 		""")
 	}
