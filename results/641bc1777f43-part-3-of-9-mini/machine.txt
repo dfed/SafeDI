@@ -1,0 +1,4 @@
+machine Celestial (Mac16,13, 10 cores, 10 jobs)
+xcode 27B52
+tree c1b7888255deac95eac84de36d64df7aa8cc8ff0
+compiler swift-driver version: 1.168.6 Apple Swift version 6.4.2 (swiftlang-6.4.2.1.9 clang-2100.4.1.1)
