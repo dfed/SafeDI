@@ -56,9 +56,10 @@ protocol FillJudgeWorld {
 	/// hide nothing from it. Otherwise such a call takes the enclosing call's functions by name.
 	var makesFillsAtEveryCall: Bool { get }
 	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`), of the
-	/// labels `pathLabels`. `declarationsInsideFills` are those of the calls that pass fills themselves, as the trees of the
-	/// call's own fills meet them.
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
+	/// labels `pathLabels`, those that the fills' trees receive, which `receivedLabelsByKey` gives of each fill by its key.
+	/// `declarationsInsideFills` are those of the calls that pass fills themselves, as the trees of the call's own fills meet
+	/// them.
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, receivedLabelsByKey: [String: Set<String>], ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
 }
 
 extension FillJudgeWorld {
@@ -179,7 +180,7 @@ extension TypeFactsGraph: FillJudgeWorld {
 		false
 	}
 
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, declarationsInsideFills _: [DeclarationID], work: inout Int) -> ReentryHidingsFold {
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, receivedLabelsByKey _: [String: Set<String>], ownKeys _: Set<String>, declarationsInsideFills _: [DeclarationID], work: inout Int) -> ReentryHidingsFold {
 		fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, work: &work)
 	}
 }
@@ -286,11 +287,24 @@ struct ModuleFillJudgeWorld {
 	/// The types the module's code can construct, its libraries' included, where a library's own types on the way to a place
 	/// are found.
 	private var instantiables = [TypeDescription: Instantiable]()
+	/// The labels each type of `instantiables` that forwards any forwards.
+	private var forwardedLabelsByType = [TypeDescription: Set<String>]()
 
 	/// The world, with `instantiables` as the types its libraries' files name.
 	func readingLibraryTypes(from instantiables: [TypeDescription: Instantiable]) -> Self {
 		var world = self
 		world.instantiables = instantiables
+		world.forwardedLabelsByType = instantiables.compactMapValues { instantiable in
+			let labels = instantiable.dependencies.compactMap { dependency -> String? in
+				switch dependency.source {
+				case .forwarded:
+					dependency.property.label
+				case .instantiated, .aliased, .received:
+					nil
+				}
+			}
+			return labels.isEmpty ? nil : Set(labels)
+		}
 		return world
 	}
 }
@@ -299,9 +313,16 @@ extension [TypeDescription: Instantiable] {
 	/// The declaration of `type`, which a library's file names, or `nil` where the module that declares it isn't listed. A type
 	/// the library keeps to itself may have the name of one the module sees, and is then known by its module's name and its own.
 	func declaration(of type: SeamSignature.Hole.PathType) -> Instantiable? {
-		let named = self[type.type]
-		guard let moduleName = type.moduleName, named?.moduleName != moduleName else { return named }
-		return type.type.qualified(byModuleNamed: moduleName).flatMap { self[$0] }
+		key(of: type).flatMap { self[$0] }
+	}
+
+	/// The key of `declaration(of:)`.
+	func key(of type: SeamSignature.Hole.PathType) -> TypeDescription? {
+		if let moduleName = type.moduleName, self[type.type]?.moduleName != moduleName {
+			type.type.qualified(byModuleNamed: moduleName)
+		} else {
+			type.type
+		}
 	}
 }
 
@@ -388,14 +409,14 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	/// and what the library itself forwards anew (`ValuesForwardedAnew`). A call inside the fills is looked at also where it
 	/// is judged for the fill itself, since its own judgement reads none of the fills it passes on a second time: what one of
 	/// those receives is read here alone, by a call that doesn't pass it.
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, receivedLabelsByKey: [String: Set<String>], ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
 		var copyDeclarationsByKey = [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
 		var callsByKey = [String: [DeclarationID]]()
-		var forwardedLabels = Set<String>()
+		var forwardedAnew = LabelsForwardedAnew(among: pathLabels)
 		for declaration in declarationsInsideFills {
 			for fillEdge in reentryFillEdges(of: declaration) {
 				work += 1
-				forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
+				forwardedAnew.add(onTheWayTo: fillEdge.hole, in: self, work: &work)
 				guard ownKeys.contains(fillEdge.key) else { continue }
 				for uncarried in fillEdge.hole.uncarriedDeclarations {
 					work += 1
@@ -408,18 +429,35 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		}
 		let ownFills = reentryFillEdges(of: call).filter { ownKeys.contains($0.key) }
 		for fillEdge in ownFills {
-			forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
+			forwardedAnew.add(onTheWayTo: fillEdge.hole, in: self, work: &work)
 		}
 		var hidings = copyDeclarationsByKey.mapValues { DependencyTreeGenerator.FillReentryHidings(calledCopyDeclarations: $0) }
-		guard !forwardedLabels.isEmpty else { return .hidings(hidings) }
+		guard !forwardedAnew.labels.isEmpty else { return .hidings(hidings) }
+		// A place that is handed the label, as the value itself or as a wrapper of it, answers every read of its fill, and no
+		// error follows there, so only the other places miss one.
+		var labelsMissedByKey = [String: Set<String>]()
+		for fillEdge in ownFills {
+			work += fillEdge.hole.fields.count
+			let labelsHanded = Set(fillEdge.hole.fields.map(\.property.label))
+			labelsMissedByKey[fillEdge.key, default: []].formUnion(forwardedAnew.labels.intersection(receivedLabelsByKey[fillEdge.key] ?? []).subtracting(labelsHanded))
+		}
+		var callsByLabel = [String: Set<DeclarationID>]()
+		for (key, calls) in callsByKey {
+			for label in labelsMissedByKey[key] ?? [] {
+				work += calls.count
+				callsByLabel[label, default: []].formUnion(calls)
+			}
+		}
+		guard !callsByLabel.isEmpty else { return .hidings(hidings) }
 		var values = ValuesForwardedAnew(
 			world: self,
 			fills: ownFills,
 			keysPassedOn: enclosingKeys.union(ownKeys),
+			callsByLabel: callsByLabel,
 			work: &work,
 		)
 		for (key, calls) in callsByKey {
-			for label in forwardedLabels {
+			for label in labelsMissedByKey[key] ?? [] {
 				let declarations = values.declarations(of: label, before: calls, work: &work)
 				if !declarations.isEmpty {
 					hidings[key, default: .init()].pathDeclarations[label] = declarations
@@ -429,20 +467,40 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		return .hidings(hidings)
 	}
 
-	/// The labels among `labels` that a library makes a new value of on the way to `hole`, in code of its own, and doesn't
-	/// hand the place: those a type on the way forwards beneath the one this module calls.
-	private func labelsForwardedAnew(onTheWayTo hole: SeamSignature.Hole, among labels: Set<String>, work: inout Int) -> Set<String> {
-		guard hole.innerSeamType != nil else { return [] }
-		work += hole.typesToOwner.count
-		return Set(hole.typesToOwner.flatMap { type in
-			(instantiables.declaration(of: type)?.dependencies ?? []).compactMap { dependency -> String? in
-				switch dependency.source {
-				case .forwarded:
-					labels.contains(dependency.property.label) ? dependency.property.label : nil
-				case .instantiated, .aliased, .received:
-					nil
-				}
+	/// The labels that a library makes a new value of on the way to some place, in code of its own, and doesn't hand the place:
+	/// those a type on the way forwards beneath the one this module calls.
+	///
+	/// A place costs a look at each type on its way, which the library's file lists for it, and at each value it is handed. What
+	/// those types forward is looked up once for all places of one way: a label is then dropped with the first of them that
+	/// isn't handed it.
+	private struct LabelsForwardedAnew {
+		/// - Parameter readLabels: The labels to look for.
+		init(among readLabels: Set<String>) {
+			self.readLabels = readLabels
+		}
+
+		private(set) var labels = Set<String>()
+
+		mutating func add(onTheWayTo hole: SeamSignature.Hole, in world: ModuleFillJudgeWorld, work: inout Int) {
+			guard hole.innerSeamType != nil else { return }
+			work += hole.typesToOwner.count
+			let labelsHandedSoFar = labelsHandedByWay[hole.typesToOwner] ?? hole.typesToOwner.reduce(into: Set<String>()) { forwarded, type in
+				let labels = world.instantiables.key(of: type).flatMap { world.forwardedLabelsByType[$0] } ?? []
+				work += labels.count
+				forwarded.formUnion(labels.intersection(readLabels))
 			}
-		}).subtracting(hole.fields.map(\.property.label))
+			guard !labelsHandedSoFar.isEmpty else {
+				labelsHandedByWay[hole.typesToOwner] = labelsHandedSoFar
+				return
+			}
+			work += hole.fields.count
+			let labelsHanded = labelsHandedSoFar.intersection(hole.fields.map(\.property.label))
+			labels.formUnion(labelsHandedSoFar.subtracting(labelsHanded))
+			labelsHandedByWay[hole.typesToOwner] = labelsHanded
+		}
+
+		private let readLabels: Set<String>
+		/// The labels forwarded on each way that every place of the way so far is handed, held while one call is judged.
+		private var labelsHandedByWay = [[SeamSignature.Hole.PathType]: Set<String>]()
 	}
 }
