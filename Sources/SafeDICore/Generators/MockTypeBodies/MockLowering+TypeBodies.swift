@@ -109,10 +109,22 @@ extension RootReads {
 	func throwMissingValue(in module: TypeBodies, root: Instantiable) throws {
 		let needed = module.bodies[functions[0].body].rows
 		if let missing = needed.indices.first(where: { needed[$0].isRequired && !rows[$0].exists }) {
-			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
-				.mockValueMissing(value: module.values[Int(needed[missing].value)].property.asSource, type: root.concreteInstantiable.asSource),
-				root: root,
-			)
+			let value = module.values[Int(needed[missing].value)]
+			if let key = value.level?.keys.last, !key.isSendable {
+				// `mock()` hands the levels of its builders to every type it builds, except where a `@Sendable` function builds
+				// the type and the builder is plain.
+				throw DependencyTreeGenerator.DependencyTreeGeneratorError.unreachableMockBuilder(.init(
+					mockedType: root.concreteInstantiable,
+					builtAgainType: key.describedType ?? root.concreteInstantiable,
+					holeType: key.holeType,
+					declarationLocation: root.declarationLocation,
+				))
+			} else {
+				throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
+					.mockValueMissing(value: value.property.asSource, type: root.concreteInstantiable.asSource),
+					root: root,
+				)
+			}
 		}
 	}
 }
