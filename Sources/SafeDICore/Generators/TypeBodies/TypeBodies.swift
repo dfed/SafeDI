@@ -1854,6 +1854,11 @@ struct TypeBodies: Sendable {
 				let hasPlainMember = (isMockRoot || forMockGeneration && !made.isInLoop) && hasPlainMember(for: item, leadingTo: level, in: bodies[index])
 				// The place's hole type is the innermost level's.
 				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
+				let plainUse: TypeBody.LevelUse? = if use == nil, hasPlainMember, !isInSendableFunction, !level.isReturnedByClosure {
+					plainLevelUse(leadingTo: level, for: item, at: made.spot, in: &caller)
+				} else {
+					nil
+				}
 				swap(&bodies[index].reads, &caller.reads)
 				if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
 					// A `@Sendable` closure can't capture the type's plain level, so the type hands on the closure it is handed.
@@ -1864,13 +1869,11 @@ struct TypeBodies: Sendable {
 					for read in firstRead..<bodies[index].reads.count {
 						answer(read: read, in: index)
 					}
-				} else if hasPlainMember, !isInSendableFunction, !level.isReturnedByClosure, let plainUse = plainLevelUse(leadingTo: level, for: item, at: made.spot, in: &caller) {
+				} else if let plainUse {
 					// A test may set only one of the two builders that `mock()` takes for a place, so what stands outside every
 					// `@Sendable` function reads the plain one in each round of its loop, as in the first.
 					use = plainUse
-					let firstRead = bodies[index].reads.count
-					bodies[index].reads = caller.reads
-					for read in firstRead..<caller.reads.count {
+					for read in firstRead..<bodies[index].reads.count {
 						answer(read: read, in: index)
 					}
 				} else if bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable, level.keys.count == 1,
