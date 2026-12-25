@@ -724,7 +724,7 @@ struct TypeBody: Sendable {
 		guard Int(read.spot) < items.count else { return true }
 		return switch items[Int(read.spot)].kind {
 		case let .alias(_, _, isErased, _): !isErased
-		case .built, .unavailable: false
+		case .built, .place, .unavailable: false
 		}
 	}
 
