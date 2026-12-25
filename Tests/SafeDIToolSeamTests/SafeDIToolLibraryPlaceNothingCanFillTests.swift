@@ -140,7 +140,59 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesReasonOnce_whenOneReasonLeavesTwoPlacesNil() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, windows: 2, onePaneFillsEveryWindow: true).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		#expect(output.modules["App"]?.generatedFiles["App.swift"] == "TODO")
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Houses)
+		import Houses
+		#endif
+		#if canImport(Plans)
+		import Plans
+		#endif
+		#if canImport(Rooms)
+		import Rooms
+		#endif
+		#if canImport(Streets)
+		import Streets
+		#endif
+
+		nonisolated func __safeDI_level_Block_CC2CE12783542F51<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Block.__safeDI_House_HomeCarrier<__safeDI_Built> {
+		    .init(houseBuilder: { { _ in __safeDI_placeBuilder() } })
+		}
+
+		nonisolated func __safeDI_level_House_1EA29B003D8C678B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> House.__safeDI_DenCarrier<__safeDI_Built> {
+		    .init(den: { values_lamp in __safeDI_placeBuilder() })
+		}
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_windowOptionalBuilder() -> Street.SafeDIScope_WindowOptional.__safeDI_Builder<(any Window)?> {
+		            .init(block_house_HomeBuilder: { _ in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder() }) })
+		        }
+		        func __safeDI_block_house_HomeBuilder() -> Street.SafeDIScope_WindowOptional.House_Scope.__safeDI_Builder<(any Window)?> {
+		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder() }) })
+		        }
+		        func __safeDI_houseBuilder_denBuilder() -> Room.__safeDI_WindowOptionalCarrier<(any Window)?> {
+		            // `window` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builders for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) and `Room`’s `window1: (any Window1)?` (`window1` of `window1OptionalBuilder`) on from its own caller, which cannot hand them that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `Window1` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builders itself and declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builders itself.
+		            .init(window: { nil })
+		        }
+		        func __safeDI_window1OptionalBuilder() -> Street.SafeDIScope_Window1Optional.__safeDI_Builder<(any Window1)?> {
+		            .init(block_house_HomeBuilder: { _ in __safeDI_level_Block_CC2CE12783542F51(__safeDI_placeBuilder: { __safeDI_block_house_HomeBuilder_() }) })
+		        }
+		        func __safeDI_block_house_HomeBuilder_() -> Street.SafeDIScope_Window1Optional.House_Scope.__safeDI_Builder<(any Window1)?> {
+		            .init(houseBuilder_denBuilder: { _ in __safeDI_level_House_1EA29B003D8C678B(__safeDI_placeBuilder: { __safeDI_houseBuilder_denBuilder_() }) })
+		        }
+		        func __safeDI_houseBuilder_denBuilder_() -> Room.__safeDI_Window1OptionalCarrier<(any Window1)?> {
+		            // `window1` of `Room` is `nil` for the reason given above at `window` of `Room`.
+		            .init(window1: { values_window in nil })
+		        }
+		        func __safeDI_street() -> Street {
+		            _ = Street.__safeDI_Street_91DD8019EE409F7C.self // If this line does not compile, compile the code SafeDI generates for module Streets into Streets: under Bazel, add Streets’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Street(__safeDI_window1OptionalBuilder: __safeDI_window1OptionalBuilder(), __safeDI_windowOptionalBuilder: __safeDI_windowOptionalBuilder())
+		        }
+		        let street: Street = __safeDI_street()
+		        self.init(street: street)
+		    }
+		}
+		""")
 	}
 
 	/// SafeDI 2.4.6 generated code that doesn't compile for this app.
