@@ -213,14 +213,16 @@ extension TypeBodies {
 		}.map { TypeBody.ReadValue(property: $0.asUnwrappedProperty, acceptsOptional: $0.typeDescription.isOptional) }, by: \.property.label)
 	}
 
-	/// The rows of `body` that a caller may leave without a value, each with whether what the body needs hides it.
+	/// The rows of `body` that a caller may leave without a value, each with whether what the body needs hides it: whether the
+	/// body’s type reads the value itself, and it or a type beneath it needs the label in another form. What a type beside a
+	/// reader needs hides nothing from the reader, unless a loop leads from the reader to that type.
 	///
 	/// The work grows with the body's rows.
 	func optionalRows(of body: TypeBody) -> [(row: Int, isHidden: Bool)] {
 		GenerationWork.record(body.rows.count, by: .answeringReadsFromAbove)
 		let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
 		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
-			(row: row, isHidden: Self.isHidden(values[Int(body.rows[row].value)], by: needed))
+			(row: row, isHidden: isRead(row, byTypeOf: body) && Self.isHidden(values[Int(body.rows[row].value)], by: needed))
 		}
 	}
 
@@ -246,7 +248,7 @@ extension TypeBodies {
 				guard case let .row(above) = called.answers[row],
 				      !held.isGivenOnlyByOverride,
 				      !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)]),
-				      isHiddenByCalledBody && !body.rows[Int(above)].isRequired && isRead(row, byTypeOf: bodies[Int(called.body)]) || isHandedInLoop && Self.isHidden(held, by: neededByType)
+				      isHiddenByCalledBody && !body.rows[Int(above)].isRequired || isHandedInLoop && Self.isHidden(held, by: neededByType)
 				else { return nil }
 				return (call, row, above)
 			}
