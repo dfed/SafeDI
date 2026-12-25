@@ -30,18 +30,20 @@ extension LevelsRecord: BinarySchemaMember {
 			fields: [
 				BinaryLayoutField("builders", \.builders),
 				BinaryLayoutField("levels", \.levels),
+				BinaryLayoutField("librariesBeneath", \.librariesBeneath),
 			],
 			unwrittenProperties: [],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
-		try self.init(builders: reader.read(), levels: reader.read())
+		try self.init(builders: reader.read(), levels: reader.read(), librariesBeneath: reader.read())
 	}
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(builders)
 		writer.write(levels)
+		writer.write(librariesBeneath)
 	}
 }
 
@@ -57,6 +59,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 				BinaryLayoutField("rootTypeName", \.rootTypeName),
 				BinaryLayoutField("builderLabel", \.builderLabel),
 				BinaryLayoutField("takesValuesPositionally", \.takesValuesPositionally),
+				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
 				BinaryLayoutField("members", \.members),
 			],
 			unwrittenProperties: [],
@@ -72,6 +75,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 			rootTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			builderLabel: reader.read(),
 			takesValuesPositionally: fieldFlags.next(),
+			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
 			members: reader.read(),
 		)
 		try fieldFlags.finish()
@@ -86,6 +90,7 @@ extension LevelsRecord.Level: BinarySchemaMember {
 		writer.writeOptional(rootTypeName, flaggedIn: &fieldFlags)
 		writer.write(builderLabel)
 		fieldFlags.append(takesValuesPositionally)
+		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
 		writer.write(members)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}

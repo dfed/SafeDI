@@ -73,7 +73,7 @@ extension SeamSignature: BinarySchemaMember {
 			],
 			// The record holds the builders, the levels and, by the level each is a member of, the places. The rest a module that
 			// calls the seam works out.
-			unwrittenProperties: ["holes", "places", "caseIndexByHole", "builders", "scopeEnums", "callShapeOfAllButHoles", "guardTypeName"],
+			unwrittenProperties: ["holes", "places", "caseIndexByHole", "builders", "scopeEnums", "callShapeOfAllButHoles", "guardTypeName", "recordInFile"],
 		)
 	}
 

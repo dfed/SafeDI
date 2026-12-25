@@ -131,6 +131,14 @@ extension DependencyTreeGenerator {
 			),
 			uniquingKeysWith: { first, _ in first },
 		)
+		/// The signatures read from files, by seam: their places are read once the signatures beneath are known.
+		var readSignatures = [TypeDescription: SeamSignature]()
+		for storedSignatures in decodedStoredSignaturesByModuleName.values {
+			for stored in storedSignatures where readSignatures[stored.seamType] == nil {
+				readSignatures[stored.seamType] = stored.signature
+			}
+		}
+		var signaturesWithPlaces = [TypeDescription: SeamSignature]()
 		while let module = modulesToCompute.last {
 			guard !computedModules.contains(module.moduleName) else {
 				modulesToCompute.removeLast()
@@ -148,8 +156,12 @@ extension DependencyTreeGenerator {
 				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read() where storedSignatureBySeam[stored.seamType] == nil {
 					storedSignatureBySeam[stored.seamType] = stored
 				}
+				Self.readPlaces(of: module.seams.map(\.type), from: readSignatures, into: &signaturesWithPlaces)
+				// A signature whose record names a library no file here holds has no places, and its module is computed.
 				storedSeamRoots = module.seams.compactMap { seam in
-					storedSignatureBySeam[seam.type].map { (type: seam.type, seamRoot: $0.signature.map { ScopeGenerator.SeamRoot(signature: $0) }) }
+					guard let stored = storedSignatureBySeam[seam.type] else { return nil }
+					guard stored.signature != nil else { return (type: seam.type, seamRoot: nil) }
+					return signaturesWithPlaces[seam.type].map { (type: seam.type, seamRoot: ScopeGenerator.SeamRoot(signature: $0)) }
 				}
 			} else {
 				storedSeamRoots = []
@@ -218,6 +230,33 @@ extension DependencyTreeGenerator {
 			throw error
 		}
 		return seamRoots
+	}
+
+	/// Adds to `signaturesWithPlaces` those of `seamTypes`, read from `readSignatures` together with the signatures of the
+	/// libraries their records name (`LevelsRecord.librariesBeneath`), which are added first. A signature is left out when one
+	/// of those libraries is missing or names it in turn. Work: each signature is read once per run, and each library it
+	/// names is looked up twice.
+	private static func readPlaces(of seamTypes: [TypeDescription], from readSignatures: [TypeDescription: SeamSignature], into signaturesWithPlaces: inout [TypeDescription: SeamSignature]) {
+		var pending = [TypeDescription](seamTypes.reversed())
+		var opened = Set<TypeDescription>()
+		while let seamType = pending.last {
+			guard signaturesWithPlaces[seamType] == nil, let signature = readSignatures[seamType] else {
+				pending.removeLast()
+				continue
+			}
+			let librariesBeneath = signature.levelsRecord.librariesBeneath
+			if opened.insert(seamType).inserted {
+				pending += librariesBeneath.filter { signaturesWithPlaces[$0] == nil && !opened.contains($0) }.reversed()
+			} else {
+				pending.removeLast()
+				let signaturesBeneath = librariesBeneath.reduce(into: [TypeDescription: SeamSignature]()) { $0[$1] = signaturesWithPlaces[$1] }
+				if librariesBeneath.isEmpty {
+					signaturesWithPlaces[seamType] = signature
+				} else if signaturesBeneath.count == librariesBeneath.count {
+					signaturesWithPlaces[seamType] = signature.reading(signature.levelsRecord, signaturesBeneath: signaturesBeneath)
+				}
+			}
+		}
 	}
 
 	/// The signature of each seam this module generates or calls, by concrete type, or `nil` for a seam whose
@@ -527,10 +566,12 @@ extension DependencyTreeGenerator {
 				seamTierOmissionsFromWorld(of: root.scope.instantiable, rootScope: root.scope, seamSignature: root.ownSeamRoot?.signature, typeFacts: &typeFacts)
 			},
 		)
+		// A signature's record names the libraries of other modules it calls in place of what their signatures say.
+		let signaturesBeneath = seamRoots.filter { seams.foreignSeams[$0.key] != nil }.compactMapValues { $0?.signature }
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules
 		// that call the seams (`SeamResolution.ForeignSeam.storedSignature`).
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
-			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
+			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature.recorded(signaturesBeneath: signaturesBeneath)) }
 		}
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
