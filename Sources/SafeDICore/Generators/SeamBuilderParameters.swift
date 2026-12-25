@@ -2519,9 +2519,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					return known
 				} else {
 					let library = hole.scopeSeamType
-					let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
-					waysByLibrary[library] = ways
-					let found = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: ways, isSearched: wayByCloser.count < SeamPlaceWays.mostSearchedClosedWays).map { way in
+					var ways = waysByLibrary[library] ?? placeWays.ways(from: library)
+					defer { waysByLibrary[library] = ways }
+					let found = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: &ways, isSearched: wayByCloser.count < SeamPlaceWays.mostSearchedClosedWays).map { way in
 						(placeWays.place(way.declaredPath, leadsTo: hole), way)
 					}
 					// A cycle without a way is remembered too, and not searched again for the next root.

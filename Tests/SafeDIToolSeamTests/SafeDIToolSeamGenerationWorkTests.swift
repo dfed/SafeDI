@@ -214,6 +214,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.collectingImportsOfHostedRows,
 			.collectingImportsOfLaidOutRoots,
 			.collectingTypesOfATree,
+			.comparingListsOfLibraryLevels,
 			.comparingReadableForms,
 			.countingRoutesOfDeclarations,
 			.expandingCleanWorldRows,
