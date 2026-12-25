@@ -288,6 +288,9 @@ public struct GenerationWork: Sendable {
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
 		case findingSeamWays
+		/// Finding the scopes of a seam's tree that several routes, or a later visit of a loop's scope, can lead to
+		/// (`SeamSiteWays.init(of:in:)`): each scope of a declaration such a route leads to, and each edge of the scope, once.
+		case findingScopesOnSeveralRoutes
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of

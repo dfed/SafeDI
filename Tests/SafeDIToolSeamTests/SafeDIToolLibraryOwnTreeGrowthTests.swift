@@ -54,7 +54,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more
 		// labels, until the list of places is written once per type (piece 3’s landing 4b). So these steps, and no other, grow
 		// with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .comparingFormsOfSeamWays])
+		// The pass that finds the scopes met on several routes follows each scope the walk made once, so it grows as they do.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .findingScopesOnSeveralRoutes, .comparingFormsOfSeamWays])
+		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] <= $0[.findingSeamWays, default: 0] })
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMost(2, times: counts[1] - counts[0])
@@ -128,6 +130,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: .beside)]))
 		}
 		#expect(work.allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 })
+		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
@@ -141,6 +144,8 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for depth in [50, 100, 200] {
 			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: chain)]))
 		}
+		// The pass that marks the chain follows each of its types once, so its count grows with the depth.
+		#expect(work.allSatisfy { $0[.findingScopesOnSeveralRoutes, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [.comparingFormsOfSeamWays])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == (chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]))
 	}
