@@ -124,13 +124,13 @@ struct TypeBody: Sendable {
 		var isSentToActor = false
 		var answer = Answer.nothing
 
-		/// Whether the body reads the level from above, from one of its rows.
-		var isReadFromAbove: Bool {
-			if case .row = answer {
-				true
-			} else {
-				false
-			}
+		/// The row the body reads the level from, where the read is of that level or of what members that take no values
+		/// return, so that a body which hands on what the row holds can make the read itself.
+		var rowReadThroughMembersWithoutValues: Int32? {
+			guard case let .row(row) = answer, made == nil, levelMadeAround == nil,
+			      member.map({ $0.scopeEnum.cases[$0.position].values?.fields.isEmpty ?? true }) ?? true
+			else { return nil }
+			return row
 		}
 
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,

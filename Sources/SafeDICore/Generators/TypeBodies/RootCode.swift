@@ -601,6 +601,7 @@ struct RootCode {
 		      let item = module.bodies[Int(level)].items.first, case let .built(built, call, isErased) = item.kind
 		else { return nil }
 		let levelBody = module.bodies[Int(level)]
+		let callOfLevel = body.calls[Int(levelCall)]
 		let callOfFill = levelBody.calls[Int(call)]
 		let filling = module.bodies[Int(built)]
 		func source(ofRow row: Int32) -> Source {
@@ -609,8 +610,15 @@ struct RootCode {
 				let label = levelBody.members[Int(member)].fields[Int(field)].label.spelledAsArgumentLabel
 				return arguments.first { $0.label == label }.map { Source(expression: $0.value, form: callOfFill.forms[Int(row)]) } ?? Source()
 			case let .row(row):
-				return self.source(of: body.calls[Int(levelCall)].answers[Int(row)], given: body.calls[Int(levelCall)].forms[Int(row)], in: function)
-			case .item, .made, .forwarded, .handed, .level, .nothing, .notBoundYet:
+				return self.source(of: callOfLevel.answers[Int(row)], given: callOfLevel.forms[Int(row)], in: function)
+			case let .level(use):
+				// The closure reads the mock's own builder from the level that the call of this level hands on.
+				let use = levelBody.levelUses[Int(use)]
+				return use.rowReadThroughMembersWithoutValues.map { row in
+					let handed = self.source(of: callOfLevel.answers[Int(row)], given: callOfLevel.forms[Int(row)], in: function).expression + (use.callsClosure ? "()" : "")
+					return Source(expression: Self.source(readingAlong: use.way + (use.member.map { [$0] } ?? []), from: handed), form: callOfFill.forms[Int(row)])
+				} ?? Source()
+			case .item, .made, .forwarded, .handed, .nothing, .notBoundYet:
 				return Source()
 			}
 		}

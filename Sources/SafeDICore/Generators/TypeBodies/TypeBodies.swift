@@ -417,7 +417,7 @@ struct TypeBodies: Sendable {
 					case let .level(use):
 						// A place that the mock publishes itself: a `@Sendable` fill reads the mock's own builder for it, as in
 						// 2.4.6, which hands a plain fill that builder at the call.
-						return handsPublishedPlace && level.levelUses[Int(use)].isReadFromAbove
+						return handsPublishedPlace && level.levelUses[Int(use)].rowReadThroughMembersWithoutValues != nil
 					case .item, .made, .forwarded, .handed, .notBoundYet:
 						return false
 					}
