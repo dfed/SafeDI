@@ -199,6 +199,16 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func publicMockPlans_foldPromotionFactsOfScopesWithHolesAlone_whenComputedForModuleBeneath() async throws {
+		// `Library1`'s run computes the plan of `Library0`'s public mock. Each of the two types it builds has a scope with
+		// holes and one without, and only the first is read. Folding both counted 24.
+		let modules = Self.stackedLibraries([0, 1])
+		let recordsRead = try await workOfOtherModulesGenerators(by: "Library1", of: modules, step: .foldingPromotionRecordFacts)
+		#expect(recordsRead == 12)
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeOfPlansEachModuleStored_whenPlansOfStackedLibrariesWithInternalTypesAreHandedOn() async throws {
 		// A stored plan is the one its own module's run computed, of what that module sees: its internal initializers and
@@ -446,7 +456,14 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 	/// plugin, whose target graph carries no plans.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func runsOfOtherModulesGenerators(by moduleName: String, of modules: [ModuleFixture]) async throws -> Int {
-		let count = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
+		try await workOfOtherModulesGenerators(by: moduleName, of: modules, step: .makingRecordFactsStoreOfARun)
+	}
+
+	/// What `step` counted in the generators the run of `moduleName` made over other modules' declarations, under the SwiftPM
+	/// plugin.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func workOfOtherModulesGenerators(by moduleName: String, of modules: [ModuleFixture], step: GenerationWork.Step) async throws -> Int {
+		let count = GenerationWorkCount(of: [step])
 		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
 			if GenerationLayerObservation.runOfOtherModulesGenerator?.moduleName == moduleName {
 				count.observer.function(work)

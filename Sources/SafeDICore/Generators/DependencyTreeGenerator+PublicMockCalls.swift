@@ -97,6 +97,8 @@ extension DependencyTreeGenerator {
 		// The types whose trees construct a declaration this module cannot reach, in type order, each with the public mock
 		// that is called instead.
 		var calledTypes = [(type: TypeDescription, foreignPublicMock: SeamResolution.ForeignPublicMock)]()
+		// The types a tree's constructions leave out: every one of them but the tree's own, one set for all of the trees.
+		var typesLeftOut = foreignPublicMockTypes
 		for type in foreignPublicMockTypes.sorted() {
 			guard let foreignPublicMock = seams.foreignPublicMocks[type],
 			      let scope = typeDescriptionToScopeMap[type],
@@ -106,7 +108,8 @@ extension DependencyTreeGenerator {
 			// with one (its own `customMockName` method, or a `mockOnly` mock this module sees), and the tree of each
 			// dependency its tree requires that the mock would build beside it. Other modules' public mock types are left
 			// out: each is built inline where it can be and called where it cannot.
-			let typesLeftOut = foreignPublicMockTypes.subtracting([type])
+			typesLeftOut.remove(type)
+			defer { typesLeftOut.insert(type) }
 			var constructions = Self.constructions(
 				inTreeRootedAt: scope,
 				rootIsConstructedWithMockMethod: scope.instantiable.mockInitializer != nil,
@@ -463,7 +466,7 @@ extension DependencyTreeGenerator {
 		if let builtMockScopes {
 			mockScopes = builtMockScopes
 		} else {
-			mockScopes = try await self.mockScopes(additionalMocksToGenerate: [], mockEmittingModule: emittingModuleToCheck, receivedPropertiesCache: &receivedPropertiesCache, foreignPublicMockPlans: &foreignPublicMockPlans)
+			mockScopes = try await self.mockScopes(additionalMocksToGenerate: [], servesPublicMockRootsAlone: true, mockEmittingModule: emittingModuleToCheck, receivedPropertiesCache: &receivedPropertiesCache, foreignPublicMockPlans: &foreignPublicMockPlans)
 			builtMockScopes = mockScopes
 		}
 		let rootMockScopes = mockScopes.forMockRoot(declaredInstantiable)
