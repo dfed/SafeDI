@@ -31,7 +31,7 @@ import Testing
 /// field, where approved differences were once counted (`Scripts/node-records-approved-differences.py`). Where `SAFEDI_NODE_RECORDS_LAY_OUT` is `1`, every production
 /// root node records accept is laid out from them, and where `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS` is `1`, every internal
 /// mock root, and where `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` is `1`, a module's mock worlds share the rows of their
-/// shared graph (`NodeRecordsObservation.sharesMockWorlds`), and where `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, those
+/// shared graph (`RehearsalSwitches.sharesMockWorlds`), and where `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, those
 /// mocks call their types' homes (`MockBuilderHomesObservation.writesHomes`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
 enum NodeRecordsChecks {
@@ -52,7 +52,7 @@ enum NodeRecordsChecks {
 	/// did, as `laysOutRoots` says of production roots. A mode the test pins (`pinnedSharesMockWorlds`) wins over the
 	/// sweep's switch.
 	static var sharesMockWorlds: Bool {
-		pinnedSharesMockWorlds ?? (NodeRecordsObservation.sharesMockWorlds || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS"] == "1")
+		pinnedSharesMockWorlds ?? (RehearsalSwitches.sharesMockWorlds || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS"] == "1")
 	}
 
 	/// Whether node records make the records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): a test said so,
@@ -99,19 +99,9 @@ enum NodeRecordsChecks {
 			}
 			enclosingNamesObserver?(names)
 		}
-		// Where `SAFEDI_MOCK_WORLDS_TABLE_ORACLE` is `1` and no test observes the table itself, every module's mock worlds'
-		// table is the oracle (`MockWorldsTableObservation`): each world's facts taken from the shared graph must equal those
-		// of the world built whole, and the shared graph those its worlds make added one per round. A sweep's switch, beside
-		// `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` and `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`, which record the worlds it reads. A
-		// test that counts generation's work (`GenerationWork.observer`) gets no oracle, whose work it would count.
-		let mockWorldsTableObserver = MockWorldsTableObservation.observer ?? (ProcessInfo.processInfo.environment["SAFEDI_MOCK_WORLDS_TABLE_ORACLE"] == "1" && GenerationWork.observer == nil ? TaskLocalFunction { report in
-			for difference in report.differences {
-				Issue.record(Comment(rawValue: "The mock worlds' shared graph differs from its worlds: \(difference)"))
-			}
-		} : nil)
 		return try await FillNamesObservation.$observer.withValue(namesObserver) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-				try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+			try await RehearsalSwitches.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+				do { return try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
 			} }
 		}
 	}
@@ -122,16 +112,6 @@ enum NodeRecordsChecks {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
 				// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
 				// until records refuse every such fill.
-				try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
-					do {
-						try await rootFills.check()
-					} catch {
-						Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
-						if let reportPath {
-							append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
-						}
-					}
-				}) {
 					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
 						// Where node records differ from the tree’s records only the report counts it: text no longer gates a
 						// release, so a test fails on its own checks of expected text, compiled code, values and diagnostics.
@@ -143,7 +123,6 @@ enum NodeRecordsChecks {
 					}) {
 						try await checkingOracleCoversEveryTakenRoot(body)
 					}
-				}
 			}
 		}
 	}

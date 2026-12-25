@@ -21,6 +21,33 @@
 import SwiftSyntax
 
 extension DeclModifierListSyntax {
+	/// The modifiers of a declaration that a fix-it adds: the modifier that sets `accessLevel`, when it is not `nil`,
+	/// followed by `static` when `isStatic` is `true`, each followed by a space. `open` is spelled `public`, since an
+	/// initializer or a static method cannot be `open`.
+	/// - Parameter accessLevel: `public`, `package`, or `internal` from every caller, which clamps the level: generated
+	///   code in another file cannot call a `fileprivate` or `private` declaration.
+	public init(ofAddedDeclarationWithAccess accessLevel: AccessLevel?, isStatic: Bool) {
+		self.init(
+			[
+				accessLevel.map { accessLevel in
+					let keyword: Keyword = switch accessLevel {
+					case .open, .public:
+						.public
+					case .package:
+						.package
+					case .internal:
+						.internal
+					case .fileprivate:
+						.fileprivate
+					case .private:
+						.private
+					}
+					return DeclModifierSyntax(name: .keyword(keyword), trailingTrivia: .space)
+				},
+				isStatic ? DeclModifierSyntax(name: .keyword(.static), trailingTrivia: .space) : nil,
+			].compactMap(\.self),
+		)
+	}
 
 	public var staticModifier: Element? {
 		first(where: { modifier in

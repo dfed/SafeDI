@@ -26,7 +26,7 @@ import Testing
 /// carry it, and they go with that layout in 2.4.7.
 struct MocksFromNodeRecordsTrait: SuiteTrait, TestTrait, TestScoping {
 	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
-		try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(false) {
+		try await RehearsalSwitches.$writesMocksFromTypeBodies.withValue(false) {
 			try await function()
 		}
 	}

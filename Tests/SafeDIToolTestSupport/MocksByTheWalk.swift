@@ -22,14 +22,14 @@ import SafeDICore
 import Testing
 
 /// Runs `body` with every mock written by the tree's walk: the switches of mocks written from types' bodies and of mocks
-/// laid out from node records off (`NodeRecordsObservation.writesMocksFromTypeBodies`, `laysOutMockRoots`,
+/// laid out from node records off (`RehearsalSwitches.writesMocksFromTypeBodies`, `laysOutMockRoots`,
 /// `recordsFilledCalls` and `sharesMockWorlds`, and `MockBuilderHomesObservation.writesHomes`), as before mocks were laid
 /// out by default. A test that compares another form of a mock with the walk's builds the walk's side so; it goes with the
 /// tree in 2.4.7. A sweep's switches turn none of them on, and neither does a test inside `body`.
 func generatingMocksByTheWalk<Result>(_ body: () async throws -> Result) async rethrows -> Result {
-	try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(false) {
+	try await RehearsalSwitches.$writesMocksFromTypeBodies.withValue(false) {
 		try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+			try await RehearsalSwitches.$sharesMockWorlds.withValue(false) {
 				try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
 					// A sweep's switches (`NodeRecordsChecks`) turn none of them on here.
 					try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
@@ -68,9 +68,9 @@ enum MockLayout: CaseIterable, Sendable {
 	func generating<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		switch self {
 		case .byTheWalk:
-			try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(false) {
+			try await RehearsalSwitches.$writesMocksFromTypeBodies.withValue(false) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+					try await RehearsalSwitches.$sharesMockWorlds.withValue(false) {
 						try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
 							try await body()
 						}

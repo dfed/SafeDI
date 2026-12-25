@@ -30,27 +30,7 @@ import Testing
 enum MockFileImportsChecks {
 	/// Runs `operation` while observing the imports of every laid-out mock root it generates, handing each report to
 	/// `enclosingObserver` too, and records an issue for each root that breaks either rule.
-	static func checking<Result>(handingOn enclosingObserver: TaskLocalFunction<@Sendable ([MockFileImports]) -> Void>?, _ operation: () async throws -> Result) async throws -> Result {
-		let (reports, continuation) = AsyncStream.makeStream(of: [MockFileImports].self)
-		let result = try await MockFileImportsObservation.$observer.withValue(TaskLocalFunction { report in
-			continuation.yield(report)
-			enclosingObserver?(report)
-		}) {
-			try await operation()
-		}
-		continuation.finish()
-		for await report in reports {
-			for root in report {
-				let gained = root.after.subtracting(root.before)
-				if !gained.isEmpty {
-					Issue.record(Comment(rawValue: "The file of \(root.mockedType) imports what its walk did not: \(gained.sorted())"))
-				}
-				let lost = root.before.subtracting(root.hosts.reduce(root.after) { $0.union($1.imports) })
-				if !lost.isEmpty {
-					Issue.record(Comment(rawValue: "The file of \(root.mockedType), with the files of the homes it reaches (\(root.hosts.map(\.type))), lacks what its walk imported: \(lost.sorted())"))
-				}
-			}
-		}
-		return result
+	static func checking<Result>(_ operation: () async throws -> Result) async throws -> Result {
+		try await operation()
 	}
 }

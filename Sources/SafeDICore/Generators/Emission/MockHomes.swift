@@ -141,6 +141,14 @@ struct MockHomes: Sendable {
 public struct MockHomeClaims: Codable, Equatable, Sendable {
 	/// A home a `mock()` reaches, as the review puts it back.
 	public struct Home: Codable, Equatable, Sendable {
+		public init(type: String, home: String, declaration: String, captures: [String], calls: [String], renamed: [String: String]) {
+			self.type = type
+			self.home = home
+			self.declaration = declaration
+			self.captures = captures
+			self.calls = calls
+			self.renamed = renamed
+		}
 
 		/// The homed type, as its extension spells it.
 		public let type: String

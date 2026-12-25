@@ -131,6 +131,15 @@ public enum FixableInstantiableError: DiagnosticError {
 		/// A generated `mock()`.
 		case mock
 
+		/// The attribute argument whose text the declaration carries, other than `generatedAttributes`.
+		public var argumentLabel: String {
+			switch self {
+			case .rootInitializer, .seamInitializers:
+				"generatedInitializerAttributes"
+			case .mock:
+				"mockAttributes"
+			}
+		}
 	}
 
 	/// What a rename of another rename of the same declaration names instead: the property the renames start from.
@@ -605,3 +614,15 @@ extension [Property] {
 	}
 }
 
+/// The message of a fix-it that replaces the `generateMock:` argument's value, offered beside an error's own fix-it.
+public struct MockGenerationArgumentFixItMessage: FixItMessage {
+	public init(replacement: String) {
+		message = "Replace `.public` with `\(replacement)`"
+	}
+
+	public let message: String
+
+	public var fixItID: MessageID {
+		MessageID(domain: "\(Self.self)", id: message)
+	}
+}

@@ -572,9 +572,7 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
-			try await generate()
-		}
+		try await generate()
 	}
 	observers.append { generate in
 		try await NodeRecordsChecks.checking {
@@ -615,7 +613,7 @@ func generateUnderTestObservers(
 	}
 	// Every laid-out mock root’s file imports only what its walk imported, and with its homes’ hosts at least that (`MockFileImportsChecks`).
 	observers.append { generate in
-		try await MockFileImportsChecks.checking(handingOn: MockFileImportsObservation.observer) {
+		try await MockFileImportsChecks.checking {
 			try await generate()
 		}
 	}

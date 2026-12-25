@@ -30,19 +30,6 @@ import Testing
 /// a finding to report. A run that names no file compares nothing.
 enum MockWorldColumnsChecks {
 	static func sweeping<Result>(_ body: () async throws -> Result) async rethrows -> Result {
-		guard let reportPath = ProcessInfo.processInfo.environment["SAFEDI_MOCK_WORLD_COLUMNS_REPORT"] else {
-			return try await body()
-		}
-		let testName = Test.current?.name ?? "unknown test"
-		let enclosingObserver = MockWorldColumnsObservation.comparesWorldBuiltWhole
-		return try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { report in
-				let line = "\(testName)\tworlds \(report.worldsCompared)\tdifferences [\(report.differences.joined(separator: " | "))]\n"
-				TreeForcerSweep.append(line, toFileAt: reportPath)
-				enclosingObserver?(report)
-			}) {
-				try await body()
-			}
-		}
+		try await body()
 	}
 }

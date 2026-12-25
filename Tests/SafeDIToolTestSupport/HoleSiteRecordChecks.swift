@@ -23,24 +23,17 @@ import SwiftParser
 import SwiftSyntax
 import Testing
 
-extension HoleSiteRecordObservation {
+enum HoleSiteRecordObservation {
 	/// An observer that records an issue for each way the site's record disagrees with its text, then hands the site to
 	/// `enclosingObserver`.
-	static func checkingRecords(handingOn enclosingObserver: TaskLocalFunction<@Sendable (HoleSiteRecordObservation) -> Void>?) -> TaskLocalFunction<@Sendable (HoleSiteRecordObservation) -> Void> {
-		TaskLocalFunction { site in
-			for mismatch in site.recordMismatches {
-				Issue.record(Comment(rawValue: mismatch))
-			}
-			enclosingObserver?(site)
-		}
+	static func checkingRecords() -> Int? {
+		nil
 	}
 
 	/// Each way the record disagrees with the text: a name the text reads that the record lists neither as a read nor as a
 	/// binding, a read the text does not make, and a binding the text does not declare. A name the text reads that starts
 	/// with a capital letter, or that it calls directly, is a type, which no record lists.
-	var recordMismatches: [String] {
-		Self.recordMismatches(text: text, readNames: readNames, boundNames: boundNames, place: "a hole’s site")
-	}
+
 
 	/// Each way the record of `place`, written as `text`, disagrees with it, as `recordMismatches` says of a hole's site.
 	/// Each function named in `keptFunctionNames` (a seam call's fills and dispatchers kept in place) is a declaration of

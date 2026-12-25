@@ -21,6 +21,13 @@
 import SwiftSyntax
 import SwiftSyntaxBuilder
 
+extension Collection<Dependency> {
+	var initializerFunctionParameters: [FunctionParameterSyntax] {
+		map(\.property)
+			.initializerFunctionParameters
+	}
+}
+
 extension Collection<Property> {
 	public var asTuple: TupleTypeSyntax {
 		let tupleElements = sorted()
@@ -54,6 +61,26 @@ extension Collection<Property> {
 		} else {
 			.tuple(sorted().map { TypeDescription.TupleElement(label: $0.label, $0.typeDescription) })
 		}
+	}
+
+	/// The syntax of the `ForwardedProperties` typealias that the `@Instantiable` macro generates for a type whose
+	/// `@Forwarded` properties are these, which `asForwardedPropertiesTypeDescription` describes. Each element's type
+	/// is one token that spells the whole type, so never read this back with `typeDescription`.
+	public var asForwardedPropertiesType: TypeSyntax {
+		if count == 1, let forwardedProperty = first {
+			TypeSyntax(IdentifierTypeSyntax(name: .identifier(forwardedProperty.typeDescription.asSource)))
+		} else {
+			TypeSyntax(asTuple)
+		}
+	}
+
+	var initializerFunctionParameters: [FunctionParameterSyntax] {
+		map(\.asFunctionParamterSyntax)
+			.transformUntilLast {
+				var node = $0
+				node.trailingComma = .commaToken(trailingTrivia: .space)
+				return node
+			}
 	}
 
 	/// The parameters of a function generated code declares, spelling a property of one of `typesDeclaredEscaping`

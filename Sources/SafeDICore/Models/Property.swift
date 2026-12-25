@@ -99,6 +99,51 @@ public struct Property: Codable, Hashable, Comparable, Sendable {
 		)
 	}
 
+	public var asFunctionParamterSyntax: FunctionParameterSyntax {
+		switch typeDescription {
+		case .closure:
+			FunctionParameterSyntax(
+				firstName: .identifier(label),
+				colon: .colonToken(trailingTrivia: .space),
+				type: AttributedTypeSyntax(
+					specifiers: [],
+					attributes: AttributeListSyntax {
+						AttributeSyntax(attributeName: IdentifierTypeSyntax(
+							name: "escaping",
+							trailingTrivia: .space,
+						))
+					},
+					baseType: IdentifierTypeSyntax(name: .identifier(typeDescription.asSource)),
+				),
+			)
+		case .attributed:
+			FunctionParameterSyntax(
+				firstName: .identifier(label),
+				colon: .colonToken(trailingTrivia: .space),
+				type: IdentifierTypeSyntax(name: .identifier(typeDescription.asFunctionParameter.asSource)),
+			)
+		case .simple,
+		     .nested,
+		     .composition,
+		     .optional,
+		     .implicitlyUnwrappedOptional,
+		     .some,
+		     .any,
+		     .metatype,
+		     .array,
+		     .dictionary,
+		     .tuple,
+		     .unknown,
+		     .variadic,
+		     .void:
+			FunctionParameterSyntax(
+				firstName: .identifier(label),
+				colon: .colonToken(trailingTrivia: .space),
+				type: IdentifierTypeSyntax(name: .identifier(typeDescription.asSource)),
+			)
+		}
+	}
+
 	/// The parameter generated code declares for this property, `label: Type`, as `asFunctionParamterSyntax` spells it,
 	/// but spelling a property of one of `typesDeclaredEscaping` `@escaping`
 	/// (`TypeDescription.asFunctionParameter(amongTypesDeclaredEscaping:)`). Written as text, since emission declares one
@@ -130,6 +175,26 @@ public struct Property: Codable, Hashable, Comparable, Sendable {
 			}
 		}
 		return "\(label): \(type)"
+	}
+
+	public func asPropertyAssignment(withTrailingNewline trailingNewline: Bool = false) -> CodeBlockItemSyntax {
+		.init(
+			item: .expr(ExprSyntax(InfixOperatorExprSyntax(
+				leadingTrivia: .newline,
+				leftOperand: MemberAccessExprSyntax(
+					base: DeclReferenceExprSyntax(baseName: TokenSyntax.keyword(.`self`)),
+					name: TokenSyntax.identifier(label),
+				),
+				operator: AssignmentExprSyntax(
+					leadingTrivia: .space,
+					trailingTrivia: .space,
+				),
+				rightOperand: DeclReferenceExprSyntax(
+					baseName: TokenSyntax.identifier(label),
+					trailingTrivia: trailingNewline ? .newline : nil,
+				),
+			))),
+		)
 	}
 
 	// MARK: Internal

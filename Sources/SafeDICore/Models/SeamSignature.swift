@@ -1658,6 +1658,12 @@ public struct SeamSignature: Sendable {
 			property.typeDescription.forwardedTypeOfWrapper
 		}
 
+		/// The type of the payload struct the place's case carries, qualified by `seamType` when it is given, or `nil` for a
+		/// case that carries no values: a place held in a `Sendable` wrapper, in a `@Sendable` enum.
+		public func valuesType(qualifiedBy seamType: TypeDescription?) -> TypeDescription? {
+			guard let enumPlace, let valuesTypeName = enumPlace.valuesTypeName else { return nil }
+			return .nested(name: valuesTypeName, parentType: enumPlace.enumType(qualifiedBy: seamType), generics: [])
+		}
 	}
 
 	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], recordInFile: LevelsRecord? = nil) {
@@ -1968,6 +1974,14 @@ public struct SeamSignature: Sendable {
 				self.kind = kind
 				self.values = values
 				self.memberValuesTypeName = memberValuesTypeName
+			}
+
+			/// The property is the module's own, so nothing encodes it.
+			enum CodingKeys: String, CodingKey {
+				case name
+				case kind
+				case values
+				case memberValuesTypeName
 			}
 
 			public enum Kind: Codable, Sendable {
@@ -2571,6 +2585,26 @@ extension SeamSignature: Codable {
 		case noTierParameters
 		case levelsRecord
 		case typesDeclaredEscaping
+	}
+}
+
+/// A seam's signature as the run of `generate` of the module that declares it computed it, which the module's module
+/// info file carries so that a module calling the seam reads the signature rather than computes it again.
+// A synthesized `Codable` conformance writes a set's elements, and a dictionary whose keys are not strings, in hash order,
+// which changes between runs. The conformances in this module call these overloads instead, so that `SafeDITool dump` prints
+// a seam signature the same on every run. Each writes what the synthesized conformance reads back.
+extension KeyedEncodingContainer {
+	mutating func encode(_ labels: Set<String>, forKey key: Key) throws {
+		try encode(labels.sorted(), forKey: key)
+	}
+
+	/// Writes the labels widest tier first, each tier followed by its label, as a dictionary writes its pairs.
+	mutating func encode(_ labelsByTier: [AccessLevel: String], forKey key: Key) throws {
+		var container = nestedUnkeyedContainer(forKey: key)
+		for (tier, label) in labelsByTier.sorted(by: { $0.key > $1.key }) {
+			try container.encode(tier)
+			try container.encode(label)
+		}
 	}
 }
 

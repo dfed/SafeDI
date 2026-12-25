@@ -47,6 +47,24 @@ extension AttributeListSyntax {
 		return AttributeSyntax(attribute)
 	}
 
+	public var instantiatedMacro: AttributeSyntax? {
+		guard let attribute = first(where: { element in
+			element.instantiatedMacro != nil
+		}) else {
+			return nil
+		}
+		return AttributeSyntax(attribute)
+	}
+
+	public var receivedMacro: AttributeSyntax? {
+		guard let attribute = first(where: { element in
+			element.receivedMacro != nil
+		}) else {
+			return nil
+		}
+		return AttributeSyntax(attribute)
+	}
+
 	public var dependencySources: [(source: Dependency.Source, attribute: AttributeSyntax)] {
 		compactMap {
 			switch $0 {
