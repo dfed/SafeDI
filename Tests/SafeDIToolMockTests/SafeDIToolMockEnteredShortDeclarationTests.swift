@@ -141,19 +141,19 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 		        }
 		        return nil
 		    }
-		    func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false, sharingWalkKeyWith: Int..., withoutOverrides: @autoclosure () -> Handed? = nil, builtAlikeIn: Int...) -> __safeDI_SendableEntered<Handed> {
+		    func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false, sharedWalkKey: Int..., withoutOverrides: @autoclosure () -> Handed? = nil, builtAlike: Int...) -> __safeDI_SendableEntered<Handed> {
 		        if let place = place(of: slot), let found = place.configured as? __safeDI_SendableConfigured<Handed> {
 		            return __safeDI_SendableEntered<Handed>(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		        }
-		        let repeats = sharingWalkKeyWith.contains { place(of: $0) != nil }
+		        let repeats = sharedWalkKey.contains { place(of: $0) != nil }
 		        let leftOut = ownFieldLeftOut || repeats || self.isLeftOut
-		        if leftOut, let configuration = builtAlikeIn.isEmpty ? nearest(Handed.self) : nearest(Handed.self, builtAlikeIn: builtAlikeIn) {
+		        if leftOut, let configuration = builtAlike.isEmpty ? nearest(Handed.self) : nearest(Handed.self, builtAlike: builtAlike) {
 		            return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, isLeftOut: false, configured: __safeDI_SendableConfigured(configuration: configuration), above: top), isLeftOut: false)
 		        }
 		        let configuration = (repeats ? withoutOverrides() : nil) ?? handed()
 		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: !leftOut, isLeftOut: leftOut, configured: __safeDI_SendableConfigured(configuration: configuration), above: top), isLeftOut: leftOut)
 		    }
-		    func nearest<Handed: Sendable>(_: Handed.Type, builtAlikeIn slots: [Int]) -> Handed? {
+		    func nearest<Handed: Sendable>(_: Handed.Type, builtAlike slots: [Int]) -> Handed? {
 		        var next = top
 		        while let place = next {
 		            if place.isNearestOfType, slots.contains(place.slot), let found = place.configured as? __safeDI_SendableConfigured<Handed> {
@@ -287,7 +287,7 @@ struct SafeDIToolMockEnteredShortDeclarationTests: ~Copyable {
 			let other = (slot + 3) % 6
 			let withoutOverrides = use.leavesRepeatsOut ? ", withoutOverrides: Configuration\(slot % 3)(1000 + call.number)" : ""
 			return use.readsFieldBeforeNearest
-				? "        case (0...5, \(slot)): return handed(\(held).enteringFieldFirst(\(slot), \(handed), ownFieldLeftOut: call.isCut\(slot % 3 == 0 ? ", sharingWalkKeyWith: \(other)\(withoutOverrides)" : "")\(slot % 3 == 1 ? ", builtAlikeIn: \(slot)" : "")))"
+				? "        case (0...5, \(slot)): return handed(\(held).enteringFieldFirst(\(slot), \(handed), ownFieldLeftOut: call.isCut\(slot % 3 == 0 ? ", sharedWalkKey: \(other)\(withoutOverrides)" : "")\(slot % 3 == 1 ? ", builtAlike: \(slot)" : "")))"
 				: "        case (0...5, \(slot)): return handed(\(held).entering(\(slot), \(handed)\(slot % 3 == 2 ? "" : ", nearestOfType: true")))"
 		}
 		var lines = ["enum \(name) {"]
