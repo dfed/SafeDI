@@ -87,6 +87,127 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		#expect(runsOfOtherModules == [5, 9, 13])
 	}
 
+	@Test(arguments: ["Base", "Shared"])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func publicMockPlans_areComputedOncePerModuleBeneath_whenManyLibrariesEachUseAnotherTypeOfOneLibrary(baseName: String) async throws {
+		var runsOfOtherModules = [Int]()
+		for librariesAboveBase in [4, 8, 12] {
+			let libraryNumbers = Array(1...librariesAboveBase)
+			let base = ModuleFixture(
+				name: baseName,
+				packageName: "wide",
+				swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: libraryNumbers.map { number in
+					("Service\(number).swift", """
+					import SafeDI
+
+					@Instantiable(generateMock: .public)
+					public final class Service\(number): Instantiable {
+					    init(part\(number): Part\(number)) {
+					        self.part\(number) = part\(number)
+					    }
+
+					    @Instantiated let part\(number): Part\(number)
+					}
+
+					@Instantiable
+					final class Part\(number): Instantiable {
+					    init() {}
+					}
+					""")
+				}),
+			)
+			let libraries = libraryNumbers.map { number in
+				ModuleFixture(name: "Library\(number)", packageName: "wide", swiftFileContentByFilePath: ["Entry\(number).swift": """
+				import \(baseName)
+				import SafeDI
+
+				@Instantiable(generateMock: .public)
+				public final class Entry\(number): Instantiable {
+				    init(service\(number): Service\(number)) {
+				        self.service\(number) = service\(number)
+				    }
+
+				    @Instantiated let service\(number): Service\(number)
+				}
+				"""], dependencies: [baseName])
+			}
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "wide",
+				swiftFileContentByFilePath: ["Screen.swift": """
+				\(libraryNumbers.map { "import Library\($0)" }.joined(separator: "\n"))
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(\(libraryNumbers.map { "entry\($0): Entry\($0)" }.joined(separator: ", "))) {
+				\(libraryNumbers.map { "        self.entry\($0) = entry\($0)" }.joined(separator: "\n"))
+				    }
+
+				\(libraryNumbers.map { "    @Instantiated let entry\($0): Entry\($0)" }.joined(separator: "\n"))
+				}
+				"""],
+				dependencies: libraryNumbers.map { "Library\($0)" },
+			)
+			try await runsOfOtherModules.append(runsOfOtherModulesGenerators(by: "App", of: [base] + libraries + [app]))
+		}
+		// One run for each library, and one for the library all of them use.
+		#expect(runsOfOtherModules == [5, 9, 13])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func publicMockPlans_areComputedOncePerModuleBeneath_whenModuleWithAddedDirectoryChecksManyPublicMocksAgainstItsCallersView() async throws {
+		// `Features` reads `Vendor`'s files from a directory its configuration adds, which its callers cannot see, so it
+		// computes the plan of each of its public mocks over their view too.
+		var runsOfOtherModules = [Int]()
+		for publicMocks in [4, 8, 12] {
+			var featureFiles = ["SafeDIConfiguration.swift": "import SafeDI\n\n#SafeDIConfiguration(additionalDirectoriesToInclude: [\"$FIXTURE_ROOT/checkouts/vendor/Sources/Vendor\"])\n"]
+			for number in 1...publicMocks {
+				featureFiles["Feature\(number).swift"] = """
+				import Library0
+				import SafeDI
+
+				@Instantiable(generateMock: .public)
+				public final class Feature\(number): Instantiable {
+				    public init(entry0: Entry0) {
+				        self.entry0 = entry0
+				    }
+
+				    @Instantiated let entry0: Entry0
+				}
+				"""
+			}
+			try await runsOfOtherModules.append(runsOfOtherModulesGenerators(by: "Features", of: [
+				ModuleFixture(name: "Vendor", packageName: "vendor", swiftFileContent: [
+					"""
+					import SafeDI
+
+					@Instantiable
+					public final class Gizmo: Instantiable {
+					    public init() {}
+					}
+					""",
+				], isCheckoutPackage: true),
+				Self.library(0, building: nil),
+				ModuleFixture(name: "Features", packageName: "wide", swiftFileContentByFilePath: featureFiles, dependencies: ["Library0", "Vendor"]),
+			]))
+		}
+		// The callers' view reads the plan the module's own mocks computed. A view that started with no plans computed it again
+		// for each public mock.
+		#expect(runsOfOtherModules == [1, 1, 1])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func publicMockPlans_foldPromotionFactsOfScopesWithHolesAlone_whenComputedForModuleBeneath() async throws {
+		// `Library1`'s run computes the plan of `Library0`'s public mock. Each of the two types it builds has a scope with
+		// holes and one without, and only the first is read. Folding both counted 24.
+		let modules = Self.stackedLibraries([0, 1])
+		let recordsRead = try await workOfOtherModulesGenerators(by: "Library1", of: modules, step: .foldingPromotionRecordFacts)
+		#expect(recordsRead == 12)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCodeOfPlansEachModuleStored_whenPlansOfStackedLibrariesWithInternalTypesAreHandedOn() async throws {
@@ -147,7 +268,80 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		    @Instantiated let southEntryBuilder: Instantiator<SouthEntry>
 		}
 		"""], dependencies: ["North", "South"])
-		try await expectSameCodeFromStoredAndComputedPlans(of: sides + [app])
+		let appFiles = try await expectSameCodeFromStoredAndComputedPlans(of: sides + [app])
+		// Each call passes the label its own library's `Widget` receives.
+		#expect(appFiles?["App.swift"] == generatedFileHeader + """
+		#if canImport(North)
+		import North
+		#endif
+		#if canImport(NorthParts)
+		import NorthParts
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(South)
+		import South
+		#endif
+		#if canImport(SouthParts)
+		import SouthParts
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            northEntryBuilder: NorthEntry.SafeDIOverrides = .init(),
+		            southEntryBuilder: SouthEntry.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                northEntryBuilder: northEntryBuilder,
+		                southEntryBuilder: southEntryBuilder
+		            )
+		        }
+
+		        var northEntryBuilder: NorthEntry.SafeDIOverrides { __safeDI_storage.northEntryBuilder }
+		        var southEntryBuilder: SouthEntry.SafeDIOverrides { __safeDI_storage.southEntryBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                northEntryBuilder: NorthEntry.SafeDIOverrides,
+		                southEntryBuilder: SouthEntry.SafeDIOverrides
+		            ) {
+		                self.northEntryBuilder = northEntryBuilder
+		                self.southEntryBuilder = southEntryBuilder
+		            }
+
+		            let northEntryBuilder: NorthEntry.SafeDIOverrides
+		            let southEntryBuilder: SouthEntry.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        _ = NorthEntry.__safeDI_NorthEntry_mock_A3412990EA6C86CE.self // If this line does not compile, compile the code SafeDI generates for module North into North: under Bazel, add North’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_northEntryBuilder(northName: String) -> NorthEntry {
+		            NorthEntry.__safeDI_mock(northName: northName, safeDIOverrides: safeDIOverrides.northEntryBuilder)
+		        }
+		        let northEntryBuilder = Instantiator<NorthEntry> {
+		            __safeDI_northEntryBuilder(northName: $0)
+		        }
+		        _ = SouthEntry.__safeDI_SouthEntry_mock_ECA50ED060B513A0.self // If this line does not compile, compile the code SafeDI generates for module South into South: under Bazel, add South’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_southEntryBuilder(southName: String) -> SouthEntry {
+		            SouthEntry.__safeDI_mock(southName: southName, safeDIOverrides: safeDIOverrides.southEntryBuilder)
+		        }
+		        let southEntryBuilder = Instantiator<SouthEntry> {
+		            __safeDI_southEntryBuilder(southName: $0)
+		        }
+		        return Screen(northEntryBuilder: northEntryBuilder, southEntryBuilder: southEntryBuilder)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	@Test
@@ -262,7 +456,14 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 	/// plugin, whose target graph carries no plans.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func runsOfOtherModulesGenerators(by moduleName: String, of modules: [ModuleFixture]) async throws -> Int {
-		let count = GenerationWorkCount(of: [.makingRecordFactsStoreOfARun])
+		try await workOfOtherModulesGenerators(by: moduleName, of: modules, step: .makingRecordFactsStoreOfARun)
+	}
+
+	/// What `step` counted in the generators the run of `moduleName` made over other modules' declarations, under the SwiftPM
+	/// plugin.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func workOfOtherModulesGenerators(by moduleName: String, of modules: [ModuleFixture], step: GenerationWork.Step) async throws -> Int {
+		let count = GenerationWorkCount(of: [step])
 		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
 			if GenerationLayerObservation.runOfOtherModulesGenerator?.moduleName == moduleName {
 				count.observer.function(work)
@@ -274,12 +475,14 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 	}
 
 	/// Expects each of `modules` to generate one code whether it reads the plans the modules beneath it stored in their
-	/// module info or computes them.
-	private mutating func expectSameCodeFromStoredAndComputedPlans(of modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
+	/// module info or computes them, and returns the generated files of the last of them, by name.
+	@discardableResult
+	private mutating func expectSameCodeFromStoredAndComputedPlans(of modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws -> [String: String]? {
 		let stored = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let computed = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, discardsStoredSeamSignatures: true, filesToDelete: &filesToDelete)
 		for moduleName in stored.moduleNames {
 			#expect(computed.modules[moduleName]?.generatedFiles == stored.modules[moduleName]?.generatedFiles, "\(moduleName) generates other code from stored plans", sourceLocation: sourceLocation)
 		}
+		return modules.last.flatMap { computed.modules[$0.name]?.generatedFiles }
 	}
 }
