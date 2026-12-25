@@ -955,7 +955,8 @@ extension DependencyTreeGenerator {
 	/// build whose function does not binds the field from the label as Swift sees it there, the nearest declaration, which
 	/// the type's tree receives, and so reads inline. Where every receiver in the type's tree receives the label only if
 	/// available, the field takes the optional form: a build whose function does not rebind it can bind the label from an
-	/// optional declaration, and a wrapper converts to the optional form.
+	/// optional declaration, and a wrapper converts to the optional form. What a call of another library type rebinds, the
+	/// types inside its fills carry (`levelsInsideFills(ofCall:carrying:)`).
 	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
 		var generatorsToVisit = [root]
@@ -975,14 +976,44 @@ extension DependencyTreeGenerator {
 				guard let type = child.builtInstantiable?.concreteInstantiable else { continue }
 				generatorsToVisit.append(child)
 				guard !child.reboundProperties.isEmpty else { continue }
-				var properties = propertiesByType[type, default: []]
-				for property in child.reboundProperties where !properties.contains(where: { $0.label == property.label }) {
-					properties.append(child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
+				let labels = Set(child.reboundProperties.map(\.label))
+				for level in [(type: type, build: child, labels: labels)] + levelsInsideFills(ofCall: child, carrying: labels) {
+					var properties = propertiesByType[level.type, default: []]
+					for property in child.reboundProperties where level.labels.contains(property.label) && !properties.contains(where: { $0.label == property.label }) {
+						properties.append(level.build.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
+					}
+					propertiesByType[level.type] = properties
 				}
-				propertiesByType[type] = properties
 			}
 		}
 		return propertiesByType
+	}
+
+	/// The types whose levels carry what the function of `call` rebinds under `labels`, each with a build of it and those of
+	/// the labels it carries. Where `call` calls another library type, that type has no level among the caller's, so a type
+	/// that one of the call's fills builds carries them for it, or, where that is a library type too, what fills that type's
+	/// places. Each carries the labels its own tree receives, which are in scope wherever it is built. None for a type built
+	/// any other way, whose own level carries them.
+	private static func levelsInsideFills<Node: SeamShapingNode>(ofCall call: Node, carrying labels: Set<String>) -> [(type: TypeDescription, build: Node, labels: Set<String>)] {
+		var levels = [(type: TypeDescription, build: Node, labels: Set<String>)]()
+		var callsToRead = [(call: call, labels: labels)]
+		// The labels each build was read for: many ways can lead to one, and only labels that a way adds are read again.
+		var labelsReadByBuild = [ObjectIdentifier: Set<String>]()
+		while let (call, labels) = callsToRead.popLast() {
+			for build in call.children.filter({ $0.fillHole != nil }).compactMap(\.children.first) {
+				GenerationWork.record(1, by: .walkingTreeForBuilders)
+				let labelsToRead = labels.intersection(build.labelsReceivedByFill).subtracting(labelsReadByBuild[ObjectIdentifier(build), default: []])
+				guard !labelsToRead.isEmpty, let instantiable = build.builtInstantiable else { continue }
+				labelsReadByBuild[ObjectIdentifier(build), default: []].formUnion(labelsToRead)
+				if build.calledBuilders == nil {
+					levels.append((type: instantiable.concreteInstantiable, build: build, labels: labelsToRead))
+				} else {
+					// What a library type forwards hides the label from what fills its places.
+					callsToRead.append((call: build, labels: labelsToRead.subtracting(instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))))
+				}
+			}
+		}
+		return levels
 	}
 
 	/// The received properties a public mock binds again (`mockBindsAgain(receiving:beneath:)`) in any build of each type

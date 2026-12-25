@@ -49,6 +49,8 @@ protocol SeamShapingNode: AnyObject, Sendable {
 	var declaresCycleParameters: Bool { get }
 	func areMembersOfOneLoop(childAt childIndex: Int, _ otherIndex: Int) -> Bool
 	var onlyIfAvailableUnwrappedReceivedProperties: Set<Property> { get }
+	/// Where a fill builds the scope, the labels its tree receives, its own fills' included; empty for any other scope.
+	var labelsReceivedByFill: Set<String> { get }
 	/// The enclosing calls' fills that a call passes by name, each by its key (`fillKey`), with the hole of the called seam
 	/// the call passes it for.
 	var enclosingFillsPassed: [(key: String, calledHole: SeamSignature.Hole)] { get }
