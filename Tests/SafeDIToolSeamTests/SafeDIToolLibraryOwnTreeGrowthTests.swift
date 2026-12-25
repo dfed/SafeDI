@@ -176,9 +176,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces])
-		// `Home` calls each room, on a path that declares all the rooms.
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces, .listingLabelsOutOfReach])
+		// `Home` calls each room, on a path that declares all the rooms, and the fill of each room’s place can be handed none of
+		// them, places times places, as in 2.4.6.
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
+		#expect(work.map { $0[.listingLabelsOutOfReach, default: 0] } == [840, 3_280, 12_960])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
