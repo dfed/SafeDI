@@ -20,7 +20,7 @@
 
 import Foundation
 
-/// A draw of small apps that hold one property in every spelling, at every place of a graph, each beside what it must
+/// A draw of small apps that hold one property in each spelling it lists, at every place of a graph, each beside what it must
 /// read. Where the corpora draw random graphs and judge most of them against another build of the same graph, this draw
 /// lists its apps (`apps(in:)`) and knows each one's right answer from its source alone, so it also judges a graph that
 /// no other path of SafeDI builds rightly.
@@ -45,6 +45,10 @@ import Foundation
 /// - A library between two others: `GraphFuzzerPassedPlaceDraw` and `GraphFuzzerPlaceBeingBuiltDraw` draw it.
 /// - Two places filled one inside the other: `GraphFuzzerFillsInsideFillsDraw` draws them.
 /// - A public mock's own values: `GraphFuzzerMockValueInTwoFormsDraw` draws them.
+/// - A property typed as a tuple, a nested type, a user's generic type or a typealias: how such a type parses decides nothing
+///   about the place that hands it on. The seam corpus hands each but the generic one through a seam's initializer
+///   (`GraphFuzzerSpelling`), and the base corpus forwards a tuple with a generic type of the app
+///   (`GraphFuzzerForwardedTupleElement.generic`).
 ///
 /// Cost: the ordinary suite judges part of its apps, `SAFEDI_SPELLING_DRAW_EVERY_APP` all of them
 /// (`SafeDIToolGraphFuzzerSpellingDrawTests`), with its other tests about 495 s of processor time in a debug build.

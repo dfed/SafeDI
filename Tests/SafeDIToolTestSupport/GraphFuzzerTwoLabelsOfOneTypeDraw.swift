@@ -47,7 +47,8 @@ import Foundation
 /// - Two builders of one type: the root's two builders of one type are drawn by the cross-module matrix.
 /// - A library between: `GraphFuzzerPlaceBeingBuiltDraw` draws it.
 /// - A mock: `mock()` takes both places as parameters named after their labels.
-/// - Other spellings of the received type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - Other spellings of the received type: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every place, and says
+///   where the others are drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
@@ -183,10 +184,13 @@ enum GraphFuzzerTwoLabelsOfOneTypeDraw {
 			self.declaration(of: "\(prefix)Page", macro: "@Instantiable(generateDependencyTree: true)", conformance: nil, members: draw.pagesPropertyOrder.map { pagesMembers[$0] }),
 			declaration(of: "Shelf", reads),
 		]
+		var rootsMembers = [Member(attribute: "@Instantiated", label: "page", type: "\(prefix)Page")]
+		if draw.rootDeclaresLeft {
+			rootsMembers.insert(Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)OuterTool\")", label: "left", type: tool), at: 0)
+		}
 		let app = [
 			"import Library\nimport SafeDI\n",
-			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", (draw.rootDeclaresLeft ? [Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)OuterTool\")", label: "left", type: tool)] : [])
-				+ [Member(attribute: "@Instantiated", label: "page", type: "\(prefix)Page")]),
+			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", rootsMembers),
 			declaration(of: "OuterTool", conformingTo: "Tool", []),
 			declaration(of: "PageTool", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Tool.self])", conformingTo: "Tool", []),
 			declaration(of: "PageRoute", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Route.self])", conformingTo: "Route", reads + pageBuilder),
