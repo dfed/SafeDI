@@ -30,8 +30,7 @@ import Testing
 /// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`, `isJudged_isFalse…`: the draw has no acceptance step. Every
 ///   seed is judged, so the floors of `draw_choosesBothShapes_atLeastAsOftenAsTheFloor` count judged graphs.
 /// - `outcomes_pass_forTheSeeds…`: `outcomes_pass_forEverySeed` is that test over all seeds.
-/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the one known issue is a condition on the draw, not a list of seeds,
-///   and `withKnownIssue` fails when a graph it names passes.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the draw has no known issue.
 /// - `reFindingSeeds_…`: no seed was found by a corpus. The two shapes are drawn on purpose.
 /// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
 ///   `outcomes_sayValuesWereNotJudged…`: those outcomes belong to `GraphFuzzerNilMockArgumentsOracle`, which
@@ -44,6 +43,10 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 			#expect(draws.count { $0.hallMockIsPublic == hallMockIsPublic && $0.labelStandsForAnotherValue } >= Self.floor, "label stands for two values, public mock \(hallMockIsPublic)")
 			#expect(draws.count { $0.hallMockIsPublic == hallMockIsPublic && $0.mocksTakeTheValueInTwoForms } >= Self.floor, "value taken in two forms, public mock \(hallMockIsPublic)")
 		}
+		for loftReceivesValue in [false, true] {
+			#expect(draws.count { $0.attic.edge == .sendableInstantiator && $0.attic.loftReceivesValue == loftReceivesValue } >= 4, "`Attic` built in a `@Sendable` function, a value above \(loftReceivesValue)")
+			#expect(draws.count { $0.attic.loftReceivesValue == loftReceivesValue } >= Self.floor, "a value above \(loftReceivesValue)")
+		}
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
@@ -52,13 +55,7 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 		let draws = Self.seeds.map(GraphFuzzerUnprovidedMockValueDraw.draw(seed:))
 		let outcomes = try await GraphFuzzerNilMockArgumentsOracle.outcomes(of: draws.map(GraphFuzzerUnprovidedMockValueDraw.graph(of:)))
 		for (draw, outcome) in zip(draws, outcomes) {
-			withKnownIssue("SafeDI refuses a public mock that takes a value for a type it builds itself and, `@Sendable`, for one that a builder's type builds (`publicMockForm`)") {
-				#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
-			} when: {
-				draw.hallMockIsPublic && draw.hallEdge == .value && draw.guestEdge == .sendableInstantiator
-			} matching: { issue in
-				issue.comments.contains { $0.rawValue.contains("SafeDI cannot yet generate code for `V\(draw.seed)_Hall`: mock built after records refused (publicMockForm). Please file an issue with this graph.") }
-			}
+			#expect(outcome == .passed, "Seed \(draw.seed) fails: \(outcome)")
 		}
 	}
 

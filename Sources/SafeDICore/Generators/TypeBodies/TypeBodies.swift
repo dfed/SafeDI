@@ -2421,7 +2421,8 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Whether `item` is what a type instantiates only if available and nothing in the module builds. The type reads it from
-	/// a mock's overrides and declares no value by it, so it hides nothing from what the type builds.
+	/// a mock's overrides and declares no value by it, so it hides nothing from a read made only if available, while a read that
+	/// requires the optional value gets this type's.
 	private static func isUnprovided(_ item: TypeBody.Item) -> Bool {
 		if case .alias(_, _, _, reference: nil) = item.kind {
 			true

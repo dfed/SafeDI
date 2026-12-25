@@ -150,6 +150,24 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` receives `token` only if available, `Reader` reads the same one under another name, also only if available, and
+	/// `Carrier` beneath requires `token` as a builder. The mock binds both forms, and `Screen` is passed the override of its
+	/// own form, as in 2.4.6. `Reader` gets it too, a deliberate difference from 2.4.6, which passes `Reader` `nil` although the
+	/// caller gave a value.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesMockedTypeOverrideOfItsForm_whenAliasBeneathNamesItAndAnotherTypeRequiresLabelAsBuilder(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: propertyOrder == .declared ? Self.aliasBesideOtherFormFixture : Self.aliasBesideOtherFormReversedFixture,
+			running: Self.aliasBesideOtherFormProgram,
+			printed: #"""
+			Screen.mock: screen=nil reader=nil carrier=token
+			Screen.mock, token's value V: screen=V reader=V carrier=token
+			Screen.mock, token's builder B: screen=nil reader=nil carrier=B
+			"""#,
+		)
+	}
+
 	/// A mock's functions read the values `mock()` holds from around them, except where another call hands a different value of
 	/// the same label: `Detail`, two levels down in a loop, forwards `user` again, and `Item` and `Row`, in `Sendable` builders,
 	/// declare `tracker` and `user` again. Each type holds the value of the nearest place above it, in every round, as in 2.4.6.
@@ -1716,6 +1734,116 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	describe("Screen.mock", Screen.mock())
 	describe("Screen.mock, token V", Screen.mock(safeDIOverrides: .init(token: .init(name: "V"))))
 	describe("Screen.mock, token's builder B", Screen.mock(safeDIOverrides: .init(token_Instantiator__Token: .init { Token(name: "B") })))
+	"""#
+
+	private static let aliasBesideOtherFormFixture = #"""
+	public protocol Tokening {
+	    var name: String { get }
+	}
+
+	@Instantiable
+	public final class Token: Tokening, Instantiable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(token: Token?, holderBuilder: Instantiator<Holder>) {
+	        self.token = token
+	        self.holderBuilder = holderBuilder
+	    }
+	    @Received(onlyIfAvailable: true) let token: Token?
+	    @Instantiated let holderBuilder: Instantiator<Holder>
+	}
+
+	@Instantiable
+	public final class Holder: Instantiable {
+	    public init(reader: Reader) {
+	        self.reader = reader
+	    }
+	    @Received let reader: Reader
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(mine: (any Tokening)?, carrier: Carrier) {
+	        self.mine = mine
+	        self.carrier = carrier
+	    }
+	    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let mine: (any Tokening)?
+	    @Instantiated let carrier: Carrier
+	}
+
+	@Instantiable
+	public final class Carrier: Instantiable {
+	    public init(token: Instantiator<Token>) {
+	        self.token = token
+	    }
+	    @Received let token: Instantiator<Token>
+	}
+	"""#
+
+	private static let aliasBesideOtherFormReversedFixture = #"""
+	public protocol Tokening {
+	    var name: String { get }
+	}
+
+	@Instantiable
+	public final class Token: Tokening, Instantiable {
+	    public init(name: String = "token") {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Screen: Instantiable {
+	    public init(holderBuilder: Instantiator<Holder>, token: Token?) {
+	        self.holderBuilder = holderBuilder
+	        self.token = token
+	    }
+	    @Instantiated let holderBuilder: Instantiator<Holder>
+	    @Received(onlyIfAvailable: true) let token: Token?
+	}
+
+	@Instantiable
+	public final class Holder: Instantiable {
+	    public init(reader: Reader) {
+	        self.reader = reader
+	    }
+	    @Received let reader: Reader
+	}
+
+	@Instantiable
+	public final class Reader: Instantiable {
+	    public init(carrier: Carrier, mine: (any Tokening)?) {
+	        self.carrier = carrier
+	        self.mine = mine
+	    }
+	    @Instantiated let carrier: Carrier
+	    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let mine: (any Tokening)?
+	}
+
+	@Instantiable
+	public final class Carrier: Instantiable {
+	    public init(token: Instantiator<Token>) {
+	        self.token = token
+	    }
+	    @Received let token: Instantiator<Token>
+	}
+	"""#
+
+	private static let aliasBesideOtherFormProgram = #"""
+	func describe(_ name: String, _ screen: Screen) {
+	    let reader = screen.holderBuilder.instantiate().reader
+	    print("\(name): screen=\(screen.token?.name ?? "nil") reader=\(reader.mine?.name ?? "nil") carrier=\(reader.carrier.token.instantiate().name)")
+	}
+	describe("Screen.mock", Screen.mock())
+	describe("Screen.mock, token's value V", Screen.mock(safeDIOverrides: .init(token_Token: Token(name: "V"))))
+	describe("Screen.mock, token's builder B", Screen.mock(safeDIOverrides: .init(token: .init { _ in Token(name: "B") })))
 	"""#
 
 	private static let declaredAgainFixture = #"""
