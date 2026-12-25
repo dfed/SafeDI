@@ -773,7 +773,7 @@ struct TypeBodies: Sendable {
 				let isInLoopWithSendableWay = declarations.forMockGeneration
 					? waysToPlaces?.isInLoopWithSendableWay(child.declaration)
 					: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration)
-				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: isInLoopWithSendableWay == true, isInLoop: waysToPlaces?.isInLoop(from: declaration, to: child.declaration) == true))
+				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: isInLoopWithSendableWay == true, isInLoop: waysToPlaces?.isInLoop(typeBuiltBy: declaration, making: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
 					declarationLocation: instantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
