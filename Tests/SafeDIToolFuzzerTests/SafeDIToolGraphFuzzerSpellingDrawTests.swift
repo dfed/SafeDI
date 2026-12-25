@@ -307,10 +307,8 @@ struct SafeDIToolGraphFuzzerSpellingDrawTests {
 
 	/// Selected apps the tool refuses with “SafeDI cannot yet generate code”. Release 2.4.6 builds each.
 	private static let knownRefusals: Set<String> = [
-		"spellingAtPlace: Renamed value, same label, erased only if available, erased built as LazilyInstantiated, library, plain builders, declared once, written, moduleInfo",
 		"spellingAtPlace: Renamed value, same label, erased only if available, erased built as LazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
 		"spellingAtPlace: Renamed value, same label, erased only if available, erased built as LazilyInstantiated, mockLoop, plain builders, declared once, written, moduleInfo",
-		"spellingAtPlace: Renamed value, same label, erased only if available, erased built as SendableLazilyInstantiated, library, plain builders, declared once, written, moduleInfo",
 		"spellingAtPlace: Renamed value, same label, erased only if available, erased built as SendableLazilyInstantiated, mock, plain builders, declared once, written, moduleInfo",
 		"spellingAtPlace: Renamed value, same label, erased only if available, erased built as SendableLazilyInstantiated, mockLoop, plain builders, declared once, written, moduleInfo",
 	]
