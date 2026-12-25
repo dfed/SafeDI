@@ -252,6 +252,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 		"\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
 	}
 
+	/// The caller’s member for what `call` builds, under the name it is read by.
+	func heldMember(at call: TypeCodeCall) -> String {
+		readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call)
+	}
+
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
 	///
 	/// Where the caller is left out, reading its configuration would make one, and evaluate its defaults, that no construction

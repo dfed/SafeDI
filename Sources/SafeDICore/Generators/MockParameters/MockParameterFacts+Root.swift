@@ -49,6 +49,7 @@ extension MockParameterFacts {
 			dependencies.append(dependency)
 		}
 		var unavailable = rootChildren.unavailable
+		var isListedUnavailable = Set(unavailable)
 		var filledCalls = [MockParameterFills.FilledCall]()
 		var buildersOfFirstCall: SharedFilledCallBuilders?
 		var fillPlaces = [ScopeGenerator.FillPlace]()
@@ -68,7 +69,7 @@ extension MockParameterFacts {
 					dependencies.append(dependency)
 				}
 			case let .unavailable(property):
-				if !unavailable.contains(reach.propertyValues[Int(property)]) {
+				if isListedUnavailable.insert(reach.propertyValues[Int(property)]).inserted {
 					unavailable.append(reach.propertyValues[Int(property)])
 				}
 			case let .call(state):
@@ -91,8 +92,14 @@ extension MockParameterFacts {
 			}
 		}
 		var creatingTypes = [Property: [TypeDescription]]()
+		var listedCreatingTypes = [Property: Set<TypeDescription>]()
+		func addCreatingType(_ type: TypeDescription, of property: Property) {
+			if listedCreatingTypes[property, default: []].insert(type).inserted {
+				creatingTypes[property, default: []].append(type)
+			}
+		}
 		for dependency in mockedTypeUncoveredDependencies {
-			creatingTypes[dependency.property, default: []].append(instantiable.concreteInstantiable)
+			addCreatingType(instantiable.concreteInstantiable, of: dependency.property)
 		}
 		var positionByLabel = [String: Int]()
 		for (position, dependency) in instantiable.dependencies.enumerated() where positionByLabel[dependency.property.label] == nil {
@@ -102,10 +109,7 @@ extension MockParameterFacts {
 			(positionByLabel[rootChildren.built[$0].property.label] ?? Int.max, $0) < (positionByLabel[rootChildren.built[$1].property.label] ?? Int.max, $1)
 		}
 		for case let .creation(creation) in reach.items(from: asDeclared.map { states[$0] }, asDeclared: true) {
-			let property = reach.propertyValues[Int(creation.property)]
-			if creatingTypes[property]?.contains(creation.creatingType) != true {
-				creatingTypes[property, default: []].append(creation.creatingType)
-			}
+			addCreatingType(creation.creatingType, of: reach.propertyValues[Int(creation.property)])
 		}
 		let inside = Set(reach.instantiatedInsideSendableFunctions(from: states).map { reach.propertyValues[Int($0)] })
 		let hidden = reach.hidden(from: states)

@@ -30,13 +30,15 @@ extension MockTypeConfigurations {
 			let built = module.bodies[Int(called.body)]
 			let instantiable = built.scope.instantiable
 			let property = body.items[Int(called.spot)].property
+			let propertyBeforePassedValue = tellingWhetherSet?.contains(call, ofBody: index) == true ? property : nil
 			switch built.mockConstruction.override {
 			case .closure, .configuration:
 				break
 			case .none, .overridesOfCalledMock, .closureInPlaceOfCall:
-				return built.memberOverridingCall(named: body.name(of: property), isSendable: body.requiresSendableOverride(ofMockCalledAt: Int32(call))).map { member in
+				return built.memberOverridingCall(named: body.name(of: property), isSendable: body.requiresSendableOverride(ofMockCalledAt: Int32(call)), tellsWhetherSet: propertyBeforePassedValue != nil).map { member in
 					MockLowering.PublicConstructionRecord.ChildMember(
 						name: member.name,
+						propertyBeforePassedValue: propertyBeforePassedValue,
 						concreteType: instantiable.concreteInstantiable,
 						source: .calledMockOverrides(typeSource: member.typeSource, defaultValue: member.defaultValue, sendableForm: member.sendableForm),
 					)
@@ -44,7 +46,7 @@ extension MockTypeConfigurations {
 			}
 			return MockLowering.PublicConstructionRecord.ChildMember(
 				name: body.name(of: property),
-				propertyBeforePassedValue: tellingWhetherSet?.contains(call, ofBody: index) == true ? property : nil,
+				propertyBeforePassedValue: propertyBeforePassedValue,
 				concreteType: instantiable.concreteInstantiable,
 				source: .built(
 					isConfigured: built.mockConstruction.hasConfiguration,
