@@ -164,12 +164,30 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	}
 
 	/// The library also builds the type that holds the place outside the loop, so its file lists the place by that way or by
-	/// the loop's, as the names and the order of the two properties decide.
-	@Test(arguments: ["aBuilder", "cardBuilder", "zBuilder"], [false, true])
-	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAlsoReachesPlaceOutsideTheLoop(cardLabel: String, isReversed: Bool) async {
+	/// the loop's, as the names, the forms and the order of the two properties decide.
+	@Test(arguments: ["aBuilder: SendableInstantiator<Card>", "cardBuilder: SendableInstantiator<Card>", "zBuilder: SendableInstantiator<Card>", "card: Card"], [false, true])
+	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAlsoReachesPlaceOutsideTheLoop(wayOutside: String, isReversed: Bool) async {
 		let modules = [
-			Self.featureReachingPlaceTwice(cardLabel: cardLabel, isReversed: isReversed),
+			Self.featureReachingPlaceTwice(wayOutside: wayOutside, isReversed: isReversed),
 			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration], isReversed: isReversed),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: Page -> Card -> LiveApi. A dependency cycle builds `Page` again beneath `Step`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Page` one value of `tag`. `Page` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+			\(fixtures["Feature"]!["Step.swift"]):\(isReversed ? 9 : 8):5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Where the loop's builders are plain, the place has one builder for both ways, and the library's file tells what the way
+	/// of the later property holds beside the first's.
+	@Test(arguments: ["card: Card", "side: Side", "cardBuilder: Instantiator<Card>"], [false, true])
+	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAlsoReachesPlaceOutsideLoopOfPlainBuilders(wayOutside: String, isReversed: Bool) async {
+		let modules = [
+			Self.featureReachingPlaceTwice(wayOutside: wayOutside, isReversed: isReversed, loopBuilder: "Instantiator"),
+			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
@@ -185,7 +203,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	@Test(arguments: ["Page", "Shelf"], [false, true])
 	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAboveHandsOnPlaceAlsoReachedOutsideTheLoop(name: String, isReversed: Bool) async {
 		let modules = [
-			Self.featureReachingPlaceTwice(cardLabel: "cardBuilder", isReversed: isReversed, keepsPage: true),
+			Self.featureReachingPlaceTwice(wayOutside: "cardBuilder: SendableInstantiator<Card>", isReversed: isReversed, keepsPage: true),
 			Self.module("Shell", [
 				Self.keptType(name, ["@Instantiated let hub: Hub"]),
 				Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(name)"]).replacingOccurrences(of: "public init(", with: "init("),
@@ -196,6 +214,27 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: \(page) -> Card -> LiveApi. A dependency cycle builds `\(page)` again beneath `Step`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `\(page)` one value of `tag`. `\(page)` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+			\(fixtures["Feature"]!["Step.swift"]):\(isReversed ? 9 : 8):5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// A library above passes the place of a loop of plain builders up, whose first way does not lead through the loop.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAboveHandsOnPlaceAlsoReachedOutsideLoopOfPlainBuilders(isReversed: Bool) async {
+		let modules = [
+			Self.featureReachingPlaceTwice(wayOutside: "card: Card", isReversed: isReversed, loopBuilder: "Instantiator"),
+			Self.module("Shell", [
+				Self.type("Shelf", ["@Instantiated let hub: Hub"]),
+				Self.type("Upper", isSeam: true, ["@Instantiated let shelf: Shelf"]),
+			], importing: ["Feature"]),
+			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let upper: Upper"], fill: [App.Read.wrapper.declaration], importing: ["Feature", "Shell"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: Page -> Card -> LiveApi. A dependency cycle builds `Page` again beneath `Step`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Page` one value of `tag`. `Page` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
 			\(fixtures["Feature"]!["Step.swift"]):\(isReversed ? 9 : 8):5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
 			"""
 		}) {
@@ -384,16 +423,18 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
-	/// The library whose type `Card` holds the place, built by `Page`, a type of the loop, and by `Hub` itself.
-	private static func featureReachingPlaceTwice(cardLabel: String, isReversed: Bool, keepsPage: Bool = false) -> ModuleFixture {
-		let pageDeclarations = ["@Instantiated let card: Card", "@Instantiated let reader: Reader", "@Instantiated let stepBuilder: SendableInstantiator<Step>"]
-		let hub = type("Hub", isSeam: true, ["@Instantiated let \(cardLabel): SendableInstantiator<Card>", "@Instantiated let pageBuilder: SendableInstantiator<Page>"], isReversed: isReversed)
-		let step = ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let pageBuilder: SendableInstantiator<Page>"]
+	/// The library whose type `Card` holds the place, built by `Page`, a type of the loop, and by `Hub` itself through its
+	/// property `wayOutside`.
+	private static func featureReachingPlaceTwice(wayOutside: String, isReversed: Bool, keepsPage: Bool = false, loopBuilder: String = "SendableInstantiator") -> ModuleFixture {
+		let pageDeclarations = ["@Instantiated let card: Card", "@Instantiated let reader: Reader", "@Instantiated let stepBuilder: \(loopBuilder)<Step>"]
+		let hub = type("Hub", isSeam: true, ["@Instantiated let \(wayOutside)", "@Instantiated let pageBuilder: \(loopBuilder)<Page>"], isReversed: isReversed)
+		let step = ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let pageBuilder: \(loopBuilder)<Page>"]
 		return module("Feature", [
 			"public protocol Api: AnyObject, Sendable {}",
 			type("Tag"),
 			type("Reader", ["@Received let tag: Tag"]),
 			type("Card", ["@Instantiated let api: any Api"]),
+			type("Side", ["@Instantiated let card: Card"]),
 			keepsPage ? keptType("Page", pageDeclarations, isReversed: isReversed) : type("Page", pageDeclarations, isReversed: isReversed),
 			keepsPage ? keptType("Step", step, isReversed: isReversed) : type("Step", step, isReversed: isReversed),
 			keepsPage ? hub.replacingOccurrences(of: "public init(", with: "init(") : hub,

@@ -216,7 +216,6 @@ extension DependencyTreeGenerator {
 				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency?.declarationLocation)],
 				fillPropertyStack: contents.stack.map(\.property),
 				fillConcreteTypeStack: contents.stack.map(\.concreteType),
-				typesToOwner: contents.typesToOwner,
 			))
 			waysBySite.append([way])
 		}
@@ -286,7 +285,6 @@ extension DependencyTreeGenerator {
 		let declaredSitePath: [SeamSignature.Hole.DeclaredProperty]
 		let fillPropertyStack: [Property]
 		let fillConcreteTypeStack: [TypeDescription]
-		let typesToOwner: [SeamSignature.Hole.PathType]
 
 		/// The labels of the properties from the root to the owner's property, joined with `_`.
 		var pathLabels: String {
@@ -441,7 +439,8 @@ extension DependencyTreeGenerator {
 			internalName: internalName,
 			scopeSeamType: seam.concreteInstantiable,
 			scopeSeamModule: ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName),
-			typesToOwner: site.typesToOwner,
+			// Those of this way: the types that take a value as a parameter can stand on it alone.
+			typesToOwner: contents.typesToOwner,
 			scopeTypeName: scopeTypeName,
 			fields: contents.fields,
 			// No tier is wider than the seam's type.
