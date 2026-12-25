@@ -226,47 +226,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The foreign seams whose initializers take a builder, in type order, among the signatures of the foreign seams this
-	/// module's trees reach.
-	func foreignSeamTypesWithHoles(among foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription] {
-		guard !seams.foreignSeams.isEmpty else { return [] }
-		return foreignSeamRoots.keys.filter { (foreignSeamRoots[$0] ?? nil)?.signature.holes.isEmpty == false }.sortedBySpelling()
-	}
-
-	/// The labels no one parameter can pass in the inline world of each foreign seam whose initializer takes a builder,
-	/// the seam built with the fills this module generates over the validated scopes, in type order, which
-	/// `validateCycleLabelsArePassable` reports: inline, the builder function a lazy cycle in the seam's tree closes on
-	/// takes a label as a parameter whose forms include those a fill inside it receives, while the seam's own module,
-	/// which cannot see the fill, judged the parameter without them. So a fill that receives the label in a form no one
-	/// parameter carries together with the forms the seam's tree receives is rejected as its inline build is, with the
-	/// same error. A hole this module does not fill has no scope, and its world ends there.
-	///
-	/// The per-type facts of the seam's inline world find the labels (`TypeFactsGraph.cycleFunctionParameters(in:)`, read
-	/// as the diagnostic reports them by `unpassableCycleLabelValues(of:)`), so no tree of the seam is built.
-	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [UnpassableCycleLabel] {
-		var labels = [UnpassableCycleLabel]()
-		// The facts each record gives a world, made once per record however many of the seams' worlds reach it.
-		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		// A world no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
-		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
-		for scope in foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap({ typeDescriptionToScopeMap[$0] }) where Self.canHoldUnpassableCycleLabel(inTreeRootedAt: scope) {
-			let (table, record) = validatedWorld.frozenScopeMap.freezing(rootScope: scope)
-			// One walk per foreign seam with holes, until the module's shared fact set exists: the work grows with the number
-			// of such seams times the size of each one's world. A world with no declaration on a cycle and no twin has no cycle
-			// facts (`TypeFactsGraph.cycleFacts`), so it holds no label, and its facts are not folded.
-			let walk = TypeFactsWalk(root: ConstructionScope(table: table, record: record), recordFacts: &recordFacts)
-			GenerationLayerObservation.record(.walkOfForeignSeam(of: scope.instantiable.concreteInstantiable, declarationCount: walk.graph.nodes.count), inRunOf: seams.currentModule.moduleName)
-			let nodes = walk.graph.nodes
-			guard walk.cycleShape != .none || TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count, declaration: { nodes[$0] }).twins.contains(where: { $0 >= 0 }) else { continue }
-			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
-			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
-			if let cycleFacts = world.cycleFacts {
-				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
-			}
-		}
-		return labels
-	}
-
 	/// An alias that a receive of its property resolves to: the nearest scope above the receiver that provides the
 	/// property declares it with `@Received(fulfilledByDependencyNamed:ofType:)`.
 	private struct ReceivableAlias {

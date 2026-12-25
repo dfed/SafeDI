@@ -62,9 +62,10 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [false, true])
-	mutating func generate_throwsSameUnpassableCycleLabelInEitherOrder_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(isReversed: Bool) async {
-		let app = App(readerRead: .instance, fillRead: .wrapper, declares: .rootOnly, isReversed: isReversed)
+	/// Where `Hub` declares the label too, the fill would find `Hub`’s value again in every round.
+	@Test(arguments: App.Declares.allCases, [false, true])
+	mutating func generate_throwsSameUnpassableCycleLabelInEitherOrder_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(declares: App.Declares, isReversed: Bool) async {
+		let app = App(readerRead: .instance, fillRead: .wrapper, declares: declares, isReversed: isReversed)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: A -> LiveApi. A dependency cycle builds `A` again beneath `B`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
@@ -73,6 +74,27 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: app.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// `Hub` also builds `B` itself, so a level the loop opens again hands the wrapper beside the function’s instance, and
+	/// each round’s fill finds the wrapper that its own round made.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFillReadsWrapperThatLevelOpenedAgainInTheLoopHands(isReversed: Bool) async throws {
+		try await expectInlineValues(of: [
+			Self.feature(tagOfB: "SendableLazilyInstantiated<Tag>", hub: ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let bBuilder: SendableInstantiator<B>"], isReversed: isReversed),
+			Self.app(root: ["@Instantiated public let hub: Hub"], fill: [App.Read.wrapper.declaration], isReversed: isReversed),
+		])
+	}
+
+	/// No declaration gives a wrapper of the label, so a fill that receives one only if available gets `nil` in every round.
+	@Test(arguments: [App.Read.instance, .instanceOnlyIfAvailable, .renamedInstanceOnlyIfAvailable], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFillReadsOnlyIfAvailableWrapperThatNoDeclarationGives(readerRead: App.Read, isReversed: Bool) async throws {
+		try await expectInlineValues(of: [
+			Self.feature(readerRead: readerRead, tagOfB: "Tag", hub: ["@Instantiated public let tag: Tag"], isReversed: isReversed),
+			Self.app(root: ["@Instantiated public let hub: Hub"], fill: ["@Received(onlyIfAvailable: true) public let tag: SendableLazilyInstantiated<Tag>?"], isReversed: isReversed),
+		])
 	}
 
 	@Test
@@ -579,6 +601,23 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Expects `modules` to compile and to give `Root`, and the `A` that a second round of the loop builds, the values that
+	/// the same types give where no library is a dependency tree of its own.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectInlineValues(of modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		guard compileVerificationIsEnabled else { return }
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let inlineModules = modules.map { ModuleFixture(name: $0.name, packageName: $0.packageName, swiftFileContent: inlineFixture($0.swiftFileContent), dependencies: $0.dependencies) }
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
+			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().hub.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()")],
+			filesToDelete: &filesToDelete,
+			sourceLocation: sourceLocation,
+		)
+	}
 
 	/// The steps SafeDI takes to answer the reads of the bodies of `modules`’ types, which it refuses.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

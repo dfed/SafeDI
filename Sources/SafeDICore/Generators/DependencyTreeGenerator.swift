@@ -701,8 +701,7 @@ public actor DependencyTreeGenerator {
 
 	/// The validated scopes, frozen. Made only in this file, once `dependencyTrees(unreadTypeComment:)` has validated them,
 	/// and handed to each construction that validation must come first for and that reads them: the trees of the roots of
-	/// a module without seams, and the inline worlds of foreign seams with holes (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`).
-	/// It is a convention the compiler enforces by access, not a proof that the walks ran correctly.
+	/// a module without seams. It is a convention the compiler enforces by access, not a proof that the walks ran correctly.
 	struct ValidatedWorld {
 		fileprivate init(frozenScopeMap: FrozenScopeMap) {
 			self.frozenScopeMap = frozenScopeMap
@@ -788,9 +787,6 @@ public actor DependencyTreeGenerator {
 	///   - readsSuppliesOnly: Whether the caller reads what each receive is handed and no code
 	///     (`DependencyTrees.receivedValueSupplies`). The generator holds no seam.
 	func dependencyTrees(unreadTypeComment: UnreadTypeComment?, ownAccessProof: OwnAccessProof, drawsTrees: Bool = false, readsSuppliesOnly: Bool = false) async throws -> DependencyTrees {
-		// The labels no one parameter can pass in the foreign seams with holes, built inline with the fills this module
-		// generates.
-		var inlineForeignSeamUnpassableCycleLabels = [UnpassableCycleLabel]()
 		var loopLabelsHandedInOneForm = [UnpassableCycleLabel]()
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		var validatedScopes = Set<Scope>()
@@ -819,11 +815,10 @@ public actor DependencyTreeGenerator {
 			let typeDescriptionToScopeMap = try createTypeDescriptionToScopeMapping()
 			// Frozen once, before validation, which changes no scope: the frozen map is not yet a validated world, which
 			// only the validation below makes of it, so the facts that validation will read from it are made over graphs
-			// it rejects too. Frozen only where a tree reads it: a module without seams builds its roots' trees from it, and
-			// one with seams reads it only for the inline worlds of foreign seams with holes, since its own trees read the
-			// seam world (`seamWorldRootScopeGenerators`).
+			// it rejects too. Frozen only for a module without seams, which builds its roots' trees from it: the trees of one
+			// with seams read the seam world (`seamWorldRootScopeGenerators`).
 			let frozenScopeMap: FrozenScopeMap?
-			if seams.isEmpty || !foreignSeamTypesWithHoles(among: foreignSeamRoots).isEmpty {
+			if seams.isEmpty {
 				frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(typeDescriptionToScopeMap.values)))
 				GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
 			} else {
@@ -851,12 +846,8 @@ public actor DependencyTreeGenerator {
 				let foreignSeamHoles = foreignSeamRoots.compactMapValues { $0?.signature.holes }
 				throw error.markingCyclesClosedInSeamFills(DependencyTreeGeneratorError.SeamFillDeclarations.ofFills(ofHolesOf: foreignSeamHoles, in: typeDescriptionToScopeMap))
 			}
-			// Every tree built from the validated scopes reads them frozen, once. Without the frozen map, no foreign seam
-			// has holes, so no inline world holds a label to report.
+			// Every tree built from the validated scopes reads them frozen, once.
 			let validatedWorld = frozenScopeMap.map(ValidatedWorld.init(frozenScopeMap:))
-			if let validatedWorld {
-				inlineForeignSeamUnpassableCycleLabels = unpassableCycleLabelsOfForeignSeamsWithHoles(in: typeDescriptionToScopeMap, validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots)
-			}
 			validatedScopes = Set(typeDescriptionToScopeMap.values)
 			// A module whose declarations hold no seam generates from the validated scopes.
 			// One that holds a seam generates from a second map, in which every reach of a seam is a call to
@@ -864,8 +855,8 @@ public actor DependencyTreeGenerator {
 			// checked where it is generated, so the validated scopes decide nothing about access in a module
 			// that holds a seam: a root's tree constructs the seam with its generated initializer, and the
 			// seam's tree compiles in the module that declares the seam.
-			// A module without seams always has the frozen map, so the branch below is the one of every module with seams.
-			if seams.isEmpty, let validatedWorld {
+			// Only a module without seams has the frozen map.
+			if let validatedWorld {
 				// Creating a generator starts generating its code, so every construction must be known to compile first.
 				let rootScopesToGenerate = try rootScopesThisModuleGenerates(
 					from: rootInstantiables.sorted().compactMap { typeDescription in
@@ -899,16 +890,12 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				unreachableOpenPlaces = seamWorldRoots.unreachableOpenPlaces
-				// A label the inline world already reports is reported as it reports it.
-				loopLabelsHandedInOneForm = seamWorldRoots.loopLabelsHandedInOneForm.filter { label in
-					!inlineForeignSeamUnpassableCycleLabels.contains { $0.builtType == label.builtType && $0.receiver.property.label == label.receiver.property.label }
-				}
+				loopLabelsHandedInOneForm = seamWorldRoots.loopLabelsHandedInOneForm
 			}
 		}
 		// Each root's labels are its world's, whatever its code is made from.
 		try Self.validateCycleLabelsArePassable(
 			rootScopeGenerators.flatMap(\.unpassableCycleLabels)
-				+ inlineForeignSeamUnpassableCycleLabels
 				+ loopLabelsHandedInOneForm,
 		)
 		if let error = DependencyTreeGeneratorError.reportingAll(of: unreachableOpenPlaces.map(DependencyTreeGeneratorError.unreachableOpenPlace)) {
@@ -1043,9 +1030,7 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// Rejects each of `unpassableCycleLabels` (see `UnpassableCycleLabel`) once, in source order, however many worlds
-	/// found it: the worlds of several roots, production or mock, can each build the function whose label it is, and so
-	/// can the inline world of a foreign seam with holes
-	/// (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`).
+	/// found it: the worlds of several roots, production or mock, can each build the function whose label it is.
 	static func validateCycleLabelsArePassable(_ unpassableCycleLabels: [UnpassableCycleLabel]) throws {
 		let unpassableCycleLabels = unpassableCycleLabels.uniqued()
 		if let error = DependencyTreeGeneratorError.reportingAll(of: unpassableCycleLabels.map(DependencyTreeGeneratorError.unpassableCycleLabel)) {

@@ -50,7 +50,7 @@ struct TypeBodies: Sendable {
 	/// the bodies read before in vain, name one of its library's.
 	private init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable], givenLevelsLacking levelsLacking: Set<TypeBody.Level>) throws {
 		self.instantiables = instantiables
-		labelsReadAsLazyWrappers = Self.labelsReadAsLazyWrappers(in: declarations)
+		readsByLabel = Self.readsByLabel(in: declarations)
 		librariesMakingLevels = Set(levelsLacking.lazy.filter { $0.keys.count == 1 }.map(\.keys[0].seamType))
 		levelsNoPlaceHands = Set(levelsLacking.lazy.filter { $0.keys.count > 1 }.map { $0.keys[$0.keys.count - 1] })
 		for var library in boundByRoots.compactMap(\.library) {
@@ -487,8 +487,8 @@ struct TypeBodies: Sendable {
 	private var groups = [(facts: LibraryLevelGroup, calls: CallsOfLibraryLevelGroup)]()
 	private var indexByGroup = [LibraryLevelGroup: Int]()
 
-	/// The labels some type the module builds receives as a lazy wrapper.
-	private let labelsReadAsLazyWrappers: Set<String>
+	/// What the types the module builds receive under each label, each form once.
+	private let readsByLabel: [String: Set<TypeBody.ReadValue>]
 
 	/// The position of each dependency of a library's type among the type's own, by label, of the types on the way to a place.
 	private var positionsByLabelAndType = [SeamSignature.Hole.PathType: [String: Int]]()
@@ -1327,7 +1327,8 @@ struct TypeBodies: Sendable {
 				var labelsTakingWrappers = Set<String>()
 				var loopParametersOfCase = Set<TypeBody.LoopParameter>()
 				var valuesLoopsTake = Set<Property>()
-				let filledPlaces = labelsHandedInLibrarysWrappers.isEmpty && labelsReadAsLazyWrappers.isEmpty ? [] : places.filledPlaces(of: enumCase)
+				let labelsReadInOtherForms = Set(fields.lazy.map(\.property).filter { !givesEveryRead($0) }.map(\.label))
+				let filledPlaces = labelsHandedInLibrarysWrappers.isEmpty && labelsReadInOtherForms.isEmpty ? [] : places.filledPlaces(of: enumCase)
 				for place in filledPlaces {
 					let fields = place.fieldsOfEveryWay
 					let typesOnTheWay = place.typesOfEveryWay
@@ -1340,7 +1341,7 @@ struct TypeBodies: Sendable {
 								labelsTakingWrappers.insert(field.property.label)
 							}
 						}
-						if let takingType = field.parameterTakingType, labelsReadAsLazyWrappers.contains(field.property.label) {
+						if let takingType = field.parameterTakingType, labelsReadInOtherForms.contains(field.property.label) {
 							steps += typesOnTheWay.count
 							valuesLoopsTake.insert(field.property)
 							for takingType in typesNamed(takingType, among: typesOnTheWay, inCallOf: calledType) {
@@ -1375,23 +1376,39 @@ struct TypeBodies: Sendable {
 		field.memoType == nil ? nil : field.seamParameterOrigin.map { $0.seamType == calledType ? .ofCallersValue : .ofLibrarysValue }
 	}
 
-	/// The labels some type of `declarations` receives as a lazy wrapper: a look at each dependency of each declaration, once
-	/// for the module.
-	private static func labelsReadAsLazyWrappers(in declarations: TypeFactsModuleDeclarations) -> Set<String> {
-		var labels = Set<String>()
+	/// Whether `field`, a value a library hands, gives each form in which some type the module builds receives its label. It
+	/// asks for the few forms the value can give, so the work doesn't grow with those the module reads.
+	private func givesEveryRead(_ field: Property) -> Bool {
+		guard let reads = readsByLabel[field.label] else { return true }
+		let types = [field.typeDescription, field.asUnwrappedProperty.typeDescription, field.typeDescription.lazilyInstantiatedInstanceType].compactMap(\.self).uniqued()
+		let given = types.reduce(0) { given, type in
+			given + [false, true].count { acceptsOptional in
+				let read = TypeBody.ReadValue(property: Property(label: field.label, typeDescription: type), acceptsOptional: acceptsOptional)
+				return reads.contains(read) && Self.gives(field, read)
+			}
+		}
+		return given == reads.count
+	}
+
+	/// What the types of `declarations` receive under each label, where one of them calls a library or a public mock, whose
+	/// levels ask for it: a look at each dependency of each declaration, once for the module.
+	private static func readsByLabel(in declarations: TypeFactsModuleDeclarations) -> [String: Set<TypeBody.ReadValue>] {
+		guard declarations.graph.nodes.contains(where: { $0.scope.seamCall != nil || $0.scope.publicMockCall != nil }) else { return [:] }
+		var reads = [String: Set<TypeBody.ReadValue>]()
 		for node in declarations.graph.nodes {
 			for dependency in node.scope.instantiable.dependencies {
 				switch dependency.source {
-				case .received where dependency.property.propertyType.isLazilyInstantiated:
-					labels.insert(dependency.property.label)
-				case let .aliased(fulfillingProperty, _, _) where fulfillingProperty.propertyType.isLazilyInstantiated:
-					labels.insert(fulfillingProperty.label)
-				case .received, .aliased, .instantiated, .forwarded:
+				case let .received(onlyIfAvailable):
+					let property = dependency.property
+					reads[property.label, default: []].insert(TypeBody.ReadValue(property: property.asUnwrappedProperty, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional))
+				case let .aliased(property, _, onlyIfAvailable):
+					reads[property.label, default: []].insert(TypeBody.ReadValue(property: property.asUnwrappedProperty, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional))
+				case .instantiated, .forwarded:
 					break
 				}
 			}
 		}
-		return labels
+		return reads
 	}
 
 	/// Has each level read what its facts leave out through the call that reaches the most levels, whichever call its body was

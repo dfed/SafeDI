@@ -25,10 +25,11 @@ extension TypeBodies {
 	///
 	/// The function a loop closes on takes the label as a parameter, made from the forms the library itself receives, since
 	/// the library is built before any fill is known. A read of a fill that the parameter doesn't give goes on outward to a
-	/// value declared above the loop, or finds none, where the same types in one module hand it the loop's own at every round.
+	/// value declared above the loop, which every later round finds again, or finds none, where the same types in one module
+	/// hand it the loop's own at every round.
 	///
-	/// Only a read of a lazy wrapper is judged. Every declaration that gives another read gives an instance, and the fill
-	/// judge reports an instance held only optionally (`fieldHeldOnlyOptionally`).
+	/// A read that needs a value the parameter holds only optionally is left to the fill judge, which reports it
+	/// (`fieldHeldOnlyOptionally`).
 	///
 	/// The work is one look at each row of what fills a place whose fields hold a loop's label, and at each level the read
 	/// passes on its way outward, one walk of the libraries' types beneath the types whose functions take such a label, and
@@ -70,13 +71,16 @@ extension TypeBodies {
 		let read: TypeBody.ReadValue
 	}
 
-	/// The reads of lazy wrappers that a fill makes at a place whose fields hold the label as a loop's parameter in a form
-	/// that doesn't give them, and that no level around the place answers, each with the parameter.
+	/// The reads that a fill makes at a place whose fields hold the label as a loop's parameter in a form that doesn't give
+	/// them, and that find what was declared above the loop, if anything, each with the parameter.
 	private func readsPassingLoopParameters() -> Set<PassingRead> {
 		guard bodies.contains(where: { $0.members.contains { !$0.loopParameters.isEmpty } }) else { return [] }
-		// The rows of levels' bodies that each row of another's answers, and the rows no level around them answers.
+		// The rows of levels' bodies that each row of another's answers, and the rows that find what a round of the loop
+		// doesn't make again: a value of a level around the loop, or none.
 		var rowsAnsweredBy = [LevelRow: [LevelRow]]()
 		var toVisit = [LevelRow]()
+		// The rows a level hands its own value where the loop opens it again, so that each round finds its own.
+		var rowsHandedInRound = Set<LevelRow>()
 		for index in bodies.indices {
 			for call in bodies[index].calls where bodies[Int(call.body)].formsLevel {
 				for (position, answer) in call.answers.enumerated() {
@@ -84,6 +88,12 @@ extension TypeBodies {
 					switch whereReadGoes(answeredBy: answer, inBodyAt: index) {
 					case .found:
 						break
+					case .field:
+						if opensAgain(bodies[Int(call.body)], inBodyAt: index) {
+							rowsHandedInRound.insert(row)
+						} else {
+							toVisit.append(row)
+						}
 					case let .up(above):
 						rowsAnsweredBy[above, default: []].append(row)
 					case .outside:
@@ -92,11 +102,11 @@ extension TypeBodies {
 				}
 			}
 		}
-		var rowsReadOutside = Set<LevelRow>()
+		var rowsReadPastLoop = Set<LevelRow>()
 		var steps = 0
 		while let row = toVisit.popLast() {
 			steps += 1
-			if rowsReadOutside.insert(row).inserted {
+			if !rowsHandedInRound.contains(row), rowsReadPastLoop.insert(row).inserted {
 				toVisit += rowsAnsweredBy[row] ?? []
 			}
 		}
@@ -107,9 +117,9 @@ extension TypeBodies {
 					for (row, answer) in call.answers.enumerated() {
 						steps += 1
 						let read = values[Int(bodies[Int(call.body)].rows[row].value)]
-						guard read.property.label == parameter.property.label, read.property.propertyType.isLazilyInstantiated, Self.form(of: read, givenBy: parameter.property) == nil else { continue }
+						guard read.property.label == parameter.property.label, !Self.gives(parameter.property, read) else { continue }
 						// A level's own body passes each read it doesn't find on up, never outside (`whereReadGoes`).
-						if case let .up(above) = whereReadGoes(answeredBy: answer, inBodyAt: index), rowsReadOutside.contains(above) {
+						if case let .up(above) = whereReadGoes(answeredBy: answer, inBodyAt: index), rowsReadPastLoop.contains(above) {
 							passingReads.insert(PassingRead(parameter: parameter, read: read))
 						}
 					}
@@ -128,8 +138,10 @@ extension TypeBodies {
 
 	/// Where a read made in a level goes on to.
 	private enum ReadTarget {
-		/// A library hands the value, or the read is of the place being built.
+		/// To no value of the levels around the call: the read is of the place being built, or its value is bound later.
 		case found
+		/// To a value that the library hands at the member that makes the call.
+		case field
 		/// To what answers the row, in the levels around the call.
 		case up(LevelRow)
 		/// Past every level of the library's call.
@@ -143,13 +155,27 @@ extension TypeBodies {
 			.up(LevelRow(body: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder), row: row))
 		case let .row(row):
 			bodies[index].formsLevel ? .up(LevelRow(body: index, row: row)) : .outside
-		case .field, .level, .nothing, .notBoundYet, .item, .made, .forwarded:
+		case .field:
+			.field
+		case .level, .nothing, .notBoundYet, .item, .made, .forwarded:
 			// A level binds no item, nor does the body of a library's call.
 			.found
 		}
 	}
 
-	/// A read of a lazy wrapper that a loop's parameter doesn't give.
+	/// Whether the levels of `level` and of the body at `index`, which calls it, lead back to one another, so that a loop of
+	/// the library that opens the one opens the other again.
+	private func opensAgain(_ level: TypeBody, inBodyAt index: Int) -> Bool {
+		bodies[index].formsLevel && level.levelGroup >= 0 && bodies[index].levelGroup == level.levelGroup
+	}
+
+	/// Whether a loop's `parameter` gives `read`, or holds the value it needs only optionally, which the fill judge reports.
+	static func gives(_ parameter: Property, _ read: TypeBody.ReadValue) -> Bool {
+		form(of: read, givenBy: parameter) != nil
+			|| parameter.asUnwrappedProperty.typeDescription == read.property.typeDescription
+	}
+
+	/// A read that a loop's parameter doesn't give.
 	private struct PassingRead: Hashable {
 		let parameter: TypeBody.LoopParameter
 		let read: TypeBody.ReadValue
