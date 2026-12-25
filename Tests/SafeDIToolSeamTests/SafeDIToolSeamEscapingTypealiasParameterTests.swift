@@ -463,12 +463,11 @@ struct SafeDIToolSeamEscapingTypealiasParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_onForward onForward: @escaping OnTap, __safeDI_config: @autoclosure @escaping () -> Config, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        let config = LazilyInstantiated<Config>(__safeDI_config)
-		        let __safeDI_serviceBuilder_owner = __safeDI_serviceBuilder.owner(onForward, config)
-		        @inline(never) func __safeDI_owner() -> ServiceOwner {
-		            let service: any Service = __safeDI_serviceBuilder_owner.service()
+		        @inline(never) func __safeDI_owner(up: __safeDI_ServiceCarrier_ServiceOwner<any Service>) -> ServiceOwner {
+		            let service: any Service = up.service()
 		            return ServiceOwner(onForward: onForward, config: config.instance, service: service)
 		        }
-		        let owner: ServiceOwner = __safeDI_owner()
+		        let owner: ServiceOwner = __safeDI_owner(up: __safeDI_serviceBuilder.owner(onForward, config))
 		        self.init(onForward: onForward, owner: owner)
 		    }
 		}

@@ -47,7 +47,8 @@ public enum ValidationWalkObservation: Sendable {
 	/// Called, when set, once per validation of a module's trees with what the fold over the facts of each type answered
 	/// and what the walk of every route then found (`DependencyTreeGenerator.FulfillmentFold`). Setting it makes the walk
 	/// run where the fold found no route that may fail, so a test holds the fold to its one-way error on every graph it
-	/// generates; the tool never sets it.
+	/// generates. The walk of the mocks' routes then ends also where the trees throw (`GenerateCommand.generatingTreesAndMocks`),
+	/// so that which comparisons a test sees never depends on timing. The tool never sets it.
 	@TaskLocal public static var foldComparison: TaskLocalFunction<@Sendable (FulfillmentFoldComparison) -> Void>?
 
 	/// Called, when set, once per validation that reads a mock scope map's facts folded once

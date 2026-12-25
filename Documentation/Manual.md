@@ -942,7 +942,7 @@ A property held in a wrapper is no different to write: the builder returns the p
 
 A builder’s label names what it builds: `userServiceBuilder` for a place of the type it fills, and `impl_UserServiceBuilder` when `fulfilledByType: "Impl"` fills a place of another type. Adding a place anywhere never renames it, unless the new builder’s label coincides with this one’s, when SafeDI names both apart by their types. Where a type’s builder label equals another type’s `@Sendable` builder label (`userServiceSendableBuilder` for a place of `UserServiceSendable` beside one of `UserService`), only the first is named apart, so `UserService` keeps `userServiceBuilder`. A label equal to another parameter’s takes a trailing `_`. Type names that begin with `__safeDI_`, `SafeDIScope_`, `SafeDISendableScope_`, `SafeDIMockScope_` or `SafeDISendableMockScope_` are reserved for the code SafeDI generates, and the `@Instantiable` macro or SafeDITool rejects a type named that way, or a declaration that spells one. What those types hold, such as their members, stored values and initializers, can change in any release, so only generated code names them. A builder is as visible as the types it names and those of the values the seam binds on the way to its places, including a forwarded value’s type.
 
-> **Note:** A place the seam builds inside a `@Sendable` function, or holds in a [`Sendable` wrapper](#sendable-wrappers), is filled by a second builder, `userServiceSendableBuilder`, a `@Sendable` closure that takes nothing or a forwarded value, or a wrapper’s `Builder` spelled with its `Sendable` twin (`SendableInstantiator<Maker>.Builder`). A place there is handed only the values bound inside the innermost `@Sendable` function that builds it.
+> **Note:** A place the seam builds inside a `@Sendable` function, or holds in a [`Sendable` wrapper](#sendable-wrappers), is filled by a second builder, `userServiceSendableBuilder`, a `@Sendable` closure that takes nothing or a forwarded value, or a wrapper’s `Builder` spelled with its `Sendable` twin (`SendableInstantiator<Maker>.Builder`). A place there is handed only the values bound inside the innermost `@Sendable` function that builds it, and what the nearest seam that holds the place is forwarded.
 
 Here, `Service` instantiates a `Profile`, which instantiates a `UserService` that only module `App` implements:
 
@@ -971,12 +971,11 @@ extension Service {
     /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
     public init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
         let analytics = Analytics()
-        let __safeDI_userServiceBuilder_profile = __safeDI_userServiceBuilder.profile(analytics)
-        @inline(never) func __safeDI_profile() -> Profile {
-            let userService: any UserService = __safeDI_userServiceBuilder_profile.userService()
+        @inline(never) func __safeDI_profile(up: __safeDI_UserServiceCarrier_Profile<any UserService>) -> Profile {
+            let userService: any UserService = up.userService()
             return Profile(userService: userService, analytics: analytics)
         }
-        let profile: Profile = __safeDI_profile()
+        let profile: Profile = __safeDI_profile(up: __safeDI_userServiceBuilder.profile(analytics))
         self.init(analytics: analytics, profile: profile)
     }
 }
@@ -1003,6 +1002,12 @@ The filling module builds the implementation from the values the seam binds on t
 When a tree cannot fill a place, a seam passes it up through its own builder of the place’s type, for its caller to fill, and a root reports an error.
 
 A seam can fill an inner seam’s place with a type whose own tree holds a place the seam cannot fill, or with a seam whose own hole it cannot fill. The seam’s builder of that place’s type fills it, as it fills the places of its own tree. A generated implementation reads each value it receives from the nearest declaration on its place’s way, as an inline build does: one the inner seam’s tree binds, one the seam binds before its call, or, where no level on the way holds it, one of the filling module.
+
+A seam whose tree fills a place with another module’s seam, and fills a place of that seam too, keeps two readable initializers where the second fill leaves places open that are built only if available. One takes a builder for each of these places. The other takes none of them, and each of these places is `nil` in what it builds; its comment names the builders it leaves out. Generated code always calls an initializer that takes them all. Where the seam’s module doesn’t set `generatePlainDependencyTreeInitializers: true`, only an `init()` without arguments is generated beside the one generated code calls.
+
+Such a place whose type is narrower than the seam stays `nil`, since no initializer as visible as the seam can take a builder for it. The comment of the seam’s initializer names the place and says why. To fill it, make the type as visible as the seam.
+
+Where the module that calls the seam holds a type for such a place, but filling the place is an [error at a seam](#errors-at-a-seam), the place is `nil` too, and the call’s generated code names the place and says why. A place that is not built only if available is reported.
 
 A type stops being a hole once the seam’s module reads a declaration that fulfills it ([Which modules to list](#which-modules-to-list)). The seam then builds the type itself, and a hand-written call that passes its builder stops compiling.
 
@@ -1670,7 +1675,7 @@ A target that no SafeDI target depends on, such as your app, passes `isDependedU
 
 Each listed target must also write its `.safedi` file before this target’s script runs. So this target must depend on each one, directly or through another target.
 
-The script reruns when one of the target’s Swift files or one of those `.safedi` files changes. After renaming a module, delete its old `.safedi` from `$BUILT_PRODUCTS_DIR/SafeDI` or clean the build folder: a target that still lists the old name reads the old file.
+The script reruns when one of the target’s Swift files, one of those `.safedi` files, or the `SafeDITool` it runs changes. After renaming a module, delete its old `.safedi` from `$BUILT_PRODUCTS_DIR/SafeDI` or clean the build folder: a target that still lists the old name reads the old file.
 
 The script runs the `SafeDITool` that `tuist install` unpacks into `Tuist/.build`, beside the workspace’s `Tuist/Package.swift`. It looks for that file from the directory that holds `Project.swift` upward, so a project in a subdirectory of the workspace, such as `Projects/Feature/Project.swift`, finds it too. The script passes `SafeDITool` the target’s `SWIFT_ACTIVE_COMPILATION_CONDITIONS` and `OTHER_SWIFT_FLAGS` (see [Reporting active conditions](#reporting-active-conditions)), its module name, and its `SWIFT_PACKAGE_NAME` when it sets one.
 
@@ -1678,7 +1683,7 @@ The script writes the generated code to `SafeDIGenerated.swift`, whose path neve
 
 - **After changing your SafeDI declarations**, build. No `tuist generate` is needed.
 - **After adding a Swift file**, run `tuist generate`, which adds the file to the target’s sources and the script’s inputs. Until then, a target whose `sources` are globs does not compile the file, though the script reads it, so the types it declares fail with `cannot find type` errors, in `SafeDIGenerated.swift` too. A target with buildable folders compiles the file, but the script reads it only when it next runs for another change.
-- **After changing SafeDI’s version**, keep the plugin’s commit and the package’s version in step, and run `tuist install` and `tuist generate`.
+- **After changing SafeDI’s version**, keep the plugin’s commit and the package’s version in step, and run `tuist install` and `tuist generate`. The next build generates every target’s code again, except for a target whose script warns that its inputs do not include the `SafeDITool` it runs: clean the build folder for that one.
 
 You can see this integration in practice in the [ExampleTuistIntegration](../Examples/ExampleTuistIntegration) project.
 
@@ -2018,6 +2023,7 @@ Each of these errors says what to change.
 - **A hole’s implementation that reads a value bound on the way to a seam built again.** When a seam’s tree builds the seam again, directly or through another seam of its module, the builders it took are handed on to that call. So the caller that fills a builder cannot hand its implementation a value the tree declares on that path.
 - **A hole’s implementation that builds the seam again and reads a value only the place it fills carries.** Say a seam’s `CartScreen` forwards `cart` and holds a place of a hole, and the implementation in another module receives `cart`, even only if available, and instantiates the seam again. Inline, the seam built again sits beneath that screen, so a place of it outside every screen reads the screen’s `cart`. A builder hands that place no `cart`, so it would read `nil` or another value. Receive the value on the seam, as `@Received(onlyIfAvailable: true) let cart: Cart?`, so the call passes it on, or implement the hole in the seam’s module. Where a `@Sendable` function builds the place, as a `SendableInstantiator` does, no value the seam receives reaches it, so implement the hole in the seam’s module. A type of the seam’s tree that receives the value is reported at the call.
 - **A hole’s implementation that reads a value declared on a cycle in the seam’s tree, between where a type is instantiated and where the cycle instantiates it again.** Inline, the type an `Instantiator` or lazy cycle builds again receives the value declared at its own level of the cycle, but a builder hands its implementation the same values at every level. The same holds for a value that a second cycle through one of the types between declares, which inline reaches the type built again through that cycle. It holds, too, where the cycle is in the tree of another type that generates its dependency tree, around the property that instantiates the type whose hole it is: there, receive the value on the type whose hole it is. A value declared above the cycle, or by the type built again, is the same in both, and is no error, so receive the value on the type built again.
+- **A hole that a cycle through another module’s seam comes back to, where the cycle makes a value again that its implementation could read.** Say a seam’s `Room` instantiates `Door`, a seam of another module, and a type of the seam’s module implements `Door`’s hole and builds a `Room` again. The seam takes no builder for the `window` of that second `Room`, so SafeDI hands it the first one’s. Where a type on the way round instantiates or forwards a value that the first builder was already handed under the same name, that builder would build the window with the old value, so SafeDI reports a required `window`. A `window` instantiated only if available is `nil` from the second `Room` on instead. It is also `nil` there where the way to its builder leads through a seam of another module whose generated values the seam’s module can’t make. Give the value on the way round a name of its own, or implement the hole in the seam’s module.
 - **A hole’s implementation that receives an instantiator the seam’s tree instantiates.** Say a seam declares `@Instantiated let detailBuilder: ErasedInstantiator<(), any Detail>`, and the type that implements `Detail` in another module receives `detailBuilder` to open itself again. Inline, the instantiator it receives builds through a function inside the seam’s initializer, as [Dependency cycles](#dependency-cycles) describes, which the caller cannot refer to. The same holds for an instantiator that builds a type on the way to the hole, and for one the seam builds after the hole, such as the instantiator of a second hole whose implementation receives the first one back. Declare the instantiator on a type above the seam instead, and receive it in the seam’s tree, where everything its tree receives, its holes’ implementations included, comes from outside the seam too. Otherwise, where the instantiator is built after a property that leads to the hole, and no other module implements a hole of the instantiator’s tree, declare both on one type of the implementation’s module, and have the seam instantiate a protocol that type fulfills in their place.
 
 #### Trees a seam builds differently

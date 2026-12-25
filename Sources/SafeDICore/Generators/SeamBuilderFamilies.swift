@@ -108,6 +108,13 @@ extension DependencyTreeGenerator {
 		/// The plain and the `@Sendable` label of each hole type the builders are named after, where every tier takes them
 		/// under the widest tier's; `nil` where a narrower tier relabels one.
 		var labelsEveryTierTakes: Set<String>?
+		/// The builders of the initializer that asks for none of what the levels of library types that fill places lead to
+		/// (`SeamSignature.Builder.leadsOnlyThroughFulfillersLevels`), or `nil` where no builder is one of those, or where
+		/// one builds a value the tree requires.
+		var buildersBesideFulfillersLevels: [ScopeGenerator.SeamRoot.BuilderBesideFulfillersLevels]?
+		/// The places beneath such a level that the seam's widest initializer can't take a builder for, since what builds them
+		/// is less visible than it is. The tree gives them `nil`.
+		var placesLeftNil = [PlaceLeftNil]()
 
 		/// Whether parameters labeled `labels`, of any access, would leave every name of these builders as it is: none equals
 		/// a label a builder starts from, so no tier that takes them relabels a builder.
@@ -161,6 +168,8 @@ extension DependencyTreeGenerator {
 	///   - bindsReceivesAgain: Whether the tree is a public mock's, whose levels hold the receives it binds again (see
 	///     `mockBindsAgain(receiving:beneath:)`).
 	///   - namesApartAtRoot: For a public mock, what its root binds only under names apart, which no level declares.
+	///   - holeTypesLeftNil: The hole types of the places that `generator` leaves out (`PlaceLeftNil.holeTypeNamedBefore`), which
+	///     the builders are named apart from all the same, as in SafeDI 2.4.6.
 	static func shapedBuilders<Node: SeamShapingNode>(
 		of seam: Instantiable,
 		generator: Node,
@@ -175,6 +184,7 @@ extension DependencyTreeGenerator {
 		bindsReceivesAgain: Bool = false,
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
 		factsView _: SeamFactsView? = nil,
+		holeTypesLeftNil: Set<SeamSignature.HoleType> = [],
 	) -> ShapedBuilders {
 		let flatHoles = holesAndPlaces.holes
 		guard !flatHoles.isEmpty else { return ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:]) }
@@ -203,30 +213,61 @@ extension DependencyTreeGenerator {
 		// called mock's signature, reads them from each call whose tree leads to a place, or holds a call that re-enters an
 		// enclosing call's fill or level function, whose case on the type that makes it holds the re-entering call's enum.
 		var generatorsToVisit = [generator]
+		var generatorsMet: Set = [ObjectIdentifier(generator)]
 		while let visited = generatorsToVisit.popLast() {
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			for child in visited.children where child.containsBuildSite || child.passesUpBuilder || child.holdsCallReenteringEnclosingFill {
 				for scopeEnum in child.calledBuilders?.scopeEnums ?? [] where calledSeamsEnums[scopeEnum.key] == nil {
 					calledSeamsEnums[scopeEnum.key] = scopeEnum
 				}
-				generatorsToVisit.append(child)
+				// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+				if generatorsMet.insert(ObjectIdentifier(child)).inserted {
+					generatorsToVisit.append(child)
+				}
 			}
 		}
 		// The places and calls of a seam's or a public mock's tree, by hole type, whose enums are nested by type
 		// (`scopeEnumsByType`), a place inside a fill included.
 		var reachedByHoleType = [SeamSignature.HoleType: [ReachedPlace<Node>]]()
 		var reenteringCalls = [ReachedPlace<Node>]()
+		// The root enums that what lies beneath no level of a library type that fills a place gives a case: those of the
+		// builders the seam would ask for without such levels.
+		var keysBesideFulfillersLevels = Set<SeamSignature.ScopeEnum.Key>()
+		// The hole types SafeDI 2.4.6 named that initializer's builders apart from: those of its places and of the places its calls
+		// handed up, also beneath such a level.
+		var holeTypesNamedBesideFulfillersLevels = holeTypesLeftNil
+		var placesLeftNil = [PlaceLeftNil]()
+		// What leads to a place without such a level, listed only where a place is left `nil`: a hole of the seam's own, or a
+		// call and the sites of its builders.
+		var holesAskedForOtherwise = [SeamSignature.Hole]()
+		var callSitesAskedForOtherwise = [(call: Node, sites: Set<SeamSignature.Hole.Site>)]()
 		// The fills a call inside a fill of the same call can re-enter, found once for the tree.
 		let reenteredFillsByKey = emittingFillsByKey(inTreeRootedAt: generator)
-		let placesAndCallsOfTree = placesAndCalls(in: generator, reenteredFillsByKey: reenteredFillsByKey)
+		let placesAndCallsOfTree = placesAndCalls(
+			in: generator,
+			reenteredFillsByKey: reenteredFillsByKey,
+			fulfillersHaveLevels: !bindsReceivesAgain,
+			// Only a public mock's body reads the way to each of its calls.
+			sites: bindsReceivesAgain ? nil : SitePaths(holesBySite.keys.filter { $0.seamType == seamType }.map(\.path)),
+		)
 		for reached in placesAndCallsOfTree {
 			switch reached {
-			case let .reenteringCall(sitePath, steps):
-				reenteringCalls.append(ReachedPlace(sitePath: sitePath, steps: steps, call: nil, reentersEnclosingFill: true))
-			case let .place(sitePath, steps):
+			case let .reenteringCall(sitePath, steps, stepOfFulfillersLevel):
+				reenteringCalls.append(ReachedPlace(sitePath: sitePath, steps: steps, call: nil, reentersEnclosingFill: true, stepOfFulfillersLevel: stepOfFulfillersLevel))
+			case let .place(sitePath, steps, isBeneathFulfillersLevel):
 				guard let hole = holesBySite[SeamSignature.Hole.Site(seamType: seamType, path: sitePath)] else { continue }
+				if isBeneathFulfillersLevel {
+					if hole.tierAccess < seamTypeAccess, hole.builtType.isOptional {
+						placesLeftNil.append(PlaceLeftNil(ownerType: hole.ownerType, property: hole.property, site: nil, holeTypeNamedBefore: hole.holeType, accessCause: hole.accessCause))
+					}
+				} else {
+					holesAskedForOtherwise.append(hole)
+					keysBesideFulfillersLevels.insert(SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: hole.holeType, isSendable: steps.contains(where: \.buildsInSendableFunction)))
+				}
 				reach(hole.holeType)
+				holeTypesNamedBesideFulfillersLevels.insert(hole.holeType)
 				reachedByHoleType[hole.holeType, default: []].append(ReachedPlace(sitePath: sitePath, steps: steps, call: nil))
-			case let .call(sitePath, call, steps, isInSendableFunction):
+			case let .call(sitePath, call, steps, isInSendableFunction, stepOfFulfillersLevel, isBeneathFulfillersLevel):
 				guard let calledBuilders = call.calledBuilders else { continue }
 				for scopeEnum in calledBuilders.scopeEnums where calledSeamsEnums[scopeEnum.key] == nil {
 					calledSeamsEnums[scopeEnum.key] = scopeEnum
@@ -236,19 +277,45 @@ extension DependencyTreeGenerator {
 				let calledEnumsByKey = calledBuilders.enumsByKey
 				// Each hole type the call hands up is reached once, whichever of its families the call hands up.
 				var reachedHoleTypes = Set<SeamSignature.HoleType>()
+				var sitesAskedForOtherwise = Set<SeamSignature.Hole.Site>()
+				// Why the place at each site is left `nil`, by the first builder that leads to it.
+				var reasonsLeftNil = [SeamSignature.Hole.Site: (holeTypeNamedBefore: SeamSignature.HoleType?, accessCause: TypeAccessProof.Cause?)]()
 				for builder in calledBuilders.builders {
 					let innerKey = builder.enumKey
-					guard !SeamSignature.ScopeEnum.sitesReached(from: innerKey, in: calledEnumsByKey).isDisjoint(with: passedUpSites),
+					let reachedSites = SeamSignature.ScopeEnum.sitesReached(from: innerKey, in: calledEnumsByKey)
+					guard !reachedSites.isDisjoint(with: passedUpSites),
 					      reachedEnum(innerKey) != nil
 					else { continue }
 					reach(innerKey.holeType)
+					if !builder.leadsOnlyThroughFulfillersLevels {
+						holeTypesNamedBesideFulfillersLevels.insert(innerKey.holeType)
+					}
 					let key = SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: innerKey.holeType, isSendable: innerKey.isSendable || isInSendableFunction)
 					if reachedHoleTypes.insert(innerKey.holeType).inserted {
-						reachedByHoleType[innerKey.holeType, default: []].append(ReachedPlace(sitePath: sitePath, steps: steps, call: call))
+						reachedByHoleType[innerKey.holeType, default: []].append(ReachedPlace(sitePath: sitePath, steps: steps, call: call, stepOfFulfillersLevel: stepOfFulfillersLevel))
 					}
 					// The enum is as visible as the inner seam whose enum it holds, and the builder that takes that enum.
 					let innerSeamAccess = proof.access(ofParameterTyped: innerKey.seamType, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, instantiables[innerKey.seamType]?.moduleName]))
-					innerAccessByEnum[key, default: []].append((min(innerSeamAccess.level, builder.tierAccess), builder.accessCause ?? innerSeamAccess.cause, innerKey.seamType))
+					let access = min(innerSeamAccess.level, builder.tierAccess)
+					innerAccessByEnum[key, default: []].append((access, builder.accessCause ?? innerSeamAccess.cause, innerKey.seamType))
+					if !isBeneathFulfillersLevel, !builder.leadsOnlyThroughFulfillersLevels {
+						keysBesideFulfillersLevels.insert(key)
+						sitesAskedForOtherwise.formUnion(reachedSites)
+					} else if access < seamTypeAccess, innerKey.holeType.builtType.isOptional {
+						for site in reachedSites where reasonsLeftNil[site] == nil {
+							reasonsLeftNil[site] = (builder.leadsOnlyThroughFulfillersLevels ? nil : innerKey.holeType, builder.accessCause ?? innerSeamAccess.cause)
+						}
+					}
+				}
+				if !sitesAskedForOtherwise.isEmpty {
+					callSitesAskedForOtherwise.append((call, sitesAskedForOtherwise))
+				}
+				if !reasonsLeftNil.isEmpty, let calledType = call.builtInstantiable?.concreteInstantiable {
+					for hole in call.passedUpHoles {
+						GenerationWork.record(1, by: .listingPlacesLeftNil)
+						guard let reason = reasonsLeftNil[hole.site] else { continue }
+						placesLeftNil.append(PlaceLeftNil(ownerType: calledType, property: hole.property, site: hole.site, holeTypeNamedBefore: reason.holeTypeNamedBefore, accessCause: reason.accessCause))
+					}
 				}
 			}
 		}
@@ -259,10 +326,14 @@ extension DependencyTreeGenerator {
 		}
 
 		// The stem of each hole type, from what it builds alone, named apart only from another hole type's.
-		let holeTypes = holeTypesInReachOrder.sorted { ($0.instantiatedType.asSource, $0.builtType.asSource) < ($1.instantiatedType.asSource, $1.builtType.asSource) }
+		func sortedByType(_ holeTypes: [SeamSignature.HoleType]) -> [SeamSignature.HoleType] {
+			holeTypes.sorted { ($0.instantiatedType.asSource, $0.builtType.asSource) < ($1.instantiatedType.asSource, $1.builtType.asSource) }
+		}
+		let holeTypes = sortedByType(holeTypesInReachOrder)
+		let namedHoleTypes = holeTypesLeftNil.isSubset(of: seenHoleTypes) ? holeTypes : sortedByType(Array(seenHoleTypes.union(holeTypesLeftNil)))
 		// Each tier's labels, widest first: the widest tier's also order the builders and name what is derived from a label.
 		let tierNames = Self.tierNames(
-			of: holeTypes,
+			of: namedHoleTypes,
 			parameters: parameters.map { (label: $0.property.label, access: $0.tierAccess) } + otherParameters,
 			widestTier: seamTypeAccess,
 		)
@@ -355,7 +426,8 @@ extension DependencyTreeGenerator {
 					levels: &levels,
 				)
 				// Every hole type of a seam and of a public mock takes a builder struct, whatever places it reaches: the seam's tree
-				// calls a member per level, bound under names of their own, and binds no payload. A seam's own internal mock takes
+				// calls a member per level, bound under names of their own, and binds no payload. Only a public mock's body reads the
+				// member calls of its routes; a seam's is written from its type's bodies (`TypeBodies`). A seam's own internal mock takes
 				// builders of its own (`ScopeGenerator.seamMockBuilders`), whatever this gives the seam's builder.
 				for isSendable in [false, true] {
 					memberBindingNodesByLabel[label(of: holeType, isSendable: isSendable), default: [:]].merge(byType.memberBindingKeysByFamily[isSendable, default: [:]]) { $0.union($1) }
@@ -367,8 +439,7 @@ extension DependencyTreeGenerator {
 				}
 				innerScopeNodesByKey.merge(byType.innerScopeNodesByKey) { $0.union($1) }
 				for (site, enumPlace) in byType.enumPlaceBySite {
-					holesBySite[site]?.enumPlace = enumPlace
-					holesBySite[site]?.scopeTypeName = enumPlace.enumTypeName
+					holesBySite[site]?.setEnumPlace(enumPlace)
 				}
 			}
 			for isSendable in [false, true] {
@@ -439,22 +510,32 @@ extension DependencyTreeGenerator {
 					accessCause: narrowest.cause,
 					narrowingInnerSeam: narrowest.seam,
 					narrowerTierLabels: narrowerTierLabels(of: holeType, isSendable: isSendable),
+					leadsOnlyThroughFulfillersLevels: !bindsReceivesAgain && !keysBesideFulfillersLevels.contains(key),
 				))
 			}
 		}
 		// Every place carries the names of the builder of its family, a fill's among them: a place in a `@Sendable` enum is
 		// built by the `@Sendable` builder, which its fill is handed to, so the fill is `@Sendable`.
 		let sitesInOrder = sortKeyBySite.map { (site: $0.key, sortKey: $0.value) }.sorted { $0.sortKey < $1.sortKey }.map(\.site)
+		var builderNamesByFamily = [SeamSignature.ScopeEnum.Key: SeamSignature.Hole.BuilderNames]()
 		for site in sitesInOrder {
 			guard let hole = holesBySite[site], hole.innerSeamType == nil else { continue }
 			let isSendable = hole.enumPlace?.isBuiltBySendableBuilder ?? false
 			let key = SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.builderLabel = label(of: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.narrowerTierBuilderLabels = narrowerTierLabels(of: hole.holeType, isSendable: isSendable)
-			holesBySite[site]?.internalName = internalNameByFamily[key] ?? ScopeGenerator.functionName(toBuildPropertyNamed: label(of: hole.holeType, isSendable: isSendable))
-			if isSendable {
-				holesBySite[site]?.isSendable = true
+			let builder: SeamSignature.Hole.BuilderNames
+			if let namesOfFamily = builderNamesByFamily[key] {
+				builder = namesOfFamily
+			} else {
+				let builderLabel = label(of: hole.holeType, isSendable: isSendable)
+				builder = SeamSignature.Hole.BuilderNames(
+					label: builderLabel,
+					narrowerTierLabels: narrowerTierLabels(of: hole.holeType, isSendable: isSendable),
+					internalName: internalNameByFamily[key] ?? ScopeGenerator.functionName(toBuildPropertyNamed: builderLabel),
+					isSendable: isSendable,
+				)
+				builderNamesByFamily[key] = builder
 			}
+			holesBySite[site]?.setBuilder(builder)
 		}
 		// The functions that build the wrapper places come after the builders. Two places in separate scopes of the tree may
 		// share a function name, since neither function is in scope where the other is declared; none may equal a builder,
@@ -507,6 +588,9 @@ extension DependencyTreeGenerator {
 		}
 		for site in holesBySite.keys {
 			guard let hole = holesBySite[site], hole.innerSeamType == nil, let enumPlace = hole.enumPlace else { continue }
+			routeMembersBySite[site] = namedMembers(routeMembersBySite[site] ?? [], of: enumPlace.route, to: hole.sitePath, ofHoleType: hole.holeType, isSendable: enumPlace.isBuiltBySendableBuilder)
+			// Only an inner scope on the route is named here, and few routes have one.
+			guard enumPlace.route.contains(where: { $0.innerScope != nil }) else { continue }
 			holesBySite[site]?.enumPlace = SeamSignature.Hole.EnumPlace(
 				nestedByTypeIn: enumPlace.enumTypeName,
 				rootEnumTypeName: enumPlace.rootEnumTypeName,
@@ -517,7 +601,6 @@ extension DependencyTreeGenerator {
 				route: namedRoute(enumPlace.route, to: hole.sitePath),
 				values: enumPlace.values,
 			)
-			routeMembersBySite[site] = namedMembers(routeMembersBySite[site] ?? [], of: enumPlace.route, to: hole.sitePath, ofHoleType: hole.holeType, isSendable: enumPlace.isBuiltBySendableBuilder)
 		}
 		callRoutes = callRoutes.map { callRoute in
 			SeamSignature.CallRoute(
@@ -591,7 +674,51 @@ extension DependencyTreeGenerator {
 				keysToVisit.append(contentsOf: innerKeys.reversed())
 			}
 		}
-		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, labelsEveryTierTakes: labelsEveryTierTakes)
+		var shapedBuilders = ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, labelsEveryTierTakes: labelsEveryTierTakes)
+		// A place that something else leads to as well is asked for there, and reported where the initializer can't take it.
+		if !placesLeftNil.isEmpty {
+			var placesListed = Set(holesAskedForOtherwise.map { SeamFactsNode.LeftOutPlace(ownerType: $0.ownerType, property: $0.property, site: nil) })
+			for (call, sites) in callSitesAskedForOtherwise {
+				for hole in call.passedUpHoles {
+					GenerationWork.record(1, by: .listingPlacesLeftNil)
+					guard sites.contains(hole.site) else { continue }
+					placesListed.insert(SeamFactsNode.LeftOutPlace(ownerType: call.builtInstantiable?.concreteInstantiable, property: hole.property, site: hole.site))
+				}
+			}
+			shapedBuilders.placesLeftNil = placesLeftNil.filter { placesListed.insert($0.leftOutPlace).inserted }
+		}
+		let buildersThroughLevels = builders.filter(\.leadsOnlyThroughFulfillersLevels)
+		if !buildersThroughLevels.isEmpty, buildersThroughLevels.allSatisfy(\.enumKey.holeType.builtType.isOptional) {
+			// Their labels are those of a tree that names no other hole type, which may have renamed them (`stems(of:)`).
+			let stems = stems(of: namedHoleTypes.filter(holeTypesNamedBesideFulfillersLevels.contains))
+			shapedBuilders.buildersBesideFulfillersLevels = builders.filter { !$0.leadsOnlyThroughFulfillersLevels }.map { builder in
+				let stem = stems[builder.enumKey.holeType, default: ""]
+				return ScopeGenerator.SeamRoot.BuilderBesideFulfillersLevels(
+					key: builder.enumKey,
+					labelByTier: Dictionary(tierNames.tiers.map { ($0.tier, $0.label(ofStem: stem, isSendable: builder.enumKey.isSendable)) }, uniquingKeysWith: { first, _ in first }),
+				)
+			}
+		}
+		return shapedBuilders
+	}
+
+	/// A place beneath the level of a library type that fills another place, whose builder the seam's widest initializer
+	/// can't take (`ShapedBuilders.placesLeftNil`).
+	struct PlaceLeftNil {
+		/// The type that declares the place, or the library type whose call hands it up.
+		let ownerType: TypeDescription
+		let property: Property
+		/// The place in the tree of the library type that hands it up, or `nil` for a place of a type that is built in line.
+		let site: SeamSignature.Hole.Site?
+		/// Its hole type, or `nil` where SafeDI 2.4.6 didn't name the seam's builders apart from it, since the called library
+		/// type itself asks for it only now.
+		let holeTypeNamedBefore: SeamSignature.HoleType?
+		let accessCause: TypeAccessProof.Cause?
+
+		/// The place as the seam's nodes leave it out.
+		var leftOutPlace: SeamFactsNode.LeftOutPlace {
+			SeamFactsNode.LeftOutPlace(ownerType: ownerType, property: property, site: site)
+		}
 	}
 
 	/// A call whose fill leads to a place, the builder filled, and the type of the scope value it hands: what one inner scope's
@@ -601,6 +728,13 @@ extension DependencyTreeGenerator {
 		let callPath: [Property]
 		let innerKey: SeamSignature.ScopeEnum.Key
 		let enumType: TypeDescription
+	}
+
+	/// One call path of a seam's inner scopes: the names of the scope values bound at it, and of those anywhere beneath it.
+	private struct CallPathLevel {
+		var childIndexByProperty = [Property: Int]()
+		var names = Set<String>()
+		var namesBeneath = Set<String>()
 	}
 
 	/// The names the fills of each call and builder in `innerScopes` take the scope value the inner seam handed them under:
@@ -654,20 +788,34 @@ extension DependencyTreeGenerator {
 		let orderedNodes = keyedNodes.sorted { first, second in
 			first.shortestCallPath != second.shortestCallPath ? first.shortestCallPath < second.shortestCallPath : first.sortKey < second.sortKey
 		}.map(\.node)
-		// The names of the calls at each call path, and of those anywhere beneath it.
-		var namesByCallPath = [[Property]: Set<String>]()
-		var namesBeneathCallPath = [[Property]: Set<String>]()
+		// A tree of the call paths' properties, whose first level is the path without a call. Each path is followed one property
+		// at a time: looking each prefix up as a list of its own hashed a chain of fills once per pair of its calls, so naming
+		// grew with the cube of the chain's length.
+		var levels = [CallPathLevel()]
+		func levelIndices(of callPath: [Property]) -> [Int] {
+			var index = 0
+			return GenerationWork.taking(callPath, by: .findingCallPathLevels).map { property in
+				if let childIndex = levels[index].childIndexByProperty[property] {
+					index = childIndex
+				} else {
+					levels[index].childIndexByProperty[property] = levels.count
+					index = levels.count
+					levels.append(CallPathLevel())
+				}
+				return index
+			}
+		}
 		var nameByNode = [InnerScopeNode: String]()
 		for node in orderedNodes {
-			let callPaths = callPathsByNode[node, default: []]
+			let levelIndicesByCallPath = callPathsByNode[node, default: []].map { levelIndices(of: $0) }
 			// The names are released before this node's is inserted, which would copy the sets they share otherwise.
 			let name: String = {
 				// Each name is asked of each set in turn, never of their union: a union made for every key holds every
 				// payload's name, so naming the inner scopes grew with the square of the seam's places.
 				var sets = [reservedNames]
-				for callPath in callPaths {
-					sets += (1...callPath.count).compactMap { namesByCallPath[Array(callPath.prefix($0))] }
-					sets += namesBeneathCallPath[callPath].map { [$0] } ?? []
+				for levelIndices in levelIndicesByCallPath {
+					sets += levelIndices.map { levels[$0].names }.filter { !$0.isEmpty }
+					sets += levelIndices.suffix(1).map { levels[$0].namesBeneath }.filter { !$0.isEmpty }
 				}
 				let taken = GenerationWork.taking(NamesConsultedInTurn(sets), by: .namingInnerScopes)
 				let isOneOfSeveral = (enumTypesByCall[node.call]?.count ?? 0) > 1
@@ -679,10 +827,12 @@ extension DependencyTreeGenerator {
 				return name
 			}()
 			nameByNode[node] = name
-			for callPath in callPaths {
-				namesByCallPath[callPath, default: []].insert(name)
-				for length in 1..<callPath.count {
-					namesBeneathCallPath[Array(callPath.prefix(length)), default: []].insert(name)
+			for levelIndices in levelIndicesByCallPath {
+				for levelIndex in levelIndices.suffix(1) {
+					levels[levelIndex].names.insert(name)
+				}
+				for levelIndex in levelIndices.dropLast() {
+					levels[levelIndex].namesBeneath.insert(name)
 				}
 			}
 		}
@@ -1005,13 +1155,14 @@ extension DependencyTreeGenerator {
 
 	private enum PlaceOrCall<Node: SeamShapingNode> {
 		/// A place, with the cases on its path (see `ReachedPlace.steps`).
-		case place(sitePath: [Property], steps: [ReachedStep])
+		/// `isBeneathFulfillersLevel` is whether a level of a library type that fills a place leads to it, as for a call.
+		case place(sitePath: [Property], steps: [ReachedStep], isBeneathFulfillersLevel: Bool)
 		/// A call that passes a builder up, with the cases on its path, and whether any `@Sendable` function, a fill's
-		/// included, encloses it.
-		case call(sitePath: [Property], generator: Node, steps: [ReachedStep], isInSendableFunction: Bool)
+		/// included, encloses it. For a call that fills a place, `stepOfFulfillersLevel` is `ReachedPlace`'s.
+		case call(sitePath: [Property], generator: Node, steps: [ReachedStep], isInSendableFunction: Bool, stepOfFulfillersLevel: ReachedStep?, isBeneathFulfillersLevel: Bool)
 		/// A seam's call inside a fill that re-enters an enclosing call's fill by name, with the cases on its path,
 		/// the last its case for the builder the reused fill is passed for.
-		case reenteringCall(sitePath: [Property], steps: [ReachedStep])
+		case reenteringCall(sitePath: [Property], steps: [ReachedStep], stepOfFulfillersLevel: ReachedStep?)
 	}
 
 	/// A scope `placesAndCalls(in:reenteredFillsByKey:)` walks, and how far its walk of the scope's children has come.
@@ -1024,8 +1175,55 @@ extension DependencyTreeGenerator {
 		let steps: [ReachedStep]
 		/// Whether a `@Sendable` function, a fill's included, encloses this scope's children.
 		let isInSendableFunction: Bool
+		/// Whether a fill encloses this scope's children.
+		let isInsideFill: Bool
 		/// The type that declares this scope's children, or `nil` for a call and a fill, whose children no case stands for.
 		let type: TypeDescription?
+		/// For a call that fills a place, the case of its own level for what it hands up (`ReachedPlace.stepOfFulfillersLevel`).
+		var stepOfFulfillersLevel: ReachedStep?
+		/// Whether the scope is, or is beneath, a fill of a call that fills a place itself.
+		let isBeneathFulfillersLevel: Bool
+		/// Where the path to this scope stands among the paths to the places that hold a hole, or `nil` off every one of them.
+		let siteNode: Int?
+	}
+
+	/// What a scope's calls are told by, whichever way leads to the scope.
+	private struct SettingOfScope: Hashable {
+		let scope: ObjectIdentifier
+		let isInSendableFunction: Bool
+		/// Whether the scope stands inside a fill, whose hole type then takes builder structs.
+		let isInsideFill: Bool
+		/// Whether a level of a library type that fills a place leads to the scope.
+		let isBeneathFulfillersLevel: Bool
+	}
+
+	/// The paths to a seam's places that hold a hole, joined where they start alike, so that a walk follows them a property at
+	/// a time.
+	private struct SitePaths {
+		init(_ paths: [[Property]]) {
+			for path in paths {
+				var node = root
+				for property in path {
+					if let next = nextByProperty[node][property] {
+						node = next
+					} else {
+						nextByProperty[node][property] = nextByProperty.count
+						node = nextByProperty.count
+						nextByProperty.append([:])
+					}
+				}
+			}
+		}
+
+		let root = 0
+
+		/// The node that `path` leads to from `node`, or `nil` where no place's path goes on that way.
+		func node(along path: [Property], from node: Int?) -> Int? {
+			path.reduce(node) { node, property in node.flatMap { nextByProperty[$0][property] } }
+		}
+
+		/// For each node, the node each property leads on to.
+		private var nextByProperty: [[Property: Int]] = [[:]]
 	}
 
 	/// Every place and every call that passes a builder up in the tree `generator` roots, in the order the generated code
@@ -1034,10 +1232,28 @@ extension DependencyTreeGenerator {
 	/// enum (`filledRootKey(of:in:)`).
 	/// - Parameter reenteredFillsByKey: The fills a call inside a fill can re-enter (`emittingFillsByKey(inTreeRootedAt:)`):
 	///   a call that re-enters one takes the called seam's struct from a member of its own case.
-	private static func placesAndCalls<Node: SeamShapingNode>(in generator: Node, reenteredFillsByKey: [String: Node]) -> [PlaceOrCall<Node>] {
+	/// - Parameter fulfillersHaveLevels: Whether a call that fills a place has a level of its own that its fills' places are on
+	///   (`SeamDeclarationGraph.FulfillingCall`), as in a seam. In a public mock's tree they stay on the enclosing call's step.
+	/// - Parameter sites: The paths of the places that hold a hole, or `nil` to go every way. Given them, the walk enters a scope
+	///   again only on the way to one of them, or where the scope is met in another setting (`SettingOfScope`): the ways to a
+	///   scope that many scopes build double with each layer above it, and a call is the same on each of them.
+	private static func placesAndCalls<Node: SeamShapingNode>(in generator: Node, reenteredFillsByKey: [String: Node], fulfillersHaveLevels: Bool, sites: SitePaths?) -> [PlaceOrCall<Node>] {
 		/// Whether the walk enters `child`: its tree leads to a place, or to a call that re-enters a fill whose tree does.
 		func leadsOn(_ child: Node) -> Bool {
 			child.containsBuildSite || child.passesUpBuilder || (child.holdsCallReenteringEnclosingFill && !reenteredFillsByKey.isEmpty)
+		}
+		var settingsEntered = Set<SettingOfScope>()
+		/// Whether the walk goes on to the scope of `generator`, asked before anything is made of the scope: many scopes can lead
+		/// to one that many others are built in.
+		func enters(_ generator: Node, isInSendableFunction: Bool, isInsideFill: Bool, isBeneathFulfillersLevel: Bool, siteNode: Int?) -> Bool {
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
+			let isMetFirst = settingsEntered.insert(SettingOfScope(
+				scope: ObjectIdentifier(generator),
+				isInSendableFunction: isInSendableFunction,
+				isInsideFill: isInsideFill,
+				isBeneathFulfillersLevel: isBeneathFulfillersLevel,
+			)).inserted
+			return sites == nil || isMetFirst || siteNode != nil
 		}
 		var reached = [PlaceOrCall<Node>]()
 		var frames = [PlacesAndCallsFrame(
@@ -1047,25 +1263,27 @@ extension DependencyTreeGenerator {
 			path: [],
 			steps: [],
 			isInSendableFunction: false,
+			isInsideFill: false,
 			type: generator.builtInstantiable?.concreteInstantiable,
+			isBeneathFulfillersLevel: false,
+			siteNode: sites?.root,
 		)]
 		while let frame = frames.last {
 			guard frame.nextPosition < frame.orderedChildren.count else {
 				frames.removeLast()
 				if !frame.generator.passedUpHoles.isEmpty {
-					reached.append(.call(sitePath: frame.path, generator: frame.generator, steps: frame.steps, isInSendableFunction: frame.isInSendableFunction))
+					reached.append(.call(sitePath: frame.path, generator: frame.generator, steps: frame.steps, isInSendableFunction: frame.isInSendableFunction, stepOfFulfillersLevel: frame.stepOfFulfillersLevel, isBeneathFulfillersLevel: frame.isBeneathFulfillersLevel))
 				}
 				if let callStep = frame.steps.last {
 					for reusedFill in reenteredFills(by: frame.generator, in: reenteredFillsByKey) {
 						guard let innerKey = filledRootKey(of: reusedFill, in: frame.generator) else { continue }
 						let fulfillerBuildsInSendableFunction = reusedFill.children.first?.buildsInSendableFunction ?? false
-						reached.append(.reenteringCall(sitePath: frame.path, steps: frame.steps.dropLast() + [ReachedStep(
-							type: callStep.type,
-							property: callStep.property,
-							pathLength: callStep.pathLength,
-							buildsInSendableFunction: callStep.buildsInSendableFunction,
-							filledBuilder: SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: !fulfillerBuildsInSendableFunction),
-						)]))
+						let filledBuilder = SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: !fulfillerBuildsInSendableFunction)
+						reached.append(.reenteringCall(
+							sitePath: frame.path,
+							steps: frame.steps.dropLast() + [callStep.filling(filledBuilder)],
+							stepOfFulfillersLevel: frame.stepOfFulfillersLevel?.filling(filledBuilder),
+						))
 					}
 				}
 				continue
@@ -1079,6 +1297,7 @@ extension DependencyTreeGenerator {
 				reached.append(.place(
 					sitePath: sitePath,
 					steps: frame.steps + [ReachedStep(type: type, property: holeSite.property, pathLength: sitePath.count, buildsInSendableFunction: isSendableWrapper, filledBuilder: nil)],
+					isBeneathFulfillersLevel: frame.isBeneathFulfillersLevel,
 				))
 			} else if leadsOn(child.node), child.node.fillEmitsCode {
 				if child.node.fillHole != nil {
@@ -1089,38 +1308,63 @@ extension DependencyTreeGenerator {
 					// scope, a value bound outside that function.
 					let fulfillerBuildsInSendableFunction = child.node.children.first?.buildsInSendableFunction ?? false
 					let fillIsSendable = frame.generator.buildsInSendableFunction(ofFill: child.node)
+					let pathOfFill = child.node.fillHole?.pathBeforePropertyInItsFill ?? []
+					let siteNode = sites?.node(along: pathOfFill, from: frame.siteNode)
+					let isInSendableFunction = frame.isInSendableFunction || fillIsSendable
+					let isBeneathFulfillersLevel = frame.isBeneathFulfillersLevel || frame.stepOfFulfillersLevel != nil
+					guard enters(child.node, isInSendableFunction: isInSendableFunction, isInsideFill: true, isBeneathFulfillersLevel: isBeneathFulfillersLevel, siteNode: siteNode) else { continue }
+					// A call that fills a place keeps the enclosing call's step, which leads to its own level.
+					let stepsAbove = frame.stepOfFulfillersLevel == nil ? frame.steps.dropLast() : frame.steps[...]
+					let stepOfCall = frame.stepOfFulfillersLevel ?? callStep
 					frames.append(PlacesAndCallsFrame(
 						generator: child.node,
 						orderedChildren: child.node.shapingChildren(propertiesGeneratedLater: child.propertiesGeneratedLater),
 						nextPosition: 0,
-						path: frame.path + (child.node.fillHole?.pathBeforePropertyInItsFill ?? []),
-						steps: frame.steps.dropLast() + [ReachedStep(
-							type: callStep.type,
-							property: callStep.property,
-							pathLength: callStep.pathLength,
-							buildsInSendableFunction: callStep.buildsInSendableFunction || fillIsSendable,
-							filledBuilder: SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: !fulfillerBuildsInSendableFunction),
+						path: frame.path + pathOfFill,
+						steps: stepsAbove + [stepOfCall.filling(
+							SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: !fulfillerBuildsInSendableFunction),
+							inSendableFunction: fillIsSendable,
 						)],
-						isInSendableFunction: frame.isInSendableFunction || fillIsSendable,
+						isInSendableFunction: isInSendableFunction,
+						isInsideFill: true,
 						type: nil,
+						isBeneathFulfillersLevel: isBeneathFulfillersLevel,
+						siteNode: siteNode,
 					))
 				} else if frame.generator.fillHole != nil {
 					// What a fill builds: the type the call's case for the builder filled holds the enum of. Its builder function, a
 					// `Sendable` wrapper's, counts on the call's step too.
+					let pathOfFulfiller = child.node.property.map { [$0] } ?? []
+					let siteNode = sites?.node(along: pathOfFulfiller, from: frame.siteNode)
+					let isInSendableFunction = frame.isInSendableFunction || child.node.buildsInSendableFunction
+					guard enters(child.node, isInSendableFunction: isInSendableFunction, isInsideFill: frame.isInsideFill, isBeneathFulfillersLevel: frame.isBeneathFulfillersLevel, siteNode: siteNode) else { continue }
 					var steps = frame.steps
 					if child.node.buildsInSendableFunction, let callStep = steps.popLast() {
 						steps.append(ReachedStep(type: callStep.type, property: callStep.property, pathLength: callStep.pathLength, buildsInSendableFunction: true, filledBuilder: callStep.filledBuilder))
+					}
+					let path = frame.path + pathOfFulfiller
+					let type = child.node.builtInstantiable?.concreteInstantiable
+					var stepOfFulfillersLevel: ReachedStep?
+					if fulfillersHaveLevels, child.node.calledBuilders != nil, let type, type != frames[0].type, let property = child.node.property {
+						stepOfFulfillersLevel = ReachedStep(type: type, property: property, pathLength: path.count, buildsInSendableFunction: false, filledBuilder: nil)
 					}
 					frames.append(PlacesAndCallsFrame(
 						generator: child.node,
 						orderedChildren: child.node.shapingChildren(propertiesGeneratedLater: child.propertiesGeneratedLater),
 						nextPosition: 0,
-						path: frame.path + (child.node.property.map { [$0] } ?? []),
+						path: path,
 						steps: steps,
-						isInSendableFunction: frame.isInSendableFunction || child.node.buildsInSendableFunction,
-						type: child.node.builtInstantiable?.concreteInstantiable,
+						isInSendableFunction: isInSendableFunction,
+						isInsideFill: frame.isInsideFill,
+						type: type,
+						stepOfFulfillersLevel: stepOfFulfillersLevel,
+						isBeneathFulfillersLevel: frame.isBeneathFulfillersLevel,
+						siteNode: siteNode,
 					))
 				} else if let type = frame.type, let property = child.node.property {
+					let siteNode = sites?.node(along: [property], from: frame.siteNode)
+					let isInSendableFunction = frame.isInSendableFunction || child.node.buildsInSendableFunction
+					guard enters(child.node, isInSendableFunction: isInSendableFunction, isInsideFill: frame.isInsideFill, isBeneathFulfillersLevel: frame.isBeneathFulfillersLevel, siteNode: siteNode) else { continue }
 					let path = frame.path + [property]
 					frames.append(PlacesAndCallsFrame(
 						generator: child.node,
@@ -1128,9 +1372,12 @@ extension DependencyTreeGenerator {
 						nextPosition: 0,
 						path: path,
 						steps: frame.steps + [ReachedStep(type: type, property: property, pathLength: path.count, buildsInSendableFunction: child.node.buildsInSendableFunction, filledBuilder: nil)],
-						isInSendableFunction: frame.isInSendableFunction || child.node.buildsInSendableFunction,
+						isInSendableFunction: isInSendableFunction,
+						isInsideFill: frame.isInsideFill,
 						// A call's children are its fills, which no case of its own stands for.
 						type: child.node.calledBuilders == nil ? child.node.builtInstantiable?.concreteInstantiable : nil,
+						isBeneathFulfillersLevel: frame.isBeneathFulfillersLevel,
+						siteNode: siteNode,
 					))
 				}
 			}
@@ -1154,8 +1401,9 @@ extension DependencyTreeGenerator {
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
 			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
-			var marked = ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment)
-			marked.sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
+			var marked = ScopeGenerator.SeamRoot(signature: signature, unreadTypeComment: seamRoot.unreadTypeComment)
+			marked.buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels
+			marked.placesLeftNil = seamRoot.placesLeftNil
 			return marked
 		}
 	}

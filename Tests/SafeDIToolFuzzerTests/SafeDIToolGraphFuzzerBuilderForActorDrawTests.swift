@@ -26,14 +26,15 @@ import Testing
 /// (`GraphFuzzerBuilderForActorDraw`), judged by the template's oracle (`GraphFuzzerTemplateOracle`).
 ///
 /// The template's tests this suite does without:
+/// - `isAccepted_accepts…`: `isAccepted_isFalse_onlyForTheSeedsThatAreRefusedToday` asks it of every seed of the floor.
+/// - `outcomes_pass_forTheSeeds…`: `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` judges every seed of the floor, and
+///   `reFindingSeeds` are among them.
+/// - `draw_drawsTheFixShape…` and the tests of the fix's own graph: every graph of this draw has the fix's shape, an actor in a
+///   loop that takes one of its builders, and `SafeDIToolBuilderMadeForActorTests` compares the whole text of its smallest graphs.
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isFalse_onlyForTheSeedsThatAreRefusedToday` asks more, that no other
-///   seed is refused.
-/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass unless
-///   `knownIssues` lists it, so none is named apart.
 struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -51,14 +52,42 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerBuilderForActorDraw.draw(seed:))
 		for place in GraphFuzzerBuilderForActorDraw.Place.allCases {
 			for form in GraphFuzzerBuilderForActorDraw.Form.allCases {
-				let isRefusedBySwift = place == .heldDeeper && form == .instantiator
-				#expect(draws.contains { $0.place == place && $0.form == form } == !isRefusedBySwift, "\(place) \(form)")
+				#expect(draws.contains { $0.place == place && $0.form == form }, "\(place) \(form)")
+			}
+			for loopOwners in GraphFuzzerBuilderForActorDraw.LoopOwners.allCases {
+				#expect(draws.contains { $0.place == place && $0.form == .instantiator && $0.loopOwners == loopOwners && !$0.childTakesBuilder }, "\(place) owners \(loopOwners)")
 			}
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.place == place && $0.childTakesBuilder == isDrawn }, "\(place) child \(isDrawn)")
+				#expect(draws.contains { $0.place == place && $0.childTakesBuilder && $0.actorTakesBuilderToo == isDrawn }, "\(place) child and actor \(isDrawn)")
 				#expect(draws.contains { $0.place == place && $0.propertiesAreReversed == isDrawn }, "\(place) reversed \(isDrawn)")
 				#expect(draws.contains { $0.place == place && $0.typesAreInLibrary == isDrawn }, "\(place) library \(isDrawn)")
 			}
+		}
+		for maker in GraphFuzzerBuilderForActorDraw.Maker.allCases {
+			#expect(draws.contains { $0.maker == maker }, "\(maker)")
+		}
+		for form in GraphFuzzerBuilderForActorDraw.Form.allCases {
+			#expect(draws.contains { $0.builderIsRenamed && $0.form == form }, "renamed \(form)")
+		}
+		for loopOwners in GraphFuzzerBuilderForActorDraw.LoopOwners.allCases {
+			#expect(draws.contains { $0.builderIsRenamed && $0.loopOwners == loopOwners && !$0.childTakesBuilder }, "renamed, owners \(loopOwners)")
+			#expect(draws.contains { $0.form == .instantiator && $0.actorTakesBuilderToo && $0.loopOwners == loopOwners }, "actor and child take, owners \(loopOwners)")
+		}
+		for maker in GraphFuzzerBuilderForActorDraw.Maker.allCases {
+			#expect(draws.contains { $0.form == .instantiator && !$0.childTakesBuilder && $0.maker == maker }, "actor takes, \(maker)")
+			#expect(draws.contains { $0.form == .instantiator && $0.actorTakesBuilderToo && $0.maker == maker }, "actor and child take, \(maker)")
+		}
+		for sendability in GraphFuzzerBuilderForActorDraw.Sendability.allCases {
+			for loopOwners in GraphFuzzerBuilderForActorDraw.LoopOwners.allCases {
+				#expect(draws.contains { $0.form == .instantiator && $0.childTakesBuilder && $0.childSendability == sendability && $0.loopOwners == loopOwners }, "\(sendability), owners \(loopOwners)")
+			}
+		}
+		for outside in GraphFuzzerBuilderForActorDraw.Outside.allCases {
+			#expect(draws.contains { $0.childTakesBuilder && $0.outside == outside }, "\(outside)")
+		}
+		for shared in GraphFuzzerBuilderForActorDraw.Shared.allCases {
+			#expect(draws.contains { $0.childTakesBuilder && $0.shared == shared }, "\(shared)")
 		}
 	}
 
@@ -70,6 +99,11 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 			try await GraphFuzzerTemplateOracle.isAccepted(GraphFuzzerBuilderForActorDraw.graph(of: GraphFuzzerBuilderForActorDraw.draw(seed: seed)))
 		}
 		#expect(zip(seeds, accepted).filter { !$0.1 }.map(\.0) == Self.refusedSeeds)
+	}
+
+	@Test
+	func reFindingSeeds_passAmongTheFloorsSeeds_forEverySeed() {
+		#expect(Self.reFindingSeeds.allSatisfy { $0 < Self.floorSeedCount && Self.knownIssues[$0] == nil })
 	}
 
 	@Test
@@ -125,26 +159,17 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 60
+	private static let floorSeedCount: UInt64 = 160
+	/// Seeds of the floor whose code Swift 6 refuses ("sending 'serviceBuilder' risks causing data races", or another label) with
+	/// the `Sources` of c767ef0884, the commit before an actor's function made the builder itself. Of these, 9, 36, 47, 57, 74, 91,
+	/// 104, 107, 123, 145, 146, 152 and 156 also failed until a function was handed what makes the builder of loops of two types.
+	private static let reFindingSeeds: [UInt64] = [3, 4, 5, 8, 9, 11, 13, 14, 16, 20, 31, 35, 36, 39, 44, 46, 47, 51, 52, 57, 58, 59, 71, 72, 73, 74, 76, 77, 83, 85, 86, 89, 91, 93, 94, 98, 99, 100, 103, 104, 105, 107, 110, 111, 112, 122, 123, 124, 132, 138, 140, 145, 146, 152, 156, 158]
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 6]
 	/// The least graphs judged.
-	private static let judgedSeedFloor = 30
+	private static let judgedSeedFloor = 160
 	/// Seeds of the floor whose graph the tool refuses today.
 	private static let refusedSeeds: [UInt64] = []
-	/// Seeds of the floor that fail today, and how: a function of a loop that builds the actor gets the builder as a plain
-	/// parameter, which Swift 6 does not let it send into the actor's initializer. 2.4.6 builds each of these graphs.
-	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = Dictionary(uniqueKeysWithValues: [
-		("14:13: error: sending 'serviceBuilder'", [8] as [UInt64]),
-		("14:25: error: sending 'serviceBuilder'", [5, 13, 16, 20, 58] as [UInt64]),
-		("15:20: error: sending 'loader'", [59] as [UInt64]),
-		("17:13: error: sending 'serviceBuilder'", [11, 26] as [UInt64]),
-		("17:25: error: sending 'serviceBuilder'", [3, 4, 31, 36, 52] as [UInt64]),
-		("18:20: error: sending 'loader'", [2, 7, 14, 33, 46, 51] as [UInt64]),
-		("20:13: error: sending 'serviceBuilder'", [35, 39] as [UInt64]),
-		("20:25: error: sending 'serviceBuilder'", [10, 41, 44, 47, 48, 49, 57] as [UInt64]),
-		("21:20: error: sending 'loader'", [9] as [UInt64]),
-	].flatMap { start, seeds in
-		seeds.map { ($0, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:\(start) risks causing data races [#SendingRisksDataRace]")) }
-	})
+	/// Seeds of the floor that fail today, and how.
+	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 }

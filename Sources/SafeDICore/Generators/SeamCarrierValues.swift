@@ -22,43 +22,70 @@
 /// declaration, the seam's tree and the caller's carrier all read, each computing it from the same enums.
 ///
 /// A level's values are what its type binds before a case's property, so the values of one level's cases are prefixes
-/// of one sequence. A level whose longest case takes at most `maximumPositionalValues` values, each at least as visible as
-/// the carrier's `public` members are where the seam's type caps them (`ScopeEnum.carrierMemberAccess`), hands them
-/// positionally: a struct costs a narrow level more to form and copy than its few arguments do. Every other level is cut
-/// into runs at the lengths its cases take (each plain carrier enum of the level, across hole types), and each run is a
-/// struct, `__safeDI_<Level>Values<end>`, holding the run's fields and the struct of the run before it as `previous`. The
-/// seam's tree forms each run's struct once, where it first binds a case of that length, from the one before, and a member
-/// takes exactly the struct of its case's length. So a member of a wide level takes one argument however many values its
-/// level binds, a run's fields are spelled once per level rather than once per member, which positional values would
-/// grow with the square of the level, and a value narrower than the carrier keeps the access its type proves: a struct
-/// field at its own access, never a positional argument of a wider member.
+/// of one sequence, but for those of a library type's calls, which hand on what the library type forwards wherever its
+/// type binds it, and are prefixes of a sequence of their own (`Sequence`). A level whose longest case takes at most
+/// `maximumPositionalValues` values, each at least as visible as the carrier's `public` members are where the seam's type
+/// caps them (`ScopeEnum.carrierMemberAccess`), hands them positionally: a struct costs a narrow level more to form and copy
+/// than its few arguments do. Every other level is cut into runs at the lengths its cases take (each plain carrier enum of
+/// the level, across hole types), each sequence into its own, and each run is a struct, `__safeDI_<Level>Values<end>`, with
+/// `_` appended where another sequence's run has the name, holding the run's fields and the struct of the run before it as
+/// `previous`. The seam's tree forms each run's struct once, where it first binds a case of that length, from the one
+/// before, and a member takes exactly the struct of its case's length. So a member of a wide level takes one argument
+/// however many values its level binds, a run's fields are spelled once per level rather than once per member, which
+/// positional values would grow with the square of the level, and a value narrower than the carrier keeps the access its
+/// type proves: a struct field at its own access, never a positional argument of a wider member.
+///
+/// A case of a `@Sendable` enum that leads into a library type's call takes what that library type is forwarded. There is
+/// one such case for each hole type the library type leads to, so more values than `maximumPositionalValues` are one run,
+/// `__safeDI_<Library>ForwardedValues<end>`, which every hole type's case takes, and which the seam's tree forms once for
+/// each call: positional values would be written once per value and hole type. How many there are decides it, which a caller
+/// sees in the case.
 struct SeamCarrierValues: Sendable {
 	/// The most values a level hands its members positionally, chosen from compile and run times of wide and deep seams.
 	static let maximumPositionalValues = 8
 
-	/// Where each run of each level ends, by level, ascending.
-	private let endsByLevel: [String: [Int]]
-	/// The levels cut into runs, in the order the enums first meet them, never by name: renaming a type reorders nothing.
-	private let levelsInEnumOrder: [String]
+	/// The sequences cut into runs, in the order the enums first meet them, never by name: renaming a type reorders nothing.
+	private let sequences: [Sequence]
+	/// How a member takes the values of each case, by where they end.
+	private let useByEnd: [End: Use]
+
+	/// The struct of what each library type is forwarded, by the library type.
+	private let runByForwardingLibrary: [TypeDescription: Run]
 
 	/// No level: a tree whose seam declares no carrier with values.
 	init() {
-		endsByLevel = [:]
-		levelsInEnumOrder = []
+		sequences = []
+		useByEnd = [:]
+		runByForwardingLibrary = [:]
 	}
 
-	/// The runs of each level of `scopeEnums`' plain carriers of `seamType`'s enums, which the seam's module recorded on them.
+	/// The runs of each level of `scopeEnums`' plain carriers, which the seam's module recorded on them.
 	/// A level whose enums take their values positionally (`ScopeEnum.takesValuesPositionally`) takes no struct.
-	init(scopeEnums: [SeamSignature.ScopeEnum], ofSeam seamType: TypeDescription?) {
-		let levels = Self.levels(of: scopeEnums, ofSeam: seamType)
-		var endsByLevel = [String: [Int]]()
-		var levelsInEnumOrder = [String]()
-		for level in levels where !level.takesValuesPositionally {
-			endsByLevel[level.name] = level.lengths.sorted()
-			levelsInEnumOrder.append(level.name)
+	init(scopeEnums: [SeamSignature.ScopeEnum]) {
+		var sequences = [Sequence]()
+		var useByEnd = [End: Use]()
+		var runByForwardingLibrary = [TypeDescription: Run]()
+		var takenNames = Set<String>()
+		func name(_ name: String) -> String {
+			let free = InventedName(.run, of: name).free { takenNames.contains($0) }
+			takenNames.insert(free)
+			return free
 		}
-		self.endsByLevel = endsByLevel
-		self.levelsInEnumOrder = levelsInEnumOrder
+		for var sequence in Self.sequences(of: scopeEnums) where !sequence.takesValuesPositionally {
+			sequence.runs = sequence.lengths.sorted().map { end in
+				Run(end: end, typeName: name("\(sequence.level.name)Values\(end)"), bindingName: name("\(sequence.level.name)_values\(end)"))
+			}
+			for run in sequence.runs {
+				useByEnd[End(of: sequence.level, fields: sequence.longest[..<run.end])] = Use(run: run, runs: sequence.runs, count: run.end)
+			}
+			if let library = sequence.level.forwardingLibrary {
+				runByForwardingLibrary[library] = sequence.runs.last
+			}
+			sequences.append(sequence)
+		}
+		self.sequences = sequences
+		self.useByEnd = useByEnd
+		self.runByForwardingLibrary = runByForwardingLibrary
 	}
 
 	/// The levels among `ownEnums` that take their values positionally: those whose longest case takes at most
@@ -66,62 +93,109 @@ struct SeamCarrierValues: Sendable {
 	/// carriers' `public` members at. Only the seam's own module asks, and records the answer on the enums.
 	static func positionalLevels(of ownEnums: [SeamSignature.ScopeEnum], memberAccess: AccessLevel) -> Set<String> {
 		var positional = Set<String>()
-		for level in levels(of: ownEnums, ofSeam: nil) where level.longest.count <= maximumPositionalValues && !level.longest.contains(where: { AccessLevel.normalized($0.access) < AccessLevel.normalized(memberAccess) }) {
-			positional.insert(level.name)
+		var cutIntoRuns = Set<String>()
+		for sequence in sequences(of: ownEnums) where sequence.level.forwardingLibrary == nil {
+			if sequence.longest.count <= maximumPositionalValues, !sequence.longest.contains(where: { AccessLevel.normalized($0.access) < AccessLevel.normalized(memberAccess) }) {
+				positional.insert(sequence.level.name)
+			} else {
+				cutIntoRuns.insert(sequence.level.name)
+			}
 		}
-		return positional
+		return positional.subtracting(cutIntoRuns)
 	}
 
-	/// A level of a seam's plain carriers: the lengths its cases' values take, each a prefix of the level's one sequence of
-	/// values (`SeamScopeEnumsByType` cuts every case of every hole type from what the type binds), and the longest of them.
-	private struct Level {
+	/// Whose values a sequence holds.
+	private struct Level: Hashable {
+		/// What the names of its structs begin with.
 		let name: String
-		var lengths = Set<Int>()
-		var longest = [SeamSignature.Hole.Field]()
-		var takesValuesPositionally = false
+		/// The library type that is forwarded the values, or `nil` for a level of the plain carriers, which `name` tells apart.
+		var forwardingLibrary: TypeDescription?
 	}
 
-	/// The levels of `scopeEnums`' plain carriers of `seamType`'s enums (every seam's where `nil`) that bind values, in the
-	/// order the enums first meet them, never by name: renaming a type reorders nothing.
-	private static func levels(of scopeEnums: [SeamSignature.ScopeEnum], ofSeam seamType: TypeDescription?) -> [Level] {
-		var levels = [Level]()
-		var indexByName = [String: Int]()
-		for scopeEnum in scopeEnums where seamType == nil || scopeEnum.key.seamType == seamType {
-			guard let name = level(ofEnum: scopeEnum.type) else { continue }
+	/// The level whose values a case of the enum `enumType` takes as `fields`, or `nil` where the case takes them positionally
+	/// whatever the seam's module decides.
+	private static func level(ofEnum enumType: TypeDescription, isSendable: Bool, fields: [SeamSignature.Hole.Field]) -> Level? {
+		if let name = level(ofEnum: enumType) {
+			Level(name: name)
+		} else if isSendable, takesForwardedValuesInStruct(fields), let library = fields.first?.declaringType {
+			Level(name: ReservedName.forwardedValuesTypeNameStem(ofSeamStem: DependencyTreeGenerator.seamStem(of: library)), forwardingLibrary: library)
+		} else {
+			nil
+		}
+	}
+
+	/// Whether a case of a `@Sendable` enum that takes `fields` takes them in the one struct of what the library type it leads
+	/// to is forwarded. A case inside a fill that is filled itself, which also takes what the fill around it is forwarded, takes
+	/// them in a struct of its own.
+	static func takesForwardedValuesInStruct(_ fields: [SeamSignature.Hole.Field]) -> Bool {
+		fields.count > maximumPositionalValues && fields.allSatisfy { $0.declaringType == fields.first?.declaringType }
+	}
+
+	/// Values that cases of a level of a seam's plain carriers take, each case's a prefix of the longest: what the type binds
+	/// before each property (`SeamScopeEnumsByType` cuts those cases of every hole type from what the type binds), or, where
+	/// they don't begin so, what a call hands on, the values among them that the library type forwards.
+	private struct Sequence {
+		let level: Level
+		var lengths = Set<Int>()
+		var longest: [SeamSignature.Hole.Field]
+		var takesValuesPositionally = false
+		var runs = [Run]()
+
+		/// Whether `fields`, the values of a case of the level, begin the sequence or are begun by it. Both are values the type
+		/// binds, in its order, and one of them is the first ones it binds, so they agree where they agree on the last value of
+		/// the shorter.
+		func isBegun(by fields: [SeamSignature.Hole.Field]) -> Bool {
+			let last = min(fields.count, longest.count) - 1
+			return fields[last].property.label == longest[last].property.label
+		}
+	}
+
+	/// Where the values of a case end: how many they are, and the last one's label, which tells apart two sequences of the
+	/// level.
+	private struct End: Hashable {
+		init(of level: Level, fields: some BidirectionalCollection<SeamSignature.Hole.Field>) {
+			self.level = level
+			count = fields.count
+			lastLabel = fields.last?.property.label
+		}
+
+		let level: Level
+		let count: Int
+		let lastLabel: String?
+	}
+
+	/// The sequences of the levels of `scopeEnums`' carriers that take values, but for those a `@Sendable` one takes positionally, in the order the enums first meet them,
+	/// never by name: renaming a type reorders nothing. A level of the plain carriers has at most two, and a library type's
+	/// forwarded values are one, so this grows with the cases.
+	private static func sequences(of scopeEnums: [SeamSignature.ScopeEnum]) -> [Sequence] {
+		var sequences = [Sequence]()
+		var indicesByLevel = [Level: [Int]]()
+		for scopeEnum in scopeEnums {
 			for enumCase in scopeEnum.cases {
-				guard let fields = enumCase.values?.fields, !fields.isEmpty else { continue }
+				guard let fields = enumCase.values?.fields, !fields.isEmpty, let level = level(ofEnum: scopeEnum.type, isSendable: scopeEnum.key.isSendable, fields: fields) else { continue }
 				let index: Int
-				if let existing = indexByName[name] {
+				if let existing = indicesByLevel[level]?.first(where: { sequences[$0].isBegun(by: fields) }) {
 					index = existing
 				} else {
-					index = levels.count
-					indexByName[name] = index
-					levels.append(Level(name: name))
+					index = sequences.count
+					indicesByLevel[level, default: []].append(index)
+					sequences.append(Sequence(level: level, longest: fields))
 				}
-				levels[index].takesValuesPositionally = levels[index].takesValuesPositionally || scopeEnum.takesValuesPositionally
-				levels[index].lengths.insert(fields.count)
-				if levels[index].longest.count < fields.count {
-					levels[index].longest = fields
+				sequences[index].takesValuesPositionally = sequences[index].takesValuesPositionally || scopeEnum.takesValuesPositionally
+				sequences[index].lengths.insert(fields.count)
+				if sequences[index].longest.count < fields.count {
+					sequences[index].longest = fields
 				}
 			}
 		}
-		return levels
+		return sequences
 	}
 
-	/// The runs of each seam's levels among `scopeEnums`, by seam.
+	/// The runs of each seam's levels among `scopeEnums`, by seam. Each enum is read once, with its own seam's.
 	static func bySeam(of scopeEnums: [SeamSignature.ScopeEnum]) -> [TypeDescription: SeamCarrierValues] {
-		var seams = [TypeDescription]()
-		for scopeEnum in scopeEnums where !seams.contains(scopeEnum.key.seamType) {
-			seams.append(scopeEnum.key.seamType)
-		}
-		var bySeam = [TypeDescription: SeamCarrierValues]()
-		for seam in seams {
-			let values = SeamCarrierValues(scopeEnums: scopeEnums, ofSeam: seam)
-			if !values.isEmpty {
-				bySeam[seam] = values
-			}
-		}
-		return bySeam
+		Dictionary(grouping: scopeEnums, by: \.key.seamType)
+			.mapValues(SeamCarrierValues.init(scopeEnums:))
+			.filter { !$0.value.isEmpty }
 	}
 
 	/// The level a seam's plain carrier enum describes, which names the level's structs whatever hole type the enum is of:
@@ -134,37 +208,58 @@ struct SeamCarrierValues: Sendable {
 
 	/// Whether no level is cut into runs.
 	var isEmpty: Bool {
-		endsByLevel.isEmpty
+		sequences.isEmpty
 	}
 
-	/// How a member of `level` takes `count` values: the struct of the longest run that ends within them, if any, and the
-	/// values after it, positionally.
-	func use(ofLevel level: String, count: Int) -> Use {
-		let ends = endsByLevel[level] ?? []
-		let end = ends.last { $0 <= count }
-		return Use(level: level, structEnd: end, extras: (end ?? 0)..<count, ends: ends)
+	/// How a member of the enum `enumType` takes `fields`, its case's values: the struct of the run they end, or positionally
+	/// where they are cut into no runs. `nil` where the enum is no carrier, or a `@Sendable` one whose case takes few values.
+	func use(ofEnum enumType: TypeDescription, fields: [SeamSignature.Hole.Field]) -> Use? {
+		guard let carrier = ReservedName.seamCarrier(ofEnum: enumType) else { return nil }
+		return Self.level(ofEnum: enumType, isSendable: carrier.isSendable, fields: fields).map { level in
+			useByEnd[End(of: level, fields: fields)] ?? Use(run: nil, runs: [], count: fields.count)
+		}
 	}
 
-	/// The runs a level is cut into, by where each ends.
-	func ends(ofLevel level: String) -> [Int] {
-		endsByLevel[level] ?? []
+	/// The struct of what the library type `library` is forwarded, or `nil` where they are handed positionally.
+	func run(ofValuesForwardedTo library: TypeDescription) -> Run? {
+		runByForwardingLibrary[library]
+	}
+
+	/// A run of a sequence of values, which a struct holds.
+	struct Run: Hashable, Sendable {
+		/// Where the run ends among the sequence's values.
+		let end: Int
+		/// The name of the run's struct.
+		let typeName: String
+		/// The name the seam's tree binds the struct under.
+		let bindingName: String
+
+		/// The struct's type, as `seamType` (the seam, where a caller spells it) qualifies it.
+		func structType(qualifiedBy seamType: TypeDescription?) -> TypeDescription {
+			guard let seamType else { return .simple(name: typeName, generics: []) }
+			return .nested(name: typeName, parentType: seamType, generics: [])
+		}
 	}
 
 	/// How a member takes its case's values.
 	struct Use: Hashable, Sendable {
-		let level: String
-		/// Where the run whose struct the member takes ends, or `nil` where it takes none.
-		let structEnd: Int?
-		/// The positions of the values the member takes positionally, after the struct's.
-		let extras: Range<Int>
-		/// Where each of the level's runs ends.
-		let ends: [Int]
+		/// The run whose struct the member takes, or `nil` where it takes each value positionally.
+		let run: Run?
+		/// The runs of the sequence the values begin.
+		let runs: [Run]
+		/// How many values the member's case has.
+		let count: Int
+
+		/// The positions of the values the member takes positionally.
+		var extras: Range<Int> {
+			(run?.end ?? 0)..<count
+		}
 
 		/// The names a closure or function that takes the values names its parameters, for `fields`, its values, under
 		/// `payloadName`: the struct under the payload's name, then each value after it under the payload's name joined with
 		/// its label.
 		func parameterNames(of fields: [SeamSignature.Hole.Field], inPayloadNamed payloadName: String) -> [String] {
-			var names = structEnd == nil ? [String]() : [payloadName]
+			var names = run == nil ? [String]() : [payloadName]
 			for field in fields[extras.clamped(to: 0..<fields.count)] {
 				names.append(SeamHoles.argumentName(of: field, inPayloadNamed: payloadName))
 			}
@@ -192,64 +287,50 @@ struct SeamCarrierValues: Sendable {
 
 		/// How many runs before the struct's own hold the value at `index`, or `nil` where the member takes it positionally.
 		func hops(toFieldAt index: Int) -> Int? {
-			guard let structEnd, index < structEnd else { return nil }
+			guard let run, index < run.end else { return nil }
 			var hops = 0
-			var runEnd = structEnd
-			while let previous = ends.last(where: { $0 < runEnd }), index < previous {
+			var runEnd = run.end
+			while let previous = runs.last(where: { $0.end < runEnd }), index < previous.end {
 				hops += 1
-				runEnd = previous
+				runEnd = previous.end
 			}
 			return hops
 		}
 
-		/// The struct's type, as `qualifiedBy` (the seam, where a caller spells it) qualifies it.
+		/// The struct's type, as `seamType` (the seam, where a caller spells it) qualifies it.
 		func structType(qualifiedBy seamType: TypeDescription?) -> TypeDescription? {
-			structEnd.map { SeamCarrierValues.structType(ofLevel: level, end: $0, qualifiedBy: seamType) }
+			run?.structType(qualifiedBy: seamType)
 		}
-
-		/// The name the seam's tree binds the struct under.
-		var structBindingName: String? {
-			structEnd.map { SeamCarrierValues.bindingName(ofLevel: level, end: $0) }
-		}
-	}
-
-	/// The type of the struct of `level`'s run that ends at `end`.
-	static func structType(ofLevel level: String, end: Int, qualifiedBy seamType: TypeDescription?) -> TypeDescription {
-		let name = "\(level)Values\(end)"
-		guard let seamType else { return .simple(name: name, generics: []) }
-		return .nested(name: name, parentType: seamType, generics: [])
-	}
-
-	/// The name the seam's tree binds the struct of `level`'s run that ends at `end` under.
-	static func bindingName(ofLevel level: String, end: Int) -> String {
-		"\(level)_values\(end)"
 	}
 
 	/// The name of a run's struct's field that holds the run before it.
 	static let previousName = "previous"
 
-	/// The declarations of every level's structs, in the order the enums first meet the levels, then run order, each `nonisolated` and as visible as
-	/// the carrier it is handed through, each field at its own access.
-	func declarations(fieldsByLevel: [String: [SeamSignature.Hole.Field]], typesDeclaredEscaping: Set<TypeDescription>, indent: String) -> [String] {
+	/// The declarations of every level's structs, in the order the enums first meet the sequences, then run order, each `nonisolated` and as
+	/// visible as the carrier it is handed through, each field at its own access.
+	func declarations(typesDeclaredEscaping: Set<TypeDescription>, indent: String) -> [String] {
 		var declarations = [String]()
 		let memberIndent = indent + ScopeGenerator.standardIndent
 		let bodyIndent = memberIndent + ScopeGenerator.standardIndent
-		for level in levelsInEnumOrder {
-			guard let fields = fieldsByLevel[level] else { continue }
-			var start = 0
-			for end in ends(ofLevel: level) where end <= fields.count {
-				let run = fields[start..<end]
-				let previous = start == 0 ? nil : Self.structType(ofLevel: level, end: start, qualifiedBy: nil)
+		for sequence in sequences {
+			var previousRun: Run?
+			for run in sequence.runs {
+				let fields = sequence.longest[(previousRun?.end ?? 0)..<run.end]
+				let previous = previousRun?.structType(qualifiedBy: nil)
+				// A public struct is `Sendable` without saying so only where it is `@frozen` and every field is `Sendable`, which
+				// Swift 6.2 then finds for itself: an actor's initializer takes what a `@Sendable` member returns only where what
+				// the member is handed is ("sending … risks causing data races"). `@frozen` asks for `public` fields alone.
+				let isFrozen = sequence.level.forwardingLibrary != nil && fields.allSatisfy { AccessLevel.normalized($0.access) == .public }
 				var lines = [
 					"\(indent)/// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.",
-					"\(indent)nonisolated public struct \(Self.structType(ofLevel: level, end: end, qualifiedBy: nil).asSource) {",
+					"\(indent)\(isFrozen ? "@frozen " : "")nonisolated public struct \(run.typeName) {",
 				]
 				var parameters = [String]()
 				if let previous {
 					lines.append("\(memberIndent)public let \(Self.previousName): \(previous.asSource)")
 					parameters.append("\(Self.previousName): \(previous.asSource)")
 				}
-				for field in run {
+				for field in fields {
 					let type = field.memoType ?? field.property.typeDescription
 					lines.append("\(memberIndent)\(AccessLevel.normalized(field.access).spelling) let \(field.property.label.spelledAsMemberDeclarationName): \(type.asSource)")
 					parameters.append("\(field.property.label.spelledAsAssigningParameter(labeled: field.property.label)): \((field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource)")
@@ -259,28 +340,15 @@ struct SeamCarrierValues: Sendable {
 				if previous != nil {
 					lines.append("\(bodyIndent)self.\(Self.previousName) = \(Self.previousName)")
 				}
-				for field in run {
+				for field in fields {
 					lines.append("\(bodyIndent)self.\(field.property.label.spelledAsMemberDeclarationName) = \(field.property.label.spelledAsAssigningParameterName)")
 				}
 				lines.append("\(memberIndent)}")
 				lines.append("\(indent)}")
 				declarations.append(lines.joined(separator: "\n"))
-				start = end
+				previousRun = run
 			}
 		}
 		return declarations
-	}
-
-	/// The longest values of each level of `scopeEnums`' plain carriers, which `declarations` declares the runs of.
-	static func fieldsByLevel(of scopeEnums: [SeamSignature.ScopeEnum]) -> [String: [SeamSignature.Hole.Field]] {
-		var fieldsByLevel = [String: [SeamSignature.Hole.Field]]()
-		for scopeEnum in scopeEnums {
-			guard let level = level(ofEnum: scopeEnum.type) else { continue }
-			for enumCase in scopeEnum.cases {
-				guard let fields = enumCase.values?.fields, fields.count > fieldsByLevel[level]?.count ?? 0 else { continue }
-				fieldsByLevel[level] = fields
-			}
-		}
-		return fieldsByLevel
 	}
 }

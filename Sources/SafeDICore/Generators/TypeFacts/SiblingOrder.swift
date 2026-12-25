@@ -228,8 +228,38 @@ enum SiblingOrder {
 		let isErasedAlias: Bool
 		/// For an alias received only if available, the world's ID of its fulfilling property, or -1.
 		let onlyIfAvailableAliasFulfilling: Int32
-		/// Whether the child holds a place of the world's holes, and so starts after its siblings that hold none.
-		let isCarrier: Bool
+		/// When the child starts, for what it holds of the world's places.
+		let start: Start
+		var isCarrier: Bool {
+			start != .withSiblings
+		}
+
+		/// The child that the edge to `target` of `graph` builds, from the world's columns.
+		init(of target: Int, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], start: Start) {
+			let key = graph.nodes[target].key
+			property = nodeProperties[target]
+			instance = childProperties[target].instance
+			node = Int32(target)
+			isAlias = key.leaf == .alias
+			isErasedAlias = key.leaf == .alias && key.erasedToConcreteExistential
+			onlyIfAvailableAliasFulfilling = childProperties[target].aliasFulfilling
+			self.start = start
+		}
+	}
+
+	/// When a child starts among its siblings.
+	enum Start: Int, Comparable, CaseIterable {
+		/// In the order declared, before every child that leads to a place.
+		case withSiblings
+		/// After those: a child whose tree meets a place only past the type that declares the child, built again for the same
+		/// property, further around a cycle.
+		case afterSiblings
+		/// Last: a child that holds a place or leads to one.
+		case last
+
+		static func < (left: Start, right: Start) -> Bool {
+			left.rawValue < right.rawValue
+		}
 	}
 
 	struct Result {
@@ -294,9 +324,13 @@ enum SiblingOrder {
 		}
 		let listedStartIndices = children.indices.map { unitByIndex[$0] }
 		if children.contains(where: \.isCarrier) {
-			let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
-			let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
-			let startIndices = children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
+			let carriers = children.indices.filter { children[$0].isCarrier }
+			let starts = children.indices.map { index in carriers.reduce(into: Start.withSiblings) { start, carrier in
+				if children[carrier].start > start, reaches(unitByIndex[carrier], from: unitByIndex[index], dependencies) {
+					start = children[carrier].start
+				}
+			} }
+			let startIndices = Start.allCases.flatMap { start in children.indices.filter { starts[$0] == start }.map { unitByIndex[$0] } }
 			result.orderedIndices = orderedIndices(startingFrom: startIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 			result.inlineOrderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		} else {
@@ -308,15 +342,25 @@ enum SiblingOrder {
 	/// The children's indices in build order: from each of `startIndices` in turn, each unit after the units it depends on.
 	private static func orderedIndices(startingFrom startIndices: [Int], of children: [Child], graph: Graph, unitByIndex: [Int], dependencies: [Set<Int>], membersByUnit: [Int: [Int]]) -> [Int] {
 		var orderedIndices = [Int]()
-		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
-		for start in startIndices where unfulfilled.contains(start) {
-			unfulfilled.remove(start)
+		orderedIndices.reserveCapacity(children.count)
+		var isUnfulfilled = children.map { $0.property < 0 }
+		for sibling in graph.siblings {
+			isUnfulfilled[unitByIndex[sibling.index]] = true
+		}
+		for start in startIndices where isUnfulfilled[start] {
+			isUnfulfilled[start] = false
+			// Most children wait on no sibling and are on no loop, so they are listed without a path.
+			guard !dependencies[start].isEmpty || membersByUnit[start] != nil else {
+				orderedIndices.append(start)
+				continue
+			}
 			var path = [(index: start, dependencies: dependencies[start].sorted(), next: 0)]
 			while let (index, sortedDependencies, next) = path.last {
 				if next < sortedDependencies.count {
 					path[path.count - 1].next += 1
 					let dependency = sortedDependencies[next]
-					if unfulfilled.remove(dependency) != nil {
+					if isUnfulfilled[dependency] {
+						isUnfulfilled[dependency] = false
 						path.append((index: dependency, dependencies: dependencies[dependency].sorted(), next: 0))
 					}
 				} else {
@@ -343,13 +387,11 @@ enum SiblingOrder {
 	/// `ScopeGenerator.siblingGraph(of:requiredOnlyIfAvailableAliasProperties:)`, from the children's union facts.
 	static func siblingGraph(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Graph {
 		var graph = Graph()
-		var listed = Set<Int32>()
-		for (index, child) in children.enumerated() where child.property >= 0 && listed.insert(child.property).inserted {
+		graph.siblings.reserveCapacity(children.count)
+		var siblingIndexByProperty = [Int32: Int](minimumCapacity: children.count)
+		for (index, child) in children.enumerated() where child.property >= 0 && siblingIndexByProperty[child.property] == nil {
+			siblingIndexByProperty[child.property] = index
 			graph.siblings.append((child.property, child.instance, index))
-		}
-		var siblingIndexByProperty = [Int32: Int]()
-		for sibling in graph.siblings {
-			siblingIndexByProperty[sibling.property] = sibling.index
 		}
 		var lazySiblingsByInstance = [Int32: [Int]]()
 		for sibling in graph.siblings where sibling.instance >= 0 && siblingIndexByProperty[sibling.instance] == nil {

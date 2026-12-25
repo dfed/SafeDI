@@ -172,11 +172,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken?, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken?>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_53CB109180E215FC.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -366,29 +366,26 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken?) {
 		        let chainToken = LazilyInstantiated<ChainToken?>(__safeDI_chainToken)
+		        @inline(never) func __safeDI_holeServiceBuilder() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam())
+		        }
+		        @inline(never) func __safeDI_seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_chainLeaf in __safeDI_holeService(chainToken: values_chainToken.instance) })
+		        }
+		        @inline(never) func __safeDI_holeService(chainToken: ChainToken?) -> HoleImpl {
+		            let relayBuilder = Instantiator<Relay> {
+		                __safeDI_relayBuilder(chainToken: chainToken)
+		            }
+		            let token: ChainToken? = chainToken // Declared as HoleImpl.token
+		            return HoleImpl(relayBuilder: relayBuilder, token: token)
+		        }
+		        @inline(never) func __safeDI_relayBuilder(chainToken: ChainToken?) -> Relay {
+		            _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Relay(__safeDI_chainToken: chainToken)
+		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_BCFF6ABF5A6F0C6F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken?>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
-		                let chainToken = scope_chainToken.instance
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    @inline(never) func __safeDI_relayBuilder() -> Relay {
-		                        _ = Relay.__safeDI_Relay_6E41D8FCDF4140B3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                        return Relay(__safeDI_chainToken: chainToken)
-		                    }
-		                    let relayBuilder = Instantiator<Relay>(__safeDI_relayBuilder)
-		                    let token: ChainToken? = chainToken // Declared as HoleImpl.token
-		                    return HoleImpl(relayBuilder: relayBuilder, token: token)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam())
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -529,11 +526,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_6EC2543074005D62.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -930,11 +927,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token: @autoclosure @escaping () -> Token?, __safeDI_serviceImpl_ServiceBuilder: __safeDI_ServiceImpl_ServiceCarrier<any Service>) {
 		        let token = LazilyInstantiated<Token?>(__safeDI_token)
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service>) -> Inner {
 		            _ = Inner.__safeDI_Inner_6E391FCF41765AC6.self
-		            return Inner(__safeDI_token: token.instance, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder.inner)
+		            return Inner(__safeDI_token: token.instance, __safeDI_serviceImpl_ServiceBuilder: up)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_serviceImpl_ServiceBuilder.inner)
 		        self.init(inner: inner)
 		    }
 		}
@@ -1037,11 +1034,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token: @autoclosure @escaping () -> Token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_ServiceImpl_ServiceCarrier<any Service>) {
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service>) -> Inner {
 		            _ = Inner.__safeDI_Inner_386F6FAFB62AAA9A.self
-		            return Inner(__safeDI_token: token.instance, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder.inner)
+		            return Inner(__safeDI_token: token.instance, __safeDI_serviceImpl_ServiceBuilder: up)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_serviceImpl_ServiceBuilder.inner)
 		        self.init(inner: inner)
 		    }
 		}
@@ -1126,11 +1123,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -1229,31 +1226,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -1353,11 +1346,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -1456,31 +1449,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -1606,11 +1595,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_F3E23FDFD3D790B4.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -1770,35 +1759,29 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_gadgetImpl_GadgetServiceSendableBuilder: SafeDISendableScope_GadgetImpl_GadgetService.__safeDI_Builder<any GadgetService>, __safeDI_thingImpl_ThingServiceBuilder: SafeDIScope_ThingImpl_ThingService.__safeDI_Builder<any ThingService>, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_gadgetImpl_GadgetServiceSendableBuilder_outer_holeServiceBuilder_Sendable = __safeDI_gadgetImpl_GadgetServiceSendableBuilder.outer_holeServiceBuilder_Sendable(SafeDISendableScope_GadgetImpl_GadgetService.outer_holeServiceBuilder_Sendable_Values())
-		        let __safeDI_thingImpl_ThingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingImpl_ThingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingImpl_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_0C108117493286FB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder: SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>, __safeDI_outer_holeServiceBuilder_thingServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder_thingServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    let thingBuilder = ErasedInstantiator<(), any ThingService>(__safeDI_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder.thingBuilder(SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.thingBuilder_Values(workerBuilder: workerBuilder)))
-		                    let gadgetBuilder = SendableErasedInstantiator<(), any GadgetService>(__safeDI_gadgetImpl_GadgetServiceSendableBuilder_outer_holeServiceBuilder_Sendable.gadgetBuilder(SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.gadgetBuilder_Values()))
-		                    return HoleImpl(workerBuilder: workerBuilder, thingBuilder: thingBuilder, gadgetBuilder: gadgetBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>, up_outer_holeServiceBuilder_thingServiceBuilder: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder: up_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder.seam, up_outer_holeServiceBuilder_thingServiceBuilder: up_outer_holeServiceBuilder_thingServiceBuilder.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>, up_outer_holeServiceBuilder_thingServiceBuilder: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder: up_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder.holeService(scope_chainToken, scope_leafBuilder), __safeDI_outer_holeServiceBuilder_thingServiceBuilder: up_outer_holeServiceBuilder_thingServiceBuilder.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up_outer_holeServiceBuilder_thingImpl_ThingServiceBuilder: __safeDI_thingImpl_ThingServiceBuilder_outer_holeServiceBuilder, up_outer_holeServiceBuilder_thingServiceBuilder: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>, up_above: SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.__safeDI_Builder<any GadgetService>, up_above2: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam, up_above: up_above, up_above2: up_above2.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>, up_above: SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.__safeDI_Builder<any GadgetService>, up_above2: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder), up_above: up_above, up_above2: up_above2.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>, up_above: SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.__safeDI_Builder<any GadgetService>, up_above2: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up_above2.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            let thingBuilder = ErasedInstantiator<(), any ThingService>(up.thingBuilder(SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.thingBuilder_Values(workerBuilder: workerBuilder)))
+		            let gadgetBuilder = SendableErasedInstantiator<(), any GadgetService>(up_above.gadgetBuilder(SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.gadgetBuilder_Values()))
+		            return HoleImpl(workerBuilder: workerBuilder, thingBuilder: thingBuilder, gadgetBuilder: gadgetBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingImpl_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>, up_above: SafeDISendableScope_GadgetImpl_GadgetService.HoleImpl_Scope.__safeDI_Builder<any GadgetService>, up_above2: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_0C108117493286FB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up, up_above: up_above, up_above2: up_above2))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingImpl_ThingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingImpl_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)), up_above: __safeDI_gadgetImpl_GadgetServiceSendableBuilder.outer_holeServiceBuilder_Sendable(SafeDISendableScope_GadgetImpl_GadgetService.outer_holeServiceBuilder_Sendable_Values()), up_above2: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -1925,11 +1908,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -2028,31 +2011,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -2171,11 +2150,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -2293,38 +2272,29 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_worker = __safeDI_thingServiceBuilder.worker(SafeDIScope_ThingService.worker_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_worker() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_worker.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_worker(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let worker: Worker = __safeDI_worker()
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken, worker: worker))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    let thing: any ThingService = __safeDI_outer_holeServiceBuilder.thing(SafeDIScope_ThingService.HoleImpl_Scope.thing_Values(workerBuilder: workerBuilder))
-		                    return HoleImpl(workerBuilder: workerBuilder, thing: thing)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        let worker: Worker = __safeDI_worker(up: __safeDI_thingServiceBuilder.worker(SafeDIScope_ThingService.worker_Values(chainToken: chainToken)))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_worker(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.HoleImpl_Scope.thing_Values(workerBuilder: workerBuilder))
+		            return HoleImpl(workerBuilder: workerBuilder, thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken, worker: worker)))
 		        self.init(outer: outer, worker: worker)
 		    }
 		}
@@ -2421,11 +2391,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -2537,37 +2507,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -2665,16 +2629,16 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam, seamB: seamB)
 		    }
 		}
@@ -2800,47 +2764,30 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_7365A983BBBB5AD4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB), seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB), seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_7365A983BBBB5AD4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -2939,11 +2886,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -3055,37 +3002,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -3187,11 +3128,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -3303,37 +3244,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -3442,16 +3377,16 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_9A1F9F8140099694.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam, seamB: seamB)
 		    }
 		}
@@ -3577,47 +3512,30 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_E793831EA321B149.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken?>, _ scope_leafBuilder: SendableInstantiator<OptionalChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB), seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB), seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_E793831EA321B149.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -3717,11 +3635,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -3822,37 +3740,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = ChainToken()
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(chainToken: chainToken, outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -3947,11 +3859,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(chainToken: chainToken, seam: seam)
 		    }
 		}
@@ -4042,31 +3954,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values())
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_53248C61A9C81828.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_53248C61A9C81828.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values()))
 		        self.init(outer: outer)
 		    }
 		}
@@ -4157,11 +4065,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -4258,31 +4166,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(chainToken: chainToken, outer: outer)
 		    }
 		}
@@ -4508,23 +4412,18 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            Token()
 		        }
 		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(token: token))
-		        @inline(never) func __safeDI_inner() -> Inner {
-		            _ = Inner.__safeDI_Inner_1C6CAEF050EFFE7D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: LazilyInstantiated<Token>, _ scope_leafBuilder: Instantiator<Leaf>, __safeDI_inner_serviceBuilder: SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>) -> any Service {
-		                @inline(never) func __safeDI_service() -> ServiceImpl {
-		                    let gadget: any Gadget = __safeDI_inner_serviceBuilder.gadget(SafeDIScope_Gadget.ServiceImpl_Scope.gadget_Values())
-		                    return ServiceImpl(gadget: gadget)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-		                .init(service: { scope_token, scope_leafBuilder in __safeDI_serviceBuilder_Inner_service(scope_token, scope_leafBuilder, __safeDI_inner_serviceBuilder: up.service(scope_token, scope_leafBuilder)) })
-		            }
-		            return Inner(__safeDI_token: token.instance, __safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder))
+		        @inline(never) func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(up: up.service(values_token, values_leafBuilder)) })
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        @inline(never) func __safeDI_service(up: SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>) -> ServiceImpl {
+		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.ServiceImpl_Scope.gadget_Values())
+		            return ServiceImpl(gadget: gadget)
+		        }
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+		            _ = Inner.__safeDI_Inner_1C6CAEF050EFFE7D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner(__safeDI_token: token.instance, __safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+		        }
+		        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(token: token)))
 		        self.init(token: token, inner: inner)
 		    }
 		}
@@ -4587,34 +4486,30 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_gizmoBuilder: SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo>) {
-		        let __safeDI_gizmoBuilder_outer_gadgetBuilder = __safeDI_gizmoBuilder.outer_gadgetBuilder(SafeDIScope_Gizmo.outer_gadgetBuilder_Values())
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_AB7BF670525486D7.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope_gadget(_ scope: Outer.SafeDIScope_Gadget.ServiceImpl_Scope.gadget_Values, __safeDI_outer_gadgetBuilder: SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>) -> any Gadget {
-		                @inline(never) func __safeDI_gadget() -> GadgetImpl {
-		                    let __safeDI_gizmoBuilder_workerBuilder = __safeDI_outer_gadgetBuilder.workerBuilder(SafeDIScope_Gizmo.GadgetImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let gizmo: any Gizmo = __safeDI_gizmoBuilder_workerBuilder.gizmo(SafeDIScope_Gizmo.Worker_Scope.gizmo_Values())
-		                        return Worker(gizmo: gizmo)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return GadgetImpl(workerBuilder: workerBuilder)
-		                }
-		                let gadget: any Gadget = __safeDI_gadget()
-		                return gadget
-		            }
-		            @inline(never) func __safeDI_gadgetBuilder_Outer(up: Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
-		                .init(inner_serviceBuilder: { values in __safeDI_gadgetBuilder_Outer_Inner(up: up.inner_serviceBuilder(values)) })
-		            }
-		            @inline(never) func __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(up: Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
-		                .init(gadget: { scope in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope_gadget(scope, __safeDI_outer_gadgetBuilder: up.gadget(scope)) })
-		            }
-		            @inline(never) func __safeDI_gadgetBuilder_Outer_Inner(up: Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>>) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
-		                .init(service: { values_token, values_leafBuilder in __safeDI_gadgetBuilder_Outer_ServiceImpl_Scope(up: up.service(values_token, values_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder_Outer(up: __safeDI_gizmoBuilder_outer_gadgetBuilder))
+		        @inline(never) func __safeDI_gadgetBuilder(up: Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>) -> Outer.SafeDIScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(inner_serviceBuilder: { values in __safeDI_inner_serviceBuilder(up: up.inner_serviceBuilder(values)) })
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_inner_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>>) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(up: up.service(values_token, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_service(up: Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>) -> Outer.SafeDIScope_Gadget.ServiceImpl_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { values in __safeDI_gadget(up: up.gadget(values)) })
+		        }
+		        @inline(never) func __safeDI_gadget(up: SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>) -> GadgetImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_Gizmo.GadgetImpl_Scope.workerBuilder_Values()))
+		            }
+		            return GadgetImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_Gizmo.Worker_Scope.__safeDI_Builder<any Gizmo>) -> Worker {
+		            let gizmo: any Gizmo = up.gizmo(SafeDIScope_Gizmo.Worker_Scope.gizmo_Values())
+		            return Worker(gizmo: gizmo)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.SafeDIScope_Gadget.__safeDI_Builder<SafeDIScope_Gizmo.GadgetImpl_Scope.__safeDI_Builder<any Gizmo>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_AB7BF670525486D7.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_gadgetBuilder: __safeDI_gadgetBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_gizmoBuilder.outer_gadgetBuilder(SafeDIScope_Gizmo.outer_gadgetBuilder_Values()))
 		        self.init(outer: outer)
 		    }
 		}
@@ -4723,11 +4618,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
 		        self.init(seamB: seamB)
 		    }
 		}
@@ -4866,37 +4761,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -4994,11 +4883,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
 		        self.init(seamB: seamB)
 		    }
 		}
@@ -5124,31 +5013,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -5249,16 +5134,16 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam, seamB: seamB)
 		    }
 		}
@@ -5384,47 +5269,30 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_7365A983BBBB5AD4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB), seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB), seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_7365A983BBBB5AD4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -5808,11 +5676,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken chainToken: SendableLazilyInstantiated<ChainToken>, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_0BAB56EB9D28D684.self
-		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -5904,31 +5772,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken chainToken: SendableLazilyInstantiated<ChainToken>, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_90BD2058B8CAEAD1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_90BD2058B8CAEAD1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -6027,11 +5891,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -6130,31 +5994,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -6252,11 +6112,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -6355,31 +6215,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -6478,11 +6334,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -6581,31 +6437,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -6704,11 +6556,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
 		        self.init(seamB: seamB)
 		    }
 		}
@@ -6847,37 +6699,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -6980,11 +6826,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
 		        self.init(seamB: seamB)
 		    }
 		}
@@ -7123,37 +6969,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -7256,11 +7096,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
 		        self.init(seamB: seamB)
 		    }
 		}
@@ -7399,37 +7239,31 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping @Sendable () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB))
 		        }
-		        let outer: Outer = __safeDI_outer()
-		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
-		        @inline(never) func __safeDI_midWorkerBuilder() -> Worker {
-		            let thing: any ThingService = __safeDI_thingServiceBuilder_midWorkerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
 		            return Worker(thing: thing)
 		        }
-		        let midWorkerBuilder = Instantiator<Worker>(__safeDI_midWorkerBuilder)
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_4187E5F0C9246CBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
+		        let __safeDI_thingServiceBuilder_midWorkerBuilder = __safeDI_thingServiceBuilder.midWorkerBuilder(SafeDIScope_ThingService.midWorkerBuilder_Values(chainToken: chainToken, outer: outer))
+		        let midWorkerBuilder = Instantiator<Worker> {
+		            __safeDI_workerBuilder(up: __safeDI_thingServiceBuilder_midWorkerBuilder)
+		        }
 		        self.init(outer: outer, midWorkerBuilder: midWorkerBuilder)
 		    }
 		}
@@ -7678,11 +7512,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -7781,31 +7615,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -7906,11 +7736,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken chainToken: SendableLazilyInstantiated<ChainToken>, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_0BAB56EB9D28D684.self
-		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -8002,31 +7832,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken chainToken: SendableLazilyInstantiated<ChainToken>, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_90BD2058B8CAEAD1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_90BD2058B8CAEAD1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -8131,11 +7957,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -8234,31 +8060,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -8357,11 +8179,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -8460,31 +8282,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_A067902DBD68714F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(outer: outer)
 		    }
 		}
@@ -8688,11 +8506,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_0BAB56EB9D28D684.self
-		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(chainToken: chainToken, seam: seam)
 		    }
 		}
@@ -8782,31 +8600,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values())
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_B4A357794696BFBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_B4A357794696BFBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values()))
 		        self.init(outer: outer)
 		    }
 		}
@@ -8918,11 +8732,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_0BAB56EB9D28D684.self
-		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(chainToken: chainToken, seam: seam)
 		    }
 		}
@@ -9012,31 +8826,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values())
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_B4A357794696BFBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_B4A357794696BFBB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values()))
 		        self.init(outer: outer)
 		    }
 		}
@@ -9129,11 +8939,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_chainToken chainToken: SendableLazilyInstantiated<ChainToken>, __safeDI_holeServiceBuilder: __safeDI_HoleServiceCarrier<any HoleService>) {
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_0BAB56EB9D28D684.self
-		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(seam: seam)
 		    }
 		}
@@ -9229,31 +9039,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_90BD2058B8CAEAD1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_90BD2058B8CAEAD1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken)))
 		        self.init(chainToken: chainToken, outer: outer)
 		    }
 		}
@@ -9351,11 +9157,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seam() -> Seam {
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<any HoleService>) -> Seam {
 		            _ = Seam.__safeDI_Seam_2B83287106725A9C.self
-		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seam)
+		            return Seam(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seam: Seam = __safeDI_seam()
+		        let seam: Seam = __safeDI_seam(up: __safeDI_holeServiceBuilder.seam)
 		        self.init(chainToken: chainToken, seam: seam)
 		    }
 		}
@@ -9457,31 +9263,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    public convenience init(__safeDI_chainToken: @autoclosure @escaping () -> ChainToken, __safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
 		        let chainToken = LazilyInstantiated<ChainToken>(__safeDI_chainToken)
 		        let directLeaf = ChainLeaf(chainToken: chainToken.instance)
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken, directLeaf: directLeaf))
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_53248C61A9C81828.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_leafBuilder: Instantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seam: __safeDI_holeServiceBuilder_Seam(up: up.seam))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_seam(up: up.seam))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seam(up: Seam.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_53248C61A9C81828.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values(chainToken: chainToken, directLeaf: directLeaf)))
 		        self.init(directLeaf: directLeaf, outer: outer)
 		    }
 		}
@@ -9583,11 +9385,11 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		            ChainToken()
 		        }
 		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
-		        @inline(never) func __safeDI_seamB() -> SeamB {
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<any HoleService>) -> SeamB {
 		            _ = SeamB.__safeDI_SeamB_B13BAE05825DA58C.self
-		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder.seamB)
+		            return SeamB(__safeDI_chainToken: chainToken.instance, __safeDI_holeServiceBuilder: up)
 		        }
-		        let seamB: SeamB = __safeDI_seamB()
+		        let seamB: SeamB = __safeDI_seamB(up: __safeDI_holeServiceBuilder.seamB)
 		        self.init(chainToken: chainToken, seamB: seamB)
 		    }
 		}
@@ -9705,31 +9507,27 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_thingServiceBuilder: SafeDIScope_ThingService.__safeDI_Builder<any ThingService>) {
-		        let __safeDI_thingServiceBuilder_outer_holeServiceBuilder = __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values())
-		        @inline(never) func __safeDI_outer() -> Outer {
-		            _ = Outer.__safeDI_Outer_C9BFA592347CE8A4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB_holeService(_ scope_chainToken: SendableLazilyInstantiated<ChainToken>, _ scope_leafBuilder: SendableInstantiator<ChainLeaf>, __safeDI_outer_holeServiceBuilder: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> any HoleService {
-		                @inline(never) func __safeDI_holeService() -> HoleImpl {
-		                    let __safeDI_thingServiceBuilder_workerBuilder = __safeDI_outer_holeServiceBuilder.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values())
-		                    @inline(never) func __safeDI_workerBuilder() -> Worker {
-		                        let thing: any ThingService = __safeDI_thingServiceBuilder_workerBuilder.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
-		                        return Worker(thing: thing)
-		                    }
-		                    let workerBuilder = Instantiator<Worker>(__safeDI_workerBuilder)
-		                    return HoleImpl(workerBuilder: workerBuilder)
-		                }
-		                let holeService: any HoleService = __safeDI_holeService()
-		                return holeService
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_Outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(seamB: __safeDI_holeServiceBuilder_SeamB(up: up.seamB))
-		            }
-		            @inline(never) func __safeDI_holeServiceBuilder_SeamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
-		                .init(holeService: { scope_chainToken, scope_leafBuilder in __safeDI_holeServiceBuilder_SeamB_holeService(scope_chainToken, scope_leafBuilder, __safeDI_outer_holeServiceBuilder: up.holeService(scope_chainToken, scope_leafBuilder)) })
-		            }
-		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer(up: __safeDI_thingServiceBuilder_outer_holeServiceBuilder))
+		        @inline(never) func __safeDI_holeServiceBuilder(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seamB: __safeDI_seamB(up: up.seamB))
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        @inline(never) func __safeDI_seamB(up: SeamB.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> SeamB.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_holeService(up: up.holeService(values_chainToken, values_leafBuilder)) })
+		        }
+		        @inline(never) func __safeDI_holeService(up: SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>) -> HoleImpl {
+		            let workerBuilder = Instantiator<Worker> {
+		                __safeDI_workerBuilder(up: up.workerBuilder(SafeDIScope_ThingService.HoleImpl_Scope.workerBuilder_Values()))
+		            }
+		            return HoleImpl(workerBuilder: workerBuilder)
+		        }
+		        @inline(never) func __safeDI_workerBuilder(up: SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService>) -> Worker {
+		            let thing: any ThingService = up.thing(SafeDIScope_ThingService.Worker_Scope.thing_Values())
+		            return Worker(thing: thing)
+		        }
+		        @inline(never) func __safeDI_outer(up: Outer.__safeDI_HoleServiceCarrier<SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>>) -> Outer {
+		            _ = Outer.__safeDI_Outer_C9BFA592347CE8A4.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder(up: up))
+		        }
+		        let outer: Outer = __safeDI_outer(up: __safeDI_thingServiceBuilder.outer_holeServiceBuilder(SafeDIScope_ThingService.outer_holeServiceBuilder_Values()))
 		        self.init(outer: outer)
 		    }
 		}

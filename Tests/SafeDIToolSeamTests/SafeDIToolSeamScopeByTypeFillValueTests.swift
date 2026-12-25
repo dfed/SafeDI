@@ -541,7 +541,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 		// value, but one fill fills both, and no one parameter takes a `LazilyInstantiated<Session>` and a `Session`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Feature"]!["Home.swift"]):8:5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Home.swift"]):8:5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Settings.swift"]):8:5: note: `Settings` declares `session: Session` here.
 			"""
 		}) {
@@ -573,7 +573,7 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 		// fills the three places, and no one parameter takes all three forms.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["Feature"]!["Home.swift"]):8:5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`), `session: SendableLazilyInstantiated<Session>` (`Profile`), and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Home.swift"]):8:5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`), `session: SendableLazilyInstantiated<Session>` (`Profile`), and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
 			\(fixtures["Feature"]!["Profile.swift"]):8:5: note: `Profile` declares `session: SendableLazilyInstantiated<Session>` here.
 			\(fixtures["Feature"]!["Settings.swift"]):8:5: note: `Settings` declares `session: Session` here.
 			"""
@@ -694,12 +694,12 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			    public init() {
 			        let token = Token()
 			        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) })
+			            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) })
 			        }
 			        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-			            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token> { values_token.instance }) })
+			            .init(model: { values_token in __safeDI_model(token: values_token) })
 			        }
-			        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+			        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 			            .init(userService: { DefaultUserService(token: token.instance) })
 			        }
 			        func __safeDI_office() -> Office {
@@ -1054,21 +1054,18 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token token: Token?) {
-			        @inline(never) func __safeDI_userServiceBuilder_Office_Desk_Scope() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-			            .init(model: { values_token in __safeDI_userServiceBuilder_Office_Model_Scope(token: values_token) })
+			        @inline(never) func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token?> { token }) })
 			        }
-			        @inline(never) func __safeDI_userServiceBuilder_Office_Model_Scope(token: LazilyInstantiated<Token>?) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
-			            .init(userService: {
-			                let userService: any UserService = DefaultUserService(token: token?.instance)
-			                return userService
-			            })
+			        @inline(never) func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
+			            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token?> { values_token.instance }) })
+			        }
+			        @inline(never) func __safeDI_model(token: LazilyInstantiated<Token?>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+			            .init(userService: { DefaultUserService(token: token.instance) })
 			        }
 			        @inline(never) func __safeDI_office() -> Office {
 			            _ = Office.__safeDI_Office_B2DE8228FC9538C0.self // \(Self.moduleInfoComment)
-			            @inline(never) func __safeDI_userServiceBuilder_Office() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-			                .init(desk: __safeDI_userServiceBuilder_Office_Desk_Scope(), model: { values_desk in __safeDI_userServiceBuilder_Office_Model_Scope(token: token.map { value in LazilyInstantiated<Token>({ value }) }) })
-			            }
-			            return Office(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Office())
+			            return Office(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let office: Office = __safeDI_office()
 			        self.init(token: token, office: office)

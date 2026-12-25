@@ -634,14 +634,33 @@ actor ScopeGenerator: Sendable {
 		// Each level's form is computed once per hole type: the builder structs ask for the form of a level once for every case
 		// that holds it.
 		var levelFormsByHoleType = [SeamSignature.HoleType: LevelBuilderForms]()
+		// Each level is filed under its hole type once, so a root enum reads the levels of its own hole type alone.
+		var enumsByHoleType = [SeamSignature.HoleType: [SeamSignature.ScopeEnum]]()
+		for scopeEnum in scopeEnums {
+			enumsByHoleType[scopeEnum.key.holeType, default: []].append(scopeEnum)
+		}
+		GenerationWork.record(scopeEnums.count, by: .declaringLevelsOfHoleTypes)
 		let ownEnums = scopeEnums.filter { $0.key.seamType == ownType }
-		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums, ofSeam: nil)
-		let valuesStructs = carrierValues.declarations(fieldsByLevel: SeamCarrierValues.fieldsByLevel(of: ownEnums), typesDeclaredEscaping: typesDeclaredEscaping, indent: standardIndent)
-		return valuesStructs + scopeEnums.filter { $0.rootTypeName == nil && $0.key.seamType == ownType }.map { scopeEnum in
+		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums)
+		let valuesStructs = carrierValues.declarations(typesDeclaredEscaping: typesDeclaredEscaping, indent: standardIndent)
+		// Each type is judged once: the cases of every root name the same few types, once for each place.
+		var namesUnreadTypeByType = [TypeDescription: Bool]()
+		func namesUnreadType(_ type: TypeDescription, in unreadTypeComment: UnreadTypeComment) -> Bool {
+			if let namesUnreadType = namesUnreadTypeByType[type] {
+				return namesUnreadType
+			} else {
+				let namesUnreadType = unreadTypeComment.namesUnreadType(type)
+				namesUnreadTypeByType[type] = namesUnreadType
+				return namesUnreadType
+			}
+		}
+		return valuesStructs + ownEnums.filter { $0.rootTypeName == nil }.map { scopeEnum in
 			let key = scopeEnum.key
 			// A root enum declares the enums of its family's types other than the seam's own, nested inside it; a case spells the
 			// enum it holds as its kind gives it, a root or a nested enum of either family.
-			let nestedEnums = scopeEnums.filter { $0.key.describedType != nil && $0.key.seamType == key.seamType && $0.key.holeType == key.holeType && $0.key.isSendable == key.isSendable }
+			let enumsOfHoleType = enumsByHoleType[key.holeType] ?? []
+			GenerationWork.record(enumsOfHoleType.count, by: .declaringLevelsOfHoleTypes)
+			let nestedEnums = enumsOfHoleType.filter { $0.key.describedType != nil && $0.key.seamType == ownType && $0.key.isSendable == key.isSendable }
 			var namedTypes = [TypeDescription]()
 			for enumCase in ([scopeEnum] + nestedEnums).flatMap(\.cases) {
 				namedTypes += enumCase.values?.fields.filter { $0.access == .public }.map(\.property.typeDescription) ?? []
@@ -654,10 +673,10 @@ actor ScopeGenerator: Sendable {
 					break
 				}
 			}
-			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: scopeEnums.filter { $0.key.holeType == key.holeType })
+			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsOfHoleType)
 			let declaration = scopeEnumDeclaration(of: scopeEnum, nestedEnums: nestedEnums, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues)
 			levelFormsByHoleType[key.holeType] = levelForms
-			guard let marker = unreadTypeComment?.markerLine(namedBy: namedTypes, indent: standardIndent) else { return declaration }
+			guard let unreadTypeComment, let marker = unreadTypeComment.markerLine(namedBy: namedTypes.filter { namesUnreadType($0, in: unreadTypeComment) }, indent: standardIndent) else { return declaration }
 			return "\(marker)\n\(declaration)"
 		}
 	}
@@ -685,7 +704,10 @@ actor ScopeGenerator: Sendable {
 		let caseIndent = indent + standardIndent
 		var payloadStructs = [String]()
 		for enumCase in scopeEnum.cases {
-			if let values = enumCase.values {
+			if let fields = enumCase.values?.fields, scopeEnum.key.isSendable, let memberValuesTypeName = enumCase.memberValuesTypeName, SeamCarrierValues.takesForwardedValuesInStruct(fields), let run = fields.first.flatMap({ carrierValues.run(ofValuesForwardedTo: $0.declaringType) }) {
+				// One struct holds what a library type is forwarded for the cases of every hole type.
+				payloadStructs.append("\(caseIndent)public typealias \(memberValuesTypeName) = \(run.structType(qualifiedBy: scopeEnum.key.seamType).asSource)")
+			} else if let values = enumCase.values {
 				payloadStructs.append(structDeclaration(named: values.typeName, fields: values.fields, indent: caseIndent, typesDeclaredEscaping: typesDeclaredEscaping, isNonisolated: true))
 			} else if let memberValuesTypeName = enumCase.memberValuesTypeName {
 				// A case that carries no values – every case of a `@Sendable` enum, and a call's case, which holds the called enum
@@ -697,7 +719,7 @@ actor ScopeGenerator: Sendable {
 		// Only the root declares the enums nested in it; a nested enum's cases spell them from the root.
 		if scopeEnum.rootTypeName == nil {
 			for nestedEnum in nestedEnums {
-				body += (body.isEmpty ? "" : "\n\n") + scopeEnumDeclaration(of: nestedEnum, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, indent: caseIndent)
+				body += (body.isEmpty ? "" : "\n\n") + scopeEnumDeclaration(of: nestedEnum, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues, indent: caseIndent)
 			}
 		}
 		// A root of the plain family with no case of its own, a namespace for the enums its `@Sendable` root's cases hold,
@@ -742,7 +764,7 @@ actor ScopeGenerator: Sendable {
 				// A carrier's member takes the values its level binds before the case's property, in field order: a deferred
 				// parameter's as its memo, which a fill reads the instance of where its tree reads the value.
 				let fields = enumCase.values?.fields ?? []
-				let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).map { carrierValues.use(ofLevel: $0, count: fields.count) }
+				let use = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
 				var parameters = use?.structType(qualifiedBy: nil).map { [$0.asSource] } ?? []
 				parameters += fields[(use?.extras ?? 0..<fields.count)].map { field in
 					(field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource
@@ -884,14 +906,13 @@ actor ScopeGenerator: Sendable {
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
 	/// `narrowestTierStatements`, its tree's body laid out, and calls the seam's own initializer, passing `nil` for each of
-	/// `unavailableProperties`. `typesDeclaredEscaping` and `loopLevelsTypesInTree` are those of the seam's tree.
+	/// `unavailableProperties`. `typesDeclaredEscaping` holds those of the seam's tree.
 	static func seamRootCode(
 		of instantiable: Instantiable,
 		seamRoot: SeamRoot,
 		narrowestTierStatements: [GeneratedCode],
 		unavailableProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
-		loopLevelsTypesInTree: [String: String],
 	) throws -> String {
 		let signature = seamRoot.signature
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -903,9 +924,6 @@ actor ScopeGenerator: Sendable {
 		// Every tier takes every builder, after its parameters: a hole is required. Each tier takes a builder under its own
 		// label (`SeamSignature.Builder.narrowerTierLabels`). An initializer people call declares no underscored name, which
 		// would keep it out of the module's symbol graph.
-		func plainBuilderParameters(inTierAt tier: AccessLevel) -> [String] {
-			signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \($0.readableParameterType.asSource)" }
-		}
 		func generatedOnlyBuilderParameters(inTierAt tier: AccessLevel) -> [String] {
 			signature.builders.map { builder in
 				let label = builder.generatedOnlyArgumentLabel(inTierAt: tier)
@@ -914,9 +932,6 @@ actor ScopeGenerator: Sendable {
 		}
 		// No parameter has a default: every call writes every argument, so a hand-written call fails to compile when the
 		// tree comes to take another parameter, rather than passing `nil` for it.
-		func plainParameterList(of parameters: [SeamSignature.Parameter], inTierAt tier: AccessLevel) -> String {
-			(parameters.map { $0.plainSpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + plainBuilderParameters(inTierAt: tier)).joined(separator: ", ")
-		}
 		func generatedOnlyParameterList(of parameters: [SeamSignature.Parameter], inTierAt tier: AccessLevel) -> String {
 			(parameters.map { $0.generatedOnlySpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) } + generatedOnlyBuilderParameters(inTierAt: tier)).joined(separator: ", ")
 		}
@@ -932,6 +947,10 @@ actor ScopeGenerator: Sendable {
 			return "\(bodyIndent)let \(parameter.property.label) = \(wrapperType.asSource)(\(parameter.internalName))"
 		}
 		let tierParameters = signature.tiers.map(signature.parameters(ofTierAt:))
+		// The places the tree gives `nil` because no initializer as visible as the type can take a builder for them.
+		let placesLeftNilDocumentation = seamRoot.placesLeftNil.map { place in
+			"\(Self.standardIndent)/// `\(place.property.label)` of `\(place.ownerType.asSource)` is `nil`: a `\(signature.tiers[0].spelledOnGeneratedDeclaration)` initializer can’t take a builder for it.\(place.accessCause.map { " " + SeamAccessExplanation.causeSentence($0, receivers: []) } ?? "")\n"
+		}.joined()
 		var initializers = [String]()
 		for (index, tier) in signature.tiers.enumerated() {
 			let parameters = tierParameters[index]
@@ -1001,27 +1020,64 @@ actor ScopeGenerator: Sendable {
 			\(body)
 			\(Self.standardIndent)}
 			"""
-			if seamRoot.generatesPlainInitializers, !takesNoArgument {
-				// The plain initializer forwards its values, so the closures the other one holds capture its own parameters
-				// and never what its caller wrote.
-				// A builder that takes nothing is handed to the generated-only initializer as the levels of its builder, every member
-				// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
-				var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums)
-				var bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
-				let forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
-					+ signature.builders.map { builder in
-						"\(builder.generatedOnlyArgumentLabel(inTierAt: tier)): \(levelsWithoutScope.call(ofLevel: builder.enumKey, handing: builder.label(inTierAt: tier)))"
+			/// An initializer for people that takes `builderLabels`, each under its builder's key, and gives `nil` for the
+			/// signature's other builders. It hands its values to the tier's other initializer for people, or, `toGeneratedOnly`, to
+			/// the one only generated code calls.
+			func plainInitializer(documentation: String, builderLabels: [SeamSignature.ScopeEnum.Key: String], toGeneratedOnly: Bool) -> String {
+				let plainParameters = parameters.map { $0.plainSpelling(amongTypesDeclaredEscaping: typesDeclaredEscaping) }
+					+ signature.builders.compactMap { builder in
+						builderLabels[builder.enumKey].map { "\($0.spelledAsArgumentLabel): \(builder.readableParameterType.asSource)" }
 					}
+				var bodyLines = [String]()
+				let forwardedArguments: [String]
+				if toGeneratedOnly {
+					// The plain initializer forwards its values, so the closures the other one holds capture its own parameters
+					// and never what its caller wrote.
+					// A builder that takes nothing is handed to the generated-only initializer as the levels of its builder, every member
+					// of which calls it, built by functions the initializer declares (`LevelsWithoutScope`).
+					var levelsWithoutScope = LevelsWithoutScope(scopeEnums: signature.scopeEnums)
+					bodyLines = levelsWithoutScope.functionDeclarations(reachedFrom: signature.builders.map(\.enumKey), indent: bodyIndent)
+					forwardedArguments = parameters.map { "\($0.generatedOnlyArgumentLabel): \($0.property.label)" }
+						+ signature.builders.map { builder in
+							"\(builder.generatedOnlyArgumentLabel(inTierAt: tier)): \(levelsWithoutScope.call(ofLevel: builder.enumKey, handing: builderLabels[builder.enumKey] ?? ReservedName.nilBuilderSource))"
+						}
+				} else {
+					forwardedArguments = parameters.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.label)" }
+						+ signature.builders.map { "\($0.label(inTierAt: tier).spelledAsArgumentLabel): \(builderLabels[$0.enumKey] ?? ReservedName.nilBuilderSource)" }
+				}
 				bodyLines.append("\(bodyIndent)self.init(\(forwardedArguments.joined(separator: ", ")))")
-				initializers.append("""
-				\(marker ?? "")\(plainDocumentation)
-				\(declarationPrefix)(\(plainParameterList(of: parameters, inTierAt: tier))) {
+				return """
+				\(documentation)
+				\(declarationPrefix)(\(plainParameters.joined(separator: ", "))) {
 				\(bodyLines.joined(separator: "\n"))
 				\(Self.standardIndent)}
-				""")
+				"""
+			}
+			if seamRoot.generatesPlainInitializers, !takesNoArgument {
+				let builderLabels = Dictionary(signature.builders.map { ($0.enumKey, $0.label(inTierAt: tier)) }, uniquingKeysWith: { first, _ in first })
+				initializers.append((marker ?? "") + placesLeftNilDocumentation + plainInitializer(documentation: plainDocumentation, builderLabels: builderLabels, toGeneratedOnly: true))
 				initializers.append(generatedOnlyInitializer)
 			} else {
-				initializers.append((marker ?? "") + generatedOnlyInitializer)
+				initializers.append((marker ?? "") + placesLeftNilDocumentation + generatedOnlyInitializer)
+			}
+			// The initializer that SafeDI 2.4.6 gave this tier for code people write, beside the one that also takes what the levels
+			// of library types that fill places lead to: with the setting off, only where it took no argument, since the other
+			// one was generated code's alone.
+			if let buildersBesideFulfillersLevels = seamRoot.buildersBesideFulfillersLevels,
+			   seamRoot.generatesPlainInitializers || parameters.isEmpty && buildersBesideFulfillersLevels.isEmpty
+			{
+				let labelsLeftNil = signature.builders.filter(\.leadsOnlyThroughFulfillersLevels).map { "`\($0.label(inTierAt: tier))`" }
+				let howToGiveThem = seamRoot.generatesPlainInitializers
+					? "call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
+					: "set `\(SafeDIConfigurationVisitor.generatePlainDependencyTreeInitializersArgumentLabel): true` in this module’s `#\(SafeDIConfigurationVisitor.macroName)`, and call the initializer that takes \(labelsLeftNil.count == 1 ? "it" : "them")"
+				initializers.append(plainInitializer(
+					documentation: """
+					\(Self.standardIndent)/// For code you write that gives no \(labelsLeftNil.joined(separator: " or ")): every place that \(labelsLeftNil.count == 1 ? "it builds" : "they build") is `nil`.
+					\(Self.standardIndent)/// To give \(labelsLeftNil.count == 1 ? "it" : "them"), \(howToGiveThem).
+					""",
+					builderLabels: Dictionary(buildersBesideFulfillersLevels.map { ($0.key, $0.labelByTier[tier, default: ""]) }, uniquingKeysWith: { first, _ in first }),
+					toGeneratedOnly: !seamRoot.generatesPlainInitializers,
+				))
 			}
 		}
 		// The scope types of the seam's builders before the initializers that build them. A case's forwarded value is as
@@ -1035,14 +1091,9 @@ actor ScopeGenerator: Sendable {
 			namesForwardedTypes: signature.tiers.first == .public,
 			declaresLevelsWithoutScope: false,
 		)
-		// The class each of the tree's boxes is, after the initializers, in the order of their names (`boxedLoops`).
-		var members = scopeTypes + initializers
-		for (_, declaration) in loopLevelsTypesInTree.sorted(by: { $0.key < $1.key }) {
-			members.append(declaration)
-		}
 		return """
 		extension \(typeName) {
-		\(members.joined(separator: "\n\n"))
+		\((scopeTypes + initializers).joined(separator: "\n\n"))
 		}
 
 		\(Self.guardEnumDeclaration(extending: typeName, named: signature.guardTypeName))

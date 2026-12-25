@@ -24,9 +24,11 @@
 // around it and what the calls inside those fills hide from them, and the scopes on the path a cycle closes on.
 
 extension SeamSiteWalk {
-	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
+	/// - Parameter givenWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
+	/// - Parameter fulfillersHaveLevels: Whether a library that fills a place and is filled itself has a level of its own.
+	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, fulfillersHaveLevels: Bool) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
-		var walk = SeamSiteWalk(view: view)
+		var walk = givenWalk
 		struct MetCall {
 			let call: DeclarationID
 			let route: [SeamSiteWalkStep]
@@ -46,7 +48,7 @@ extension SeamSiteWalk {
 				calls.append(MetCall(call: call, route: walk.route))
 			case let .reenteringCall(call, reusedFill):
 				reentries.append(MetReentry(call: call, reusedFill: reusedFill, reenteredHole: walk.reenteredHole, route: walk.route))
-			case .place, .enter, .leave:
+			case .place, .enter, .leave, .visitedBefore:
 				break
 			}
 		}
@@ -60,20 +62,13 @@ extension SeamSiteWalk {
 		func instantiable(of variant: VariantID) -> Instantiable {
 			world.graph.nodes[Int(world.declaration(of: variant))].scope.instantiable
 		}
-		/// What the levels `route`'s steps leave declare, root first, as `declarationsBound(by:…)` gives them, each with
-		/// reason `.other`; the seam root's parameters left out. `nil` where a level was not assembled.
-		// By variant, the index of each of its type's dependencies in declaration order, which `declarationsBound(by:…)` lists
-		// them in, while a level lists them in the order its type builds them. One entry per variant a route leaves.
-		var dependencyIndexByVariant = [VariantID: [Property: Int]]()
+		/// `declarations`, a level's, in the order `declarationsBound(by:…)` lists those of the type of `variant`.
 		func inDeclarationOrder(_ declarations: [SeamSignature.Places.Declaration], of variant: VariantID) -> [SeamSignature.Places.Declaration] {
-			let dependencyIndex = dependencyIndexByVariant[variant] ?? {
-				var dependencyIndex = [Property: Int]()
-				for (index, dependency) in instantiable(of: variant).dependencies.enumerated() where dependencyIndex[dependency.property] == nil {
-					dependencyIndex[dependency.property] = index
-				}
-				return dependencyIndex
-			}()
-			dependencyIndexByVariant[variant] = dependencyIndex
+			// It lists a type's dependencies in declaration order, a level in the order its type builds them.
+			var dependencyIndex = [Property: Int]()
+			for (index, dependency) in instantiable(of: variant).dependencies.enumerated() where dependencyIndex[dependency.property] == nil {
+				dependencyIndex[dependency.property] = index
+			}
 			// The parameters of the builder function a lazy cycle closes on follow the type's own declarations, in their order.
 			return declarations.enumerated().sorted { first, second in
 				let firstKey = (first.element.isCycleParameter ? 1 : 0, first.element.isCycleParameter ? 0 : dependencyIndex[first.element.field.property, default: Int.max], first.offset)
@@ -81,6 +76,43 @@ extension SeamSiteWalk {
 				return firstKey < secondKey
 			}.map(\.element)
 		}
+		// By list of declarations, what the last level with it declares: each call beneath one type leaves it by a level of its
+		// own with the type's one list.
+		var declaredByList = [Int: (variant: VariantID?, isRoot: Bool, declarations: [SeamSignature.Hole.UncarriedDeclaration])]()
+		func declarations(boundByLevel level: Int, of variant: VariantID?, isRoot: Bool) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			let list = places.places.levels[level].declarationList
+			if let declared = declaredByList[list], declared.variant == variant, declared.isRoot == isRoot {
+				return declared.declarations
+			} else {
+				let levelDeclarations = places.places.declarationLists[list]
+				let ordered = variant.map { inDeclarationOrder(levelDeclarations, of: $0) } ?? levelDeclarations
+				// A public mock's root binds what its mocked type receives from its caller's argument, and a type beneath it
+				// binds a receive again (`receivesBoundAgainDeclarations(atVariant:)`): neither is a declaration of the type's
+				// own, which is all `declarationsBound(by:…)` lists.
+				let levelType = variant.map(instantiable(of:))
+				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
+				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
+					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
+						&& declaration.field.declaringType == levelType?.concreteInstantiable
+						&& receivedProperties.contains(declaration.field.property)
+				}
+				var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+				for declaration in ordered where !(isRoot && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
+					declarations.append(SeamSignature.Hole.UncarriedDeclaration(
+						property: declaration.field.property,
+						declaringType: declaration.field.declaringType,
+						declarationLocation: declaration.field.declarationLocation,
+						parameterTakingType: declaration.field.parameterTakingType,
+						builtAfter: nil,
+						reason: .other,
+					))
+				}
+				declaredByList[list] = (variant, isRoot, declarations)
+				return declarations
+			}
+		}
+		/// What the levels `route`'s steps leave declare, root first, as `declarationsBound(by:…)` gives them, each with
+		/// reason `.other`; the seam root's parameters left out. `nil` where a level was not assembled.
 		func declarations(boundAlong route: ArraySlice<SeamSiteWalkStep>, startsAtRoot: Bool) -> [SeamSignature.Hole.UncarriedDeclaration]? {
 			guard let levels = places.levels(of: Array(route)) else { return nil }
 			// The variant of each level that is a type's own: a `.property` step's, and the first of a `.fill` step's two,
@@ -99,32 +131,11 @@ extension SeamSiteWalk {
 					break
 				}
 			}
-			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+			var onRoute = [SeamSignature.Hole.UncarriedDeclaration]()
 			for (position, level) in levels.enumerated() {
-				let levelDeclarations = places.places.declarationsBeforeAnyNextProperty(ofLevel: level)
-				let ordered = variantByLevelPosition[position].map { inDeclarationOrder(levelDeclarations, of: $0) } ?? levelDeclarations
-				// A public mock's root binds what its mocked type receives from its caller's argument, and a type beneath it
-				// binds a receive again (`receivesBoundAgainDeclarations(atVariant:)`): neither is a declaration of the type's
-				// own, which is all `declarationsBound(by:…)` lists.
-				let levelType = variantByLevelPosition[position].map(instantiable(of:))
-				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
-				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
-					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
-						&& declaration.field.declaringType == levelType?.concreteInstantiable
-						&& receivedProperties.contains(declaration.field.property)
-				}
-				for declaration in ordered where !(startsAtRoot && position == 0 && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
-					declarations.append(SeamSignature.Hole.UncarriedDeclaration(
-						property: declaration.field.property,
-						declaringType: declaration.field.declaringType,
-						declarationLocation: declaration.field.declarationLocation,
-						parameterTakingType: declaration.field.parameterTakingType,
-						builtAfter: nil,
-						reason: .other,
-					))
-				}
+				onRoute += declarations(boundByLevel: level, of: variantByLevelPosition[position], isRoot: startsAtRoot && position == 0)
 			}
-			return declarations
+			return onRoute
 		}
 
 		/// What the types `route`'s steps leave declare themselves, root first, as `declarationsBound(by:…)` gives them, each
@@ -305,7 +316,7 @@ extension SeamSiteWalk {
 				switch step.kind {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenByFill[fill] ?? DependencyTreeGenerator.FillReentryHidings(), fillHole: filledHole, declaredLabels: declaredBeneath))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenByFill[fill] ?? DependencyTreeGenerator.FillReentryHidings(), fillHole: filledHole, declaredLabels: declaredBeneath, fill: fill))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 					}
@@ -341,6 +352,39 @@ extension SeamSiteWalk {
 				))
 			}
 
+			// What a library that fills a place on the path, and is filled itself, is forwarded: the case of its level that leads
+			// on (`SeamDeclarationGraph.FulfillingCall`) carries it, unless a `@Sendable` function follows. Of each label only the
+			// nearest declaration on the path, which the type built inline reads.
+			var handedOn = [DependencyTreeGenerator.CallPassingUpPlaces.HandedOn]()
+			if fulfillersHaveLevels {
+				var forwarded = [DependencyTreeGenerator.CallPassingUpPlaces.HandedOn]()
+				var stepAfter: SeamSiteWalkStep?
+				for step in met.route.reversed() {
+					if step.kind == .filled, case .fill = stepAfter?.kind {
+						let library = instantiable(of: step.callee)
+						for dependency in library.dependencies where dependency.source == .forwarded {
+							forwarded.append(DependencyTreeGenerator.CallPassingUpPlaces.HandedOn(dependency: dependency, library: library))
+						}
+					}
+					guard !step.opensSendableFunction else { break }
+					stepAfter = step
+				}
+				if !forwarded.isEmpty {
+					let nearestByLabel = Dictionary(pathDeclarations.map { ($0.property.label, $0) }, uniquingKeysWith: { _, nearer in nearer })
+					var labelsHandedOn = Set<String>()
+					for value in forwarded {
+						let property = value.dependency.property
+						guard let nearest = nearestByLabel[property.label],
+						      nearest.property == property,
+						      nearest.declaringType == value.library.concreteInstantiable,
+						      labelsHandedOn.insert(property.label).inserted
+						else { continue }
+						handedOn.append(value)
+					}
+					GenerationWork.record(pathDeclarations.count + forwarded.count, by: .presentingPassedUpPlaces)
+				}
+			}
+
 			passingUp.append(DependencyTreeGenerator.CallPassingUpPlaces(
 				innerSeamType: node.scope.instantiable.concreteInstantiable,
 				isPublicMockCall: node.scope.publicMockCall != nil,
@@ -352,6 +396,7 @@ extension SeamSiteWalk {
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
 				fillContexts: fillContexts,
 				closedOnScopes: closedOnScopes,
+				handedOn: handedOn,
 			))
 		}
 		return passingUp

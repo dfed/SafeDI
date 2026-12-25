@@ -18,21 +18,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import SafeDICore
-import Testing
+import Foundation
+@testable import SafeDIToolTestSupport
 
-/// The oracle of a seam's own root answered after its build: the world each layout builds with the seam's parameters
-/// must equal, column for column, the world built with none and answered with them
-/// (`SeamRootAnswersObservation.comparesAnsweredWorld`).
-enum SeamRootAnswersChecks {
-	/// An observer that records an issue for each seam whose answered world differs, then hands the comparison to
-	/// `enclosingObserver`.
-	static func recordingDifferences(handingOn enclosingObserver: TaskLocalFunction<@Sendable (SeamRootAnswersComparison) -> Void>?) -> TaskLocalFunction<@Sendable (SeamRootAnswersComparison) -> Void> {
-		TaskLocalFunction { comparison in
-			if !comparison.differences.isEmpty {
-				Issue.record(Comment(rawValue: "The own root of \(comparison.seamType), answered after its build, differs from the world built with its parameters: \(comparison.differences.joined(separator: "; "))"))
-			}
-			enclosingObserver?(comparison)
+extension GraphFuzzerTemplateOracle.Outcome {
+	/// The outcome with the diagnostic group that ends a warning’s message dropped, for a comparison with a known issue: Swift
+	/// 6.2 spells one group `[#no-usage]` and Swift 6.4 spells it `[#NoUsage]`.
+	var withoutDiagnosticGroup: Self {
+		guard case let .generatedCodeDrawsWarning(causeLine) = self, let group = causeLine.range(of: " [#", options: .backwards) else {
+			return self
 		}
+		return .generatedCodeDrawsWarning(causeLine: String(causeLine[..<group.lowerBound]))
 	}
 }

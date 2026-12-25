@@ -86,7 +86,7 @@ struct FillInnerScopes: Sendable {
 
 	/// The inner scope levels of `call`, a call of another module's public mock in a mock root's world. The struct of each
 	/// level of the mock root's own enums a fill inside the call reads is handed down as a seam's tree hands it
-	/// (`of(call:in:seamTree:)`), where the mock root is a public mock whose tree holds places (`mockRootHoles`); any other
+	/// (`of(call:in:)`), where the mock root is a public mock whose tree holds places (`mockRootHoles`); any other
 	/// mock root has no levels, so the call's fills take none, as for a root's seam call.
 	/// - Parameter mockRootHoles: The holes of the mock root, a public mock, by path, made from the builders its tree is
 	///   built with (`ScopeGenerator.mockBuilders`); `nil` where it has none.
@@ -110,13 +110,11 @@ struct FillInnerScopes: Sendable {
 
 	/// The inner scope levels of `call`, a node of `world` whose construction fills a builder of the seam it calls.
 	/// - Parameters:
-	///   - seamTree: What `world`'s root, where it is a seam, is handed: its signature, whose holes the fills' places are;
-	///     `nil` for a root that is no seam.
 	///   - enclosing: What the calls whose fills hold the call declare: a fill of a place one of them fills is theirs, which
 	///     the call passes by name, so the call makes no levels of it.
 	/// - Throws: `NodeRecordRefusal.fill` where the call re-enters the levels of an enclosing call no fill on its first route
 	///   holds it beneath, or is of a public mock.
-	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls) throws(NodeRecordRefusal) -> FillInnerScopes {
+	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, enclosing: EnclosingFilledCalls) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
 		// `enclosing` holds. A call on a cycle is laid out where each route builds it, where a fill closing its cycle calls it
@@ -124,13 +122,7 @@ struct FillInnerScopes: Sendable {
 		// every route is `FilledCallRoutes`'s question, asked of the call that declares it. A call of a public mock, whose caller
 		// declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
 		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty || world.isOnCycle(call) else { throw .fill }
-		guard let seamTree, !seamTree.signature.holes.isEmpty else {
-			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
-		}
-		// A call inside a fill of a seam's own tree reads its levels at its site path through the fill
-		// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), where a call that re-enters an enclosing call's level function
-		// takes the struct its own case's member returns (`SeamHoles.carriedStruct(at:innerKey:carrying:)`).
-		return Self.levels(of: scope, callPath: Self.shortestPath(to: call, in: world), seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
+		return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 	}
 
 	/// The levels of the call `scope`, made where the tree of its world's root holds no hole: each fill takes no struct of
@@ -348,7 +340,7 @@ struct FillDispatchers: Sendable {
 	/// - Parameters:
 	///   - fillParameters: What each fill of the call takes after its case's values, by the fill's key
 	///     (`ScopeGenerator.fillKey(of:)`), in the order of the call's hole arguments.
-	///   - innerScopes: `FillInnerScopes.of(call:in:seamTree:)` of the call.
+	///   - innerScopes: `FillInnerScopes.of(call:in:)` of the call.
 	///   - names: The call's names (`FillNames`), which its dispatchers and their cases' targets are named by; placeholders
 	///     where `nil`, which no record's identity reads.
 	///   - enclosing: What the calls whose fills hold the call declare (`EnclosingFilledCalls`): a level an enclosing call

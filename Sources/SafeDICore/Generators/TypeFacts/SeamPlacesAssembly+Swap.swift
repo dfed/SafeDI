@@ -104,7 +104,7 @@ extension SeamPlacesDrafts {
 			let list: Int
 			let declaration: Int
 		}
-		var placesByListed = [ListedDeclaration: UnionOfDistinct<Int>]()
+		var placesByListed = TableByKey<ListedDeclaration, UnionOfDistinct<Int>>()
 		// Each declaration's edges by the property they build, indexed once per declaration: a search of the edges for each
 		// listed declaration of each level is levels times lists times edges, cubic in a seam's holes.
 		var edgesByDeclaration = [DeclarationID: SeamPlacesEdgesByProperty]()
@@ -119,7 +119,7 @@ extension SeamPlacesDrafts {
 			}
 			let familyFlags = [(SeamPlacesFamilies.plain, false), (.sendable, true)].filter { families[Int(draft.variant)].contains($0.0) }.map(\.1)
 			// A public mock's root lists what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
-			let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == world.rootVariant(0)
+			let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == tree.rootVariant
 			for (index, listed) in assembly.declarationLists[level.declarationList].enumerated() where listed.buildability != nil {
 				guard let edge = edges.firstEdge(building: listed.field.property, orItsUnwrappedForm: bindsAtPublicMockRoot) else { continue }
 				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge))
@@ -127,8 +127,10 @@ extension SeamPlacesDrafts {
 				placesByListed[ListedDeclaration(list: level.declarationList, declaration: index), default: UnionOfDistinct()].add(found)
 			}
 		}
-		let lists = assembly.declarationLists.enumerated().map { listIndex, list in
-			list.enumerated().map { index, declaration in
+		// A fill's entry level lists no declaration with a tree of its own, so its list is kept as it is, not copied.
+		let lists = assembly.declarationLists.enumerated().map { listIndex, list -> [SeamSignature.Places.Declaration] in
+			guard list.contains(where: { $0.buildability != nil }) else { return list }
+			return list.enumerated().map { index, declaration in
 				guard let buildability = declaration.buildability else { return declaration }
 				return declaration.withBuildability(SeamSignature.Places.Buildability(
 					labelsHeldAboveSeam: buildability.labelsHeldAboveSeam,
@@ -141,7 +143,7 @@ extension SeamPlacesDrafts {
 			ownerVariantOfCase: caseAssembly.cases.map { assembly.draftedLevels[$0.ownerLevel].variant },
 			drafts: self,
 			ownCaseByKey: caseAssembly.ownCaseByKey,
-			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
+			fillKeyByEdge: Dictionary(tree.fills.ids.map { world.fills[Int($0)] }.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
 			inLineLevelByDraft: assembly.inLineLevelByDraft,
 			entryLevelByCall: assembly.entryLevelByCall,
 			variantCycleParameters: assembly.variantCycleParameters,

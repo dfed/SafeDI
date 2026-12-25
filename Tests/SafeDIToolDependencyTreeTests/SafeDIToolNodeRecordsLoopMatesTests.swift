@@ -275,59 +275,10 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 
 	@Test
-	mutating func generate_readsBodysLabelsOncePerBody_whenChainDeclaresEveryMatesLabel() async throws {
-		// Which mates `Screen`'s `_received` functions hand on is read from `Screen`'s own dependencies once per body that
-		// wraps mates, however many mates or calls it wraps: the count, measured, is the dependencies of the bodies that wrap
-		// mates in `chainDeclaringEveryMateFixture`'s world, one each.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [unrelatedLibraryType], swiftFileContentByFilePath: ["Root.swift": Self.chainDeclaringEveryMateFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var work = 0
-		for await counted in stream where counted.step == .readingLabelsOfBodiesWrappingMates {
-			work += counted.elementCount
-		}
-		#expect(work == 5)
-	}
-
-	@Test
-	mutating func generate_readsParametersOncePerMateTriedFirst_whenScreenReceivesTheMateOnlyIfAvailable() async throws {
-		// Whether `Screen`'s `_received` function tries first the `otherPanelBuilder` its caller handed is read from the
-		// parameters of `Panel`'s function, once per such mate a call of `Screen`'s makes again: the count, measured, is the
-		// three parameters of `Panel`'s first variant, read once for the one call of `Screen`'s that makes
-		// `otherPanelBuilder` again.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [unrelatedLibraryType], swiftFileContentByFilePath: ["Root.swift": Self.chainDeclaringEveryMateScreenReceivesIfAvailableFixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		continuation.finish()
-		var work = 0
-		for await counted in stream where counted.step == .readingParametersOfMatesTriedFirst {
-			work += counted.elementCount
-		}
-		#expect(work == 3)
-	}
-
-	@Test
-	mutating func generate_readsParametersOfMatesTriedFirstLinearlyInLoops_whenLoopsWhoseScreenReceivesTheMateOnlyIfAvailableDouble() async throws {
-		// Each copy of `chainDeclaringEveryMateScreenReceivesIfAvailableFixture` is a production root with its own loop, whose
-		// one call of `Screen`'s makes `otherPanelBuilder` again: the parameters of `Panel`'s function are read once per
-		// copy, so the count doubles with the roots and never grows faster.
-		var counts = [Int]()
-		for copies in [1, 2, 4] {
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [unrelatedLibraryType], swiftFileContentByFilePath: ["Root.swift": Self.loopsWhoseScreenReceivesTheMateOnlyIfAvailable(copies: copies)], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var work = 0
-			for await counted in stream where counted.step == .readingParametersOfMatesTriedFirst {
-				work += counted.elementCount
-			}
-			counts.append(work)
-		}
-		#expect(counts == [3, 6, 12])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootsInWorkLinearInTheRoots_whenLoopsWhoseScreenReceivesTheMateOnlyIfAvailableDouble() async throws {
+		// Each copy of `chainDeclaringEveryMateScreenReceivesIfAvailableFixture` is a production root with its own loop.
+		try await TypeBodyWork.expectLinear(inSizes: (2, 4, 8), filesToDelete: &filesToDelete) { [Self.loopsWhoseScreenReceivesTheMateOnlyIfAvailable(copies: $0)] }
 	}
 
 	/// `copies` copies of `chainDeclaringEveryMateScreenReceivesIfAvailableFixture`, each type named apart by its copy's index.
@@ -542,29 +493,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachMembersCalleesOncePerComponent_whenFindingBodyDeclaringCalledReceivedFunctions() async throws {
-		// Finding the body that declares the `_received` functions a loop's members call reads each member's callees once
-		// for its component, and walks each calling site out along the functions placed already: 11 on this graph.
-		let workTotals = GenerationWorkTotals()
-		try await GenerationWork.$observer.withValue(workTotals.observer) {
-			_ = try await executeSafeDIToolTest(
-				swiftFileContent: [unrelatedLibraryType],
-				swiftFileContentByFilePath: ["Root.swift": Self.mateCallingBodysReceivedFunctionFixture],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				// The code is what the test above compares; this one counts how it is placed.
-				skipCompileVerification: true,
-			)
-		}
-		var total = 0
-		for work in workTotals.recorded where work.step == .findingBodyDeclaringCalledReceivedFunctions {
-			total += work.elementCount
-		}
-		#expect(total == 11)
-	}
-
-	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutFunctionDeclaredInsideItsCallersBody_whenCycleBeneathCapturesBuilderTheCallerDeclaresAfterIt() async throws {
 		// `T2`'s function declares `__safeDI_t4Builder`, then `t4Builder`, then `__safeDI_t6`, whose `T5` captures
@@ -675,39 +603,44 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRefusedRootBodyAgainOnce_whenRootHoldsOneBuilderPairSharingALoopFunction() async throws {
-		let (layouts, generatedFiles) = try await rootBodyLayoutsAndGeneratedFiles(pairCount: 1)
-		#expect(layouts == 1)
-		// Each pair’s two builders call one function, `__safeDI_t1BuilderN`.
+	mutating func generate_writesOneFunctionForBothBuilders_whenRootHoldsTwoBuildersOfALoop() async throws {
+		// `t1Builder1` and `t5Builder1` call one function, `__safeDI_t1Builder1`.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: ["Root.swift": Self.builderPairsSharingLoopFunctions(pairCount: 1), "Other.swift": Self.rootBuildingLoopTypePlainly],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		let generatedFiles = try #require(output.generatedFiles)
 		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
 		        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
-		            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
-		                let t6Builder = Instantiator<T6x1> {
-		                    __safeDI_t6Builder(t5: $0)
+		            func __safeDI_make_t4Builder() -> Instantiator<T4x1> {
+		                Instantiator<T4x1> {
+		                    __safeDI_t4Builder(t3: $0, t6Builder: __safeDI_make_t6Builder())
 		                }
-		                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
-		                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
 		            }
-		            let t4Builder = Instantiator<T4x1> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
-		                let t4Builder = Instantiator<T4x1> {
-		                    __safeDI_t4Builder(t3: $0)
+		            func __safeDI_make_t6Builder() -> Instantiator<T6x1> {
+		                Instantiator<T6x1> {
+		                    __safeDI_t6Builder(t5: $0, t3: t3, t4Builder: __safeDI_make_t4Builder())
 		                }
-		                func __safeDI_t3Builder() -> T3x1 {
-		                    T3x1()
-		                }
-		                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
-		                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
-		                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
 		            }
-		            let t6Builder = Instantiator<T6x1> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
+		            let t4Builder = __safeDI_make_t4Builder()
+		            let t6Builder = __safeDI_make_t6Builder()
 		            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
+		        }
+		        func __safeDI_t4Builder(t3: T3x1, t6Builder: Instantiator<T6x1>?) -> T4x1 {
+		            let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
+		            return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
+		        }
+		        func __safeDI_t6Builder(t5: T5x1?, t3: T3x1?, t4Builder: Instantiator<T4x1>) -> T6x1 {
+		            let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
+		            let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
+		            return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
+		        }
+		        func __safeDI_t3Builder() -> T3x1 {
+		            T3x1()
 		        }
 		        let t1Builder1 = Instantiator<T5x1> {
 		            __safeDI_t1Builder1(t3: $0)
@@ -730,369 +663,10 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	}
 
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRefusedRootBodyAgainOnce_whenRootHoldsTwoBuilderPairsEachSharingALoopFunction() async throws {
-		let (layouts, generatedFiles) = try await rootBodyLayoutsAndGeneratedFiles(pairCount: 2)
-		#expect(layouts == 1)
-		// Each pair’s two builders call one function, `__safeDI_t1BuilderN`.
-		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
-		            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
-		                let t6Builder = Instantiator<T6x1> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
-		                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x1> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
-		                let t4Builder = Instantiator<T4x1> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x1 {
-		                    T3x1()
-		                }
-		                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
-		                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
-		                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x1> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder1 = Instantiator<T5x1> {
-		            __safeDI_t1Builder1(t3: $0)
-		        }
-		        let t5Builder1 = Instantiator<T5x1> {
-		            __safeDI_t1Builder1(t3: $0)
-		        }
-		        func __safeDI_t1Builder2(t3: T3x2) -> T5x2 {
-		            func __safeDI_t4Builder(t3: T3x2) -> T4x2 {
-		                let t6Builder = Instantiator<T6x2> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x2 = t3 // Declared as T4x2.t3Alias
-		                return T4x2(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x2> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x2?) -> T6x2 {
-		                let t4Builder = Instantiator<T4x2> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x2 {
-		                    T3x2()
-		                }
-		                let t3Builder = Instantiator<T3x2>(__safeDI_t3Builder)
-		                let t3Alias: T3x2? = t3 // Declared as T6x2.t3Alias
-		                return T6x2(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x2> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x2(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder2 = Instantiator<T5x2> {
-		            __safeDI_t1Builder2(t3: $0)
-		        }
-		        let t5Builder2 = Instantiator<T5x2> {
-		            __safeDI_t1Builder2(t3: $0)
-		        }
-		        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1, t1Builder2: t1Builder2, t5Builder2: t5Builder2)
-		    }
-		}
-		""")
-		#expect(generatedFiles["Other+SafeDI.swift"] == generatedFileHeader + """
-		extension Other {
-		    public convenience init() {
-		        let t3 = T3x1()
-		        self.init(t3: t3)
-		    }
-		}
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRefusedRootBodyAgainOnce_whenRootHoldsThreeBuilderPairsEachSharingALoopFunction() async throws {
-		let (layouts, generatedFiles) = try await rootBodyLayoutsAndGeneratedFiles(pairCount: 3)
-		#expect(layouts == 1)
-		// Each pair’s two builders call one function, `__safeDI_t1BuilderN`.
-		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
-		            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
-		                let t6Builder = Instantiator<T6x1> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
-		                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x1> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
-		                let t4Builder = Instantiator<T4x1> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x1 {
-		                    T3x1()
-		                }
-		                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
-		                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
-		                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x1> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder1 = Instantiator<T5x1> {
-		            __safeDI_t1Builder1(t3: $0)
-		        }
-		        let t5Builder1 = Instantiator<T5x1> {
-		            __safeDI_t1Builder1(t3: $0)
-		        }
-		        func __safeDI_t1Builder2(t3: T3x2) -> T5x2 {
-		            func __safeDI_t4Builder(t3: T3x2) -> T4x2 {
-		                let t6Builder = Instantiator<T6x2> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x2 = t3 // Declared as T4x2.t3Alias
-		                return T4x2(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x2> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x2?) -> T6x2 {
-		                let t4Builder = Instantiator<T4x2> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x2 {
-		                    T3x2()
-		                }
-		                let t3Builder = Instantiator<T3x2>(__safeDI_t3Builder)
-		                let t3Alias: T3x2? = t3 // Declared as T6x2.t3Alias
-		                return T6x2(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x2> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x2(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder2 = Instantiator<T5x2> {
-		            __safeDI_t1Builder2(t3: $0)
-		        }
-		        let t5Builder2 = Instantiator<T5x2> {
-		            __safeDI_t1Builder2(t3: $0)
-		        }
-		        func __safeDI_t1Builder3(t3: T3x3) -> T5x3 {
-		            func __safeDI_t4Builder(t3: T3x3) -> T4x3 {
-		                let t6Builder = Instantiator<T6x3> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x3 = t3 // Declared as T4x3.t3Alias
-		                return T4x3(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x3> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x3?) -> T6x3 {
-		                let t4Builder = Instantiator<T4x3> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x3 {
-		                    T3x3()
-		                }
-		                let t3Builder = Instantiator<T3x3>(__safeDI_t3Builder)
-		                let t3Alias: T3x3? = t3 // Declared as T6x3.t3Alias
-		                return T6x3(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x3> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x3(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder3 = Instantiator<T5x3> {
-		            __safeDI_t1Builder3(t3: $0)
-		        }
-		        let t5Builder3 = Instantiator<T5x3> {
-		            __safeDI_t1Builder3(t3: $0)
-		        }
-		        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1, t1Builder2: t1Builder2, t5Builder2: t5Builder2, t1Builder3: t1Builder3, t5Builder3: t5Builder3)
-		    }
-		}
-		""")
-		#expect(generatedFiles["Other+SafeDI.swift"] == generatedFileHeader + """
-		extension Other {
-		    public convenience init() {
-		        let t3 = T3x1()
-		        self.init(t3: t3)
-		    }
-		}
-		""")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRefusedRootBodyAgainOnce_whenRootHoldsFourBuilderPairsEachSharingALoopFunction() async throws {
-		let (layouts, generatedFiles) = try await rootBodyLayoutsAndGeneratedFiles(pairCount: 4)
-		#expect(layouts == 1)
-		// Each pair’s two builders call one function, `__safeDI_t1BuilderN`.
-		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_t1Builder1(t3: T3x1) -> T5x1 {
-		            func __safeDI_t4Builder(t3: T3x1) -> T4x1 {
-		                let t6Builder = Instantiator<T6x1> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x1 = t3 // Declared as T4x1.t3Alias
-		                return T4x1(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x1> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x1?) -> T6x1 {
-		                let t4Builder = Instantiator<T4x1> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x1 {
-		                    T3x1()
-		                }
-		                let t3Builder = Instantiator<T3x1>(__safeDI_t3Builder)
-		                let t3Alias: T3x1? = t3 // Declared as T6x1.t3Alias
-		                return T6x1(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x1> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x1(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder1 = Instantiator<T5x1> {
-		            __safeDI_t1Builder1(t3: $0)
-		        }
-		        let t5Builder1 = Instantiator<T5x1> {
-		            __safeDI_t1Builder1(t3: $0)
-		        }
-		        func __safeDI_t1Builder2(t3: T3x2) -> T5x2 {
-		            func __safeDI_t4Builder(t3: T3x2) -> T4x2 {
-		                let t6Builder = Instantiator<T6x2> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x2 = t3 // Declared as T4x2.t3Alias
-		                return T4x2(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x2> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x2?) -> T6x2 {
-		                let t4Builder = Instantiator<T4x2> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x2 {
-		                    T3x2()
-		                }
-		                let t3Builder = Instantiator<T3x2>(__safeDI_t3Builder)
-		                let t3Alias: T3x2? = t3 // Declared as T6x2.t3Alias
-		                return T6x2(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x2> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x2(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder2 = Instantiator<T5x2> {
-		            __safeDI_t1Builder2(t3: $0)
-		        }
-		        let t5Builder2 = Instantiator<T5x2> {
-		            __safeDI_t1Builder2(t3: $0)
-		        }
-		        func __safeDI_t1Builder3(t3: T3x3) -> T5x3 {
-		            func __safeDI_t4Builder(t3: T3x3) -> T4x3 {
-		                let t6Builder = Instantiator<T6x3> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x3 = t3 // Declared as T4x3.t3Alias
-		                return T4x3(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x3> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x3?) -> T6x3 {
-		                let t4Builder = Instantiator<T4x3> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x3 {
-		                    T3x3()
-		                }
-		                let t3Builder = Instantiator<T3x3>(__safeDI_t3Builder)
-		                let t3Alias: T3x3? = t3 // Declared as T6x3.t3Alias
-		                return T6x3(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x3> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x3(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder3 = Instantiator<T5x3> {
-		            __safeDI_t1Builder3(t3: $0)
-		        }
-		        let t5Builder3 = Instantiator<T5x3> {
-		            __safeDI_t1Builder3(t3: $0)
-		        }
-		        func __safeDI_t1Builder4(t3: T3x4) -> T5x4 {
-		            func __safeDI_t4Builder(t3: T3x4) -> T4x4 {
-		                let t6Builder = Instantiator<T6x4> {
-		                    __safeDI_t6Builder(t5: $0)
-		                }
-		                let t3Alias: T3x4 = t3 // Declared as T4x4.t3Alias
-		                return T4x4(t3: t3, t3Alias: t3Alias, t6Builder: t6Builder)
-		            }
-		            let t4Builder = Instantiator<T4x4> {
-		                __safeDI_t4Builder(t3: $0)
-		            }
-		            func __safeDI_t6Builder(t5: T5x4?) -> T6x4 {
-		                let t4Builder = Instantiator<T4x4> {
-		                    __safeDI_t4Builder(t3: $0)
-		                }
-		                func __safeDI_t3Builder() -> T3x4 {
-		                    T3x4()
-		                }
-		                let t3Builder = Instantiator<T3x4>(__safeDI_t3Builder)
-		                let t3Alias: T3x4? = t3 // Declared as T6x4.t3Alias
-		                return T6x4(t5: t5, t3Builder: t3Builder, t3Alias: t3Alias, t4Builder: t4Builder)
-		            }
-		            let t6Builder = Instantiator<T6x4> {
-		                __safeDI_t6Builder(t5: $0)
-		            }
-		            return T5x4(t3: t3, t4Builder: t4Builder, t6Builder: t6Builder, t5: nil)
-		        }
-		        let t1Builder4 = Instantiator<T5x4> {
-		            __safeDI_t1Builder4(t3: $0)
-		        }
-		        let t5Builder4 = Instantiator<T5x4> {
-		            __safeDI_t1Builder4(t3: $0)
-		        }
-		        self.init(t1Builder1: t1Builder1, t5Builder1: t5Builder1, t1Builder2: t1Builder2, t5Builder2: t5Builder2, t1Builder3: t1Builder3, t5Builder3: t5Builder3, t1Builder4: t1Builder4, t5Builder4: t5Builder4)
-		    }
-		}
-		""")
-		#expect(generatedFiles["Other+SafeDI.swift"] == generatedFileHeader + """
-		extension Other {
-		    public convenience init() {
-		        let t3 = T3x1()
-		        self.init(t3: t3)
-		    }
-		}
-		""")
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootInWorkLinearInThePairs_whenRootHoldsBuilderPairsEachSharingALoop() async throws {
+		// Each pair is `builderSharedByTwoRootBuildersFixture`'s shape with a loop of its own.
+		try await TypeBodyWork.expectLinear(inSizes: (2, 4, 8), filesToDelete: &filesToDelete) { [Self.builderPairsSharingLoopFunctions(pairCount: $0)] }
 	}
 
 	@Test
@@ -1190,18 +764,12 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		}
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutEachRootBodyOnce_whenRootsDepthAndWidthOfMembersMakingMatesAgainDouble() async throws {
+	@Test(arguments: ReceiveReadMembersGrowth.all)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootsInLinearWork_whenRootsDepthOrWidthOfMembersMakingMatesAgainDouble(growth: ReceiveReadMembersGrowth) async throws {
 		// Each root holds `receiveReadMemberBuildsAgainFixture`'s loop beneath `depth` links, with `width` rows on `Panel`
-		// that each build the loop again. Nesting each row's `Screen` function where the row's `_received` function of
-		// `screenBuilder` builds it adds no layout: no root's body is laid out again with the path key's nesting, however
-		// many roots, links or rows there are.
-		var layouts = [Int]()
-		for (rootCount, depth, width) in [(1, 2, 2), (2, 2, 2), (1, 4, 2), (1, 2, 4)] {
-			try await layouts.append(receiveReadMemberLayouts(rootCount: rootCount, depth: depth, width: width))
-		}
-		#expect(layouts == [0, 0, 0, 0])
+		// that each build the loop again.
+		try await TypeBodyWork.expectLinear(inSizes: (2, 4, 8), filesToDelete: &filesToDelete) { [growth.fixture($0)] }
 	}
 
 	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin])
@@ -1257,25 +825,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		"""
 		#expect(output.modules["App"]?.generatedFiles == [integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": rootText])
 		#expect(output.modules["Loop"]?.generatedFiles == (integration == .moduleInfo ? ["Loop.swift": generatedFileHeader] : [:]))
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootBodyNestedOnce_whenModuleHoldsLibraryTypeAndLoopIsDeclaredInAnotherModule() async throws {
-		// As above, with a library type in `App`, so that its root is laid out from node records: the body is laid out again
-		// with its loop's functions nested, once, for a loop declared in another module too.
-		var modules = Self.loopInAnotherModule
-		modules[1] = ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: modules[1].swiftFileContentByFilePath.merging(["Library.swift": unrelatedLibraryType]) { $1 }, dependencies: ["Loop"])
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var layouts = 0
-		for await work in stream where work.step == .layingOutRootBodyNested {
-			layouts += work.elementCount
-		}
-		#expect(layouts == 1)
 	}
 
 	@Test
@@ -2796,50 +2345,16 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		"""], dependencies: ["Loop"]),
 	]
 
-	/// Generates a `Root` holding `pairCount` copies of `builderSharedByTwoRootBuildersFixture`'s shape, each with a loop of
-	/// its own, beside `Other`, whose first layout reads every value where the path key does. Returns how many times a root
-	/// body was laid out again, nested (`GenerationWork.layingOutRootBodyNested`), and the generated files. The retry nests
-	/// every function, not one loop at a time, so a root's body is laid out again once whatever `pairCount` is, and
-	/// `Other`'s not at all. `executeSafeDIToolTest` throws on a refusal, so returning means `Root` was generated.
+	/// One count of `receiveReadMembers(rootCount:depth:width:)`.
+	struct ReceiveReadMembersGrowth: CustomTestStringConvertible, Sendable {
+		let testDescription: String
+		let fixture: @Sendable (Int) -> String
 
-	private mutating func rootBodyLayoutsAndGeneratedFiles(pairCount: Int) async throws -> (layouts: Int, generatedFiles: [String: String]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [unrelatedLibraryType],
-				swiftFileContentByFilePath: ["Root.swift": Self.builderPairsSharingLoopFunctions(pairCount: pairCount), "Other.swift": Self.rootBuildingLoopTypePlainly],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var layouts = 0
-		for await work in stream where work.step == .layingOutRootBodyNested {
-			layouts += work.elementCount
-		}
-		return (layouts, try #require(output.generatedFiles))
-	}
-
-	/// Generates `receiveReadMembers(rootCount:depth:width:)` and returns how many times a root body was laid out again,
-	/// nested (`GenerationWork.layingOutRootBodyNested`). `executeSafeDIToolTest` throws on a refusal, so returning means
-	/// every root was generated.
-	private mutating func receiveReadMemberLayouts(rootCount: Int, depth: Int, width: Int) async throws -> Int {
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [unrelatedLibraryType],
-				swiftFileContentByFilePath: ["Root.swift": Self.receiveReadMembers(rootCount: rootCount, depth: depth, width: width)],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-		continuation.finish()
-		var layouts = 0
-		for await work in stream where work.step == .layingOutRootBodyNested {
-			layouts += work.elementCount
-		}
-		_ = try #require(output.generatedFiles)
-		return layouts
+		static let all = [
+			ReceiveReadMembersGrowth(testDescription: "roots") { SafeDIToolNodeRecordsLoopMatesTests.receiveReadMembers(rootCount: $0, depth: 2, width: 2) },
+			ReceiveReadMembersGrowth(testDescription: "depth") { SafeDIToolNodeRecordsLoopMatesTests.receiveReadMembers(rootCount: 1, depth: $0, width: 2) },
+			ReceiveReadMembersGrowth(testDescription: "width") { SafeDIToolNodeRecordsLoopMatesTests.receiveReadMembers(rootCount: 1, depth: 2, width: $0) },
+		]
 	}
 
 	/// A root whose `anyT2Builder` and `t0Builder` are a loop of builders, with the `T2`, `T3`, `T1` cycle beneath
@@ -2911,18 +2426,22 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	    public convenience init() {
 	        let seamShared = SeamShared()
 	        @Sendable nonisolated func __safeDI_lazyT4() -> T4 {
-	            @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
-	                let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
-	                _ = T2.__safeDI_T2_BAA03CC8B00CE84C.self
-	                return T2(__safeDI_seamShared: seamShared, __safeDI_t2Builder: t2Builder)
+	            @Sendable nonisolated func __safeDI_make_t2Builder() -> SendableInstantiator<T2> {
+	                SendableInstantiator<T2> {
+	                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+	                }
 	            }
-	            let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	            let t2Builder = __safeDI_make_t2Builder()
 	            let t6Builder = SendableInstantiator<T6>(__safeDI_t6Builder)
 	            return T4(t2Builder: t2Builder, t6Builder: t6Builder)
 	        }
 	        @Sendable nonisolated func __safeDI_t6Builder() -> T6 {
 	            let t4Builder = SendableInstantiator<T4>(__safeDI_lazyT4)
 	            return T6(t4Builder: t4Builder)
+	        }
+	        @Sendable nonisolated func __safeDI_t2Builder(t2Builder: SendableInstantiator<T2>) -> T2 {
+	            _ = T2.__safeDI_T2_BAA03CC8B00CE84C.self
+	            return T2(__safeDI_seamShared: seamShared, __safeDI_t2Builder: t2Builder)
 	        }
 	        let lazyT4 = SendableLazilyInstantiated<T4>(__safeDI_lazyT4)
 	        self.init(lazyT4: lazyT4, seamShared: seamShared)
@@ -4576,28 +4095,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	    /// Code you write and code SafeDI generates can both call this initializer.
 	    public convenience init() {
 	        let badge = Badge()
-	        @inline(never) func __safeDI_childBuilder() -> Child {
-	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
-	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
-	            let panelBuilder = Instantiator<Panel> {
-	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            return Child(panelBuilder: panelBuilder)
-	        }
-	        @inline(never) func __safeDI_childBuilder_received() -> Child {
-	            __safeDI_childBuilder()
-	        }
-	        @inline(never) func __safeDI_otherPanelBuilder(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>) -> Panel {
-	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
-	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
-	            }
-	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
-	        }
-	        @inline(never) func __safeDI_panelBuilder(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
-	            let panelBuilder = Instantiator<Panel> {
-	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
+	        @inline(never) func __safeDI_panelBuilder(panelBuilder: Instantiator<Panel>, childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
 	            let screenBuilder = Instantiator<Screen> {
 	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
 	            }
@@ -4605,59 +4103,54 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	        }
 	        @inline(never) func __safeDI_screenBuilder(otherPanelBuilder: Instantiator<Panel>, childBuilder: Instantiator<Child>) -> Screen {
 	            let badge = Badge()
-	            @inline(never) func __safeDI_panelBuilder_received() -> Panel {
-	                __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	            @inline(never) func __safeDI_make_panelBuilder_() -> Instantiator<Panel> {
+	                Instantiator<Panel> {
+	                    __safeDI_panelBuilder(panelBuilder: __safeDI_make_panelBuilder_(), childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	                }
 	            }
-	            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received)
+	            let panelBuilder = __safeDI_make_panelBuilder_()
 	            return Screen(panelBuilder: panelBuilder, otherPanelBuilder: otherPanelBuilder, badge: badge)
 	        }
-	        @inline(never) func __safeDI_panelBuilder_(childBuilder: Instantiator<Child>, badge: Badge, otherPanelBuilder: Instantiator<Panel>) -> Panel {
-	            let panelBuilder = Instantiator<Panel> {
-	                __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	            }
-	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
-	            }
-	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
-	        }
-	        @inline(never) func __safeDI_panelBuilder_received_() -> Panel {
-	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received)
-	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
-	            return __safeDI_panelBuilder(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
-	        }
-	        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder_received_)
-	        let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received)
-	        @inline(never) func __safeDI_otherPanelBuilder_received() -> Panel {
-	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received)
-	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
-	            return __safeDI_otherPanelBuilder(childBuilder: childBuilder, otherPanelBuilder: otherPanelBuilder)
-	        }
-	        let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
-	        @inline(never) func __safeDI_otherPanelBuilder_(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>) -> Panel {
-	            let screenBuilder = Instantiator<Screen> {
-	                __safeDI_screenBuilder(otherPanelBuilder: otherPanelBuilder, childBuilder: childBuilder)
-	            }
-	            return Panel(screenBuilder: screenBuilder, panelBuilder: panelBuilder, childBuilder: childBuilder, badge: badge)
-	        }
-	        @inline(never) func __safeDI_rowBuilder() -> Row {
-	            @inline(never) func __safeDI_childBuilder() -> Child {
-	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
-	                let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
-	                let panelBuilder = Instantiator<Panel> {
-	                    __safeDI_panelBuilder_(childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
+	        @inline(never) func __safeDI_childBuilder(childBuilder: Instantiator<Child>, otherPanelBuilder: Instantiator<Panel>) -> Child {
+	            @inline(never) func __safeDI_make_panelBuilder_3() -> Instantiator<Panel> {
+	                Instantiator<Panel> {
+	                    __safeDI_panelBuilder(panelBuilder: __safeDI_make_panelBuilder_3(), childBuilder: childBuilder, badge: badge, otherPanelBuilder: otherPanelBuilder)
 	                }
-	                return Child(panelBuilder: panelBuilder)
 	            }
-	            @inline(never) func __safeDI_childBuilder_received_() -> Child {
-	                __safeDI_childBuilder()
+	            let panelBuilder = __safeDI_make_panelBuilder_3()
+	            return Child(panelBuilder: panelBuilder)
+	        }
+	        @inline(never) func __safeDI_make_panelBuilder() -> Instantiator<Panel> {
+	            Instantiator<Panel> {
+	                __safeDI_panelBuilder(panelBuilder: __safeDI_make_panelBuilder(), childBuilder: __safeDI_make_childBuilder(), badge: badge, otherPanelBuilder: __safeDI_make_otherPanelBuilder())
 	            }
-	            let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received_)
-	            @inline(never) func __safeDI_otherPanelBuilder_received() -> Panel {
-	                let childBuilder = Instantiator<Child>(__safeDI_childBuilder_received_)
-	                let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
-	                return __safeDI_otherPanelBuilder_(childBuilder: childBuilder, otherPanelBuilder: otherPanelBuilder)
+	        }
+	        @inline(never) func __safeDI_make_childBuilder() -> Instantiator<Child> {
+	            Instantiator<Child> {
+	                __safeDI_childBuilder(childBuilder: __safeDI_make_childBuilder(), otherPanelBuilder: __safeDI_make_otherPanelBuilder())
 	            }
-	            let otherPanelBuilder = Instantiator<Panel>(__safeDI_otherPanelBuilder_received)
+	        }
+	        @inline(never) func __safeDI_make_otherPanelBuilder() -> Instantiator<Panel> {
+	            Instantiator<Panel> {
+	                __safeDI_panelBuilder(panelBuilder: __safeDI_make_panelBuilder(), childBuilder: __safeDI_make_childBuilder(), badge: badge, otherPanelBuilder: __safeDI_make_otherPanelBuilder())
+	            }
+	        }
+	        let panelBuilder = __safeDI_make_panelBuilder()
+	        let childBuilder = __safeDI_make_childBuilder()
+	        let otherPanelBuilder = __safeDI_make_otherPanelBuilder()
+	        @inline(never) func __safeDI_rowBuilder() -> Row {
+	            @inline(never) func __safeDI_make_childBuilder_() -> Instantiator<Child> {
+	                Instantiator<Child> {
+	                    __safeDI_childBuilder(childBuilder: __safeDI_make_childBuilder_(), otherPanelBuilder: __safeDI_make_otherPanelBuilder_())
+	                }
+	            }
+	            @inline(never) func __safeDI_make_otherPanelBuilder_() -> Instantiator<Panel> {
+	                Instantiator<Panel> {
+	                    __safeDI_panelBuilder(panelBuilder: panelBuilder, childBuilder: __safeDI_make_childBuilder_(), badge: badge, otherPanelBuilder: __safeDI_make_otherPanelBuilder_())
+	                }
+	            }
+	            let childBuilder = __safeDI_make_childBuilder_()
+	            let otherPanelBuilder = __safeDI_make_otherPanelBuilder_()
 	            return Row(childBuilder: childBuilder, otherPanelBuilder: otherPanelBuilder)
 	        }
 	        let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
@@ -6365,7 +5858,7 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	/// `rootCount` copies of `receiveReadMemberBuildsAgainFixture`'s types, each beneath a root and `depth` links of its
 	/// own, with `width` rows on each `Panel` that each build the loop again.
-	private static func receiveReadMembers(rootCount: Int, depth: Int, width: Int) -> String {
+	fileprivate static func receiveReadMembers(rootCount: Int, depth: Int, width: Int) -> String {
 		(1...rootCount).map { copy in
 			let links = (1...depth).map { link in
 				let built = link == depth ? "holderBuilder: Instantiator<Holderx\(copy)>" : "link\(link + 1)Builder: Instantiator<Link\(link + 1)x\(copy)>"

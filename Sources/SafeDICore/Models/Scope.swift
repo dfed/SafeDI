@@ -107,21 +107,6 @@ final class Scope: Hashable {
 	/// each place the builders it passes reach, in the order they reach them. Empty for every other scope.
 	var holeArguments = [HoleArgument]()
 
-	/// `holeArguments` for each place the called seam publishes, in the order it publishes them, where the call holds one
-	/// place per case of the seam's enums (`CalledBuilders.everyPlace`): a place is filled with what fills its case.
-	var argumentsOfEveryPlace: [HoleArgument] {
-		guard let everyPlace = calledBuilders?.everyPlace else { return holeArguments }
-		var fulfillingScopeByCaseKey = [String: Scope]()
-		for case let .fill(hole, fulfillingScope) in holeArguments {
-			fulfillingScopeByCaseKey[hole.fillCaseKey] = fulfillingScope
-		}
-		return everyPlace.holes.map { publishedPlace in
-			// The call passes each builder under the label of the tier it calls, as `holeArguments` has it.
-			let hole = seamCall.map { publishedPlace.atTier($0.tier) } ?? publishedPlace
-			return fulfillingScopeByCaseKey[hole.fillCaseKey].map { .fill(hole, $0) } ?? .passUp(hole)
-		}
-	}
-
 	/// For a scope that calls another module's public mock, by each filled place's site, what the tree of the type that
 	/// fills it receives: the forms its fill reads, which type the fill's parameters (see `parameterField(of:reading:)`).
 	/// Empty for every other scope.
@@ -241,7 +226,8 @@ final class Scope: Hashable {
 	/// The created property that provides each form, for `ScopeRecord.createdBinding(of:)`. A type's labels are distinct, so no two
 	/// of its created properties provide one form.
 	private(set) lazy var createdBindings: [Property: Property] = {
-		var createdBindings = [Property: Property]()
+		// Most created properties provide two forms: the property and its optional form.
+		var createdBindings = [Property: Property](minimumCapacity: 2 * instantiable.dependencies.count { !$0.source.isReceived })
 		for dependency in instantiable.dependencies where !dependency.source.isReceived {
 			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
 				createdBindings[form] = dependency.property
@@ -264,7 +250,7 @@ final class Scope: Hashable {
 	private(set) lazy var instantiatedDependenciesNotGenerated: [Dependency] = {
 		// A mock root can generate the dependency as the `LazilyInstantiated` its tree receives. One set, not a scan of the
 		// children per dependency: a record freezes this for every scope of its map, a root of a thousand children included.
-		var generatedProperties = Set<Property>()
+		var generatedProperties = Set<Property>(minimumCapacity: propertiesToGenerate.count)
 		for propertyToGenerate in propertiesToGenerate {
 			generatedProperties.insert(propertyToGenerate.property)
 			if let instanceProperty = propertyToGenerate.lazilyInstantiatedInstanceProperty {
@@ -466,8 +452,15 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// field any place of the case carries, each from the case or from the dispatchers that lead to it, in the form every
 		// route can hand it (`ScopeGenerator.caseFields(of:)`).
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
-		for case let .fill(hole, _, _) in holeArguments where hole.enumPlace != nil {
-			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+		let waysOfArguments = holeArguments.map { argument in
+			if case let .fill(hole, _, _) = argument {
+				hole.ways
+			} else {
+				[SeamSignature.Hole]()
+			}
+		}
+		for case let (.fill(hole, _, _), ways) in zip(holeArguments, waysOfArguments) where hole.enumPlace != nil {
+			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += ways
 		}
 		// What each case's one fill binds, read over every route to the case, which the call's record found once
 		// (`ScopeRecord.caseFieldsByCaseKey`).
@@ -539,12 +532,15 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		}
 		var functionNameByCaseKey = [String: String]()
-		for case let .fill(hole, fulfillingScope, fillContext) in holeArguments where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
+		for case let (.fill(hole, fulfillingScope, fillContext), ways) in zip(holeArguments, waysOfArguments) where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
 			let key = ScopeGenerator.fillKey(of: hole)
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			if let functionName = functionNameByCaseKey[caseKey] {
 				fillNames[key] = functionName
-				fillsOfThisCall.append((Fill(hole: hole, key: key, functionName: functionName, fields: hole.fields, emitsCode: false, caseHoles: [hole]), fulfillingScope, fillContext))
+				// The first stands for the place with every way to it, and each further one for its way alone.
+				for (index, way) in ways.enumerated() {
+					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: index == 0 ? ways : [way]), fulfillingScope, fillContext))
+				}
 				continue
 			}
 			let functionName = names.claim(ScopeGenerator.fillFunctionName(of: hole))
@@ -575,6 +571,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				}
 			}
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
+			// What the place holds on another way to it is judged as a further place of its case.
+			for way in ways.dropFirst() {
+				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: [way]), fulfillingScope, fillContext))
+			}
 		}
 		if let madeDispatchers {
 			dispatchersOfThisCall = madeDispatchers
@@ -606,7 +606,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				return FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: hole), functionNameStem: ScopeGenerator.fillFunctionName(of: hole), labelsReadOrDeclared: [])
 			}
 			let namesFromRecords = FillNames(
-				// In the form node records read them: the seam tree's names (`RootScopeInfo.SeamTree.namesBoundForBuilders`).
+				// In the form node records read them: the seam tree's names.
 				reserving: seamHoles.namesBoundForBuilders.sorted() + GenerationWork.taking(enclosingFillNames, by: nil),
 				fills: fills,
 				dispatchers: dispatchersOfThisCall.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.functionNameStem) },
@@ -1079,11 +1079,9 @@ extension Instantiable {
 struct SeamHoles: Sendable {
 	/// No holes: a tree that is not a seam's, or a seam's tree without holes.
 	init() {
-		seamType = nil
 		routeCases = []
 		routeCaseIndexByCall = [:]
 		sitesByPath = [:]
-		sitePathsInWalkOrder = []
 		routeMembersByPath = [:]
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
@@ -1092,11 +1090,7 @@ struct SeamHoles: Sendable {
 		innerScopesByCall = [:]
 		carriedStructsByCall = [:]
 		namesBoundForBuilders = []
-		namesBoundForDeferredParameters = []
-		holdsLoopPayloadsInBoxes = false
 		namesBoundBySeam = GenerationWork.Shared([])
-		carrierValues = SeamCarrierValues()
-		carrierSitesByPath = [:]
 		callRoutes = []
 	}
 
@@ -1104,51 +1098,18 @@ struct SeamHoles: Sendable {
 	/// mock root read as a seam's records read its signature's (`SeamCallRoutes`).
 	let callRoutes: [SeamSignature.CallRoute]
 
-	/// How each carrier level's members take its values, and the runs the tree forms.
-	let carrierValues: SeamCarrierValues
-	/// For each site whose case is a carrier's, how its member takes its values, and the runs the tree forms just before it
-	/// where no payload binding at its path forms them.
-	private let carrierSitesByPath: [[Property]: CarrierSite]
-
-	/// How a place's member of a carrier takes its values (`SeamCarrierValues`), and the runs formed at its path.
-	struct CarrierSite: Sendable {
-		let use: SeamCarrierValues.Use
-		var formations: [ValuesBinding]
-	}
-
-	/// How the place at `sitePath` takes its values, where its case is a carrier's.
-	func carrierSite(at sitePath: [Property]) -> CarrierSite? {
-		carrierSitesByPath.isEmpty ? nil : carrierSitesByPath[sitePath]
-	}
-
-	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
-		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
+	init(holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], callRoutes: [SeamSignature.CallRoute], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]) {
 		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
 		var routeCaseIndexByCall = [RouteCall: Int]()
 		let builderByEnum = Dictionary(builders.map { ($0.enumKey, $0) }, uniquingKeysWith: { first, _ in first })
 		// The payload of each case that wraps another on the way to a place or a call nested by type, bound just before the
-		// case's property is built, once however many places it leads to. A case of a `@Sendable` enum carries none. A call's
-		// case for a builder it fills carries the scope value the inner seam handed the fill, which the fill takes.
+		// case's property is built, once however many places it leads to. A case of a `@Sendable` enum carries at most what a
+		// called seam is forwarded. A call's case for a builder it fills carries the scope value the inner seam handed the
+		// fill, which the fill takes.
 		var valuesBindingsByName = [[Property]: [String: ValuesBinding]]()
 		var innerScopesByCall = [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]()
 		var carriedStructsByCall = [RouteCall: [String: String]]()
-		// The seam's own enums, signatures settled and their cases marked `indirect`, which decide whether a member on a
-		// route, or a call's own member, is a carrier's `let` child: a level in a loop through other seams' carriers is
-		// `indirect`, which only the settled enums of every seam of the module say.
-		var scopeEnumByType = [TypeDescription: SeamSignature.ScopeEnum]()
-		for scopeEnum in scopeEnums where scopeEnum.key.seamType == seamType {
-			let type = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
-			if scopeEnumByType[type] == nil {
-				scopeEnumByType[type] = scopeEnum
-			}
-		}
-		// Whether the member of the case `caseName`, handed `memberValuesType`, nested in the case's enum, is a carrier's
-		// `let` child, read, not called.
-		func isLetChild(ofCaseNamed caseName: String, handed memberValuesType: TypeDescription) -> Bool {
-			guard case let .nested(_, enumType, _) = memberValuesType, ReservedName.seamCarrier(ofEnum: enumType) != nil, let scopeEnum = scopeEnumByType[enumType] else { return false }
-			return scopeEnum.cases.first { $0.name == caseName }?.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) ?? false
-		}
 		// Where the enums declare builder structs, each case on a route is a member call on the struct the step before it
 		// returned, the root's builder's for the first, bound before the step's property, or at the top of its builder
 		// function (`RouteStep.Member`). A route's steps lead to one place, so each step's parent is a fact of its path.
@@ -1162,7 +1123,7 @@ struct SeamHoles: Sendable {
 					innerScopesByCall[routeCall, default: []].append(innerScope)
 				}
 				if let member {
-					valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][member.bindingName] = ValuesBinding(member: member, parentName: parentName, caseName: step.caseName, isLetChild: isLetChild(ofCaseNamed: step.caseName, handed: member.valuesType))
+					valuesBindingsByName[member.bindingPath(onRouteTo: sitePath), default: [:]][member.bindingName] = ValuesBinding(member: member, parentName: parentName, caseName: step.caseName)
 					parentName = member.bindingName
 					// A call's case for a builder it fills returns the called seam's struct, which the call's level functions are
 					// handed; inside the fill, the struct of the fill's own level, which the fill is handed, leads on.
@@ -1198,14 +1159,7 @@ struct SeamHoles: Sendable {
 			} else {
 				(builderName, builder.parameterType)
 			}
-			// A carrier's member for a call's own case takes no values: a `let` child is read, any other member called.
-			let member: PassedOnMember? = callRoute.handsFillLevelStruct ? nil : callRoute.memberValuesType.map { memberValuesType in
-				if case let .nested(_, enumType, _) = memberValuesType, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-					isLetChild(ofCaseNamed: callRoute.caseName, handed: memberValuesType) ? .carrierChild : .carrierMember
-				} else {
-					.member(valuesType: memberValuesType)
-				}
-			}
+			let member: PassedOnMember? = callRoute.handsFillLevelStruct ? nil : callRoute.memberValuesType.map { .member(valuesType: $0) }
 			let memberCall = if callRoute.handsFillLevelStruct {
 				parentStep?.innerScope?.name ?? parentMember?.bindingName
 			} else {
@@ -1237,55 +1191,6 @@ struct SeamHoles: Sendable {
 			}
 		}
 		namesBoundForBuilders.formUnion(innerScopesByCall.values.flatMap { $0.map(\.name) })
-		// Each carrier level's runs (`SeamCarrierValues`): every member and place takes the struct of the run its values
-		// end, which the tree binds once in the body that binds the level, at the first path in it that takes the run or a
-		// later one, read as the path whose case takes the fewest values; a level's cases bind a prefix of one sequence, in
-		// the order the body builds them.
-		let carrierValues = SeamCarrierValues(scopeEnums: scopeEnums, ofSeam: seamType)
-		var carrierSitesByPath = [[Property]: CarrierSite]()
-		var formationsByPath = [[Property]: [ValuesBinding]]()
-		if !carrierValues.isEmpty {
-			struct Taker {
-				let path: [Property]
-				let fields: [SeamSignature.Hole.Field]
-			}
-			struct Body: Hashable {
-				let path: [Property]
-				let level: String
-			}
-			var takersByBody = [Body: [Taker]]()
-			for (path, bindings) in valuesBindingsByName {
-				for name in bindings.keys {
-					guard let binding = bindings[name], !binding.isLetChild, !binding.isCalledInsideFunction, case let .nested(_, enumType, _) = binding.type, let level = SeamCarrierValues.level(ofEnum: enumType), !binding.fields.isEmpty else { continue }
-					valuesBindingsByName[path]?[name]?.carrierUse = carrierValues.use(ofLevel: level, count: binding.fields.count)
-					takersByBody[Body(path: Array(path.dropLast()), level: level), default: []].append(Taker(path: path, fields: binding.fields))
-				}
-			}
-			for (path, hole) in sitesByPath {
-				guard hole.scopeSeamType == seamType, let enumPlace = hole.enumPlace, let level = SeamCarrierValues.level(ofEnum: enumPlace.enumType(qualifiedBy: nil)) else { continue }
-				let fields = enumPlace.values
-				guard !fields.isEmpty else { continue }
-				carrierSitesByPath[path] = CarrierSite(use: carrierValues.use(ofLevel: level, count: fields.count), formations: [])
-				takersByBody[Body(path: Array(path.dropLast()), level: level), default: []].append(Taker(path: path, fields: fields))
-			}
-			for (body, takers) in takersByBody {
-				// The takers in the order the body builds them, the path naming the property as a tie-break, which no shape a
-				// level's prefixes allow reaches: two paths of one body bind a different number of values.
-				let ordered = takers.sorted { ($0.fields.count, $0.path.map(\.asSource).joined(separator: ".")) < ($1.fields.count, $1.path.map(\.asSource).joined(separator: ".")) }
-				var previousEnd: Int?
-				for end in carrierValues.ends(ofLevel: body.level) {
-					guard let taker = ordered.first(where: { $0.fields.count >= end }) else { break }
-					let previousName = previousEnd.map { SeamCarrierValues.bindingName(ofLevel: body.level, end: $0) }
-					formationsByPath[taker.path, default: []].append(ValuesBinding(formingRunOf: body.level, end: end, fields: Array(taker.fields[(previousEnd ?? 0)..<end]), previousName: previousName))
-					previousEnd = end
-				}
-			}
-			for (path, formations) in formationsByPath where carrierSitesByPath[path] != nil && valuesBindingsByName[path] == nil {
-				carrierSitesByPath[path]?.formations = formations
-			}
-		}
-		self.carrierValues = carrierValues
-		self.carrierSitesByPath = carrierSitesByPath
 		self.innerScopesByCall = innerScopesByCall
 		self.carriedStructsByCall = carriedStructsByCall
 		// Each path's payloads are bound in the order of their names: none is read by another bound at the same path.
@@ -1298,12 +1203,10 @@ struct SeamHoles: Sendable {
 			if !insideFunction.isEmpty {
 				memberCallsInsideFunctionByPath[path] = insideFunction
 			}
-			valuesBindingsByPath[path] = (formationsByPath[path] ?? []) + orderedBindings.filter { !$0.isCalledInsideFunction }
+			valuesBindingsByPath[path] = orderedBindings.filter { !$0.isCalledInsideFunction }
 		}
 		self.memberCallsInsideFunctionByPath = memberCallsInsideFunctionByPath
-		self.seamType = seamType
 		self.sitesByPath = sitesByPath
-		sitePathsInWalkOrder = []
 		self.routeMembersByPath = routeMembersByPath
 		self.passedUpHolesBySite = passedUpHolesBySite
 		self.valuesBindingsByPath = valuesBindingsByPath
@@ -1317,9 +1220,8 @@ struct SeamHoles: Sendable {
 		}
 		self.valuesBindingsByEdge = valuesBindingsByEdge
 		self.namesBoundForBuilders = namesBoundForBuilders
-		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
-		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
-		GenerationWork.record(namesBoundForBuilders.count + namesBoundForDeferredParameters.count, by: .joiningNamesBoundBySeam)
+		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders)
+		GenerationWork.record(namesBoundForBuilders.count, by: .joiningNamesBoundBySeam)
 	}
 
 	/// The arguments of a payload struct's initializer that the seam's tree calls with `fields`, each read as the tree's
@@ -1352,23 +1254,6 @@ struct SeamHoles: Sendable {
 		}.joined(separator: ", ")
 	}
 
-	/// The arguments a member of a seam's carrier is called with for `fields`, its case's values: the struct of the run
-	/// they end, as the seam's tree binds it, then each value after it, read as `valuesArguments` reads it.
-	static func carrierArguments(
-		of fields: [SeamSignature.Hole.Field],
-		use: SeamCarrierValues.Use?,
-		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
-		bindingNamesPassedByName: [String: String] = [:],
-		lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:],
-	) -> String {
-		var arguments = use?.structBindingName.map { [$0] } ?? []
-		let extras = valuesArguments(of: Array(fields[use?.extras ?? 0..<fields.count]), readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames, labeled: false)
-		if !extras.isEmpty {
-			arguments.append(extras)
-		}
-		return arguments.joined(separator: ", ")
-	}
-
 	/// The name under which a member of a seam's carrier, or a fill it calls, takes `field` of a level's values, which a
 	/// builder struct's member took as the payload named `payloadName`: the payload's name joined with the field's label.
 	static func argumentName(of field: SeamSignature.Hole.Field, inPayloadNamed payloadName: String) -> String {
@@ -1386,34 +1271,14 @@ struct SeamHoles: Sendable {
 	/// on a route to a place nested by type, called on the struct `memberCall`'s parent name is bound to, with the case's
 	/// payload: its binding's name, the payload struct's type and its fields.
 	struct ValuesBinding: Sendable {
-		init(member: SeamSignature.Hole.RouteStep.Member, parentName: String, caseName: String, isLetChild: Bool) {
+		init(member: SeamSignature.Hole.RouteStep.Member, parentName: String, caseName: String) {
 			bindingName = member.bindingName
 			type = member.valuesType
 			boundType = member.levelType
 			fields = member.fields
 			memberCall = (parentName, caseName)
 			isCalledInsideFunction = member.isCalledInsideFunction
-			self.isLetChild = isLetChild
-			carrierUse = nil
-			formsRunAfter = nil
 		}
-
-		/// The binding of the struct of a run of a carrier level's values (`SeamCarrierValues`): `fields`, the run's own,
-		/// after the struct of the run before it, bound as `previousName`.
-		init(formingRunOf level: String, end: Int, fields: [SeamSignature.Hole.Field], previousName: String?) {
-			bindingName = SeamCarrierValues.bindingName(ofLevel: level, end: end)
-			type = SeamCarrierValues.structType(ofLevel: level, end: end, qualifiedBy: nil)
-			boundType = type
-			self.fields = fields
-			memberCall = ("", "")
-			isCalledInsideFunction = false
-			isLetChild = false
-			carrierUse = nil
-			formsRunAfter = .some(previousName)
-		}
-
-		/// How the member takes its values, where its enum is a carrier's that hands them through run structs.
-		var carrierUse: SeamCarrierValues.Use?
 
 		/// The binding under `name`, as a function of the per-type plan reads the payload every call into it binds.
 		func renamed(to name: String) -> ValuesBinding {
@@ -1421,10 +1286,6 @@ struct SeamHoles: Sendable {
 			binding.bindingName = name
 			return binding
 		}
-
-		/// For the binding of a run's struct, the binding of the run before it (`nil` inside for the first run); `nil` for a
-		/// member's binding.
-		let formsRunAfter: String??
 
 		private(set) var bindingName: String
 		let type: TypeDescription
@@ -1436,9 +1297,6 @@ struct SeamHoles: Sendable {
 		let memberCall: (parentName: String, caseName: String)
 		/// Whether the member is called at the top of the builder function of the binding's property, not before it.
 		let isCalledInsideFunction: Bool
-		/// Whether the struct is a carrier's `let` child, which the binding reads rather than calls.
-		let isLetChild: Bool
-
 		/// The line that binds the payload, each field read as
 		/// `valuesArguments(of:readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` reads it.
 		func line(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
@@ -1446,29 +1304,12 @@ struct SeamHoles: Sendable {
 		}
 
 		/// What `line(readingInstancesOf:)` reads, as the type key lists a text place's reads: the struct its member is called
-		/// on, the run struct a carrier's member takes or the run before this one, and each field it reads of the scope.
+		/// on, and each field it reads of the scope.
 		func reads(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:]) -> [PlaceRead] {
-			var names = [String]()
-			if let formsRunAfter {
-				names.append(contentsOf: formsRunAfter.map { [$0] } ?? [])
-			} else {
-				names.append(memberCall.parentName)
-				if case let .nested(_, enumType, _) = type, ReservedName.seamCarrier(ofEnum: enumType) != nil, !isLetChild, let structBindingName = carrierUse?.structBindingName {
-					names.append(structBindingName)
-				}
-			}
-			// A name the seam's tree binds for a level or a payload is read as a value of its own, whatever its type.
-			var reads = names.map { name in
-				PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .simple(name: name)), source: .binding(label: name))
-			}
-			let isLetChildOfCarrier = formsRunAfter == nil && isLetChild
-			guard !isLetChildOfCarrier else { return reads }
-			let readFields = if formsRunAfter == nil, case let .nested(_, enumType, _) = type, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-				Array(fields[carrierUse?.extras ?? 0..<fields.count])
-			} else {
-				fields
-			}
-			for field in readFields {
+			// A name the mock's tree binds for a level or a payload is read as a value of its own, whatever its type.
+			let name = memberCall.parentName
+			var reads = [PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .simple(name: name)), source: .binding(label: name))]
+			for field in fields {
 				let label = field.property.label
 				let readsInstance = !field.isDeferredParameter && lazilyInstantiatedInstanceProperties.contains(field.property.asUnwrappedProperty)
 				// A field passed by a name apart reads that name, as a construction reads a value `mock()` binds apart.
@@ -1498,25 +1339,6 @@ struct SeamHoles: Sendable {
 
 		/// The value `line(readingInstancesOf:bindingNamesPassedByName:lazilyInstantiatedBindingNames:)` binds.
 		func expression(readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>, bindingNamesPassedByName: [String: String] = [:], lazilyInstantiatedBindingNames: [String: [TypeDescription: String]] = [:]) -> String {
-			if let formsRunAfter {
-				// A run's struct, made of the run before it and the run's own values.
-				// The run before it is handed on with `consume`: the body forms each run once, after every member that reads the
-				// run before it, and no function captures a run's binding, so this is its last read. Without `consume`, Swift
-				// 6.2's -O copies the whole chain beneath at each hand-off (the seam initializer of the generate-time check's P2-40
-				// held 39 whole-chain `retain_value`s and 40 `release_value`s), which made a build of the tree five times slower.
-				var arguments = formsRunAfter.map { ["\(SeamCarrierValues.previousName): consume \($0)"] } ?? []
-				let values = SeamHoles.valuesArguments(of: fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)
-				if !values.isEmpty {
-					arguments.append(values)
-				}
-				return "\(type.asSource)(\(arguments.joined(separator: ", ")))"
-			}
-			if case let .nested(_, enumType, _) = type, ReservedName.seamCarrier(ofEnum: enumType) != nil {
-				// A seam's carrier takes the level's values as its member's arguments: the struct of the run they end, then any
-				// after it, and holds a level handed none as a `let`.
-				guard !isLetChild else { return "\(memberCall.parentName).\(memberCall.caseName)" }
-				return "\(memberCall.parentName).\(memberCall.caseName)(\(SeamHoles.carrierArguments(of: fields, use: carrierUse, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
-			}
 			let payload = "\(type.asSource)(\(SeamHoles.valuesArguments(of: fields, readingInstancesOf: lazilyInstantiatedInstanceProperties, bindingNamesPassedByName: bindingNamesPassedByName, lazilyInstantiatedBindingNames: lazilyInstantiatedBindingNames)))"
 			return "\(memberCall.parentName).\(memberCall.caseName)(\(payload))"
 		}
@@ -1537,16 +1359,8 @@ struct SeamHoles: Sendable {
 	/// The name of every builder the seam's generated initializer takes, inside the initializer, which a call its tree
 	/// makes passes up by name, and of each payload its tree binds. Empty outside a seam's tree.
 	let namesBoundForBuilders: Set<String>
-	/// The name each deferred parameter of the seam's generated initializer binds its autoclosure to, which the
-	/// initializer's body reads. Empty outside a seam's tree, and in a public mock's.
-	let namesBoundForDeferredParameters: Set<String>
-	/// Whether the tree's scopes hold the payloads of a loop of builders in one box (`ScopeGenerator.boxedLoops`): only a
-	/// seam's own tree, whose initializer's extension declares the box's class. A public mock's tree, its fills included,
-	/// binds each payload in a `let` of its own, a deliberate gap: its payloads were never builder structs, and nothing in
-	/// its extension would declare the class.
-	let holdsLoopPayloadsInBoxes: Bool
-	/// `namesBoundForBuilders` and `namesBoundForDeferredParameters`, joined once for every scope of the tree to share: the
-	/// payloads' names grow with the tree, so a join for each scope grew with the square of the tree.
+	/// `namesBoundForBuilders`, held once for every scope of the tree to share: the payloads' names grow with the tree, so a
+	/// copy for each scope would grow with the square of the tree.
 	let namesBoundBySeam: GenerationWork.Shared<Set<String>>
 
 	/// The hole whose site is the property at the end of `sitePath`, or `nil` when the signature holds none: a tree
@@ -1638,17 +1452,10 @@ struct SeamHoles: Sendable {
 		let innerKey: SeamSignature.ScopeEnum.Key
 	}
 
-	/// The seam whose tree is generated, or `nil` for a tree that is no seam's.
-	private let seamType: TypeDescription?
-
 	/// Each call's route case, once, which `routeCaseIndexByCall` gives by call.
 	private let routeCases: [RouteCase]
 	private let routeCaseIndexByCall: [RouteCall: Int]
 	private let sitesByPath: [[Property]: SeamSignature.Hole]
-	/// The path of each own site, in the order the seam's tree reaches them, as the site walk numbers them (`SeamSiteWalk`):
-	/// a site's key (`SeamSiteID`) is its position (`ScopeGenerator.SeamRoot.sitePathsInWalkOrder`). Empty when the seam's
-	/// root holds none.
-	private(set) var sitePathsInWalkOrder: [[Property]]
 	private let routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
@@ -1741,13 +1548,3 @@ extension Property {
 		}
 	}
 }
-
-extension SeamHoles {
-	/// The holes, builders and routes of `seamRoot`, the seam root of `seamType`, as a tree of the seam reads them.
-	init(of seamRoot: ScopeGenerator.SeamRoot, seamType: TypeDescription) {
-		self.init(seamType: seamType, holes: seamRoot.signature.holes, builders: seamRoot.signature.builders, parameters: seamRoot.signature.parameters, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, scopeEnums: seamRoot.signature.scopeEnums, holdsLoopPayloadsInBoxes: true)
-		sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
-	}
-}
-
-extension ScopeGeneratorUnderConstruction {}

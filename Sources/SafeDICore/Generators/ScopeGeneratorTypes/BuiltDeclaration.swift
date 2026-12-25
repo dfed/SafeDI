@@ -26,7 +26,12 @@ import SwiftSyntax
 /// cycle repeats a declaration only when both are the same (see `closedOnDeclaration`), so two declarations of one
 /// property that `fulfilledByType:` resolves to different types are two functions, and the nearer of the two can
 /// hide the farther's name from a cycle-closing scope beneath both (see `builderFunctionNames`).
-struct BuiltDeclaration: Hashable, Sendable {
+struct BuiltDeclaration: Codable, Hashable, Sendable {
 	let property: Property
 	let concreteType: TypeDescription
+
+	/// The declaration as dependency cycle validation sees it (`Property.asValidatedForDependencyCycles`).
+	var identity: Self {
+		Self(property: property.asValidatedForDependencyCycles, concreteType: concreteType)
+	}
 }

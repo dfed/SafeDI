@@ -1183,7 +1183,7 @@ enum MockTreeNamesFromWorld {
 
 	/// The immediate dominator of each node of a graph given by `successors` from `root`, -1 for one `root` does not reach
 	/// (`root`'s is itself).
-	private static func immediateDominators(count: Int, root: Int, successors: [[Int]]) -> [Int] {
+	static func immediateDominators(count: Int, root: Int, successors: [[Int]]) -> [Int] {
 		var postorderNumber = [Int](repeating: -1, count: count)
 		var postorder = [Int]()
 		var isVisited = [Bool](repeating: false, count: count)
@@ -1238,7 +1238,7 @@ enum MockTreeNamesFromWorld {
 	}
 
 	/// The entry and leave numbers of each node in the tree `dominators` gives, (-1, -1) for a node outside it.
-	private static func treeIntervals(dominators: [Int], root: Int) -> [(enter: Int, leave: Int)] {
+	static func treeIntervals(dominators: [Int], root: Int) -> [(enter: Int, leave: Int)] {
 		var children = [[Int]](repeating: [], count: dominators.count)
 		for node in dominators.indices where node != root && dominators[node] >= 0 {
 			children[dominators[node]].append(node)

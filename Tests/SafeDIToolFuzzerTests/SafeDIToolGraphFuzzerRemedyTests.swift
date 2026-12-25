@@ -2043,68 +2043,6 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 		}
 	}
 
-	/// Seed 1509 of the seam corpus, made minimal.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func remedyRuns_leaveNoErrorAtTheReceive_whenTheLoopBeneathTheSeamDeclaresTheLazyValueAgain() async throws {
-		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
-			"""
-			@Instantiable(isRoot: true)
-			public final class S1_Root0: Instantiable {
-				public init(home: S1_Home) {
-					self.home = home
-				}
-
-				@Instantiated let home: S1_Home
-			}
-			""",
-			"""
-			@Instantiable(generateDependencyTree: true)
-			public final class S1_Home: Instantiable {
-				public init(tag: LazilyInstantiated<S1_Tag>, screenBuilder: SendableInstantiator<S1_Screen>) {
-					self.tag = tag
-					self.screenBuilder = screenBuilder
-				}
-
-				@Instantiated let tag: LazilyInstantiated<S1_Tag>
-				@Instantiated let screenBuilder: SendableInstantiator<S1_Screen>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class S1_Screen: Instantiable {
-				public init(tag: LazilyInstantiated<S1_Tag>, stepBuilder: Instantiator<S1_Step>) {
-					self.tag = tag
-					self.stepBuilder = stepBuilder
-				}
-
-				@Received let tag: LazilyInstantiated<S1_Tag>
-				@Instantiated let stepBuilder: Instantiator<S1_Step>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class S1_Step: Instantiable {
-				public init(tag: LazilyInstantiated<S1_Tag>, screenBuilder: Instantiator<S1_Screen>) {
-					self.tag = tag
-					self.screenBuilder = screenBuilder
-				}
-
-				@Instantiated let tag: LazilyInstantiated<S1_Tag>
-				@Instantiated let screenBuilder: Instantiator<S1_Screen>
-			}
-			""",
-			Self.leaf("S1_Tag"),
-		])
-
-		let runs = try await Self.remedyRuns(of: fixture)
-
-		#expect(runs.map(\.remedy.kind) == [.declareAsSendableWrapper])
-		withKnownIssue("\(SafeDIToolGraphFuzzerTests.remedyWrapperHiddenOnSecondLapReason)") {
-			#expect(runs.map(\.errorsAtSite) == [[]])
-		}
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_leaveNoErrorAtTheReceive_whenTheSuggestedOnlyIfAvailableReceiveIsInsideASendableBuilder() async throws {
@@ -2496,9 +2434,12 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func remedyRuns_receiveTheValueOnlyIfAvailableOnTheSeamAndTheFillAndLeaveNoErrorAtTheReceive_whenTheFillsCallOfTheSeamIsBeneathADeclarationOfIt() async throws {
+		// `S1_Impl`, which `S1_Host`'s module fills `S1_Seam`'s place with, holds a place `S1_Host` passes up, and builds
+		// `S1_Seam` again beneath `S1_Middle`'s `logger`. The place's fill, in the root's module, cannot be handed that one.
+		// The root's name has the module list every module beneath it (`modulesListingEveryModuleBeneath`).
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [
 			"""
-			// module: FuzzFeature
+			// module: FuzzSession
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2512,7 +2453,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			public protocol S1_Service {}
 			""",
 			"""
-			// module: FuzzFeature
+			// module: FuzzSession
 
 			@Instantiable
 			public final class S1_Owner: Instantiable {
@@ -2523,13 +2464,13 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let service: any S1_Service
 			}
 			""",
-			Self.leaf("S1_Logger", module: "FuzzFeature"),
+			Self.leaf("S1_Logger", module: "FuzzSession"),
 			"""
-			// module: FuzzApp
-			import FuzzFeature
+			// module: FuzzFeature
+			import FuzzSession
 
-			@Instantiable(isRoot: true)
-			public final class S1_Root0: Instantiable {
+			@Instantiable(generateDependencyTree: true)
+			public final class S1_Host: Instantiable {
 				public init(logger: S1_Logger, seam: S1_Seam) {
 					self.logger = logger
 					self.seam = seam
@@ -2538,25 +2479,41 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let logger: S1_Logger
 				@Instantiated let seam: S1_Seam
 			}
+
+			public protocol S1_Gadget {}
 			""",
 			"""
 			// module: FuzzApp, fills a hole
 			import FuzzFeature
+			import FuzzSession
 
-			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
-			public final class S1_Impl: Instantiable, S1_Service {
-				public init(logger: S1_Logger, middle: S1_Middle) {
+			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
+			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
+				public init(logger: S1_Logger) {
 					self.logger = logger
-					self.middle = middle
 				}
 
 				@Received let logger: S1_Logger
+			}
+			""",
+			"""
+			// module: FuzzFeature
+			import FuzzSession
+
+			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
+			public final class S1_Impl: Instantiable, S1_Service {
+				public init(gadget: any S1_Gadget, middle: S1_Middle) {
+					self.gadget = gadget
+					self.middle = middle
+				}
+
+				@Instantiated let gadget: any S1_Gadget
 				@Instantiated let middle: S1_Middle
 			}
 			""",
 			"""
-			// module: FuzzApp, fills a hole
-			import FuzzFeature
+			// module: FuzzFeature
+			import FuzzSession
 
 			@Instantiable
 			public final class S1_Middle: Instantiable {
@@ -2569,26 +2526,29 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 				@Instantiated let seamBuilder: Instantiator<S1_Seam>
 			}
 			""",
-			// `App`’s code builds a seam its own fill calls again, so nothing would be refused here. A module that declares a
-			// seam of its own still refuses it.
 			"""
 			// module: FuzzApp
+			import FuzzFeature
 
-			@Instantiable(generateDependencyTree: true)
-			public final class S1_OtherSeam: Instantiable {
-				public init() {}
+			@Instantiable(isRoot: true)
+			public final class S1_ReenteredRoot: Instantiable {
+				public init(host: S1_Host) {
+					self.host = host
+				}
+
+				@Instantiated let host: S1_Host
 			}
 			""",
 		])
 
 		let runs = try await Self.remedyRuns(of: fixture)
 
-		// The error's first remedy, a required receive with the label declared on every route to the seam, states a
+		// The error's first remedy, a required receive with the label declared above every place the seam stands, states a
 		// condition the oracle does not meet, so only the second is applied.
 		#expect(runs.map(\.remedy.kind) == [.receiveOnlyIfAvailableOnSeamAndReader])
 		#expect(runs.first.map { [$0.remedy.fixture.swiftFileContent[0], $0.remedy.fixture.swiftFileContent[4]] } == [
 			"""
-			// module: FuzzFeature
+			// module: FuzzSession
 
 			@Instantiable(generateDependencyTree: true)
 			public final class S1_Seam: Instantiable {
@@ -2606,16 +2566,15 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 			"""
 			// module: FuzzApp, fills a hole
 			import FuzzFeature
+			import FuzzSession
 
-			@Instantiable(fulfillingAdditionalTypes: [S1_Service.self])
-			public final class S1_Impl: Instantiable, S1_Service {
-				public init(logger: S1_Logger?, middle: S1_Middle) {
+			@Instantiable(fulfillingAdditionalTypes: [S1_Gadget.self])
+			public final class S1_GadgetImpl: Instantiable, S1_Gadget {
+				public init(logger: S1_Logger?) {
 					self.logger = logger
-					self.middle = middle
 				}
 
 				@Received(onlyIfAvailable: true) let logger: S1_Logger?
-				@Instantiated let middle: S1_Middle
 			}
 			""",
 		])

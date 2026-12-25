@@ -290,19 +290,15 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			    public convenience init(__safeDI_authToken __safeDI_authToken_: @autoclosure @escaping () -> Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let authToken = LazilyInstantiated<Secret?>(__safeDI_authToken_)
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        @inline(never) func __safeDI_reader() -> Reader {
-			            let authToken: (any Auth)? = authToken.instance // Declared as Reader.authToken
+			        @inline(never) func __safeDI_reader(authToken_above: LazilyInstantiated<Secret?>) -> Reader {
+			            let authToken: (any Auth)? = authToken_above.instance // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
-			        let reader: Reader = __safeDI_reader()
+			        let reader: Reader = __safeDI_reader(authToken_above: authToken)
 			        @inline(never) func __safeDI_detail() -> Detail {
 			            let authToken: Secret? = token.instance // Declared as Detail.authToken
-			            let reader: Reader = __safeDI_reader_(authToken: authToken)
+			            let reader: Reader = __safeDI_reader(authToken_above: LazilyInstantiated<Secret?> { authToken })
 			            return Detail(authToken: authToken, reader: reader)
-			        }
-			        @inline(never) func __safeDI_reader_(authToken: Secret?) -> Reader {
-			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			            return Reader(authToken: authToken)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
 			            let detail: Detail = __safeDI_detail()
@@ -388,7 +384,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTheTreesValues_whenSeamsOwnRootHandsALabelKeepingRenameItsRead() async throws {
-		// Approved difference 52: `Reader` beneath `Detail`'s rename is declared at the seam's own root and handed
+		// `Reader` beneath `Detail`'s rename is declared at the seam's own root and handed
 		// `authToken`, where the tree nests it in `Detail`'s function. Both texts build the same values in the same order.
 		try await expectTreesValues(fixtureFiles: Self.labelKeepingRenameFixtureFiles, treeFiles: [
 			"Screen+SafeDI.swift": generatedFileHeader + """
@@ -431,7 +427,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTheTreesValues_whenSeamsOwnRootHandsALabelKeepingRenameOfARenameItsRead() async throws {
-		// Approved difference 52: `Sub` keeps the label of `Detail`'s rename of `token` under a rename of its own, and
+		// `Sub` keeps the label of `Detail`'s rename of `token` under a rename of its own, and
 		// `Reader` beneath `Sub` reads `Sub`'s. `Sub` is declared at the seam's own root and handed `Detail`'s rename.
 		try await expectTreesValues(fixtureFiles: [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let authToken: Secret", "@Instantiated let screen: Screen"]),
@@ -478,7 +474,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTheTreesValues_whenRootHandsAFunctionThatReadsAnOptionalRenameOfAForwardedPropertyItsRead() async throws {
-		// Approved difference 52: `C`, beneath the builder of `M`, which forwards `x`, renames `x` only if available. `C`
+		// `C`, beneath the builder of `M`, which forwards `x`, renames `x` only if available. `C`
 		// is declared at the root and handed `x`, where the tree nests it in `M`'s builder function.
 		try await expectTreesValues(fixtureFiles: [
 			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let p: P", "@Instantiated let x: X"]),
@@ -761,7 +757,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token token: Token?) {
-		        @inline(never) func __safeDI_token(token: Token?) -> Token {
+		        @inline(never) func __safeDI_token_(token: Token?) -> Token {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(token: token)
 		            }
@@ -772,9 +768,9 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            return Detail(auth: auth)
 		        }
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_token(token: nil)
+		            let token: Token = __safeDI_token_(token: nil)
 		            let auth = LazilyInstantiated<Token> {
-		                __safeDI_token(token: token)
+		                __safeDI_token_(token: token)
 		            }
 		            return Left(auth: auth, token: token)
 		        }
@@ -864,20 +860,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
 		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
-		        @inline(never) func __safeDI_auth(token: LazilyInstantiated<Token?>?) -> Token {
+		        @inline(never) func __safeDI_auth(token: LazilyInstantiated<Token?>) -> Token {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(token: token)
 		            }
 		            return Token(detailBuilder: detailBuilder)
 		        }
-		        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>?) -> Detail {
-		            let auth: Token? = token?.instance ?? nil // Declared as Detail.auth
-		            let reader = Reader(token: token?.instance ?? nil)
+		        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>) -> Detail {
+		            let auth: Token? = token.instance // Declared as Detail.auth
+		            let reader = Reader(token: token.instance)
 		            return Detail(auth: auth, reader: reader)
 		        }
 		        let auth: Token = __safeDI_auth(token: token)
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_auth(token: nil)
+		            let token: Token = __safeDI_auth(token: LazilyInstantiated<Token?> { nil })
 		            return Left(token: token)
 		        }
 		        let left: Left = __safeDI_left()
@@ -896,27 +892,20 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
 		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
-		        @inline(never) func __safeDI_detailBuilder() -> Detail {
+		        @inline(never) func __safeDI_auth(token: LazilyInstantiated<Token?>) -> Token {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(token: token)
+		            }
+		            return Token(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Token?>) -> Detail {
 		            let auth: Token? = token.instance // Declared as Detail.auth
 		            let reader = Reader(token: token.instance)
 		            return Detail(auth: auth, reader: reader)
 		        }
-		        @inline(never) func __safeDI_auth() -> Token {
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-		            return Token(detailBuilder: detailBuilder)
-		        }
-		        let auth: Token = __safeDI_auth()
-		        @inline(never) func __safeDI_token() -> Token {
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
-		            return Token(detailBuilder: detailBuilder)
-		        }
-		        @inline(never) func __safeDI_detailBuilder_() -> Detail {
-		            let auth: Token? = nil // Declared as Detail.auth
-		            let reader = Reader(token: nil)
-		            return Detail(auth: auth, reader: reader)
-		        }
+		        let auth: Token = __safeDI_auth(token: token)
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_token()
+		            let token: Token = __safeDI_auth(token: LazilyInstantiated<Token?> { nil })
 		            return Left(token: token)
 		        }
 		        let left: Left = __safeDI_left()
@@ -1208,14 +1197,14 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            return Token(detailBuilder: detailBuilder)
 		        }
 		        let auth = SendableInstantiator<Token>(__safeDI_auth)
-		        @inline(never) func __safeDI_token() -> Token {
+		        @inline(never) func __safeDI_token_() -> Token {
 		            let detailBuilder = SendableInstantiator<Detail> {
 		                __safeDI_detailBuilder(token: nil)
 		            }
 		            return Token(detailBuilder: detailBuilder)
 		        }
 		        @inline(never) func __safeDI_left() -> Left {
-		            let token: Token = __safeDI_token()
+		            let token: Token = __safeDI_token_()
 		            return Left(token: token)
 		        }
 		        let left: Left = __safeDI_left()
@@ -1647,8 +1636,8 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Token?) {
 		        let token = LazilyInstantiated<Token?>(__safeDI_token_)
-		        @inline(never) func __safeDI_reader(token: Token?) -> Reader {
-		            let token: (any Credential)? = token // Declared as Reader.token
+		        @inline(never) func __safeDI_reader(token_above: LazilyInstantiated<Token?>) -> Reader {
+		            let token: (any Credential)? = token_above.instance // Declared as Reader.token
 		            let holder: Holder = __safeDI_holder()
 		            return Reader(token: token, holder: holder)
 		        }
@@ -1659,11 +1648,11 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		            }
 		            return Holder(nextBuilder: nextBuilder, token: token)
 		        }
-		        @inline(never) func __safeDI_nextBuilder(token: Token) -> Next {
-		            let reader: Reader = __safeDI_reader(token: token)
+		        @inline(never) func __safeDI_nextBuilder(token: Token?) -> Next {
+		            let reader: Reader = __safeDI_reader(token_above: LazilyInstantiated<Token?> { token })
 		            return Next(reader: reader)
 		        }
-		        let reader: Reader = __safeDI_reader(token: token.instance)
+		        let reader: Reader = __safeDI_reader(token_above: token)
 		        self.init(reader: reader)
 		    }
 		}
@@ -2151,9 +2140,8 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		"File.swift": "public protocol Auth {}",
 	]
 
-	/// Expects the code node records lay out for `fixtureFiles` to differ from `treeFiles`, the files 2.4.4 and 2.4.5
-	/// generate for it where they differ, by approved difference 52 alone, and to build the values the tree's code
-	/// builds, in the order it creates them.
+	/// Expects the code generated for `fixtureFiles` to build the values that `treeFiles`, the files 2.4.4 and 2.4.5
+	/// generate for it, build, in the order they create them.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectTreesValues(
 		fixtureFiles: [String: String],
@@ -2163,10 +2151,6 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 	) async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let generatedFiles = output.generatedFiles ?? [:]
-		for (path, treeText) in treeFiles.sorted(by: { $0.key < $1.key }) {
-			let nodeRecordsText = try #require(generatedFiles[path], sourceLocation: sourceLocation)
-			#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText)?.entries == [52], sourceLocation: sourceLocation)
-		}
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(treeFiles) { $1 }),

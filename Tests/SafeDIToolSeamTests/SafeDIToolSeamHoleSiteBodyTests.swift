@@ -87,24 +87,19 @@ struct SafeDIToolSeamHoleSiteBodyTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel
-		        @inline(never) func __safeDI_panel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panel.api()
+		        @inline(never) func __safeDI_panel(up: __safeDI_ApiCarrier_Panel<any Api>) -> Panel {
+		            let api: any Api = up.api()
 		            return Panel(api: api)
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        let panel: Panel = __safeDI_panel(up: __safeDI_apiBuilder.panel)
 		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(panel)
-		        @inline(never) func __safeDI_panelBuilder() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_panelBuilder.api()
-		            return Panel(api: api)
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panel(up: __safeDI_apiBuilder_panelBuilder)
 		        }
-		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
 		        let __safeDI_apiBuilder_lazyPanel = __safeDI_apiBuilder.lazyPanel(panel, panelBuilder)
-		        @inline(never) func __safeDI_lazyPanel() -> Panel {
-		            let api: any Api = __safeDI_apiBuilder_lazyPanel.api()
-		            return Panel(api: api)
+		        let lazyPanel = LazilyInstantiated<Panel> {
+		            __safeDI_panel(up: __safeDI_apiBuilder_lazyPanel)
 		        }
-		        let lazyPanel = LazilyInstantiated<Panel>(__safeDI_lazyPanel)
 		        self.init(panel: panel, panelBuilder: panelBuilder, lazyPanel: lazyPanel)
 		    }
 		}

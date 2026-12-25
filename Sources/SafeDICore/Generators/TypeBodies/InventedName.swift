@@ -38,6 +38,11 @@ struct InventedName {
 		/// The struct of values a library type hands a closure, and the values taken by themselves or captured out of it:
 		/// every name that begins with this one, a number, `Instance` or both, and `_` (`isName(_:amongThoseOf:)`).
 		case values
+		/// A level a library type's function reads before the closure that takes it, named for the level and its member.
+		case level
+		/// The struct of a run of values (`SeamCarrierValues`) that a library type declares, and the name its function binds one
+		/// under before it hands it to members of its levels.
+		case run
 	}
 
 	/// The name of the kind `kind` for the value labeled `label`.
@@ -47,7 +52,8 @@ struct InventedName {
 	}
 
 	let kind: Kind
-	/// The label of the value the name is of; empty for `values`, which is of all a closure takes.
+	/// The label of the value the name is of, or for a level or a run what names it; empty for `values`, which is of all a
+	/// closure takes.
 	let label: String
 
 	/// The first of the name's spellings that is not taken, tried in a fixed order.
@@ -70,6 +76,8 @@ struct InventedName {
 		case .fromAbove: "\(label)_above\(number)".spelledAsJoinedIdentifier
 		case .handed: "\(label)_handed\(number)".spelledAsJoinedIdentifier
 		case .values: "values\(String(repeating: "_", count: attempt))"
+		case .level: "\(label)\(number)".spelledAsJoinedIdentifier
+		case .run: "\(label)\(String(repeating: "_", count: attempt))"
 		}
 	}
 

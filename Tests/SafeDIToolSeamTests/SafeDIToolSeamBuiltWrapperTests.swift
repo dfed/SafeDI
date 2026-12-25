@@ -139,10 +139,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
-				        @inline(never) func __safeDI_part() -> any Gadget {
-				            __safeDI_gadgetBuilder.part(analytics)
-				        }
-				        let part = LazilyInstantiated<any Gadget>(__safeDI_part)
+				        let part = LazilyInstantiated<any Gadget> { __safeDI_gadgetBuilder.part(analytics) }
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
@@ -168,10 +165,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_analytics analytics: Analytics, __safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
-				        @inline(never) @Sendable nonisolated func __safeDI_part() -> any Gadget {
-				            __safeDI_gadgetSendableBuilder.part()
-				        }
-				        let part = SendableLazilyInstantiated<any Gadget>(__safeDI_part)
+				        let part = SendableLazilyInstantiated<any Gadget> { __safeDI_gadgetSendableBuilder.part() }
 				        self.init(analytics: analytics, part: part)
 				    }
 				}
@@ -966,12 +960,13 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder() -> Owner {
-		            let __safeDI_panelSendableBuilder_ownerBuilder = __safeDI_panelSendableBuilder.ownerBuilder()
-		            let held = Instantiator<Panel>(__safeDI_panelSendableBuilder_ownerBuilder.held())
+		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_PanelCarrier_Owner<Panel>) -> Owner {
+		            let held = Instantiator<Panel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let ownerBuilder = SendableInstantiator<Owner>(__safeDI_ownerBuilder)
+		        let ownerBuilder = SendableInstantiator<Owner> {
+		            __safeDI_ownerBuilder(up: __safeDI_panelSendableBuilder.ownerBuilder())
+		        }
 		        self.init(analytics: analytics, ownerBuilder: ownerBuilder)
 		    }
 		}
@@ -1066,13 +1061,14 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
-		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder() -> Owner {
-		            let __safeDI_panelSendableBuilder_ownerBuilder_Sendable = __safeDI_panelSendableBuilder.ownerBuilder_Sendable
+		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_PanelSendableCarrier_Owner<Panel>) -> Owner {
 		            let tally = Tally()
-		            let held = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder_ownerBuilder_Sendable.held())
+		            let held = SendableInstantiator<Panel>(up.held())
 		            return Owner(tally: tally, held: held)
 		        }
-		        let ownerBuilder = SendableInstantiator<Owner>(__safeDI_ownerBuilder)
+		        let ownerBuilder = SendableInstantiator<Owner> {
+		            __safeDI_ownerBuilder(up: __safeDI_panelSendableBuilder.ownerBuilder_Sendable)
+		        }
 		        self.init(analytics: analytics, ownerBuilder: ownerBuilder)
 		    }
 		}
@@ -1189,11 +1185,11 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>) {
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_PanelCarrier<Panel>) -> Inner {
 		            _ = Inner.__safeDI_Inner_5304DA22A233A920.self
-		            return Inner(__safeDI_panelBuilder: __safeDI_panelBuilder.inner)
+		            return Inner(__safeDI_panelBuilder: up)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_panelBuilder.inner)
 		        self.init(inner: inner)
 		    }
 		}
@@ -1311,22 +1307,18 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
-			        @inline(never) func __safeDI_inner() -> Inner {
-			            _ = Inner.__safeDI_Inner_6D43C09429362F02.self\(seamCallComment(seam: "Inner"))
-			            @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder_Inner_widget() -> any Widget {
-			                @inline(never) @Sendable nonisolated func __safeDI_widget() -> DefaultWidget {
-			                    let __safeDI_gadgetSendableBuilder_inner_widgetSendableBuilder = __safeDI_gadgetSendableBuilder.inner_widgetSendableBuilder(SafeDISendableScope_Gadget.inner_widgetSendableBuilder_Values())
-			                    let gadget: any Gadget = __safeDI_gadgetSendableBuilder_inner_widgetSendableBuilder.gadget(SafeDIScope_Gadget.DefaultWidget_Scope.gadget_Values())
-			                    return DefaultWidget(gadget: gadget)
-			                }
-			                return __safeDI_widget()
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder_Inner() -> Inner.__safeDI_WidgetSendableCarrier<any Widget> {
-			                .init(widget: { __safeDI_widgetSendableBuilder_Inner_widget() })
-			            }
-			            return Inner(__safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder_Inner())
+			        @inline(never) @Sendable nonisolated func __safeDI_widgetSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> Inner.__safeDI_WidgetSendableCarrier<any Widget> {
+			            .init(widget: { __safeDI_widget(up: up()) })
 			        }
-			        let inner: Inner = __safeDI_inner()
+			        @inline(never) @Sendable nonisolated func __safeDI_widget(up: SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+			            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultWidget_Scope.gadget_Values())
+			            return DefaultWidget(gadget: gadget)
+			        }
+			        @inline(never) func __safeDI_inner(up: @escaping @Sendable () -> SafeDIScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> Inner {
+			            _ = Inner.__safeDI_Inner_6D43C09429362F02.self\(seamCallComment(seam: "Inner"))
+			            return Inner(__safeDI_widgetSendableBuilder: __safeDI_widgetSendableBuilder(up: up))
+			        }
+			        let inner: Inner = __safeDI_inner(up: { __safeDI_gadgetSendableBuilder.inner_widgetSendableBuilder(SafeDISendableScope_Gadget.inner_widgetSendableBuilder_Values()) })
 			        self.init(inner: inner)
 			    }
 			}
@@ -1581,20 +1573,20 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
-		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again
-		        @inline(never) func __safeDI_again_() -> Middle {
-		            let beneath: Beneath = __safeDI_beneath()
-		            @inline(never) func __safeDI_again() -> any Gadget {
-		                __safeDI_gadgetBuilder_again.again(beneath)
-		            }
-		            let again = LazilyInstantiated<any Gadget>(__safeDI_again)
+		        @inline(never) func __safeDI_again(up: __safeDI_GadgetCarrier_Middle<any Gadget>) -> Middle {
+		            let beneath: Beneath = __safeDI_beneath(up: up)
+		            let again = LazilyInstantiated<any Gadget> { up.again(beneath) }
 		            return Middle(again: again, beneath: beneath)
 		        }
-		        @inline(never) func __safeDI_beneath() -> Beneath {
-		            let again = Instantiator<Middle>(__safeDI_again_)
+		        @inline(never) func __safeDI_beneath(up: __safeDI_GadgetCarrier_Middle<any Gadget>) -> Beneath {
+		            let again = Instantiator<Middle> {
+		                __safeDI_again(up: up)
+		            }
 		            return Beneath(again: again)
 		        }
-		        let again = Instantiator<Middle>(__safeDI_again_)
+		        let again = Instantiator<Middle> {
+		            __safeDI_again(up: __safeDI_gadgetBuilder.again)
+		        }
 		        self.init(again: again)
 		    }
 		}
@@ -2998,27 +2990,28 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
-			        let __safeDI_trackerBuilder_trackerBuilder_ = __safeDI_trackerBuilder.trackerBuilder_
-			        @inline(never) func __safeDI_trackerBuilder__() -> B {
-			            let __safeDI_trackerBuilder_cBuilder = __safeDI_trackerBuilder_trackerBuilder_.cBuilder
+			        @inline(never) func __safeDI_trackerBuilder_(up: __safeDI_TrackerCarrier_B<any Tracker>) -> B {
 			            let cBuilder = Instantiator<C> {
-			                __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_trackerBuilder_cBuilder)
+			                __safeDI_cBuilder(up: up.cBuilder, up_above: up)
 			            }
 			            return B(cBuilder: cBuilder)
 			        }
-			        @inline(never) func __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_TrackerCarrier_C<any Tracker>) -> C {
-			            let dBuilder = Instantiator<D>(__safeDI_dBuilder)
-			            @inline(never) func __safeDI_trackerBuilder_() -> any Tracker {
-			                __safeDI_trackerBuilder_cBuilder.trackerBuilder(dBuilder)
+			        @inline(never) func __safeDI_cBuilder(up: __safeDI_TrackerCarrier_C<any Tracker>, up_above: __safeDI_TrackerCarrier_B<any Tracker>) -> C {
+			            let dBuilder = Instantiator<D> {
+			                __safeDI_dBuilder(up: up_above)
 			            }
-			            let trackerBuilder = LazilyInstantiated<any Tracker>(__safeDI_trackerBuilder_)
+			            let trackerBuilder = LazilyInstantiated<any Tracker> { up.trackerBuilder(dBuilder) }
 			            return C(trackerBuilder: trackerBuilder, dBuilder: dBuilder)
 			        }
-			        @inline(never) func __safeDI_dBuilder() -> D {
-			            let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
+			        @inline(never) func __safeDI_dBuilder(up: __safeDI_TrackerCarrier_B<any Tracker>) -> D {
+			            let trackerBuilder_ = Instantiator<B> {
+			                __safeDI_trackerBuilder_(up: up)
+			            }
 			            return D(trackerBuilder_: trackerBuilder_)
 			        }
-			        let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
+			        let trackerBuilder_ = Instantiator<B> {
+			            __safeDI_trackerBuilder_(up: __safeDI_trackerBuilder.trackerBuilder_)
+			        }
 			        self.init(trackerBuilder_: trackerBuilder_)
 			    }
 			}

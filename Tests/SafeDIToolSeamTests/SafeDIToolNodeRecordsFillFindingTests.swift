@@ -59,128 +59,158 @@ struct SafeDIToolNodeRecordsFillFindingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsRefusalWithNoteNamingReaderAndSeam_whenFillReadsSendableWrapperOfLabelSeamHandsOnlyAsPlainMemo() async {
+	mutating func generate_handsFillSendableWrapperOfCallerAbove_whenSeamHandsLabelOnlyAsPlainMemo() async throws {
 		// `Shelf` defers `token`, because its `Instantiator<Leaf>` is not `Sendable`, so the builder of `service` that
 		// `Screen` fills through `Outer` is handed `token` only as a `LazilyInstantiated`. `Reader`, beneath the fill, reads
-		// it as a `SendableLazilyInstantiated`, which no code can make of that memo, so the root is refused with a note at
-		// `Reader`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Screen.swift"]):4:1: error: SafeDI cannot yet generate code for `Screen`: seam own root tree (fillFinding). Please file an issue with this graph.
-			\(fixtures["App"]!["Reader.swift"]):4:1: note: `Reader` receives `token: SendableLazilyInstantiated<Token>` inside the `service: any Service` that `Screen` builds for `Shelf`, but `Shelf` hands that builder `token` only as `LazilyInstantiated<Token>`, which is not a `SendableLazilyInstantiated`.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(
-						name: "Session",
-						packageName: "Shop",
-						swiftFileContentByFilePath: [
-							"Token.swift": """
-							import SafeDI
+		// it as a `SendableLazilyInstantiated`, which no code can make of that memo, so `Reader` is handed the wrapper
+		// `Screen` takes, which makes the same `token`.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(
+					name: "Session",
+					packageName: "Shop",
+					swiftFileContentByFilePath: [
+						"Token.swift": """
+						import SafeDI
 
-							@Instantiable
-							public final class Token: Instantiable, Sendable {
-								public init() {}
+						@Instantiable
+						public final class Token: Instantiable, Sendable {
+							public init() {}
+						}
+						""",
+						"Leaf.swift": """
+						import SafeDI
+
+						@Instantiable
+						public final class Leaf: Instantiable {
+							public init(token: Token) {
+								self.token = token
 							}
-							""",
-							"Leaf.swift": """
-							import SafeDI
 
-							@Instantiable
-							public final class Leaf: Instantiable {
-								public init(token: Token) {
-									self.token = token
-								}
+							@Received let token: Token
+						}
+						""",
+						"Service.swift": """
+						public protocol Service {}
+						""",
+						"Shelf.swift": """
+						import SafeDI
 
-								@Received let token: Token
+						@Instantiable(generateDependencyTree: true)
+						public final class Shelf: Instantiable {
+							public init(leafBuilder: Instantiator<Leaf>, service: any Service) {
+								self.leafBuilder = leafBuilder
+								self.service = service
 							}
-							""",
-							"Service.swift": """
-							public protocol Service {}
-							""",
-							"Shelf.swift": """
-							import SafeDI
 
-							@Instantiable(generateDependencyTree: true)
-							public final class Shelf: Instantiable {
-								public init(leafBuilder: Instantiator<Leaf>, service: any Service) {
-									self.leafBuilder = leafBuilder
-									self.service = service
-								}
+							@Instantiated let leafBuilder: Instantiator<Leaf>
+							@Instantiated let service: any Service
+						}
+						""",
+						"Outer.swift": """
+						import SafeDI
 
-								@Instantiated let leafBuilder: Instantiator<Leaf>
-								@Instantiated let service: any Service
+						@Instantiable(generateDependencyTree: true)
+						public final class Outer: Instantiable {
+							public init(shelf: Shelf) {
+								self.shelf = shelf
 							}
-							""",
-							"Outer.swift": """
-							import SafeDI
 
-							@Instantiable(generateDependencyTree: true)
-							public final class Outer: Instantiable {
-								public init(shelf: Shelf) {
-									self.shelf = shelf
-								}
+							@Instantiated let shelf: Shelf
+						}
+						""",
+					],
+				),
+				ModuleFixture(
+					name: "App",
+					packageName: "Shop",
+					swiftFileContentByFilePath: [
+						"ServiceImpl.swift": """
+						import SafeDI
+						import Session
 
-								@Instantiated let shelf: Shelf
+						@Instantiable(fulfillingAdditionalTypes: [Service.self])
+						public final class ServiceImpl: Instantiable, Service {
+							public init(token: Token, reader: Reader) {
+								self.token = token
+								self.reader = reader
 							}
-							""",
-						],
-					),
-					ModuleFixture(
-						name: "App",
-						packageName: "Shop",
-						swiftFileContentByFilePath: [
-							"ServiceImpl.swift": """
-							import SafeDI
-							import Session
 
-							@Instantiable(fulfillingAdditionalTypes: [Service.self])
-							public final class ServiceImpl: Instantiable, Service {
-								public init(token: Token, reader: Reader) {
-									self.token = token
-									self.reader = reader
-								}
+							@Received let token: Token
+							@Instantiated let reader: Reader
+						}
+						""",
+						"Reader.swift": """
+						import SafeDI
+						import Session
 
-								@Received let token: Token
-								@Instantiated let reader: Reader
+						@Instantiable
+						public final class Reader: Instantiable {
+							public init(token: SendableLazilyInstantiated<Token>) {
+								self.token = token
 							}
-							""",
-							"Reader.swift": """
-							import SafeDI
-							import Session
 
-							@Instantiable
-							public final class Reader: Instantiable {
-								public init(token: SendableLazilyInstantiated<Token>) {
-									self.token = token
-								}
+							@Received let token: SendableLazilyInstantiated<Token>
+						}
+						""",
+						"Screen.swift": """
+						import SafeDI
+						import Session
 
-								@Received let token: SendableLazilyInstantiated<Token>
+						@Instantiable(generateDependencyTree: true)
+						public final class Screen: Instantiable {
+							public init(outer: Outer) {
+								self.outer = outer
 							}
-							""",
-							"Screen.swift": """
-							import SafeDI
-							import Session
 
-							@Instantiable(generateDependencyTree: true)
-							public final class Screen: Instantiable {
-								public init(outer: Outer) {
-									self.outer = outer
-								}
+							@Instantiated let outer: Outer
+						}
+						""",
+					],
+					dependencies: ["Session"],
+				),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
 
-								@Instantiated let outer: Outer
-							}
-							""",
-						],
-						dependencies: ["Session"],
-					),
-				],
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
-		}
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+			#if canImport(Session)
+			import Session
+			#endif
+
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_token token: SendableLazilyInstantiated<Token>) {
+			        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+			            .init(shelf: __safeDI_shelf())
+			        }
+			        @inline(never) func __safeDI_shelf() -> Shelf.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { values_token, values_leafBuilder in __safeDI_service(token_above: values_token) })
+			        }
+			        @inline(never) func __safeDI_service(token_above: LazilyInstantiated<Token>) -> ServiceImpl {
+			            let reader = Reader(token: token)
+			            return ServiceImpl(token: token_above.instance, reader: reader)
+			        }
+			        @inline(never) func __safeDI_outer() -> Outer {
+			            _ = Outer.__safeDI_Outer_D6B4CE84EE1CB0DE.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer(__safeDI_token: token.instance, __safeDI_serviceBuilder: __safeDI_serviceBuilder())
+			        }
+			        let outer: Outer = __safeDI_outer()
+			        self.init(outer: outer)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_FDB7D2DCBDCAFE2D {}
+			}
+			""",
+		])
 	}
 
 	// MARK: Private

@@ -120,14 +120,18 @@ struct TypeFactsVariants: Sendable {
 		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int = TypeFactsVariants.hash,
 		keepsCycleApartBeneathMember: Bool = false,
 	) {
-		var rootKeys = [Int32]()
-		var rootSources = [AnswerSource]()
-		reads.forEachColumn(inRow: 0) { read, _ in
-			let answer = rootAnswer(read)
-			rootKeys.append(key(read, answer?.answer ?? -1, 0))
-			rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
+		var worklist = Worklist(tracksOffered: false, rootSources: [], keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
+		for root in graph.rootNodes {
+			var rootKeys = [Int32]()
+			reads.forEachColumn(inRow: root) { read, _ in
+				let answer = rootAnswer(read)
+				rootKeys.append(key(read, answer?.answer ?? -1, Int32(root)))
+				worklist.columns.rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
+			}
+			// A round of its own, so the variants of each root's tree, and their calls, follow one another.
+			worklist.run(seeds: [Seed(node: Int32(root), family: .plain, keys: rootKeys, offered: [])], graph: graph, reads: reads, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil)
 		}
-		self.init(graph: graph, reads: reads, seeds: [Seed(node: 0, family: .plain, keys: rootKeys, offered: [])], rootSources: rootSources, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
+		self.init(finishing: worklist, graph: graph)
 	}
 
 	/// A body the worklist starts from where no root of the graph is: a call made from outside the graph, of `node` in
@@ -153,24 +157,6 @@ struct TypeFactsVariants: Sendable {
 		case nothing
 		case rootStatement
 		case parameter
-	}
-
-	private init(
-		graph: OrderedGraph<some Hashable & Sendable>,
-		reads: BitRows,
-		seeds: [Seed],
-		rootSources: [AnswerSource],
-		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
-		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
-		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
-		madeAgain: MadeAgainEdges?,
-		bucket: (_ node: Int32, _ family: VariantFamily, _ keys: [Int32]) -> Int,
-		offeredClass: ((_ read: Int32, _ isBound: Bool) -> OfferedClass)?,
-		keepsCycleApartBeneathMember: Bool,
-	) {
-		var worklist = Worklist(tracksOffered: offeredClass != nil, rootSources: rootSources, keepsCycleApartBeneathMember: keepsCycleApartBeneathMember)
-		worklist.run(seeds: seeds, graph: graph, reads: reads, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: offeredClass)
-		self.init(finishing: worklist, graph: graph)
 	}
 
 	/// The variants `worklist` found, with whether each is called once, which is joined over every call into it: only

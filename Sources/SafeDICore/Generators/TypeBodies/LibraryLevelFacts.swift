@@ -23,6 +23,8 @@
 struct LibraryLevel: Hashable, Sendable {
 	let key: SeamSignature.ScopeEnum.Key
 	let takesPlaceBuilder: Bool
+	/// The levels the function builds at the level's places itself, the outermost first (`TypeBody.levelsHeldAtPlaces`).
+	var levelsHeldAtPlaces = [SeamSignature.ScopeEnum.Key]()
 }
 
 /// What the function of a library's level is made of, as one call reaches the level: everything a level's body reads of the
@@ -31,8 +33,8 @@ struct LibraryLevel: Hashable, Sendable {
 struct LibraryLevelFacts: Hashable {
 	/// The enum the level is declared as, which its function's result spells.
 	let enumType: TypeDescription
-	/// What the level's places build, as the call's builder of that hole type spells it; `nil` where the function is generic
-	/// over it.
+	/// What the level's places build, or those of the last of the levels it builds at them, as the call's builder of that hole
+	/// type spells it; `nil` where the function is generic over it.
 	let builtType: TypeDescription?
 	/// Whether the closure the function takes for what the places hold is `@Sendable`.
 	let isPlaceBuilderSendable: Bool
@@ -52,8 +54,10 @@ struct LibraryLevelFacts: Hashable {
 		let fields: [Field]
 		/// The labels whose reads by the case's fill pass wrappers (`TypeBody.Member.labelsPassingWrappers`).
 		let labelsPassingWrappers: Set<String>
-		/// `TypeBody.Member.loopParameters`.
-		let loopParameters: [TypeBody.LoopParameter]
+		/// The values among what the library hands at the case that a loop of its tree takes as parameters and the module may
+		/// read as lazy wrappers. Which types' functions take them is no fact of the level: the library's file names those types
+		/// without their modules, so what they are would follow the names on the way of each call (`CallsOfLibraryLevelGroup`).
+		let loopParameters: Set<Property>
 		/// What fills the case, where it is a place the call fills.
 		let fill: Fill?
 		/// The levels the case holds, the outermost first.
@@ -80,6 +84,8 @@ struct LibraryLevelFacts: Hashable {
 		let isBuiltBySendableBuilder: Bool
 		/// Whether the library hands the place a value under the place's own label.
 		let isHandedItsOwnLabel: Bool
+		/// The library whose own tree makes the call, where the type leads to an open place of it.
+		let library: TypeDescription?
 	}
 
 	/// A level a case holds.
@@ -96,13 +102,15 @@ struct LibraryLevelGroup: Hashable {
 	let factsByLevel: [LibraryLevel: LibraryLevelFacts]
 }
 
-/// The calls that give a group of levels the same facts, as far as the levels' function reads one of them.
+/// The calls that give a group of levels the same facts, as far as the levels' function, or a check of it, reads them.
 struct CallsOfLibraryLevelGroup {
 	/// The call whose tree reaches the most levels, which tells the order of the levels around the group: where one
 	/// library calls another that reaches the group too, the caller's.
 	var widest: LibraryCallReach
 	/// The call whose tree reaches the fewest, which names the group's functions: a library added above it renames none.
 	var narrowest: LibraryCallReach
+	/// `TypeBody.Member.loopParameters` of each level of the group, by case, over every call.
+	var loopParametersByLevel: [LibraryLevel: [Set<TypeBody.LoopParameter>]]
 }
 
 /// A library's call, by how many levels it reaches, then by where the module's declarations first reach it: what no type's

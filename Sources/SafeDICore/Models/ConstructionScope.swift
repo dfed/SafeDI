@@ -185,16 +185,17 @@ struct ConstructionScope: Sendable {
 		}
 	}
 
-	/// Whether a call of this scope fills a hole (`HoleArgument.fill`), read from the record without making the fill's scope.
-	var fillsAHole: Bool {
-		record.holeArguments.contains { argument in
-			switch argument {
+	/// The hole of the fill `position` fills before the last of `holeArguments`, read without copying the others. `nil` where
+	/// there are not as many fills.
+	func hole(ofFillBeforeLast position: Int) -> SeamSignature.Hole? {
+		record.holeArguments.indices.reversed().lazy.filter { index in
+			switch record.holeArguments[index] {
 			case .fill:
 				true
 			case .passUp:
 				false
 			}
-		}
+		}.dropFirst(position).first.map(hole(ofArgumentAt:))
 	}
 
 	let table: ScopeTable

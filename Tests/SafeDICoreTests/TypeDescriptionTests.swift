@@ -1023,6 +1023,16 @@ struct TypeDescriptionTests {
 		))
 	}
 
+	@Test
+	func asFunctionParameter_addsNoEscapingWhenSpecifierStandsBeforeTypeThatIsNoFunction() {
+		let type = TypeDescription.attributed(
+			.simple(name: "Instantiator", generics: [.simple(name: "Service")]),
+			specifiers: ["sending"],
+			attributes: [],
+		)
+		#expect(type.asFunctionParameter == type)
+	}
+
 	// MARK: - simplified Tests
 
 	@Test

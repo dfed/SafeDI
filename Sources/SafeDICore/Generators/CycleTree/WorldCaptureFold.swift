@@ -202,7 +202,7 @@ enum WorldCaptureFold {
 				}
 			}
 			for case let .fill(hole, _, _) in scope.holeArguments {
-				for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
+				for field in hole.fieldsOfEveryWay where field.property.propertyType.isNonSendableWrapper {
 					wrapperLabels.insert(field.property.label)
 				}
 			}
@@ -1011,40 +1011,6 @@ extension ScopeGenerator.NonSendableWrapperCapture {
 	}
 }
 
-extension ScopeGenerator.SeamRoot {
-	/// What a seam's own root is handed, by label: each parameter, outside every function, a deferred one as the
-	/// `LazilyInstantiated` its body holds it in.
-	func captureDeclarations(of seam: Instantiable) -> [String: [CaptureFold.Declaration]] {
-		let autoclosureCallByLabel = autoclosureCallByLabel(of: seam)
-		var declarationsByLabel = [String: [CaptureFold.Declaration]]()
-		for parameter in signature.parameters {
-			let declaration = if case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil {
-				CaptureFold.Declaration(
-					property: Property(
-						label: parameter.property.label,
-						typeDescription: .simple(
-							name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType,
-							generics: [parameter.property.typeDescription],
-						),
-					),
-					instanceProperty: parameter.property,
-					declaringType: nil,
-					declarationLocation: nil,
-				)
-			} else {
-				CaptureFold.Declaration(
-					property: parameter.property,
-					instanceProperty: parameter.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding,
-					declaringType: nil,
-					declarationLocation: nil,
-				)
-			}
-			declarationsByLabel[parameter.property.label, default: []].append(declaration)
-		}
-		return declarationsByLabel
-	}
-}
-
 extension WorldCaptureFold {
 	/// What a fold reads of the places a call's fills fill, found once for the module however many roots' worlds hold the
 	/// call: a call's scope record, which every world of the module made from one frozen map shares, names the call, and
@@ -1076,7 +1042,7 @@ extension WorldCaptureFold {
 		/// The fields of `hole` that are wrappers not `Sendable`, which the call of `caller` fills.
 		private func fillFields(ofHole hole: SeamSignature.Hole) -> [CaptureFold.Declaration] {
 			var fields = [CaptureFold.Declaration]()
-			for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
+			for field in hole.fieldsOfEveryWay where field.property.propertyType.isNonSendableWrapper {
 				fields.append(CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation))
 			}
 			GenerationWork.record(1, by: .findingFillRouteWrappers)

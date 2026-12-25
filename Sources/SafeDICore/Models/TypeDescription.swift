@@ -247,7 +247,10 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 
 	/// `types` in the order `<` sorts them, spelling each type once rather than both types at every comparison.
 	static func sortedBySpelling(_ types: some Sequence<TypeDescription>) -> [TypeDescription] {
-		types.map { (key: SpellingOrderKey($0), type: $0) }.sorted { $0.key < $1.key }.map(\.type)
+		let types = Array(types)
+		// One type, or none, needs no order, so it isn't spelled.
+		guard types.count > 1 else { return types }
+		return types.map { (key: SpellingOrderKey($0), type: $0) }.sorted { $0.key < $1.key }.map(\.type)
 	}
 
 	/// This type as a seam names a hole type: without `any` at every depth, each composition's members in the order of their
@@ -819,6 +822,9 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 			.attributed(self, specifiers: [], attributes: ["escaping"])
 		case let .attributed(type, specifiers, attributes):
 			if attributes.contains(where: { $0 == "escaping" }) {
+				.attributed(type, specifiers: specifiers, attributes: attributes)
+			} else if attributes.isEmpty, type.asFunctionParameter == type {
+				// A specifier alone (`sending`) stands before any type, and `@escaping` only before a function type.
 				.attributed(type, specifiers: specifiers, attributes: attributes)
 			} else {
 				.attributed(type, specifiers: specifiers, attributes: ["escaping"] + attributes)
@@ -1845,9 +1851,7 @@ extension Array {
 extension Sequence<TypeDescription> {
 	/// These types in `<`'s order, as `sorted()` gives them, each spelled once rather than at every comparison.
 	func sortedBySpelling() -> [TypeDescription] {
-		map { (key: TypeDescription.SpellingOrderKey($0), type: $0) }
-			.sorted { $0.key < $1.key }
-			.map(\.type)
+		TypeDescription.sortedBySpelling(self)
 	}
 }
 

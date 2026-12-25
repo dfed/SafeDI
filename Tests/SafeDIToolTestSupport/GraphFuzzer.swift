@@ -2089,21 +2089,24 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// `ReenteredTop` binds `reenteredLabel`, which both called seams and `ReenteredGadgetImpl` receive.
 	case reenteredFillReadsValueAbove
 	/// `ReenteredFirstImpl` binds `reenteredMark` before its call, which `ReenteredGadgetImpl` receives only if available:
-	/// only the route through the call holds it, which both builds reject with `declarationBoundOnPathToReenteringCall`.
+	/// only the route through the call holds it, which the build that fills the place from the roots' module rejects with
+	/// `declarationBoundOnPathToReenteringCall`. The visible build hands each route its own value.
 	case reenteredFillReadsValueOfOneRoute
 	/// The same read where `ReenteredHost` also binds `reenteredMark` above its call of `ReenteredTop`: a field of the label
-	/// above the seam call, which both builds reject too.
+	/// above the seam call, which lifts no rejection.
 	case reenteredFillReadsValueOfOneRouteBoundAboveCall
 	/// The same read remedied: `ReenteredSubB`, the seam built again, receives `reenteredMark` only if available. Accepted.
 	case reenteredFillReadsValueOfOneRouteRemedied
 	/// `ReenteredSubA` binds `reenteredTag` before `reenteredFirst`, whose fill builds `ReenteredSubB` again, and
-	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it, which both builds reject with
-	/// `fieldOfReenteringPlace`, the roots' module through the field `ReenteredHost`'s module records on the place.
+	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it, which the build that fills the
+	/// inner place from the roots' module rejects with `fieldOfReenteringPlace`, through the field `ReenteredHost`'s module
+	/// records on the place. The visible build hands each route its own value.
 	case reenteredFillReadsPlaceField
 	/// The same read where `ReenteredHost` also binds `reenteredTag` above its call of `ReenteredTop`: a field of the label
-	/// above the seam call, which both builds reject too.
+	/// above the seam call, which lifts no rejection.
 	case reenteredFillReadsPlaceFieldBoundAboveCall
-	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`: both builds reject it.
+	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`:
+	/// rejected alike where the roots' module fills the place, and handed the value where the seam's own module does.
 	case reenteredFillRequiresPlaceField
 	/// Either read remedied: `ReenteredSubB`, the seam built again, receives `reenteredTag` as the reader does. Accepted.
 	case reenteredFillReadsPlaceFieldRemedied
@@ -2184,9 +2187,9 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// `addingWrapperMixShapes`, `addingPlacesOfOneCaseShapes`, `addingSeamRingShapes` or `addingNestedCycleHoleShapes` draws this shape of a fixed
 	/// generator defect, whose count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten
 	/// each: every shape but those the tool rejects by design – `passingUpCopiesHideLabel`, which the renamings judge, and
-	/// the unremedied reads of a value one route holds, which `toolRuns_rejectBothBuildsWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied` judges,
+	/// the unremedied reads of a value one route holds, which `toolRuns_rejectRootsModulesFillWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied` judges,
 	/// and the unremedied reads of a field only the place whose fill builds the seam again carries, which
-	/// `toolRuns_rejectBothBuildsWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
+	/// `toolRuns_rejectRootsModulesFillWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
 	/// the optional wrapper a carried level's fill reads beside a plain memo, whether `CarriedOuter` declares, receives or
 	/// passes on the wrapper, which
 	/// `toolRuns_rejectBothBuildsWithEachDeferringSeamsTwoForms_whenCarriedLevelsFillReadsOptionalSendableWrapper` judges,
@@ -12078,7 +12081,8 @@ enum GraphFuzzerGenerator {
 		/// function was called without `up:` (`SafeDIToolSeamReenteredFillTests`). Rolls: `ReenteredTop` binds
 		/// `reenteredLabel`, which both called seams and `ReenteredGadgetImpl` receive; `ReenteredFirstImpl` binds
 		/// `reenteredMark` before its call, which `ReenteredGadgetImpl` receives only if available, so only the route
-		/// through the call holds it: rejected in both builds with `declarationBoundOnPathToReenteringCall`, also where
+		/// through the call holds it: rejected in the build that fills the place from the roots' module with
+		/// `declarationBoundOnPathToReenteringCall`, also where
 		/// `ReenteredHost` binds the label above its call of `ReenteredTop`, and accepted where `ReenteredSubB`, the seam built
 		/// again, receives it only if available, the error's remedy; `ReenteredFirstImpl` holds a place of `ReenteredGadget` of its own; `ReenteredSecondImpl`
 		/// calls `ReenteredSubB` again through an instantiator, re-entering the fill that encloses it; the call is made
@@ -12093,7 +12097,7 @@ enum GraphFuzzerGenerator {
 		/// holds is always the remedied one: the tool rejects the other two by design, which would throw away the hole graph
 		/// the rest of the draw has it accept. On a generator of its own, `reenteredPlaceFieldRandom`, `ReenteredSubA` binds
 		/// `reenteredTag` before `reenteredFirst`, and `ReenteredGadgetImpl` reads it only if available or required, so only
-		/// the place whose fill builds `ReenteredSubB` again carries it: rejected in both builds with `fieldOfReenteringPlace`,
+		/// the place whose fill builds `ReenteredSubB` again carries it: rejected in the same build with `fieldOfReenteringPlace`,
 		/// also where `ReenteredHost` binds the label above its call of `ReenteredTop` (always, for a required read), and
 		/// accepted where `ReenteredSubB` receives it as the reader does, the error's remedy, or where `ReenteredSecondImpl`
 		/// declares it above the place. In a graph with a hole, the rolls that draw the two rejected reads of `reenteredTag`
@@ -16498,20 +16502,21 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 					features.insert(.fillPassedToSeamPassingItsSiteUp)
 				}
 			}
-			if fillsPassedUpBuilderByCallingItsSeam(lines: lines) {
-				features.insert(.fillOfPassedUpBuilderPassedToItsSeam)
-			}
+			features.formUnion(featuresOfFillsCalledByLevelFunctions(lines: lines))
 		}
 		return features
 	}
 
-	/// Whether a function of `lines` calls a seam that passes up another seam's builder, and what fills that builder calls the
-	/// other seam again: the shape of `GraphFuzzerHoleOutputFeature.fillOfPassedUpBuilderPassedToItsSeam` where each fill and
-	/// each level is a function of the caller's own, and only a seam's call is a `return` that takes builders.
-	private static func fillsPassedUpBuilderByCallingItsSeam(lines: [String]) -> Bool {
+	/// The features `lines` shows of fills and calls where each level is a function of the caller's own, each fill is a
+	/// function a level's member calls or the construction that member's closure holds, and only a seam's call is a `return`
+	/// that takes builders. A call passes a fill where the levels it hands on include one that the fill fills.
+	private static func featuresOfFillsCalledByLevelFunctions(lines: [String]) -> Set<GraphFuzzerHoleOutputFeature> {
 		struct CallerFunction {
 			/// The seam whose level the function forms, where it forms one.
 			let levelSeam: String?
+			let isSendable: Bool
+			/// Whether a member's closure of the level builds the place itself.
+			let holdsFill: Bool
 			let calledFunctions: Set<String>
 			let calledSeams: Set<String>
 		}
@@ -16524,7 +16529,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		}
 		let declaration = try! NSRegularExpression(pattern: #"^ *(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)(?:<[^(]*>)?\(.*\) -> .* \{$"#)
 		let level = try! NSRegularExpression(pattern: #"\) -> (\w+)\.(?:__safeDI_\w+Carrier|SafeDI(?:Sendable)?Scope_)[^)]* \{$"#)
-		let calledFunction = try! NSRegularExpression(pattern: #"(__safeDI_\w+)\("#)
+		// A call of the function, or its name handed to an instantiator, but no argument's label.
+		let calledFunction = try! NSRegularExpression(pattern: #"\b(__safeDI_\w+)\b(?!:)"#)
+		let heldFill = try! NSRegularExpression(pattern: #"\b\w+: \{ (?:\w+ in )?(?:\{ )?(?!__safeDI_)(\w+)\("#)
 		let calledSeam = try! NSRegularExpression(pattern: #"\breturn (\w+)\(.*\b__safeDI_\w+: "#)
 		var functionsByName = [String: CallerFunction]()
 		for index in lines.indices {
@@ -16533,23 +16540,59 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 			let closing = lines[index].prefix { $0 == " " } + "}"
 			let bodyEnd = lines[(index + 1)...].firstIndex { $0 == closing } ?? lines.endIndex
 			let body = lines[(index + 1)..<bodyEnd]
-			functionsByName[name] = CallerFunction(levelSeam: matches(level, in: line).first, calledFunctions: Set(matches(calledFunction, in: body)), calledSeams: Set(matches(calledSeam, in: body)))
+			let levelSeam = matches(level, in: line).first
+			functionsByName[name] = CallerFunction(
+				levelSeam: levelSeam,
+				isSendable: lines[index].contains("@Sendable "),
+				holdsFill: levelSeam != nil && !matches(heldFill, in: body).isEmpty,
+				calledFunctions: Set(matches(calledFunction, in: body)),
+				calledSeams: Set(matches(calledSeam, in: body)),
+			)
 		}
-		func functions(calledFrom function: CallerFunction, onlyThroughLevels: Bool) -> [CallerFunction] {
+		func namesOfFunctions(calledFrom name: String, onlyThroughLevels: Bool) -> Set<String> {
 			var seen = Set<String>()
-			var toVisit = Array(function.calledFunctions)
+			var toVisit = Array(functionsByName[name]?.calledFunctions ?? [])
 			while let name = toVisit.popLast() {
 				guard let called = functionsByName[name], !onlyThroughLevels || called.levelSeam != nil, seen.insert(name).inserted else { continue }
 				toVisit += called.calledFunctions
 			}
-			return seen.compactMap { functionsByName[$0] }
+			return seen
 		}
-		return functionsByName.values.contains { caller in
-			!caller.calledSeams.isEmpty && functions(calledFrom: caller, onlyThroughLevels: true).contains { filled in
-				guard let seam = filled.levelSeam, !caller.calledSeams.contains(seam) else { return false }
-				return functions(calledFrom: filled, onlyThroughLevels: false).contains { $0.calledSeams.contains(seam) }
+		// The levels each function that calls a seam hands it.
+		let levelsHandedByCaller = functionsByName.filter { !$0.value.calledSeams.isEmpty }.keys.reduce(into: [String: Set<String>]()) { levels, caller in
+			levels[caller] = namesOfFunctions(calledFrom: caller, onlyThroughLevels: true)
+		}
+		var features = Set<GraphFuzzerHoleOutputFeature>()
+		for (levelName, level) in functionsByName {
+			guard let seam = level.levelSeam else { continue }
+			let fills = level.calledFunctions.filter { functionsByName[$0].map { $0.levelSeam == nil } ?? false }
+			guard level.holdsFill || !fills.isEmpty else { continue }
+			features.insert(.fill)
+			if level.isSendable {
+				features.insert(.sendableFill)
+			}
+			let functionsInsideFills = fills.reduce(into: fills) { $0.formUnion(namesOfFunctions(calledFrom: $1, onlyThroughLevels: false)) }
+			var seamsCalledInside = Set<String>()
+			var seamsCalledOutside = Set<String>()
+			for (caller, levels) in levelsHandedByCaller where levels.contains(levelName) {
+				let calledSeams = functionsByName[caller]?.calledSeams ?? []
+				if functionsInsideFills.contains(caller) {
+					seamsCalledInside.formUnion(calledSeams)
+				} else {
+					seamsCalledOutside.formUnion(calledSeams)
+				}
+			}
+			if seamsCalledInside.contains(seam) {
+				features.insert(.fillPassedToItsSeam)
+				if seamsCalledOutside.contains(where: { $0 != seam }) {
+					features.insert(.fillOfPassedUpBuilderPassedToItsSeam)
+				}
+			}
+			if !seamsCalledInside.subtracting(seamsCalledOutside).subtracting([seam]).isEmpty {
+				features.insert(.fillPassedToSeamPassingItsSiteUp)
 			}
 		}
+		return features
 	}
 
 	private static func features(ofPropertyWithAttribute attribute: String, type: String) -> Set<GraphFuzzerFeature> {
@@ -17259,8 +17302,8 @@ enum GraphFuzzerToolOutcome: Equatable {
 	/// fulfil remedies ("declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its
 	/// SafeDI dependencies, so `Mid` fills the builders itself, and declare … that fulfills `Gadget` …", `boundByPassingUpSeam`),
 	/// and, where a declaration hides a value on the paths to a call that re-enters a seam
-	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares on the path from the builder
-	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which
+	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares between the builder
+	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and the call by which
 	/// `MiddleAlpha` instantiates `Flow` again (`flowBuilder`) and `MiddleZed` declares …, but"), each clause's places, and
 	/// its declaring types ("cannot hand it `MiddleAlpha`’s and `MiddleZed`’s values"), and, where a fill's seam opened again
 	/// loses a value (`fieldOfReenteringPlace`), the types the places carry it from ("carries from `AScreen` and `BScreen`,
@@ -17282,9 +17325,9 @@ enum GraphFuzzerToolOutcome: Equatable {
 		let separator = "(?:, and |, | and )"
 		// A remedy that fulfills one type of a merged fill finding's places.
 		let fulfillRemedy = "declare an @Instantiable type that fulfills `[^`]*` in (?:module `[^`]*`|this module) or a module it lists among its SafeDI dependencies, so `[^`]*` fills the builders? itself"
-		// A clause of a declaration that hides a value on the paths from its places to a call that re-enters a seam: a call of
+		// A clause of a declaration that hides a value between its places and a call that re-enters a seam: a call of
 		// the seam itself, or of a seam that builds it, such as one that passes its place up.
-		let reenteringCallClause = "`[^`]*` declares on the paths? from the builders? for \(place)(?:\(separator)\(place))* to the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
+		let reenteringCallClause = "`[^`]*` declares between the builders? for \(place)(?:\(separator)\(place))* and the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
 		var diagnostic = diagnostic
 		for (list, item) in [
 			("(?<=Did you mean one of )`[^`]*`(?:, `[^`]*`)+(?=\\?)", backtickedItem),
@@ -21064,6 +21107,8 @@ enum GraphFuzzerOracle {
 						precedingPlainParameters = parameters
 						continue
 					}
+					// An argument-less initializer after its tier's is the form SafeDI 2.4.6 wrote, kept for code people wrote.
+					guard !parameters.isEmpty || tiers.last.map({ $0.seamTypeName == extendedType && $0.access == access }) != true else { continue }
 					let readableParameters = precedingPlainParameters.flatMap { $0.count == parameters.count ? $0 : nil }
 					precedingPlainParameters = nil
 					tiers.append((extendedType, access, parameters, readableParameters))

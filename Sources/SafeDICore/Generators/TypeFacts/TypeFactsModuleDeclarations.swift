@@ -56,6 +56,7 @@ struct TypeFactsModuleDeclarations {
 			edgeIsFill: walk.edgeIsFill,
 			forMockGeneration: false,
 			seeds: nil,
+			readsEveryRoot: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			childProperties: receives.childProperties,
@@ -68,6 +69,12 @@ struct TypeFactsModuleDeclarations {
 		loops = order.loops
 		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
+		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree } ? OrderColumns(
+			nodeProperties: nodeProperties,
+			childProperties: receives.childProperties,
+			receives: receives.siblingOrderReceives,
+			facts: receives.propertyFactsOfNodes,
+		) : nil
 	}
 
 	/// A child of a declaration.
@@ -87,11 +94,62 @@ struct TypeFactsModuleDeclarations {
 
 	/// The children of `declaration`, in the order it builds them.
 	func children(of declaration: Int) -> [Child] {
+		// The closure captures the positions alone: one that captured `self` would copy the whole table for each declaration.
 		graph.edgeIndices(from: declaration)
-			.sorted { (positions[$0], $0) < (positions[$1], $1) }
+			.sorted { [positions] in (positions[$0], $0) < (positions[$1], $1) }
 			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 
+	/// The children of `declaration` in a library's own tree, in the order it builds them: those whose property `starts` names,
+	/// which hold an open place of the library or lead to one, start after their siblings, in the order of their `Start`.
+	func children(of declaration: Int, startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> [Child] {
+		let children = graph.edgeIndices(from: declaration).map { Child(declaration: Int(graph.edgeTargets[$0]), loop: -1, filledHole: filledHoleByEdge[Int32($0)]) }
+		guard let orderColumns, !starts.isEmpty else { return self.children(of: declaration) }
+		let built = children.filter { $0.filledHole == nil }
+		let order = SiblingOrder.order(
+			of: built.map { child in
+				SiblingOrder.Child(
+					of: child.declaration,
+					in: graph,
+					nodeProperties: orderColumns.nodeProperties,
+					childProperties: orderColumns.childProperties,
+					start: graph.nodes[child.declaration].property.flatMap { starts[$0] } ?? .withSiblings,
+				)
+			},
+			receives: orderColumns.receives,
+			facts: orderColumns.facts,
+		)
+		var positionByChild = [Int](repeating: 0, count: built.count)
+		for (position, child) in order.orderedIndices.enumerated() {
+			positionByChild[child] = position
+		}
+		return order.orderedIndices.map { child in
+			let loop = order.loopByChild[child]
+			return Child(declaration: built[child].declaration, loop: loop < 0 ? -1 : Int32(positionByChild[loop]), filledHole: nil)
+		} + children.filter { $0.filledHole != nil }
+	}
+
+	/// For each declaration, the first that builds the same type for the same property, where a lazily instantiated property
+	/// is the constant it stands for: a scope closes a cycle on either.
+	func declarationsByValue() -> [Int] {
+		guard let orderColumns else { return Array(graph.nodes.indices) }
+		return TypeFactsGraph.declarationsByValue(
+			nodeProperties: orderColumns.nodeProperties,
+			childProperties: orderColumns.childProperties,
+			builtType: { graph.nodes[$0].scope.instantiable.concreteInstantiable },
+		)
+	}
+
+	/// What the order of a declaration's children is made from, kept for the order a library's own tree builds them in.
+	private struct OrderColumns {
+		let nodeProperties: [Int32]
+		let childProperties: [(instance: Int32, aliasFulfilling: Int32)]
+		let receives: TypeFactsReceives
+		let facts: TypeFactsPropertyFacts
+	}
+
+	/// `nil` where no root is a library's.
+	private let orderColumns: OrderColumns?
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]
 	private let loops: [Int32]

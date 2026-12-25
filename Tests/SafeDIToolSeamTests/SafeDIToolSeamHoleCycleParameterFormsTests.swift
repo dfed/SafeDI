@@ -27,9 +27,9 @@ import Testing
 /// A hole inside the builder function a lazy cycle closes on, whose fill receives a label the function takes as a cycle
 /// parameter. `Hub`, a seam in `Feature`, instantiates `tag: LazilyInstantiated<Tag>` and `aBuilder: Instantiator<A>`; `A`
 /// builds `Reader`, `api: any Api` (a hole) and `bBuilder: Instantiator<B>`; `B` instantiates `tag` again and builds `A`
-/// again, so the function that builds `A` takes `tag`. `App` fills the hole with `LiveApi`. Inline, the function's body
-/// receives `tag` in the forms both `Reader` and `LiveApi` receive, and one parameter must carry them together; the fill's
-/// receives count as receives of the label the same way, so a seam rejects what its inline build rejects.
+/// again, so the function that builds `A` takes `tag`. `App` fills the hole with `LiveApi`. The function's body receives
+/// `tag` in the forms both `Reader` and `LiveApi` receive. `Hub` hands `App`'s fill one parameter, which must carry them
+/// together; where `Feature` declares `LiveApi`, no hole is left and each reads the form it receives.
 struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()
@@ -41,14 +41,14 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		}
 	}
 
-	// MARK: Rejected
+	// MARK: Rejected where a caller fills the place
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesOnlyIfAvailableFormTheOnlyIfAvailableParameterCannotCarry() async {
+	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesOnlyIfAvailableFormTheOnlyIfAvailableParameterCannotCarry() async throws {
 		// `Reader` receives `tag: LazilyInstantiated<Tag>?` and `LiveApi` `tag: Tag?`, both only if available: the parameter,
-		// made optional, offers no instance, as inline reports.
-		await expectRejectedAsInline(
+		// made optional, offers no instance.
+		try await expectRejectedWhereAppFillsThePlace(
 			readerReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
 			liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: Tag?",
 		) { fixtures in
@@ -61,10 +61,10 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesOnlyIfAvailableFormTheRequiredParameterCannotCarry() async {
+	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesOnlyIfAvailableFormTheRequiredParameterCannotCarry() async throws {
 		// `Reader` requires `tag: Tag`, so the parameter is `tag: Tag`; `LiveApi` receives `tag: LazilyInstantiated<Tag>?` only
-		// if available, which `B`'s declaration provides and the parameter cannot carry, as inline reports.
-		await expectRejectedAsInline(
+		// if available, which `B`'s declaration provides and the parameter cannot carry.
+		try await expectRejectedWhereAppFillsThePlace(
 			readerReceive: "@Received public let tag: Tag",
 			liveApiReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
 		) { fixtures in
@@ -77,10 +77,10 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillRequiresFormBesideOnlyIfAvailableFormTheParameterCannotCarry() async {
-		// `LiveApi` requires `tag: Tag`, so inline's parameter is `tag: Tag`, which cannot carry the
-		// `tag: LazilyInstantiated<Tag>?` `Reader` receives only if available, as inline reports.
-		await expectRejectedAsInline(
+	mutating func generate_throwsUnpassableCycleLabel_whenFillRequiresFormBesideOnlyIfAvailableFormTheParameterCannotCarry() async throws {
+		// `LiveApi` requires `tag: Tag`, so the parameter is `tag: Tag`, which cannot carry the
+		// `tag: LazilyInstantiated<Tag>?` `Reader` receives only if available.
+		try await expectRejectedWhereAppFillsThePlace(
 			readerReceive: "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?",
 			liveApiReceive: "@Received public let tag: Tag",
 		) { fixtures in
@@ -93,10 +93,10 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesThroughRenameFormTheRequiredParameterCannotCarry() async {
+	mutating func generate_throwsUnpassableCycleLabel_whenFillReceivesThroughRenameFormTheRequiredParameterCannotCarry() async throws {
 		// `Reader` requires `tag: Tag`, so the parameter is `tag: Tag`; `LiveApi` renames `tag: LazilyInstantiated<Tag>` only
 		// if available, a receive of that form, which `B`'s declaration provides and the parameter cannot carry.
-		await expectRejectedAsInline(
+		try await expectRejectedWhereAppFillsThePlace(
 			readerReceive: "@Received public let tag: Tag",
 			liveApiReceive: "@Received(fulfilledByDependencyNamed: \"tag\", ofType: LazilyInstantiated<Tag>.self, onlyIfAvailable: true) public let lazyTag: LazilyInstantiated<Tag>?",
 		) { fixtures in
@@ -330,10 +330,10 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			}
 			workByLayerCount.append(work)
 		}
-		// Only `App` walks the bodies, once, for the hole of the seam it calls: `Feature` sees no fill, so no label of its
-		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and each
-		// function's body once, not once per pass of the solve.
-		#expect(workByLayerCount == [27, 35, 43, 51])
+		// `App` walks the bodies once, for the hole of the seam it calls, and `Feature` once for its seam `Hub` in each pass
+		// that settles it: the one the tool runs, and the one a test adds to confirm it (`SkippedConfirmingPassChecks`). Each
+		// walks 27, 35, 43 and 51. `Feature`’s walks ran before too, with the observer switched off, so only `App`’s counted.
+		#expect(workByLayerCount == [81, 105, 129, 153])
 	}
 
 	@Test
@@ -345,7 +345,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		// sites enters each route through the layers, and each layer's cycle identity recurs beneath every layer below it,
 		// so the route keys the seam's builders are shaped from are one per route too: the work doubled with each layer.
 		let workByLayerCount = try await workByLayerCount(of: .findingSeamRouteChildren)
-		#expect(workByLayerCount == [88, 120, 152, 184])
+		#expect(workByLayerCount == [44, 60, 76, 92])
 	}
 
 	@Test
@@ -396,22 +396,24 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				            Tag()
 				        }
 				        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>?) -> A {
+				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>?, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 				            let reader = Reader(tag: tag)
-				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-				            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+				            let bBuilder = Instantiator<B> {
+				                __safeDI_bBuilder(up: up)
+				            }
+				            let api: any Api = up.api(tag, reader, bBuilder)
 				            return A(reader: reader, api: api, bBuilder: bBuilder)
 				        }
-				        @inline(never) func __safeDI_bBuilder() -> B {
+				        @inline(never) func __safeDI_bBuilder(up: __safeDI_ApiCarrier_A<any Api>) -> B {
 				            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 				            let aBuilder = Instantiator<A> {
-				                __safeDI_aBuilder(tag: tag)
+				                __safeDI_aBuilder(tag: tag, up: up)
 				            }
 				            return B(tag: tag, aBuilder: aBuilder)
 				        }
+				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 				        let aBuilder = Instantiator<A> {
-				            __safeDI_aBuilder(tag: tag)
+				            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 				        }
 				        self.init(tag: tag, aBuilder: aBuilder)
 				    }
@@ -485,22 +487,24 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 				            Tag()
 				        }
 				        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>) -> A {
+				        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
 				            let reader = Reader(tag: tag)
-				            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-				            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+				            let bBuilder = Instantiator<B> {
+				                __safeDI_bBuilder(up: up)
+				            }
+				            let api: any Api = up.api(tag, reader, bBuilder)
 				            return A(reader: reader, api: api, bBuilder: bBuilder)
 				        }
-				        @inline(never) func __safeDI_bBuilder() -> B {
+				        @inline(never) func __safeDI_bBuilder(up: __safeDI_ApiCarrier_A<any Api>) -> B {
 				            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 				            let aBuilder = Instantiator<A> {
-				                __safeDI_aBuilder(tag: tag)
+				                __safeDI_aBuilder(tag: tag, up: up)
 				            }
 				            return B(tag: tag, aBuilder: aBuilder)
 				        }
+				        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 				        let aBuilder = Instantiator<A> {
-				            __safeDI_aBuilder(tag: tag)
+				            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 				        }
 				        self.init(tag: tag, aBuilder: aBuilder)
 				    }
@@ -616,10 +620,11 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	/// `Feature`, in package `Shop`, whose `Reader` receives `tag` as `readerReceive` declares it, and `App`, in package
 	/// `Other`, which declares `LiveApi`, receiving `tag` as `liveApiReceive` declares it, and `Root`. With
-	/// `fulfillerInFeature`, `Feature` declares `LiveApi` instead, so no hole is left and `Hub`'s tree is built inline.
+	/// `fulfillerInFeature`, `Feature` declares `LiveApi` instead, so no hole is left, and
+	/// without `hubIsSeam`, `Root` builds `Hub`'s tree inline.
 	/// With `layerCount` layers, `A` builds the two builders of the first layer, `left` and `right`, in place of `bBuilder`,
 	/// each builder of a layer builds both of the next, and those of the last build `B`.
-	private static func modules(readerReceive: String, liveApiReceive: String, fulfillerInFeature: Bool = false, layerCount: Int = 0) -> [ModuleFixture] {
+	private static func modules(readerReceive: String, liveApiReceive: String, fulfillerInFeature: Bool = false, hubIsSeam: Bool = true, layerCount: Int = 0) -> [ModuleFixture] {
 		let tag = """
 		@Instantiable
 		public final class Tag: Instantiable {
@@ -635,7 +640,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			seamFixtureType(named: "Reader", declarations: [readerReceive]),
 			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api"] + Self.builders(ofLayer: 1, layerCount: layerCount)),
 			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
+			seamFixtureType(named: "Hub", isSeam: hubIsSeam, declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag>", "@Instantiated public let aBuilder: Instantiator<A>"]),
 		]
 		var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])]
 		for layer in stride(from: 1, through: layerCount, by: 1) {
@@ -743,8 +748,35 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		#expect(output.modules["Feature"]?.generatedFiles == featureFile, sourceLocation: sourceLocation)
 		#expect(output.modules["App"]?.generatedFiles == appFile, sourceLocation: sourceLocation)
+		try await expectInlineValues(of: output, modules: modules, readerReceive: readerReceive, liveApiReceive: liveApiReceive, sourceLocation: sourceLocation)
+	}
+
+	/// Expects the build with `LiveApi` in `App` to throw `diagnostics` in `App`, and the same graph with `LiveApi` in
+	/// `Feature`, where `Hub`, still a seam, has no hole left, to construct the values the graph builds without a seam.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectRejectedWhereAppFillsThePlace(
+		readerReceive: String,
+		liveApiReceive: String,
+		sourceLocation: SourceLocation = #_sourceLocation,
+		diagnostics: (_ fixtures: [String: FixturePaths]) -> String,
+	) async throws {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: diagnostics, sourceLocation: sourceLocation) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let modules = Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive, fulfillerInFeature: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		try await expectInlineValues(of: output, modules: modules, readerReceive: readerReceive, liveApiReceive: liveApiReceive, sourceLocation: sourceLocation)
+	}
+
+	/// Expects `output`, the build of `modules`, to construct the values the same graph builds without a seam.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectInlineValues(of output: MultiModuleTestOutput, modules: [ModuleFixture], readerReceive: String, liveApiReceive: String, sourceLocation: SourceLocation) async throws {
 		guard compileVerificationIsEnabled else { return }
-		let inlineModules = Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive, fulfillerInFeature: true)
+		let inlineModules = Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive, fulfillerInFeature: true, hubIsSeam: false)
 		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		try await expectDifferentialValuesAgree(
 			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules),
@@ -814,26 +846,6 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			inlineWorlds.append(inlineWorld)
 		}
 		return inlineWorlds
-	}
-
-	/// Expects the build with `LiveApi` in `App` to throw `diagnostics` in `App`, and the same graph with `LiveApi` in
-	/// `Feature`, where no hole is left and `Hub`'s tree is built inline, to throw them in `Feature`.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectRejectedAsInline(
-		readerReceive: String,
-		liveApiReceive: String,
-		sourceLocation: SourceLocation = #_sourceLocation,
-		diagnostics: (_ fixtures: [String: FixturePaths]) -> String,
-	) async {
-		for fulfillerInFeature in [false, true] {
-			await assertThrowsMultiModuleError(inModule: fulfillerInFeature ? "Feature" : "App", diagnostics: diagnostics, sourceLocation: sourceLocation) {
-				try await executeSafeDIToolMultiModuleTest(
-					modules: Self.modules(readerReceive: readerReceive, liveApiReceive: liveApiReceive, fulfillerInFeature: fulfillerInFeature),
-					integration: .moduleInfo,
-					filesToDelete: &filesToDelete,
-				)
-			}
-		}
 	}
 
 	private var filesToDelete: [URL]

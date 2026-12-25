@@ -95,3 +95,16 @@ func withStack<T>(kilobytes: Int, _ operation: () async throws -> T) async rethr
 	defer { executor.finish() }
 	return try await withTaskExecutorPreference(executor, operation: operation)
 }
+
+/// Runs `check` on a thread of its own whose stack is eight megabytes. A test's own check of generated code recurses with
+/// the code's nesting (SwiftSyntax's parser and visitors do), so it overflows the small stack of `withStack(kilobytes:_:)`,
+/// or of a concurrency thread on an Apple platform, where SafeDI's own work fits.
+func onWideStack<T: Sendable>(_ check: @escaping @Sendable () -> T) async -> T {
+	await withCheckedContinuation { (finished: CheckedContinuation<T, Never>) in
+		let thread = Thread {
+			finished.resume(returning: check())
+		}
+		thread.stackSize = 8 * 1_024 * 1_024
+		thread.start()
+	}
+}

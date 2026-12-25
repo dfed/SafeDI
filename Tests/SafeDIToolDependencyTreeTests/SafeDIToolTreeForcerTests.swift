@@ -174,9 +174,6 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
-		// Node records answer a call of a seam as the tree's checks would: they refuse a filled call, and their reads refuse a
-		// call whose tier omits a value the world provides (`ownSeamRootLayout`), so the seam that makes the call builds no
-		// tree either.
 		#expect(forcers == """
 		Root\tnone
 		Panel\tnone
@@ -231,8 +228,6 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.seamWithLinkBack(leafReceivesOnlyIfAvailable: true), moduleMembershipArguments: ["--module-name", "Feature"])
-		// Node records accept the world, whose variants' functions take a read only if available as a parameter, so a seam's
-		// own world is laid out from them as a root's is (`ownSeamRootLayout`).
 		#expect(forcers == """
 		Home\tnone
 		roots that built a tree: 0 of 1

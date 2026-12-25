@@ -27,6 +27,8 @@ public struct Generate: AsyncParsableCommand {
 	public init() {}
 
 	public static let configuration = CommandConfiguration(
+		// Spelled, since deriving the name from the type's prints the type, which costs each run of any command.
+		commandName: "generate",
 		abstract: "Generate SafeDI dependency tree and mock code.",
 	)
 
@@ -245,6 +247,9 @@ public struct Generate: AsyncParsableCommand {
 		/// everything after it did not: the stored blocks then made a run fail that computing them does not, which no
 		/// generated file and no error shows. The tests read it, never the tool.
 		public var errorOfDiscardedRunThatReadStoredBlocks: (any Error)?
+		/// Whether an earlier run, which read projections, fell short of what the module needs and was discarded, with all it
+		/// parsed and read, for this one. The tests read it, never the tool: the outputs are the same either way.
+		public internal(set) var followsDiscardedRunThatReadProjections = false
 		/// Whether the run returned the warnings of the run that wrote its record in place of generating, because nothing it
 		/// reads changed since (`GenerateSkip`). The tests read it, never the tool: a skip writes nothing.
 		public internal(set) var skippedGeneration = false
@@ -299,7 +304,8 @@ public struct Generate: AsyncParsableCommand {
 		// A run that read a module's projection in place of its file, which holds only the declarations other modules can
 		// name, runs again reading the files where it needs more of such a module (`ModuleProjectionInsufficiency`), still
 		// reading the stored blocks, and, like a run that read a stored block, where it throws anything else, since an
-		// error can name a declaration only the file holds.
+		// error can name a declaration only the file holds. Where the selection of the modules beneath needs more, the run
+		// goes on with the files itself, with all it parsed and read (`moduleInfoFilesIncludingThoseBeneath`).
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
 		do {
@@ -310,6 +316,7 @@ public struct Generate: AsyncParsableCommand {
 			do {
 				var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
 				output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
+				output.followsDiscardedRunThatReadProjections = true
 				return output
 			} catch where readStoredSeamSignatures {
 				return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
@@ -512,14 +519,32 @@ public struct Generate: AsyncParsableCommand {
 		} else {
 			parsedModuleInfo = initialModule
 		}
-		let (dependentModuleInfoFiles, references, pathsBeneathOpened) = try await moduleInfoFilesIncludingThoseBeneath(
-			listedFiles: listedModuleInfoFiles,
-			listedReferences: listedReferences,
-			listedPaths: listedModuleInfoPaths,
-			ownModule: parsedModuleInfo,
-			referenceResolver: referenceResolver,
-		)
-		readModuleProjections = readModuleProjections || references.readsProjection
+		let dependentModuleInfoFiles: [(file: ModuleInfoFile, path: String)]
+		let references: ResolvedModuleReferences
+		let pathsBeneathOpened: [String]
+		do {
+			(dependentModuleInfoFiles, references, pathsBeneathOpened) = try await moduleInfoFilesIncludingThoseBeneath(
+				listedFiles: listedModuleInfoFiles,
+				listedReferences: listedReferences,
+				listedPaths: listedModuleInfoPaths,
+				ownModule: parsedModuleInfo,
+				referenceResolver: referenceResolver,
+			)
+			readModuleProjections = readModuleProjections || references.readsProjection
+		} catch is ModuleProjectionInsufficiency {
+			// Every module of a chain of libraries whose first leaves a place open comes here, so only the references are
+			// resolved again: the module’s sources, the listed files and the heads of the files beneath stay as they were read.
+			// Whatever the run throws from here on is what a run that reads the files throws.
+			readModuleProjections = false
+			await referenceResolver.readFilesWhole()
+			(dependentModuleInfoFiles, references, pathsBeneathOpened) = try await moduleInfoFilesIncludingThoseBeneath(
+				listedFiles: listedModuleInfoFiles,
+				listedReferences: referenceResolver.resolvingReferences(in: listedModuleInfoFiles),
+				listedPaths: listedModuleInfoPaths,
+				ownModule: parsedModuleInfo,
+				referenceResolver: referenceResolver,
+			)
+		}
 		locatorInputs = DiagnosticLocator.Inputs(moduleInfoFiles: dependentModuleInfoFiles.map(\.file), evaluator: evaluator, inputFilePaths: inputFilePaths)
 		// Each declaration with the module that declares its file, as the build system tells this run, if it does. The
 		// modules whose module info this run reads are ones this module depends on, directly as the build system lists
@@ -1361,6 +1386,9 @@ public struct Generate: AsyncParsableCommand {
 	/// waits for both. Each result is kept apart, so the caller throws the trees' error before the mocks' whichever finishes
 	/// first. A group's child task is allocated apart from the task that runs the trees, which opens task-local scopes while
 	/// the child runs: an `async let`'s child is not, and Swift 6.2 miscompiles that (see the caller).
+	///
+	/// Where the trees throw, the mocks are cancelled, since the caller reads nothing of them: the walk of the mocks' routes,
+	/// which on a large loop takes far longer than finding the trees' error, stops at its next step.
 	private static func generatingTreesAndMocks(
 		treesGenerator: DependencyTreeGenerator,
 		treesRequest: DependencyTreeGenerator.GenerationRequest,
@@ -1374,6 +1402,10 @@ public struct Generate: AsyncParsableCommand {
 				}
 			}
 			let trees = await result(of: treesRequest, on: treesGenerator)
+			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`).
+			if case .failure = trees, ValidationWalkObservation.foldComparison == nil {
+				taskGroup.cancelAll()
+			}
 			return await GeneratedTreesAndMocks(trees: trees, mocks: taskGroup.next())
 		}
 	}

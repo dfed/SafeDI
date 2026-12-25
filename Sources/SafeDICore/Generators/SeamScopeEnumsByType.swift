@@ -36,6 +36,10 @@ extension DependencyTreeGenerator {
 		/// case for the builder that fill is passed for: the member of that case returns the struct the call passes to the
 		/// enclosing call's level function.
 		var reentersEnclosingFill = false
+		/// For a call that fills a place and has a fill of its own that leads on, the step of the level its type then has: the
+		/// case for what the call hands up, or for the builder a reused fill is passed for. It ends the route in each family
+		/// whose level has that case; in any other the last of `steps`, the enclosing call's, does.
+		var stepOfFulfillersLevel: ReachedStep?
 	}
 
 	/// A case on a route, by everything that decides its step (`SeamSignature.Hole.RouteStep`) and nothing of the path it is
@@ -70,6 +74,12 @@ extension DependencyTreeGenerator {
 		/// For a call whose fill leads on, the builder the fill is passed for: the step's case is the call's case for that
 		/// builder, which holds the enum of the type the fill builds.
 		let filledBuilder: SeamDeclarationGraph.FilledBuilder?
+
+		/// The step of the same call's case for `filledBuilder`, the fill built in a `@Sendable` function where
+		/// `inSendableFunction` says so.
+		func filling(_ filledBuilder: SeamDeclarationGraph.FilledBuilder, inSendableFunction: Bool = false) -> Self {
+			Self(type: type, property: property, pathLength: pathLength, buildsInSendableFunction: buildsInSendableFunction || inSendableFunction, filledBuilder: filledBuilder)
+		}
 	}
 
 	/// A seam's enums of one hole type, nested by type, and what its tree reads of them.
@@ -86,7 +96,7 @@ extension DependencyTreeGenerator {
 		var callRoutes = [SeamSignature.CallRoute]()
 		/// The member call each step of a site's route makes (`enumPlaceBySite`'s `route`), in the route's order.
 		var routeMembersBySite = [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]()
-		/// The member calls the seam's tree makes where the enums declare builder structs, each for the last property of its
+		/// The member calls a public mock's tree makes, none for a seam's, whose code names no path, each for the last property of its
 		/// path: one per case on a route, whether or not it carries values, by whether the route is the `@Sendable` root's,
 		/// each with the nodes of the seam's graph bound there, which name it (`memberBindingNames(of:reservedNames:)`).
 		var memberBindingKeysByFamily = [Bool: [ValuesBindingKey: Set<BindingNode>]]()
@@ -103,8 +113,8 @@ extension DependencyTreeGenerator {
 	private struct DraftCase {
 		let property: Property
 		let kind: Kind
-		/// What the type binds before the property, for a case of the plain family; `nil` for a case of the `@Sendable`
-		/// family, which carries no values.
+		/// What the type binds before the property, for a case of the plain family. A case of the `@Sendable` family that leads
+		/// into a seam's call carries what that seam is forwarded, and every other one `nil`.
 		let fields: [SeamSignature.Hole.Field]?
 		/// The labels the type binds from the property on, for a case of the plain family (see
 		/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`).
@@ -163,16 +173,18 @@ extension DependencyTreeGenerator {
 	/// type has a `@Sendable` enum when one of its declarations reaches a place built inside a `@Sendable` function: its case
 	/// `p` holds the plain enum of the type `p`'s own `@Sendable` builder function builds, or is a place held in a `Sendable`
 	/// wrapper; its case `p_Sendable` holds the `@Sendable` enum of the type `p` builds. A call of an inner seam whose enum
-	/// reaches a place the call passes up holds a place: its plain enum in the family the call is made in, its `@Sendable` enum
-	/// in the `@Sendable` family, and no value. A call one of whose builders the seam's tree fills with a type whose tree
-	/// leads to a place has a case per such builder after its own, `<call>_<builder>`, which holds the scope value the inner
-	/// seam handed the fill and the enum of the type the fill builds, nested by type as any type of the tree: a place inside a
-	/// fill is a place of that type. A place the inner seam passes up from a seam it calls has a case per such seam,
-	/// `<call>_<builder>_<Seam>`, holding that seam's scope value; fills that differ in whether they carry the scope value take
-	/// a case each. Every other case of the plain family carries what its type binds before the property, read from a build
-	/// of the type, every build of a type binding the same values in the same order; a case of the `@Sendable` family carries
-	/// none, since a place is handed only what the innermost `@Sendable` function that builds it binds, which is why a call's
-	/// case that leads to a `@Sendable` function inside the fill carries no inner scope.
+	/// reaches a place the call passes up holds a place: its plain enum in the family the call is made in, with what the
+	/// seam forwards where its own body makes the call, and its `@Sendable` enum in the `@Sendable` family, with what the
+	/// inner seam is forwarded, which only the call has. A public mock's tree hands the inner enum alone. A call one of whose
+	/// builders the seam's tree fills with a type whose tree leads to a place has a case per such builder after its own,
+	/// `<call>_<builder>`, which holds the scope value the inner seam handed the fill and the enum of the type the fill
+	/// builds, nested by type as any type of the tree: a place inside a fill is a place of that type. A place the inner seam
+	/// passes up from a seam it calls has a case per such seam, `<call>_<builder>_<Seam>`, holding that seam's scope value;
+	/// fills that differ in whether they carry the scope value take a case each. Every other case of the plain family carries
+	/// what its type binds before the property, read from a build of the type, every build of a type binding the same values
+	/// in the same order; any other case of the `@Sendable` family carries none, since a place is handed only what the
+	/// innermost `@Sendable` function that builds it binds, which is why a call's case that leads to a `@Sendable` function
+	/// inside the fill carries no inner scope.
 	/// - Parameters:
 	///   - builderBuiltType: What the hole type's builder returns, the generic argument of each builder struct its levels'
 	///     members return.
@@ -207,10 +219,19 @@ extension DependencyTreeGenerator {
 			let keys = levels.innerKeysHandedUp(by: call).keysByHoleType[holeType]
 			return isSendable ? keys?.sendable : keys?.plain
 		}
+		// What a case of the `@Sendable` family that leads into the seam `call` builds is handed: what that seam is forwarded, which
+		// places beneath read and only the call has. A public mock's case holds the inner enum alone.
+		func fieldsForwarded(toCall call: Node) -> [SeamSignature.Hole.Field]? {
+			guard !bindsReceivesAgain, let calledSeam = call.builtInstantiable else { return nil }
+			let fields = levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] ?? Self.forwardedFields(ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof)
+			levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] = fields
+			return fields.isEmpty ? nil : fields
+		}
 		// The graph of the hole type's places, which every hole type of the tree reads from one walk
 		// (`LevelsOfEveryHoleType.placeHolding(of:inTreeRootedAt:reenteredFillsByKey:)`).
 		let placeHolding = levels.placeHolding(of: holeType, inTreeRootedAt: generator, reenteredFillsByKey: reenteredFillsByKey)
 
+		let forwardedLabels = Set(seam.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
 		var plainDraftCasesByType = [TypeDescription: [DraftCase]]()
 		var sendableDraftCasesByType = [TypeDescription: [DraftCase]]()
 		var handedUpKeyByFillOfProperty = [FillOfProperty: (plain: SeamSignature.ScopeEnum.Key?, sendable: SeamSignature.ScopeEnum.Key?)]()
@@ -220,7 +241,89 @@ extension DependencyTreeGenerator {
 			.union(placeHolding.plainFillCasesByType.keys)
 			.union(placeHolding.sendableOwnFillCasesByType.keys)
 			.union(placeHolding.sendableBeneathFillCasesByType.keys)
+		/// Whether the type `fulfiller` builds has a level in the `@Sendable` family for what its own fills lead to.
+		func leadsOnThroughOwnLevel(_ fulfiller: Node) -> Bool {
+			guard let type = fulfiller.builtInstantiable?.concreteInstantiable, placeHolding.fulfillingCallsByType[type] != nil else { return false }
+			return !placeHolding.sendableOwnFillCasesByType[type, default: []].isEmpty || !placeHolding.sendableBeneathFillCasesByType[type, default: []].isEmpty
+		}
+		/// Drafts the cases of `child`, a call made for `property` by `type` or that is `type`'s own build where it fills a
+		/// place, for each builder it fills with a type whose tree leads to a place, in the order the call takes its builders.
+		/// `fields` is what a plain case carries, and `fieldsOfOwnLevel` what `child` is forwarded where the level is its own: a
+		/// `@Sendable` case carries it on into a fill built in the function that binds it, which no case above does.
+		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, fieldsOfOwnLevel: [SeamSignature.Hole.Field], plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
+			let plainFills = placeHolding.plainFillCasesByType[type, default: []]
+			let sendableOwnFills = placeHolding.sendableOwnFillCasesByType[type, default: []]
+			let sendableBeneathFills = placeHolding.sendableBeneathFillCasesByType[type, default: []]
+			var fieldsForwardedByFilledKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.Hole.Field]]()
+			guard let calledBuilders = child.calledBuilders else { return }
+			// A call inside a fill that passes an enclosing call's fill by name leads to the type that fill builds, as the enclosing
+			// call does, so its case carries the same.
+			for fill in child.children.filter(\.fillEmitsCode) + Self.reenteredFills(by: child, in: reenteredFillsByKey) {
+				guard let fulfiller = fill.children.first, fulfiller.calledBuilders != nil, let filledKey = Self.filledRootKey(of: fill, in: child) else { continue }
+				let handedUpKeys = (plain: innerKey(handedUpBy: fulfiller, isSendable: false), sendable: innerKey(handedUpBy: fulfiller, isSendable: true))
+				if handedUpKeys.plain != nil || handedUpKeys.sendable != nil {
+					handedUpKeyByFillOfProperty[FillOfProperty(type: type, property: property, innerKey: filledKey)] = handedUpKeys
+				}
+				// The level of a fulfiller that is filled itself carries what that library is forwarded.
+				let fieldsOfFulfiller = handedUpKeys.sendable == nil || leadsOnThroughOwnLevel(fulfiller) ? [] : fieldsForwarded(toCall: fulfiller) ?? []
+				// A fill in a `@Sendable` function of its own reads nothing bound outside that function.
+				let isInSendableFunctionOfItsOwn = child.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
+				let labelsOfFulfiller = Set(fieldsOfFulfiller.map(\.property.label))
+				let fieldsHandedOn = isInSendableFunctionOfItsOwn ? [] : fieldsOfOwnLevel.filter { !labelsOfFulfiller.contains($0.property.label) }
+				let carried = fieldsHandedOn + fieldsOfFulfiller
+				fieldsForwardedByFilledKey[filledKey] = carried.isEmpty ? nil : carried
+			}
+			// A builder whose fills differ in whether a place inside them carries the inner scope has a case for each, the one
+			// that carries it first: the inner scope is bound in the fill, outside a builder function of the fulfiller's own that
+			// is `@Sendable`.
+			for (innerKey, builderLabel) in Self.rootEnumKeys(of: calledBuilders) {
+				// The case of a place a seam the called seam calls passes up is named after the seam whose tree holds it, never
+				// after where that seam's call is among the called seam's properties.
+				let passingUpSeamStem = innerKey.seamType == child.builtInstantiable?.concreteInstantiable ? nil : DependencyTreeGenerator.seamStem(of: innerKey.seamType)
+				for carriesInnerScope in [true, false] {
+					let filledBuilder = SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: carriesInnerScope)
+					let fillCase = SeamDeclarationGraph.FillCase(property: property, filledBuilder: filledBuilder)
+					guard let fulfiller = placeHolding.fulfillerTypeByTypeAndFillCase[SeamDeclarationGraph.TypeAndFillCase(type: type, fillCase: fillCase)] else { continue }
+					if plainFills.contains(fillCase) {
+						plainCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: fields()))
+					}
+					if sendableOwnFills.contains(fillCase) {
+						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: nil))
+					}
+					if sendableBeneathFills.contains(fillCase) {
+						sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: true), fields: fieldsForwardedByFilledKey[innerKey], isSendableBeneath: true))
+					}
+				}
+			}
+		}
 		for type in typesWithCases {
+			if let calls = placeHolding.fulfillingCallsByType[type] {
+				// The level of a library that fills a place and is filled itself: what the call hands up, then what its fills lead to.
+				// A family without such a fill has no level for it: the enclosing call's case holds what the call hands up.
+				var plainCases = [DraftCase]()
+				var sendableCases = [DraftCase]()
+				for fulfilling in calls {
+					let property = fulfilling.property
+					var plainFillCases = [DraftCase]()
+					var sendableFillCases = [DraftCase]()
+					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { fieldsForwarded(toCall: fulfilling.call) }, fieldsOfOwnLevel: fieldsForwarded(toCall: fulfilling.call) ?? [], plainCases: &plainFillCases, sendableCases: &sendableFillCases)
+					if !placeHolding.plainFillCasesByType[type, default: []].isEmpty, let innerKey = innerKey(handedUpBy: fulfilling.call, isSendable: false) {
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
+					}
+					if !placeHolding.sendableOwnFillCasesByType[type, default: []].isEmpty || !placeHolding.sendableBeneathFillCasesByType[type, default: []].isEmpty, let innerKey = innerKey(handedUpBy: fulfilling.call, isSendable: true) {
+						sendableCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: fieldsForwarded(toCall: fulfilling.call), isSendableBeneath: true))
+					}
+					plainCases += plainFillCases
+					sendableCases += sendableFillCases
+				}
+				if !plainCases.isEmpty {
+					plainDraftCasesByType[type] = plainCases
+				}
+				if !sendableCases.isEmpty {
+					sendableDraftCasesByType[type] = sendableCases
+				}
+				continue
+			}
 			guard let build = placeHolding.firstBuild(of: type), let instantiable = build.builtInstantiable else { continue }
 			let plainProperties = placeHolding.plainCasePropertiesByType[type, default: []]
 			let sendableOwnProperties = placeHolding.sendableOwnCasePropertiesByType[type, default: []]
@@ -238,6 +341,8 @@ extension DependencyTreeGenerator {
 				proof: proof,
 				instantiables: instantiables,
 			)
+			// What the seam forwards, which every call its own body makes hands on.
+			let forwardedFields = type == seamType && !bindsReceivesAgain ? declarations.filter { forwardedLabels.contains($0.property.label) } : []
 			let childrenByProperty = levels.childrenByProperty(of: build)
 			var plainCases = [DraftCase]()
 			var sendableCases = [DraftCase]()
@@ -280,9 +385,11 @@ extension DependencyTreeGenerator {
 					if child.holeSite != nil {
 						plainCases.append(DraftCase(property: property, kind: .place, fields: fields, labelsBoundLater: labelsBoundLater))
 					} else if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: false) {
-						// A call's case holds the inner enum alone, as in the `@Sendable` family: no generated fill reads what the type
-						// binds before the call (`boundByPassingUpSeam`), and the builder the called type holds would capture it.
-						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
+						// The fill of a place the call passes up reads what the seam forwards, which only the seam's caller has. A value
+						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
+						// receives the fill reads from the scope that hands it to the seam. A public mock's case holds the inner enum
+						// alone.
+						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: forwardedFields.isEmpty ? nil : forwardedFields))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
 					}
@@ -298,42 +405,14 @@ extension DependencyTreeGenerator {
 				}
 				if sendableBeneathProperties.contains(property) {
 					if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: true) {
-						sendableCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil, isSendableBeneath: true))
+						sendableCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: fieldsForwarded(toCall: child), isSendableBeneath: true))
 					} else if !isCall, let builtType = builtType(of: property) {
 						sendableCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: true), fields: nil, isSendableBeneath: true))
 					}
 				}
-				// A call's case for each builder it fills with a type whose tree leads to a place, after the call's own, in the
-				// order the call takes its builders.
-				guard !plainFills.isEmpty || !sendableOwnFills.isEmpty || !sendableBeneathFills.isEmpty, let calledBuilders = child.calledBuilders else { continue }
-				for fill in child.children where fill.fillEmitsCode {
-					guard let fulfiller = fill.children.first, !fulfiller.passedUpHoles.isEmpty, let filledKey = Self.filledRootKey(of: fill, in: child) else { continue }
-					let handedUpKeys = (plain: innerKey(handedUpBy: fulfiller, isSendable: false), sendable: innerKey(handedUpBy: fulfiller, isSendable: true))
-					if handedUpKeys.plain != nil || handedUpKeys.sendable != nil {
-						handedUpKeyByFillOfProperty[FillOfProperty(type: type, property: property, innerKey: filledKey)] = handedUpKeys
-					}
-				}
-				// A builder whose fills differ in whether a place inside them carries the inner scope has a case for each, the one
-				// that carries it first: the inner scope is bound in the fill, outside a builder function of the fulfiller's own that
-				// is `@Sendable`.
-				for (innerKey, builderLabel) in Self.rootEnumKeys(of: calledBuilders) {
-					// The case of a place a seam the called seam calls passes up is named after the seam whose tree holds it, never
-					// after where that seam's call is among the called seam's properties.
-					let passingUpSeamStem = innerKey.seamType == child.builtInstantiable?.concreteInstantiable ? nil : DependencyTreeGenerator.seamStem(of: innerKey.seamType)
-					for carriesInnerScope in [true, false] {
-						let filledBuilder = SeamDeclarationGraph.FilledBuilder(innerKey: innerKey, carriesInnerScope: carriesInnerScope)
-						let fillCase = SeamDeclarationGraph.FillCase(property: property, filledBuilder: filledBuilder)
-						guard let fulfiller = placeHolding.fulfillerTypeByTypeAndFillCase[SeamDeclarationGraph.TypeAndFillCase(type: type, fillCase: fillCase)] else { continue }
-						if plainFills.contains(fillCase) {
-							plainCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: Array(declarations[..<boundPosition()])))
-						}
-						if sendableOwnFills.contains(fillCase) {
-							sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: false), fields: nil))
-						}
-						if sendableBeneathFills.contains(fillCase) {
-							sendableCases.append(DraftCase(property: property, kind: .fill(filledBuilder, builderLabel: builderLabel, passingUpSeamStem: passingUpSeamStem, fulfiller: fulfiller, isSendable: true), fields: nil, isSendableBeneath: true))
-						}
-					}
+				// A call's cases for the builders it fills, after the call's own.
+				if !plainFills.isEmpty || !sendableOwnFills.isEmpty || !sendableBeneathFills.isEmpty {
+					draftFillCases(of: child, property: property, type: type, fields: { Array(declarations[..<boundPosition()]) }, fieldsOfOwnLevel: [], plainCases: &plainCases, sendableCases: &sendableCases)
 				}
 			}
 			if !plainCases.isEmpty {
@@ -375,35 +454,54 @@ extension DependencyTreeGenerator {
 
 		// Names. A nested enum is named by its type as the seam's module spells it; every generated type nested in a root takes
 		// `_` while a type spelled inside that root, a case, or another generated type has its name.
-		var enumTypeNameByDescribed = [Described: String]()
+		var enumTypeNameByDescribed = TableByKey<Described, String>()
 		/// The type of each described type's enum as it is declared: a root enum, or an enum nested in its family's root.
-		var enumTypeByDescribed = [Described: TypeDescription]()
-		var caseNamesByDescribed = [Described: [String]]()
-		var valuesTypeNamesByDescribed = [Described: [String]]()
+		var enumTypeByDescribed = TableByKey<Described, TypeDescription>()
+		var caseNamesByDescribed = TableByKey<Described, [String]>()
+		var valuesTypeNamesByDescribed = TableByKey<Described, [String]>()
 		for isSendable in [false, true] {
 			let rootTypeName = isSendable ? rootTypeNames.sendable : rootTypeNames.plain
 			let familyDescribed = described.filter { $0.isSendable == isSendable }
-			// The cases keep their labels; a `<label>_Sendable` case, and a call's case for a builder it fills,
+			// The cases keep their labels, but for the case of a library that fills two places of one label and of different types:
+			// the second place's takes `_`. A `<label>_Sendable` case, and a call's case for a builder it fills,
 			// `<label>_<builder>` or `<label>_<builder>_<Seam>`, take `_` while another case of their enum has their name, in case
-			// order.
+			// order. From the third case of one name on, a case takes its number too, so that no name grows with the cases.
 			for current in familyDescribed {
 				let cases = draftCases(of: current.type, isSendable: isSendable)
 				var takenCaseNames = Set(cases.filter { !$0.isSendableBeneath && $0.filledBuilder == nil }.map(\.property.label.spelledAsIdentifier))
-				caseNamesByDescribed[current] = cases.map { draftCase in
+				/// How many cases so far would have each name: those that keep their labels, and those named after what they lead to.
+				/// At most one entry per case, for this enum alone.
+				var numberOfCasesByLabel = [String: Int]()
+				var numberOfCasesByJoinedName = [String: Int]()
+				let caseNames = cases.map { draftCase in
 					let label = draftCase.property.label.spelledWithoutBackticks
 					var name: String
+					let number: Int
 					if case let .fill(_, builderLabel, passingUpSeamStem, _, _) = draftCase.kind {
 						name = "\(label)_\(builderLabel.spelledWithoutBackticks)\(passingUpSeamStem.map { "_\($0)" } ?? "")\(draftCase.isSendableBeneath ? "_Sendable" : "")".spelledAsIdentifier
+						number = numberOfCasesByJoinedName[name, default: 0] + 1
+						numberOfCasesByJoinedName[name] = number
 					} else if draftCase.isSendableBeneath {
 						name = "\(label)_Sendable".spelledAsIdentifier
+						number = numberOfCasesByJoinedName[name, default: 0] + 1
+						numberOfCasesByJoinedName[name] = number
 					} else {
-						return draftCase.property.label.spelledAsIdentifier
+						name = draftCase.property.label.spelledAsIdentifier
+						number = numberOfCasesByLabel[name, default: 0] + 1
+						numberOfCasesByLabel[name] = number
+						guard number > 1 else { return name }
 					}
+					if number > 2 {
+						name = "\(name)_\(number)".spelledAsJoinedIdentifier
+					}
+					GenerationWork.record(1, by: .namingMembersOfLevels)
 					while !takenCaseNames.insert(name).inserted {
+						GenerationWork.record(1, by: .namingMembersOfLevels)
 						name = "\(name)_".spelledAsJoinedIdentifier
 					}
 					return name
 				}
+				caseNamesByDescribed.setValue(caseNames, for: current)
 			}
 			var spelledTypeNames = Set<String>()
 			for current in familyDescribed {
@@ -424,9 +522,9 @@ extension DependencyTreeGenerator {
 				}
 			}
 			var takenTypeNames = spelledTypeNames.union([rootTypeNames.plain, rootTypeNames.sendable])
-			enumTypeNameByDescribed[Described(type: seamType, isSendable: isSendable)] = rootTypeName
+			enumTypeNameByDescribed.setValue(rootTypeName, for: Described(type: seamType, isSendable: isSendable))
 			for current in familyDescribed where current.type == seamType {
-				enumTypeByDescribed[current] = SeamSignature.ScopeEnum.nestedType(named: rootTypeName, in: nil)
+				enumTypeByDescribed.setValue(SeamSignature.ScopeEnum.nestedType(named: rootTypeName, in: nil), for: current)
 			}
 			let nestedTypes = familyDescribed.filter { $0.type != seamType }
 			for (current, name) in zip(nestedTypes, nestedEnumNames(of: nestedTypes.map(\.type), instantiables: instantiables)) {
@@ -434,19 +532,20 @@ extension DependencyTreeGenerator {
 				while !takenTypeNames.insert(name).inserted {
 					name = "\(name)_".spelledAsJoinedIdentifier
 				}
-				enumTypeNameByDescribed[current] = name
-				enumTypeByDescribed[current] = SeamSignature.ScopeEnum.nestedType(named: name, in: rootTypeName)
+				enumTypeNameByDescribed.setValue(name, for: current)
+				enumTypeByDescribed.setValue(SeamSignature.ScopeEnum.nestedType(named: name, in: rootTypeName), for: current)
 			}
 			// A payload struct's name is taken from its case, as is the name of the empty struct a builder struct's member of a
 			// case that carries no values takes.
 			for current in familyDescribed {
-				valuesTypeNamesByDescribed[current] = zip(draftCases(of: current.type, isSendable: isSendable), caseNamesByDescribed[current, default: []]).map { _, caseName in
+				let valuesTypeNames = zip(draftCases(of: current.type, isSendable: isSendable), caseNamesByDescribed[current, default: []]).map { _, caseName in
 					var valuesTypeName = "\(caseName)_Values".spelledAsJoinedIdentifier
 					while takenTypeNames.contains(valuesTypeName) {
 						valuesTypeName = "\(valuesTypeName)_".spelledAsJoinedIdentifier
 					}
 					return valuesTypeName
 				}
+				valuesTypeNamesByDescribed.setValue(valuesTypeNames, for: current)
 			}
 		}
 		func rootTypeName(isSendable: Bool) -> String {
@@ -459,14 +558,14 @@ extension DependencyTreeGenerator {
 		// The enums: the plain family's, its root declared where a case of either family leads to a plain enum, then the
 		// `@Sendable` family's.
 		var result = ScopeEnumsByType()
-		var casesByProperty = [CaseOfProperty: SeamSignature.ScopeEnum.Case]()
-		var caseIndexByProperty = [CaseOfProperty: (enumIndex: Int, caseIndex: Int)]()
+		var casesByProperty = TableByKey<CaseOfProperty, SeamSignature.ScopeEnum.Case>()
+		var caseIndexByProperty = TableByKey<CaseOfProperty, (enumIndex: Int, caseIndex: Int)>()
 		let plainRoot = Described(type: seamType, isSendable: false)
 		let declaresPlainRoot = described.contains { !$0.isSendable }
 		var orderedDescribed = described.filter { !$0.isSendable }
 		if declaresPlainRoot, !describedSet.contains(plainRoot) {
 			orderedDescribed.insert(plainRoot, at: 0)
-			enumTypeNameByDescribed[plainRoot] = rootTypeNames.plain
+			enumTypeNameByDescribed.setValue(rootTypeNames.plain, for: plainRoot)
 		}
 		orderedDescribed += described.filter(\.isSendable)
 		for current in orderedDescribed {
@@ -497,19 +596,23 @@ extension DependencyTreeGenerator {
 				case let .fill(filledBuilder, _, _, fulfiller, isSendable):
 					// A fulfiller that is itself a call handing up an enum of the hole type: the case holds that call's enum.
 					let handedUpKeys = handedUpKeyByFillOfProperty[FillOfProperty(type: current.type, property: draftCase.property, innerKey: filledBuilder.innerKey)]
-					if let handedUpKey = isSendable ? handedUpKeys?.sendable : handedUpKeys?.plain, let handedUpEnum = reachedEnum(handedUpKey), let innerEnum = reachedEnum(filledBuilder.innerKey) {
+					// Where that call's own fills lead on too, its level holds both.
+					let hasLevel = fulfiller != seamType && enumTypeByDescribed[Described(type: fulfiller, isSendable: isSendable)] != nil
+					if !hasLevel, let handedUpKey = isSendable ? handedUpKeys?.sendable : handedUpKeys?.plain, let handedUpEnum = reachedEnum(handedUpKey), let innerEnum = reachedEnum(filledBuilder.innerKey) {
 						kind = .fill(innerKey: filledBuilder.innerKey, innerEnumType: filledBuilder.carriesInnerScope ? innerEnum.type : nil, enumKey: handedUpKey, enumType: handedUpEnum.type, isIndirect: false)
 						break
 					}
 					let heldDescribed = Described(type: fulfiller, isSendable: isSendable)
 					guard let heldEnumType = enumTypeByDescribed[heldDescribed], let innerEnum = reachedEnum(filledBuilder.innerKey) else { continue }
-					// A case that leads to a `@Sendable` function inside the fill carries no value bound outside it.
+					// A case that leads to a `@Sendable` function inside the fill carries no value bound outside it, but for what
+					// the seam that the fill builds is forwarded.
 					kind = .fill(innerKey: filledBuilder.innerKey, innerEnumType: filledBuilder.carriesInnerScope ? innerEnum.type : nil, enumKey: key(of: heldDescribed), enumType: heldEnumType, isIndirect: false)
 				}
-				let enumCase = SeamSignature.ScopeEnum.Case(name: caseNames[index], kind: kind, values: values, memberValuesTypeName: memberValuesTypeName)
+				var enumCase = SeamSignature.ScopeEnum.Case(name: caseNames[index], kind: kind, values: values, memberValuesTypeName: memberValuesTypeName)
+				enumCase.property = draftCase.property
 				let caseOfProperty = CaseOfProperty(described: current, property: draftCase.property, isSendableBeneath: draftCase.isSendableBeneath, filledBuilder: draftCase.filledBuilder)
-				casesByProperty[caseOfProperty] = enumCase
-				caseIndexByProperty[caseOfProperty] = (result.enums.count, cases.count)
+				casesByProperty.setValue(enumCase, for: caseOfProperty)
+				caseIndexByProperty.setValue((result.enums.count, cases.count), for: caseOfProperty)
 				cases.append(enumCase)
 			}
 			result.enums.append(SeamSignature.ScopeEnum(
@@ -522,11 +625,11 @@ extension DependencyTreeGenerator {
 		}
 
 		// Each place and call, by the cases on its path. A path's steps are cases of the `@Sendable` family down to the
-		// innermost `@Sendable` function on it, which carry no values; beneath that function, cases of the plain family, each
-		// of whose payload the seam's tree binds before building the step's property, and the place's or the call's own case.
-		// A step of a call whose fill leads on is the call's case for the builder filled, which carries, beneath the innermost
-		// `@Sendable` function, the scope value the inner seam handed the fill.
-		var sitesByCase = [CaseOfProperty: [SeamSignature.Hole.Site]]()
+		// innermost `@Sendable` function on it, which carry at most what a called seam is forwarded; beneath that function,
+		// cases of the plain family, each of whose payload the seam's tree binds before building the step's property, and the
+		// place's or the call's own case. A step of a call whose fill leads on is the call's case for the builder filled,
+		// which carries, beneath the innermost `@Sendable` function, the scope value the inner seam handed the fill.
+		var sitesByCase = TableByKey<CaseOfProperty, [SeamSignature.Hole.Site]>()
 		/// The step of `caseOfProperty`'s case, whose payload the seam's tree binds before building the last property of
 		/// `bindingPrefix`, or builds where the place or the call is, when `bindingPrefix` is `nil`.
 		/// Where the enum declares a builder struct, the step's member is called at the top of the property's own builder
@@ -550,7 +653,7 @@ extension DependencyTreeGenerator {
 			// the function built at its first opening with the struct bound there, which carries nothing bound above the
 			// reopened level. A read of such a value stays rejected (`declarationBoundOnCycleReentry`); do not lift that
 			// rejection before the member exists.
-			if let bindingPrefix, let enumType, let memberValuesTypeName = enumCase.memberValuesTypeName, let heldEnumType {
+			if bindsReceivesAgain, let bindingPrefix, let enumType, let memberValuesTypeName = enumCase.memberValuesTypeName, let heldEnumType {
 				member = .init(
 					bindingName: "",
 					valuesType: .nested(name: memberValuesTypeName, parentType: enumType, generics: []),
@@ -594,7 +697,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		// The step of each edge, or `nil` where its case is missing, which ends every route through it.
-		var stepByEdge = [RouteEdge: SeamRouteStepAndMember?]()
+		var stepByEdge = TableByKey<RouteEdge, SeamRouteStepAndMember?>()
 		for reached in reached {
 			let count = reached.steps.count
 			guard count > 0 else { continue }
@@ -615,37 +718,52 @@ extension DependencyTreeGenerator {
 				// The index of the innermost property built in a `@Sendable` function of its own, every step before which is a
 				// `<label>_Sendable` case.
 				let innermostSendableIndex = isAllSendable ? count : reached.steps.lastIndex(where: \.buildsInSendableFunction)
+				// A call that fills a place ends on the case of its own level, where its type has one in the route's family there.
+				var reachedSteps = reached.steps
+				if let stepOfLevel = reached.stepOfFulfillersLevel {
+					let isSendable = isAllSendable || innermostSendableIndex == count
+					let caseOfLevel = CaseOfProperty(
+						described: Described(type: stepOfLevel.type, isSendable: isSendable),
+						property: stepOfLevel.property,
+						isSendableBeneath: isSendable,
+						filledBuilder: isSendable ? stepOfLevel.filledBuilder?.withoutInnerScope : stepOfLevel.filledBuilder,
+					)
+					if casesByProperty[caseOfLevel] != nil {
+						reachedSteps.append(stepOfLevel)
+					}
+				}
+				let innermostSendableStep = isAllSendable ? reachedSteps.count : innermostSendableIndex
 				var steps = [SeamSignature.Hole.RouteStep]()
 				// The member call each of `steps` makes, in its order.
 				var members = [SeamSignature.Hole.RouteStep.Member?]()
-				for (index, reachedStep) in reached.steps.enumerated() {
+				for (index, reachedStep) in reachedSteps.enumerated() {
 					let type = reachedStep.type
 					let property = reachedStep.property
-					let caseOfProperty = if let innermostSendableIndex, index < innermostSendableIndex {
+					let caseOfProperty = if let innermostSendableStep, index < innermostSendableStep {
 						CaseOfProperty(described: Described(type: type, isSendable: true), property: property, isSendableBeneath: true, filledBuilder: reachedStep.filledBuilder?.withoutInnerScope)
-					} else if let innermostSendableIndex, index == innermostSendableIndex {
+					} else if let innermostSendableStep, index == innermostSendableStep {
 						CaseOfProperty(described: Described(type: type, isSendable: true), property: property, isSendableBeneath: false, filledBuilder: reachedStep.filledBuilder)
 					} else {
 						CaseOfProperty(described: Described(type: type, isSendable: false), property: property, isSendableBeneath: false, filledBuilder: reachedStep.filledBuilder)
 					}
 					// A call that is itself the fulfiller of a fill ends on the case of the call it fills, whose member is bound as a
 					// step's before that call, and is handed the struct of the fill's own level.
-					let isFulfillingCall = (reached.call != nil || reached.reentersEnclosingFill) && index == count - 1 && reachedStep.filledBuilder != nil
+					let isFulfillingCall = (reached.call != nil || reached.reentersEnclosingFill) && index == reachedSteps.count - 1 && reachedStep.filledBuilder != nil
 					// Where the call is built in a `@Sendable` function, the fill's own included, its member is called at the top of
 					// the call's own builder function, inside that function: bound at the calling scope, before the fill, it would be
 					// a plain struct a `@Sendable` function captures.
 					// Likewise a call's case for a fill whose fulfiller builds its type in a `@Sendable` builder function of its own: the
 					// case carries no inner scope, and the plain struct its member returns is called at the top of that function, which a
 					// place inside the fill reads it in.
-					let isBoundInsideFulfillersFunction = index < count - 1
+					let isBoundInsideFulfillersFunction = index < reachedSteps.count - 1
 						&& caseOfProperty.described.isSendable
 						&& !caseOfProperty.isSendableBeneath
 						&& reachedStep.filledBuilder?.carriesInnerScope == false
 					let bindingPrefix: [Property]? = if isFulfillingCall, caseOfProperty.described.isSendable, reachedStep.buildsInSendableFunction {
 						reached.sitePath
 					} else if isBoundInsideFulfillersFunction {
-						Array(reached.sitePath.prefix(reached.steps[index + 1].pathLength - 1))
-					} else if index < count - 1 || isFulfillingCall {
+						Array(reached.sitePath.prefix(reachedSteps[index + 1].pathLength - 1))
+					} else if index < reachedSteps.count - 1 || isFulfillingCall {
 						Array(reached.sitePath.prefix(reachedStep.pathLength))
 					} else {
 						nil
@@ -662,7 +780,7 @@ extension DependencyTreeGenerator {
 						isSendableBeneath: caseOfProperty.isSendableBeneath,
 						filledBuilder: caseOfProperty.filledBuilder,
 						buildsInSendableFunction: buildsInSendableFunction,
-						isSendableRoute: innermostSendableIndex != nil,
+						isSendableRoute: innermostSendableStep != nil,
 						bindsPayload: bindingPrefix != nil,
 					)
 					let stepOfEdge: SeamRouteStepAndMember?
@@ -670,14 +788,14 @@ extension DependencyTreeGenerator {
 						stepOfEdge = storedStep
 					} else {
 						stepOfEdge = routeStep(of: caseOfProperty, bindingPrefix: bindingPrefix, buildsInSendableFunction: buildsInSendableFunction)?.atBindingPathLength(0)
-						stepByEdge[edge] = .some(stepOfEdge)
+						stepByEdge.setValue(stepOfEdge, for: edge)
 					}
 					guard let stepOfEdge else { break }
 					let boundStep = stepOfEdge.atBindingPathLength(bindingPrefix?.count ?? 0)
 					let step = boundStep.step
 					let member = boundStep.member
-					recordBindings(of: step, member: member, caseOfProperty: caseOfProperty, pathLength: reachedStep.pathLength, bindingPrefix: bindingPrefix, isSendableRoute: innermostSendableIndex != nil)
-					if index < count - 1 {
+					recordBindings(of: step, member: member, caseOfProperty: caseOfProperty, pathLength: reachedStep.pathLength, bindingPrefix: bindingPrefix, isSendableRoute: innermostSendableStep != nil)
+					if index < reachedSteps.count - 1 {
 						steps.append(step)
 						members.append(member)
 						continue
@@ -688,7 +806,7 @@ extension DependencyTreeGenerator {
 						result.callRoutes.append(SeamSignature.CallRoute(
 							sitePath: reached.sitePath,
 							innerKey: filledBuilder.innerKey,
-							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableIndex != nil),
+							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableStep != nil),
 							route: steps + [step],
 							routeMembers: members + [member],
 							caseName: "",
@@ -700,7 +818,7 @@ extension DependencyTreeGenerator {
 						result.callRoutes.append(SeamSignature.CallRoute(
 							sitePath: reached.sitePath,
 							innerKey: innerKey,
-							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableIndex != nil),
+							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableStep != nil),
 							route: steps + [step],
 							routeMembers: members + [member],
 							caseName: "",
@@ -715,7 +833,7 @@ extension DependencyTreeGenerator {
 						result.callRoutes.append(SeamSignature.CallRoute(
 							sitePath: reached.sitePath,
 							innerKey: innerKey,
-							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableIndex != nil),
+							rootKey: SeamSignature.ScopeEnum.Key(seamType: seamType, holeType: holeType, isSendable: innermostSendableStep != nil),
 							route: steps,
 							routeMembers: members,
 							caseName: enumCase.name,
@@ -732,16 +850,18 @@ extension DependencyTreeGenerator {
 							caseName: enumCase.name,
 							valuesTypeName: enumCase.values?.typeName,
 							memberValuesTypeName: enumCase.memberValuesTypeName,
-							isBuiltBySendableBuilder: innermostSendableIndex != nil,
+							isBuiltBySendableBuilder: innermostSendableStep != nil,
 							route: steps,
 							values: enumCase.values?.fields ?? [],
 						)
-						result.routeMembersBySite[site] = members
+						if bindsReceivesAgain {
+							result.routeMembersBySite[site] = members
+						}
 					}
 				}
 			}
 		}
-		for (caseOfProperty, sites) in sitesByCase {
+		for (caseOfProperty, sites) in zip(sitesByCase.keys, sitesByCase.values) {
 			guard let (enumIndex, caseIndex) = caseIndexByProperty[caseOfProperty] else { continue }
 			result.enums[enumIndex].cases[caseIndex].kind = .place(sites: sites)
 		}
@@ -799,7 +919,11 @@ extension DependencyTreeGenerator {
 	static func cycleParametersOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [LevelCycleParameter]] {
 		var parametersByType = [TypeDescription: [LevelCycleParameter]]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			for child in generator.children where child.holeSite == nil && !child.closesPropertyCycle {
 				// A fill whose code is generated builds a type whose levels are as any other's.
 				guard child.fillHole == nil else {
@@ -833,7 +957,11 @@ extension DependencyTreeGenerator {
 	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			for child in generator.children where child.holeSite == nil && !child.closesPropertyCycle {
 				// A fill whose code is generated builds a type whose levels are as any other's.
 				guard child.fillHole == nil else {
@@ -941,15 +1069,20 @@ extension DependencyTreeGenerator {
 				? DependencyTreeGenerator.receivesBoundAgainOfAnyBuild(inTreeRootedAt: generator, rootFields: parameters.map(\.property), namesApartAtRoot: namesApartAtRoot)
 				: [:]
 			// A mock's root declares no child of a label its root level's fields hold, or one that only names apart bind.
+			// Deliberate gap: a public mock has no level for a call that fills a place, whose own fills' places it leaves out
+			// (`placesAndCalls(in:reenteredFillsByKey:fulfillersHaveLevels:)`).
+			fulfillersHaveLevels = !bindsReceivesAgain
 			labelsNoRootChildDeclares = bindsReceivesAgain ? namesApartAtRoot.labels.union(parameters.map(\.property.label)) : []
 		}
+
+		/// What each library type the tree calls is forwarded, which every hole type's cases for its calls carry, kept from the
+		/// first that asks: worked out for each hole type, it would grow with the values times the hole types.
+		fileprivate var forwardedFieldsByCalledSeam = [TypeDescription: [SeamSignature.Hole.Field]]()
 
 		/// The graph of `holeType`'s places in the tree `generator` roots, read from the graph of every hole type's places,
 		/// which one walk of the tree reads the first time a hole type asks (`SeamDeclarationGraph.PlacesOfEveryHoleType`).
 		/// A place of a hole type is a site of it, or a call that hands up an inner enum of it. A fill is left out with what it
-		/// builds. A call's case holds the inner enum and nothing its type binds before the call: no generated fill could read
-		/// such a value, since the inner seam's root dispatcher takes no parameters, and a fill that would read what this seam
-		/// binds before the call is `boundByPassingUpSeam`. Nor is the call a carrier in the start order (`SeamDeclarationGraph`).
+		/// builds. A call is no carrier in the start order (`SeamDeclarationGraph`).
 		/// A call's fill is entered where it is the fill whose code is generated and builds a place or a call that passes one
 		/// up (`reenteredFillsByKey`): an edge from the call's declaration to the type the fill builds.
 		mutating func placeHolding(of holeType: SeamSignature.HoleType, inTreeRootedAt generator: Node, reenteredFillsByKey: [String: Node]) -> SeamDeclarationGraph.PlaceHolding<Node> {
@@ -957,7 +1090,7 @@ extension DependencyTreeGenerator {
 				return placesOfEveryHoleType.placeHolding(of: holeType)
 			}
 			// The graph reads only a child with a property (`SeamDeclarationGraph.PlacesOfEveryHoleType`), which a fill has none of.
-			let placesOfEveryHoleType = SeamDeclarationGraph.PlacesOfEveryHoleType(treeRootedAt: generator, childPlaces: { parent, child in
+			let placesOfEveryHoleType = SeamDeclarationGraph.PlacesOfEveryHoleType(treeRootedAt: generator, fulfillersHaveLevels: fulfillersHaveLevels, childPlaces: { parent, child in
 				// A site whose owner and property hold no hole type falls through: a declaration that holds no place and builds no
 				// type, so the graph adds no edge for it.
 				if let site = child.holeSite,
@@ -979,7 +1112,9 @@ extension DependencyTreeGenerator {
 					}
 				}
 				return .declaration(inSendableFunction: child.buildsInSendableFunction, places: places)
-			}, fillEdges: { _, call in
+			}, fillEdges: { call, fillsPlace in
+				// The function a call that fills a place is made in counts on the enclosing call's edge.
+				let callBuildsInSendableFunction = !fillsPlace && call.buildsInSendableFunction
 				var fillEdges = [(edge: SeamDeclarationGraph.FillEdge, fulfiller: Node)]()
 				for fill in call.children {
 					guard fill.fillEmitsCode,
@@ -987,7 +1122,7 @@ extension DependencyTreeGenerator {
 					      let fulfiller = fill.children.first,
 					      let innerKey = DependencyTreeGenerator.filledRootKey(of: fill, in: call)
 					else { continue }
-					let inSendableFunction = call.buildsInSendableFunction || call.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
+					let inSendableFunction = callBuildsInSendableFunction || call.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
 					fillEdges.append((SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction), fulfiller))
 				}
 				// A call inside a fill that passes an enclosing call's fill by name re-enters it: an edge to the type that fill builds,
@@ -995,7 +1130,7 @@ extension DependencyTreeGenerator {
 				// enclosing call's level functions take.
 				for reused in DependencyTreeGenerator.reenteredFills(by: call, in: reenteredFillsByKey) {
 					guard let fulfiller = reused.children.first, let innerKey = DependencyTreeGenerator.filledRootKey(of: reused, in: call) else { continue }
-					let inSendableFunction = call.buildsInSendableFunction || fulfiller.buildsInSendableFunction
+					let inSendableFunction = callBuildsInSendableFunction || fulfiller.buildsInSendableFunction
 					var edge = SeamDeclarationGraph.FillEdge(innerKey: innerKey, inSendableFunction: inSendableFunction, fulfillerBuildsInSendableFunction: fulfiller.buildsInSendableFunction)
 					edge.reusesEnclosingFill = true
 					fillEdges.append((edge, fulfiller))
@@ -1074,6 +1209,8 @@ extension DependencyTreeGenerator {
 
 		/// The hole type of each place, by its owner and property.
 		private let holeTypeByOwnedProperty: [SeamDeclarationGraph.TypeAndProperty: SeamSignature.HoleType]
+		/// Whether a call that fills a place and is filled itself has a level, as in a seam's enums.
+		private let fulfillersHaveLevels: Bool
 		private var placesOfEveryHoleType: SeamDeclarationGraph.PlacesOfEveryHoleType<Node>?
 		private var innerKeysHandedUpByCall = [ObjectIdentifier: InnerKeysHandedUp]()
 		private var casePropertiesByBuild = [ObjectIdentifier: CaseProperties]()
@@ -1227,6 +1364,25 @@ extension DependencyTreeGenerator {
 		return fields
 	}
 
+	/// What the seam that `call` builds is forwarded, each as a field of a payload struct, in the order the seam declares it.
+	private static func forwardedFields(ofCalledSeam calledSeam: Instantiable, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> [SeamSignature.Hole.Field] {
+		let forwarded = calledSeam.dependencies.filter { $0.source == .forwarded }
+		GenerationWork.record(forwarded.count, by: .declaringLevelsOfHoleTypes)
+		return forwarded.map { forwardedField($0, ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof) }
+	}
+
+	/// `dependency`, which `calledSeam` is forwarded, as a field of a payload struct of `seam`.
+	static func forwardedField(_ dependency: Dependency, ofCalledSeam calledSeam: Instantiable, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> SeamSignature.Hole.Field {
+		let access = proof.access(ofParameterTyped: dependency.property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, calledSeam.moduleName]))
+		return SeamSignature.Hole.Field(
+			property: dependency.property,
+			access: min(access.level, seamTypeAccess),
+			accessCause: access.cause,
+			declaringType: calledSeam.concreteInstantiable,
+			declarationLocation: dependency.declarationLocation,
+		)
+	}
+
 	/// A payload the seam's tree binds: the path of the property it binds it just before building, and the case whose payload
 	/// it is, of that property's type: the property's own, or a call's for a builder it fills, of which a call can have
 	/// several.
@@ -1336,34 +1492,47 @@ extension DependencyTreeGenerator {
 	/// a fixed point, so a chain of re-entries leads there too.
 	static func emittingFillsByKey<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> [String: Node] {
 		var candidatesByKey = [String: Node]()
+		// The scopes that pass a fill by name, by its key, and the scopes a scope that holds such a call stands in: the answer
+		// spreads from the calls to the fills around them, where asking each fill's tree again walked it once per round.
+		var scopesPassingByKey = [String: [ObjectIdentifier]]()
+		var scopesAround = [ObjectIdentifier: [ObjectIdentifier]]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			guard generator.containsBuildSite || generator.passesUpBuilder || generator.holdsCallReenteringEnclosingFill else { continue }
 			if let key = generator.fillKey, generator.fillEmitsCode {
 				candidatesByKey[key] = generator
 			}
-			generatorsToVisit += generator.children
+			for fill in generator.enclosingFillsPassed {
+				scopesPassingByKey[fill.key, default: []].append(ObjectIdentifier(generator))
+			}
+			let children = generator.children
+			for child in children where child.holdsCallReenteringEnclosingFill {
+				scopesAround[ObjectIdentifier(child), default: []].append(ObjectIdentifier(generator))
+			}
+			generatorsToVisit += children
 		}
 		var fillsByKey = candidatesByKey.filter { $0.value.containsBuildSite || $0.value.passesUpBuilder }
-		var foundFill = true
-		while foundFill {
-			foundFill = false
-			for (key, fill) in candidatesByKey where fillsByKey[key] == nil && Self.holdsCallReentering(fillsByKey, in: fill) {
-				fillsByKey[key] = fill
-				foundFill = true
+		guard fillsByKey.count < candidatesByKey.count, !scopesPassingByKey.isEmpty else { return fillsByKey }
+		var keysByFill = [ObjectIdentifier: [String]]()
+		for (key, fill) in candidatesByKey where fillsByKey[key] == nil {
+			keysByFill[ObjectIdentifier(fill), default: []].append(key)
+		}
+		var scopesLeadingOn = fillsByKey.keys.flatMap { scopesPassingByKey[$0] ?? [] }
+		var scopesMet = Set<ObjectIdentifier>()
+		while let scope = scopesLeadingOn.popLast() {
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
+			guard scopesMet.insert(scope).inserted else { continue }
+			scopesLeadingOn += scopesAround[scope] ?? []
+			for key in keysByFill[scope] ?? [] {
+				fillsByKey[key] = candidatesByKey[key]
+				scopesLeadingOn += scopesPassingByKey[key] ?? []
 			}
 		}
 		return fillsByKey
-	}
-
-	/// Whether the tree of `generator` holds a call that passes one of `fillsByKey` by name.
-	private static func holdsCallReentering<Node: SeamShapingNode>(_ fillsByKey: [String: Node], in generator: Node) -> Bool {
-		var generatorsToVisit = [generator]
-		while let visited = generatorsToVisit.popLast() {
-			guard reenteredFills(by: visited, in: fillsByKey).isEmpty else { return true }
-			generatorsToVisit += visited.children.filter(\.holdsCallReenteringEnclosingFill)
-		}
-		return false
 	}
 
 	/// The fills of `fillsByKey` that `call`, a call inside a fill of an enclosing call, passes by name and so re-enters, in the
@@ -1429,7 +1598,7 @@ extension SeamSignature.ScopeEnum {
 	}
 }
 
-/// A step of a route with the member call it makes, which only the seam's own tree reads and no module info file stores
+/// A step of a route with the member call it makes, which only a public mock's own tree reads and no module info file stores
 /// (`SeamSignature.Hole.RouteStep.Member`).
 public struct SeamRouteStepAndMember: Sendable {
 	public let step: SeamSignature.Hole.RouteStep

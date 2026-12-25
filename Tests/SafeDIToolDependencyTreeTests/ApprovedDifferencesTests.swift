@@ -43,8 +43,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 	// MARK: Tests – entry 13, the optional channel
 
 	@Test
-	mutating func rewrite_writesTheTreesText_whenNilIsPassedBesideOneWrapper() async throws {
-		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
+	func rewrite_writesTheTreesText_whenNilIsPassedBesideOneWrapper() {
+		let treeText = Self.generatedFilePreamble + Self.wrapperAndNilTreeText
 		let nodeRecordsText = Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA
 		#expect(nodeRecordsText != treeText)
 		// The call that passes `nil` moves to the wrapper's function, whose parameter becomes optional, and the function of
@@ -54,8 +54,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
-	mutating func rewrite_writesTheTreesText_whenNilIsPassedBesideTwoWrappersAndValue() async throws {
-		let treeText = try await treeText(of: Self.twoWrappersValueAndNilFixture)
+	func rewrite_writesTheTreesText_whenNilIsPassedBesideTwoWrappersAndValue() {
+		let treeText = Self.generatedFilePreamble + Self.twoWrappersValueAndNilTreeText
 		let nodeRecordsText = Self.generatedFilePreamble + Self.twoWrappersValueAndNilUnderRuleA
 		#expect(nodeRecordsText != treeText)
 		// The `nil` moves to the function of the wrapper the tree declares optional, the first place's; the function of the
@@ -65,8 +65,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
-	mutating func rewrite_returnsNil_whenNoCallPassesNilBesideWrapper() async throws {
-		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
+	func rewrite_returnsNil_whenNoCallPassesNilBesideWrapper() {
+		let treeText = Self.generatedFilePreamble + Self.wrapperAndNilTreeText
 		#expect(OptionalChannelRewrite.rewritten(treeText, treeText: treeText) == nil)
 	}
 
@@ -77,8 +77,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: other, twig: twig)"],
 		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: twig, twig: theme)"],
 	])
-	mutating func rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers(mutation: [String]) async throws {
-		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
+	func rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers(mutation: [String]) {
+		let treeText = Self.generatedFilePreamble + Self.wrapperAndNilTreeText
 		// The function of the declared form, which the rewrite removes, builds another value than the wrapper's function.
 		let nodeRecordsText = (Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA).replacingOccurrences(of: mutation[0], with: mutation[1])
 		#expect(nodeRecordsText != Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA)
@@ -87,8 +87,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
-	mutating func normalized_returnsNil_whenRewrittenTextStillDiffersFromTrees() async throws {
-		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
+	func normalized_returnsNil_whenRewrittenTextStillDiffersFromTrees() {
+		let treeText = Self.generatedFilePreamble + Self.wrapperAndNilTreeText
 		// A second difference, which no entry approves: the root's argument is another value.
 		let nodeRecordsText = (Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA).replacingOccurrences(of: "self.init(first: first, third: third)", with: "self.init(first: first, third: __safeDI_third())")
 		#expect(OptionalChannelRewrite.rewritten(nodeRecordsText, treeText: treeText) != nil)
@@ -1129,13 +1129,6 @@ struct ApprovedDifferencesTests: ~Copyable {
 		return (output, reports)
 	}
 
-	/// The code the tool generates for `Root` of `fixture`, which its tree writes: node records lay a root out only where
-	/// a test asks, and the check of node records fails the test where their code differs from the tree's.
-	private mutating func treeText(of fixture: String) async throws -> String {
-		let output = try await executeSafeDIToolTest(swiftFileContent: [unrelatedLibraryType], swiftFileContentByFilePath: ["Fixture.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		return try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
-	}
-
 	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`
 	/// (`SafeDIToolPerTypePlanShapesTests`' `generate_laysRootOutWithOneSendableFunctionForBothFamilies_…`).
 	private static let sharedCycleFunctionRecordsText = """
@@ -1785,38 +1778,39 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 	"""
 
-	/// `First` answers `Leaf`'s read of `theme` with a lazy wrapper, and `Third` with nothing.
-	private static let wrapperAndNilFixture = """
-	import SafeDI
-	@Instantiable(isRoot: true) public final class Root: Instantiable {
-	    public init(first: First, third: Third) { self.first = first; self.third = third }
-	    @Instantiated let first: First
-	    @Instantiated let third: Third
-	}
-	@Instantiable public final class First: Instantiable {
-	    public init(theme: LazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-	    @Instantiated let theme: LazilyInstantiated<Theme>
-	    @Instantiated let leafBuilder: Instantiator<Leaf>
-	}
-	@Instantiable public final class Leaf: Instantiable {
-	    public init(theme: Theme?, twig: Twig) { self.theme = theme; self.twig = twig }
-	    @Received(onlyIfAvailable: true) let theme: Theme?
-	    @Instantiated let twig: Twig
-	}
-	@Instantiable public final class Twig: Instantiable {
-	    public init(theme: Theme?) { self.theme = theme }
-	    @Received(onlyIfAvailable: true) let theme: Theme?
-	}
-	@Instantiable public final class Theme: Instantiable {
-	    public init() {}
-	}
-	@Instantiable public final class Third: Instantiable {
-	    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
-	    @Instantiated let leafBuilder: Instantiator<Leaf>
+	/// What the tree writes for a root whose `First` answers `Leaf`'s read of `theme` with a lazy wrapper, and whose `Third`
+	/// answers it with nothing.
+	private static let wrapperAndNilTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_theme() -> Theme {
+	            Theme()
+	        }
+	        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme>?) -> Leaf {
+	            let twig = Twig(theme: theme?.instance)
+	            return Leaf(theme: theme?.instance, twig: twig)
+	        }
+	        func __safeDI_first() -> First {
+	            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+	            let leafBuilder = Instantiator<Leaf> {
+	                __safeDI_leafBuilder(theme: theme)
+	            }
+	            return First(theme: theme, leafBuilder: leafBuilder)
+	        }
+	        let first: First = __safeDI_first()
+	        func __safeDI_third() -> Third {
+	            let leafBuilder = Instantiator<Leaf> {
+	                __safeDI_leafBuilder(theme: nil)
+	            }
+	            return Third(leafBuilder: leafBuilder)
+	        }
+	        let third: Third = __safeDI_third()
+	        self.init(first: first, third: third)
+	    }
 	}
 	"""
 
-	/// `wrapperAndNilFixture`'s root as rule A lays it out: the wrapper's function takes the wrapper, and the call that
+	/// `wrapperAndNilTreeText`'s root as rule A lays it out: the wrapper's function takes the wrapper, and the call that
 	/// passes `nil` has the function of the declared form.
 	private static let wrapperAndNilUnderRuleA = """
 	extension Root {
@@ -1852,51 +1846,66 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 	"""
 
-	/// `First` and `Second` answer `Leaf`'s read of `theme` with a lazy and a Sendable lazy wrapper, `Third` with nothing,
-	/// and `Fourth` with a value.
-	private static let twoWrappersValueAndNilFixture = """
-	import SafeDI
-	@Instantiable(isRoot: true) public final class Root: Instantiable {
-	    public init(first: First, second: Second, third: Third, fourth: Fourth) { self.first = first; self.second = second; self.third = third; self.fourth = fourth }
-	    @Instantiated let first: First
-	    @Instantiated let second: Second
-	    @Instantiated let third: Third
-	    @Instantiated let fourth: Fourth
-	}
-	@Instantiable public final class First: Instantiable {
-	    public init(theme: LazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-	    @Instantiated let theme: LazilyInstantiated<Theme>
-	    @Instantiated let leafBuilder: Instantiator<Leaf>
-	}
-	@Instantiable public final class Leaf: Instantiable {
-	    public init(theme: Theme?, twig: Twig) { self.theme = theme; self.twig = twig }
-	    @Received(onlyIfAvailable: true) let theme: Theme?
-	    @Instantiated let twig: Twig
-	}
-	@Instantiable public final class Twig: Instantiable {
-	    public init(theme: Theme?) { self.theme = theme }
-	    @Received(onlyIfAvailable: true) let theme: Theme?
-	}
-	@Instantiable public final class Theme: Instantiable, Sendable {
-	    public init() {}
-	}
-	@Instantiable public final class Third: Instantiable {
-	    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
-	    @Instantiated let leafBuilder: Instantiator<Leaf>
-	}
-	@Instantiable public final class Second: Instantiable {
-	    public init(theme: SendableLazilyInstantiated<Theme>, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-	    @Instantiated let theme: SendableLazilyInstantiated<Theme>
-	    @Instantiated let leafBuilder: Instantiator<Leaf>
-	}
-	@Instantiable public final class Fourth: Instantiable {
-	    public init(theme: Theme, leafBuilder: Instantiator<Leaf>) { self.theme = theme; self.leafBuilder = leafBuilder }
-	    @Instantiated let theme: Theme
-	    @Instantiated let leafBuilder: Instantiator<Leaf>
+	/// What the tree writes for a root whose `First` and `Second` answer `Leaf`'s read of `theme` with a lazy and a Sendable
+	/// lazy wrapper, `Third` with nothing, and `Fourth` with a value.
+	private static let twoWrappersValueAndNilTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_theme() -> Theme {
+	            Theme()
+	        }
+	        func __safeDI_leafBuilder(theme: LazilyInstantiated<Theme>?) -> Leaf {
+	            let twig = Twig(theme: theme?.instance)
+	            return Leaf(theme: theme?.instance, twig: twig)
+	        }
+	        func __safeDI_first() -> First {
+	            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+	            let leafBuilder = Instantiator<Leaf> {
+	                __safeDI_leafBuilder(theme: theme)
+	            }
+	            return First(theme: theme, leafBuilder: leafBuilder)
+	        }
+	        let first: First = __safeDI_first()
+	        @Sendable nonisolated func __safeDI_theme_() -> Theme {
+	            Theme()
+	        }
+	        func __safeDI_leafBuilder_(theme: SendableLazilyInstantiated<Theme>) -> Leaf {
+	            let twig = Twig(theme: theme.instance)
+	            return Leaf(theme: theme.instance, twig: twig)
+	        }
+	        func __safeDI_second() -> Second {
+	            let theme = SendableLazilyInstantiated<Theme>(__safeDI_theme_)
+	            let leafBuilder = Instantiator<Leaf> {
+	                __safeDI_leafBuilder_(theme: theme)
+	            }
+	            return Second(theme: theme, leafBuilder: leafBuilder)
+	        }
+	        let second: Second = __safeDI_second()
+	        func __safeDI_third() -> Third {
+	            let leafBuilder = Instantiator<Leaf> {
+	                __safeDI_leafBuilder(theme: nil)
+	            }
+	            return Third(leafBuilder: leafBuilder)
+	        }
+	        let third: Third = __safeDI_third()
+	        func __safeDI_leafBuilder__(theme: Theme?) -> Leaf {
+	            let twig = Twig(theme: theme)
+	            return Leaf(theme: theme, twig: twig)
+	        }
+	        func __safeDI_fourth() -> Fourth {
+	            let theme = Theme()
+	            let leafBuilder = Instantiator<Leaf> {
+	                __safeDI_leafBuilder__(theme: theme)
+	            }
+	            return Fourth(theme: theme, leafBuilder: leafBuilder)
+	        }
+	        let fourth: Fourth = __safeDI_fourth()
+	        self.init(first: first, second: second, third: third, fourth: fourth)
+	    }
 	}
 	"""
 
-	/// `twoWrappersValueAndNilFixture`'s root as rule A lays it out: one function per wrapper, each taking the wrapper, and
+	/// `twoWrappersValueAndNilTreeText`'s root as rule A lays it out: one function per wrapper, each taking the wrapper, and
 	/// one function of the declared form for the `nil` and the value.
 	private static let twoWrappersValueAndNilUnderRuleA = """
 	extension Root {

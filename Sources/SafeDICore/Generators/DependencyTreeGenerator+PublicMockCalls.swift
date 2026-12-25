@@ -20,33 +20,31 @@
 
 /// Plans of public mocks, each computed by a generator over the declarations of the module that generates the mock, as
 /// that module computes it: each type's plan, `nil` when its module could not generate it, or the error computing it
-/// threw. A value of the call that computes them, which keeps each plan once.
+/// threw. A value of the call that computes them, which keeps each plan once and hands them on to the generators of other
+/// modules it makes. A plan is found by the module that declares the type as well as by the type: two modules this run
+/// reads can each see a type of one name, declared in modules of their own.
 struct PublicMockPlans: Sendable {
-	/// Whether the plan of `type`'s public mock was computed.
-	func hasPlan(of type: TypeDescription) -> Bool {
-		plansByType[type] != nil
+	/// Whether the plan of the public mock of `type`, which `declaringModule` declares, was computed.
+	func hasPlan(of type: TypeDescription, declaredBy declaringModule: ModuleIdentity) -> Bool {
+		plansByMock[Mock(type: type, declaringModule: declaringModule)] != nil
 	}
 
-	/// The plan of `type`'s public mock, or `nil` when none was computed or its module could not generate it; throws what
-	/// computing it threw.
-	func plan(of type: TypeDescription) throws -> StoredPublicMockPlan? {
-		try plansByType[type]?.get()
+	/// The plan of the public mock of `type`, which `declaringModule` declares, or `nil` when none was computed or the
+	/// module could not generate it; throws what computing it threw.
+	func plan(of type: TypeDescription, declaredBy declaringModule: ModuleIdentity) throws -> StoredPublicMockPlan? {
+		try plansByMock[Mock(type: type, declaringModule: declaringModule)]?.get()
 	}
 
-	mutating func add(plan: StoredPublicMockPlan?, of type: TypeDescription) {
-		plansByType[type] = .success(plan)
+	mutating func add(_ plan: Result<StoredPublicMockPlan?, any Error>, of type: TypeDescription, declaredBy declaringModule: ModuleIdentity) {
+		plansByMock[Mock(type: type, declaringModule: declaringModule)] = plan
 	}
 
-	mutating func add(error: any Error, of type: TypeDescription) {
-		plansByType[type] = .failure(error)
+	private struct Mock: Hashable {
+		let type: TypeDescription
+		let declaringModule: ModuleIdentity
 	}
 
-	/// Adds every plan of `plans`, which are of types no plan of this value is of.
-	mutating func add(_ plans: PublicMockPlans) {
-		plansByType.merge(plans.plansByType) { _, added in added }
-	}
-
-	private var plansByType = [TypeDescription: Result<StoredPublicMockPlan?, any Error>]()
+	private var plansByMock = [Mock: Result<StoredPublicMockPlan?, any Error>]()
 }
 
 extension DependencyTreeGenerator {
@@ -99,6 +97,8 @@ extension DependencyTreeGenerator {
 		// The types whose trees construct a declaration this module cannot reach, in type order, each with the public mock
 		// that is called instead.
 		var calledTypes = [(type: TypeDescription, foreignPublicMock: SeamResolution.ForeignPublicMock)]()
+		// The types a tree's constructions leave out: every one of them but the tree's own, one set for all of the trees.
+		var typesLeftOut = foreignPublicMockTypes
 		for type in foreignPublicMockTypes.sorted() {
 			guard let foreignPublicMock = seams.foreignPublicMocks[type],
 			      let scope = typeDescriptionToScopeMap[type],
@@ -108,7 +108,8 @@ extension DependencyTreeGenerator {
 			// with one (its own `customMockName` method, or a `mockOnly` mock this module sees), and the tree of each
 			// dependency its tree requires that the mock would build beside it. Other modules' public mock types are left
 			// out: each is built inline where it can be and called where it cannot.
-			let typesLeftOut = foreignPublicMockTypes.subtracting([type])
+			typesLeftOut.remove(type)
+			defer { typesLeftOut.insert(type) }
 			var constructions = Self.constructions(
 				inTreeRootedAt: scope,
 				rootIsConstructedWithMockMethod: scope.instantiable.mockInitializer != nil,
@@ -171,7 +172,7 @@ extension DependencyTreeGenerator {
 		var publicMockCalls = [TypeDescription: PublicMockCall]()
 		// The first type in type order whose plan its module cannot compute reports its error.
 		for (type, foreignPublicMock) in calledTypes {
-			guard let plan = try foreignPublicMockPlans.plan(of: type) else { continue }
+			guard let plan = try foreignPublicMockPlans.plan(of: type, declaredBy: foreignPublicMock.declaringModule) else { continue }
 			// The leaf's dependencies are declared where this run reads the mocked type's declaration.
 			let declarationLocation = typeDescriptionToScopeMap[type]?.instantiable.declarationLocation
 			let requirement = AccessLevel.required(toConstructFrom: emittingModule.identity, declaredIn: foreignPublicMock.declaringModule, isOwnFile: false)
@@ -257,12 +258,15 @@ extension DependencyTreeGenerator {
 	) async throws {
 		// The module's generator is made from the public mock of the first of its types, in type order.
 		var typesByModuleName = [String: (foreignPublicMock: SeamResolution.ForeignPublicMock, types: [TypeDescription])]()
-		for (type, foreignPublicMock) in calledTypes where !plans.hasPlan(of: type) {
+		for (type, foreignPublicMock) in calledTypes {
 			guard let moduleName = foreignPublicMock.declaringModule.moduleName else { continue }
 			typesByModuleName[moduleName, default: (foreignPublicMock, [])].types.append(type)
 		}
 		for (moduleName, calls) in typesByModuleName.sorted(by: { $0.key < $1.key }) {
 			let foreignPublicMock = calls.foreignPublicMock
+			// Asked here rather than before the loop: a module earlier in it can have computed the plans of this one.
+			let typesWithoutPlan = calls.types.filter { !plans.hasPlan(of: $0, declaredBy: foreignPublicMock.declaringModule) }
+			guard !typesWithoutPlan.isEmpty else { continue }
 			// The plans the module's own run computed, which its module info carries, are read rather than computed again:
 			// computing one builds the module's mock world, and each plan beneath it in turn. A plan depends on whether its
 			// run compiles the mocks it generates, so a run that differs from the module's in that computes it.
@@ -270,11 +274,11 @@ extension DependencyTreeGenerator {
 			if let storedPlans = foreignPublicMock.storedPlans, storedPlans.compilesGeneratedMocks == compilesGeneratedMocks {
 				storedPlansByType = try Dictionary(storedPlans.read().map { ($0.mockedType, $0) }) { first, _ in first }
 			}
-			for type in calls.types {
+			for type in typesWithoutPlan {
 				guard let storedPlan = storedPlansByType[type] else { continue }
-				plans.add(plan: storedPlan, of: type)
+				plans.add(.success(storedPlan), of: type, declaredBy: foreignPublicMock.declaringModule)
 			}
-			let typesToCompute = calls.types.filter { storedPlansByType[$0] == nil }
+			let typesToCompute = typesWithoutPlan.filter { storedPlansByType[$0] == nil }
 			guard !typesToCompute.isEmpty else { continue }
 			// Resolved only for a module whose public mock a plan needs, once per module.
 			let visible = try foreignPublicMock.visibleDeclarations()
@@ -311,10 +315,9 @@ extension DependencyTreeGenerator {
 			)
 			// The generator computes for this run, or for the run this generator computes for in turn.
 			let run = GenerationLayerObservation.runOfOtherModulesGenerator ?? GenerationLayerObservation.Run(moduleName: seams.currentModule.moduleName)
-			let modulePlans = await GenerationLayerObservation.$runOfOtherModulesGenerator.withValue(run) {
-				await generator.publicMockPlans(ofOwnTypes: typesToCompute)
+			await GenerationLayerObservation.$runOfOtherModulesGenerator.withValue(run) {
+				await generator.computePublicMockPlans(ofOwnTypes: typesToCompute, declaredBy: foreignPublicMock.declaringModule, into: &plans)
 			}
-			plans.add(modulePlans)
 		}
 	}
 
@@ -331,7 +334,7 @@ extension DependencyTreeGenerator {
 	///   - ownPlanScopes: The mock scopes the plans of the module's own public mocks are built from, once an earlier call
 	///     built them, which this call builds when none did.
 	///   - foreignPublicMockPlans: The plans of the public mocks of other modules the caller has computed.
-	///   - recordFacts: The caller's store of the facts of the records the worlds of the two plans are built from.
+	///   - recordFacts: The caller's store of the facts of the records the world of this run's own plan is built from.
 	func callersViewFinding(
 		of instantiable: Instantiable,
 		publicMockContext: PublicMockContext,
@@ -357,7 +360,11 @@ extension DependencyTreeGenerator {
 		// see, as for a plan that differs.
 		let callersPlan: OwnPublicMockPlan?
 		do {
-			callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, recordFacts: &recordFacts)
+			// The callers' generator holds records of its own, and a store's tables number what it read of one generator's, so
+			// its world reads a store of its own: the module's gave it rows of the module's numbering, past the end of its own.
+			var callersRecordFacts = TypeFactsRecordFacts.ByRecord()
+			GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
+			callersPlan = try await callersGenerator.publicMockPlan(ofOwnType: type, foreignPublicMockPlans: &foreignPublicMockPlans, recordFacts: &callersRecordFacts)
 		} catch DependencyTreeGeneratorError.publicMockCannotBeGenerated {
 			callersPlan = nil
 		}
@@ -402,15 +409,17 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The plan of the public mock of each of `types`, declared with `generateMock: .public` among this generator's
-	/// declarations, as its module computes it (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`),
+	/// Adds to `plans` the plan of the public mock of each of `types`, declared with `generateMock: .public` among this
+	/// generator's declarations by the module `declaringModule`, as that module computes it
+	/// (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`),
 	/// each the plan or the error computing it threw. The mock world the plans are built from is built once, for all of
-	/// them, as is the context they share, and the facts of the records their worlds hold; nothing outlives the call.
-	func publicMockPlans(ofOwnTypes types: [TypeDescription]) async -> PublicMockPlans {
-		var plans = PublicMockPlans()
+	/// them, as is the context they share, and the facts of the records their worlds hold; only the plans outlive the call.
+	/// - Parameter plans: The plans the calling generator holds, which this reads and adds those it computes of other modules
+	///   to: a plan depends on what its own module sees, never on the module that asks for it, and starting with none would
+	///   compute the mocks of every module beneath this one again for each module above it.
+	private func computePublicMockPlans(ofOwnTypes types: [TypeDescription], declaredBy declaringModule: ModuleIdentity, into plans: inout PublicMockPlans) async {
 		var mockScopes: MockScopes?
 		let publicMockContext = makePublicMockContext(proof: ownAccessProof().proof)
-		var foreignPublicMockPlans = PublicMockPlans()
 		// The facts of the records every plan's world is built from, made once for this generator's run, as
 		// `generateMockCode` makes a module's once for all its mock roots (`moduleRecordFacts`): each is keyed by its record,
 		// which the mock scopes every plan is built from hold.
@@ -418,13 +427,12 @@ extension DependencyTreeGenerator {
 		GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
 		for type in types {
 			do {
-				let plan = try await publicMockPlan(ofOwnType: type, mockScopes: &mockScopes, publicMockContext: publicMockContext, foreignPublicMockPlans: &foreignPublicMockPlans, recordFacts: &recordFacts)
-				plans.add(plan: plan.map(StoredPublicMockPlan.init), of: type)
+				let plan = try await publicMockPlan(ofOwnType: type, mockScopes: &mockScopes, publicMockContext: publicMockContext, foreignPublicMockPlans: &plans, recordFacts: &recordFacts)
+				plans.add(.success(plan.map(StoredPublicMockPlan.init)), of: type, declaredBy: declaringModule)
 			} catch {
-				plans.add(error: error, of: type)
+				plans.add(.failure(error), of: type, declaredBy: declaringModule)
 			}
 		}
-		return plans
 	}
 
 	/// The plan of the public mock of `type`, declared with `generateMock: .public` among this generator's
@@ -458,7 +466,7 @@ extension DependencyTreeGenerator {
 		if let builtMockScopes {
 			mockScopes = builtMockScopes
 		} else {
-			mockScopes = try await self.mockScopes(additionalMocksToGenerate: [], mockEmittingModule: emittingModuleToCheck, receivedPropertiesCache: &receivedPropertiesCache, foreignPublicMockPlans: &foreignPublicMockPlans)
+			mockScopes = try await self.mockScopes(additionalMocksToGenerate: [], servesPublicMockRootsAlone: true, mockEmittingModule: emittingModuleToCheck, receivedPropertiesCache: &receivedPropertiesCache, foreignPublicMockPlans: &foreignPublicMockPlans)
 			builtMockScopes = mockScopes
 		}
 		let rootMockScopes = mockScopes.forMockRoot(declaredInstantiable)
@@ -519,11 +527,11 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The whole plan of the public mock of one of this generator's own types, which the callers' view compares with the
-	/// module's own: the plan of `publicMockPlans(ofOwnTypes:)` before it is reduced to what a calling module reads.
-	/// `recordFacts` is the caller's store (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
-	private func publicMockPlan(ofOwnType type: TypeDescription, recordFacts: inout TypeFactsRecordFacts.ByRecord) async throws -> OwnPublicMockPlan? {
+	/// module's own: the plan of `computePublicMockPlans(ofOwnTypes:declaredBy:into:)` before it is reduced to what a
+	/// calling module reads.
+	/// `foreignPublicMockPlans` and `recordFacts` are the caller's stores (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
+	private func publicMockPlan(ofOwnType type: TypeDescription, foreignPublicMockPlans: inout PublicMockPlans, recordFacts: inout TypeFactsRecordFacts.ByRecord) async throws -> OwnPublicMockPlan? {
 		var mockScopes: MockScopes?
-		var foreignPublicMockPlans = PublicMockPlans()
 		return try await publicMockPlan(
 			ofOwnType: type,
 			mockScopes: &mockScopes,

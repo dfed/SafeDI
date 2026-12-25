@@ -124,7 +124,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 		]
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["FillC.swift"]):9:5: error: `FillC` receives `token: Token`, which `Shelf` builds on the path where `Relay` calls `Page`, but `Relay` passes the builders for `Page`’s `a: any A` (`a` of `aBuilder`) and `Page`’s `b: any B` (`b` of `bBuilder`) on from its own caller, which cannot hand them that value. Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `A` in module `Feature` or a module it lists among its SafeDI dependencies, so `Relay` fills the builders itself and declare an @Instantiable type that fulfills `B` in module `Feature` or a module it lists among its SafeDI dependencies, so `Relay` fills the builders itself.
+			\(fixtures["App"]!["FillC.swift"]):9:5: error: `FillC` receives `token: Token`, which `Shelf` builds above `Relay`’s call of `Page`, but `Relay` passes the builders for `Page`’s `a: any A` (`a` of `aBuilder`) and `Page`’s `b: any B` (`b` of `bBuilder`) on from its own caller, which cannot hand them that value. Declare `@Received let token: Token` on `Page`, so SafeDI hands it to the builders, or declare an @Instantiable type that fulfills `A` in module `Feature` or a module it lists among its SafeDI dependencies, so `Relay` fills the builders itself and declare an @Instantiable type that fulfills `B` in module `Feature` or a module it lists among its SafeDI dependencies, so `Relay` fills the builders itself.
 			\(fixtures["Feature"]!["Shelf.swift"]):\(declaresInReverse ? 8 : 9):5: note: `Shelf` declares `token: Token` here.
 			"""
 		}) {
@@ -362,7 +362,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4_575, 6_649, 9_256, 12_414])
+		#expect(steps == [4_924, 7_270, 10_239, 13_858])
 	}
 
 	@Test

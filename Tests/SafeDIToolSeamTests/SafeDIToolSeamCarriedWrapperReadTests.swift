@@ -67,24 +67,19 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            let token = scope_token
-		            @inline(never) func __safeDI_service() -> ServiceImpl {
-		                let wrapperReader = WrapperReader(token: token)
-		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
-		            }
-		            let service: any Service = __safeDI_service()
-		            return service
+		        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Outer() -> Outer.__safeDI_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceBuilder_Inner())
+		        @inline(never) func __safeDI_inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(token: values_token, token_above: values_token) })
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope_token, scope_leafBuilder in __safeDI_serviceBuilder_Inner_service(scope_token, scope_leafBuilder) })
+		        @inline(never) func __safeDI_service(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>) -> ServiceImpl {
+		            let wrapperReader = WrapperReader(token: token_above)
+		            return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_430D5A4F72A74753.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Outer())
+		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -141,24 +136,19 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            let token = scope_token
-		            @inline(never) func __safeDI_service() -> ServiceImpl {
-		                let wrapperReader = WrapperReader(token: token)
-		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
-		            }
-		            let service: any Service = __safeDI_service()
-		            return service
+		        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Outer() -> Outer.__safeDI_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceBuilder_Inner())
+		        @inline(never) func __safeDI_inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(token: values_token, token_above: values_token) })
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope_token, scope_leafBuilder in __safeDI_serviceBuilder_Inner_service(scope_token, scope_leafBuilder) })
+		        @inline(never) func __safeDI_service(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>) -> ServiceImpl {
+		            let wrapperReader = WrapperReader(token: token_above)
+		            return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_430D5A4F72A74753.self // If this line does not compile, add the SafeDI plugin to the target that declares Outer.
-		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Outer())
+		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -215,24 +205,19 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: LazilyInstantiated<Token>, _ scope_leafBuilder: Instantiator<Leaf>) -> any Service {
-		            let token = scope_token
-		            @inline(never) func __safeDI_service() -> ServiceImpl {
-		                let wrapperReader = WrapperReader(token: token)
-		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
-		            }
-		            let service: any Service = __safeDI_service()
-		            return service
+		        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Outer() -> Outer.__safeDI_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceBuilder_Inner())
+		        @inline(never) func __safeDI_inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(token: values_token, token_above: values_token) })
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope_token, scope_leafBuilder in __safeDI_serviceBuilder_Inner_service(scope_token, scope_leafBuilder) })
+		        @inline(never) func __safeDI_service(token: LazilyInstantiated<Token>, token_above: LazilyInstantiated<Token>) -> ServiceImpl {
+		            let wrapperReader = WrapperReader(token: token_above)
+		            return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_B6721A51D223D491.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Outer())
+		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -359,24 +344,19 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            let token = scope_token
-		            @inline(never) func __safeDI_service() -> ServiceImpl {
-		                let wrapperReader = WrapperReader(token: token)
-		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
-		            }
-		            let service: any Service = __safeDI_service()
-		            return service
+		        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Outer() -> Outer.__safeDI_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceBuilder_Inner())
+		        @inline(never) func __safeDI_inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(token: values_token, token_above: values_token) })
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope_token, scope_leafBuilder in __safeDI_serviceBuilder_Inner_service(scope_token, scope_leafBuilder) })
+		        @inline(never) func __safeDI_service(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>) -> ServiceImpl {
+		            let wrapperReader = WrapperReader(token: token_above)
+		            return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_430D5A4F72A74753.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Outer())
+		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -437,27 +417,24 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            let token = scope_token
-		            @inline(never) func __safeDI_service() -> ServiceImpl {
-		                @inline(never) @Sendable nonisolated func __safeDI_wrapperReader() -> WrapperReader {
-		                    WrapperReader(token: token)
-		                }
-		                let wrapperReader = SendableInstantiator<WrapperReader>(__safeDI_wrapperReader)
-		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
+		        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
+		        }
+		        @inline(never) func __safeDI_inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(token: values_token, token_above: values_token) })
+		        }
+		        @inline(never) func __safeDI_service(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>) -> ServiceImpl {
+		            let wrapperReader = SendableInstantiator<WrapperReader> {
+		                __safeDI_wrapperReader(token: token_above)
 		            }
-		            let service: any Service = __safeDI_service()
-		            return service
+		            return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Outer() -> Outer.__safeDI_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceBuilder_Inner())
-		        }
-		        @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope_token, scope_leafBuilder in __safeDI_serviceBuilder_Inner_service(scope_token, scope_leafBuilder) })
+		        @inline(never) @Sendable nonisolated func __safeDI_wrapperReader(token: SendableLazilyInstantiated<Token>) -> WrapperReader {
+		            WrapperReader(token: token)
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_430D5A4F72A74753.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Outer())
+		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -515,24 +492,19 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		extension Top {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_token: SendableLazilyInstantiated<Token>, _ scope_leafBuilder: SendableInstantiator<Leaf>) -> any Service {
-		            let token = scope_token
-		            @inline(never) func __safeDI_service() -> ServiceImpl {
-		                let wrapperReader = WrapperReader(token: token)
-		                return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
-		            }
-		            let service: any Service = __safeDI_service()
-		            return service
+		        @inline(never) func __safeDI_serviceBuilder() -> Outer.__safeDI_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_inner())
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Outer() -> Outer.__safeDI_ServiceCarrier<any Service> {
-		            .init(inner: __safeDI_serviceBuilder_Inner())
+		        @inline(never) func __safeDI_inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
+		            .init(service: { values_token, values_leafBuilder in __safeDI_service(token: values_token, token_above: values_token) })
 		        }
-		        @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-		            .init(service: { scope_token, scope_leafBuilder in __safeDI_serviceBuilder_Inner_service(scope_token, scope_leafBuilder) })
+		        @inline(never) func __safeDI_service(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>) -> ServiceImpl {
+		            let wrapperReader = WrapperReader(token: token_above)
+		            return ServiceImpl(token: token.instance, wrapperReader: wrapperReader)
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_430D5A4F72A74753.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Outer())
+		            return Outer(__safeDI_serviceBuilder: __safeDI_serviceBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -1282,24 +1254,22 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		import Session
 		#endif
 
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
 		extension Hub {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_gizmoBuilder_Outer() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { values in __safeDI_gizmoBuilder_Outer_Inner(token: values.token) })
+		        @inline(never) func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
 		        }
-		        @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: SendableLazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
-		            .init(gizmo: { _ in
-		                let gizmo: any Gizmo = GizmoImpl(token: token)
-		                return gizmo
-		            })
-		        }
-		        @inline(never) func __safeDI_gizmoBuilder_Outer_Inner(token: SendableLazilyInstantiated<Token>) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(service: { values_token, values_leafBuilder in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: token) })
+		        @inline(never) func __safeDI_inner_serviceBuilder(token: SendableLazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(gizmo: { _ in GizmoImpl(token: token) })
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_7C664E6434832B43.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Outer())
+		            return Outer(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -1544,29 +1514,26 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		import Session
 		#endif
 
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping (SendableLazilyInstantiated<Token>, SendableLazilyInstantiated<Token>) -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_token, values_leafBuilder in __safeDI_placeBuilder(values_token, values_token) })
+		}
+
 		extension Hub {
 		    /// Code you write and code SafeDI generates can both call this initializer.
 		    public convenience init() {
-		        @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(_ scope: Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.gizmo_Values, token: SendableLazilyInstantiated<Token>) -> any Gizmo {
-		            @inline(never) func __safeDI_gizmo() -> GizmoImpl {
-		                let wrapperReader = WrapperReader(token: token)
-		                return GizmoImpl(token: token.instance, wrapperReader: wrapperReader)
-		            }
-		            let gizmo: any Gizmo = __safeDI_gizmo()
-		            return gizmo
+		        @inline(never) func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { token, token_above in __safeDI_inner_serviceBuilder(token: token, token_above: token_above) }) })
 		        }
-		        @inline(never) func __safeDI_gizmoBuilder_Outer() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(inner_serviceBuilder: { _ in __safeDI_gizmoBuilder_Outer_Inner() })
+		        @inline(never) func __safeDI_inner_serviceBuilder(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(gizmo: { _ in __safeDI_gizmo(token: token, token_above: token_above) })
 		        }
-		        @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: SendableLazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
-		            .init(gizmo: { scope in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(scope, token: token) })
-		        }
-		        @inline(never) func __safeDI_gizmoBuilder_Outer_Inner() -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(service: { values_token, values_leafBuilder in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: values_token) })
+		        @inline(never) func __safeDI_gizmo(token: SendableLazilyInstantiated<Token>, token_above: SendableLazilyInstantiated<Token>) -> GizmoImpl {
+		            let wrapperReader = WrapperReader(token: token_above)
+		            return GizmoImpl(token: token.instance, wrapperReader: wrapperReader)
 		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_7C664E6434832B43.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Outer(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Outer())
+		            return Outer(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)

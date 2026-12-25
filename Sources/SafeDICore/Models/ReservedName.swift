@@ -206,12 +206,6 @@ public enum ReservedName: Hashable, Sendable {
 		"\(bindingName)_make".spelledAsJoinedIdentifier
 	}
 
-	/// The name of the box a scope binds the levels and payloads of a loop of builders in, beside the builder function
-	/// named `functionName` of the loop's first member (see `ScopeGenerator.boxedLoops`).
-	static func loopLevelsName(of functionName: String) -> String {
-		"\(functionName)_loopLevels".spelledAsJoinedIdentifier
-	}
-
 	/// The name of the function a fill of a seam call that reads nothing of the code around the call calls with what it binds
 	/// (`ScopeGenerator.generateFillCode`), after the hash of the function's text: every fill whose tree writes that text
 	/// calls one function, which the root declares once (`RootFunctionHoisting`).
@@ -219,12 +213,15 @@ public enum ReservedName: Hashable, Sendable {
 		"\(fillBodyFunctionNamePrefix)\(hash)"
 	}
 
+	/// What the name of each struct of the values that a seam is forwarded starts with, after the seam's stem
+	/// (`SeamCarrierValues.Level`).
+	static func forwardedValuesTypeNameStem(ofSeamStem seamStem: String) -> String {
+		"\(builderFunctionNamePrefix)\(seamStem)Forwarded"
+	}
+
 	/// What every `fillBodyFunctionName(hash:)` starts with.
 	static let fillBodyFunctionNamePrefix = "\(builderFunctionNamePrefix)fillBody_"
 
-	/// The start of the name of each private final class a seam declares beside its initializers when its tree holds a
-	/// loop's levels in one box, which the hash of what the class holds follows (`LoopLevelsType`).
-	static let loopLevelsTypeName = "\(builderFunctionNamePrefix)LoopLevels"
 	/// The name of the class a generated `mock()` whose tree holds a cycle declares: a place a function on a path has
 	/// entered, which points at the one above it (`MockEnteredSlot.mockEnteredPlacesDeclaration`).
 	static let mockEnteredPlaceTypeName = "\(builderFunctionNamePrefix)Place"
@@ -306,6 +303,9 @@ public enum ReservedName: Hashable, Sendable {
 		}
 	}
 
+	/// What a function of a library type's own tree takes the level that holds the places beneath its type as.
+	static let levelParameterName = "up"
+
 	/// The name of the parameter through which the function that forms a level of a library another library calls takes what
 	/// the level's places hold, a closure of the function's caller.
 	static let levelPlaceBuilderParameterName = "\(builderFunctionNamePrefix)placeBuilder"
@@ -323,42 +323,61 @@ public enum ReservedName: Hashable, Sendable {
 		name == builderStructTypeName || (name.hasPrefix(builderFunctionNamePrefix) && (name.hasSuffix("Carrier") || name.contains("Carrier_")))
 	}
 
-	/// The name of the carrier of a seam's level whose scope enum is `enumType`, and the seam's type where `enumType` is
-	/// spelled qualified by it (`seamCarrier(ofEnumNamed:nestedIn:)`); `nil` where `enumType` is no seam's scope enum.
-	static func seamCarrier(ofEnum enumType: TypeDescription) -> (name: String, seamType: TypeDescription?, isSendable: Bool, describedTypeName: String?)? {
+	/// The carrier of a seam's level, as its scope enum's name gives it. Most readers ask only whether an enum has one, so the
+	/// names are spelled where they are read.
+	struct SeamCarrier {
+		/// The name of the enum's root enum, or of the enum where it is the root.
+		fileprivate let rootName: String
+		/// The name of an enum nested in the root.
+		fileprivate let nestedName: String?
+		/// The seam's type, where the enum is spelled qualified by it.
+		let seamType: TypeDescription?
+		/// Whether the carrier is of the seam's `@Sendable` family.
+		let isSendable: Bool
+
+		/// `__safeDI_<Stem>Carrier` for a root enum `SafeDICarrierScope_<Stem>`, `…SendableCarrier` for
+		/// `SafeDISendableCarrierScope_<Stem>`, followed by `_<type>` for an enum nested in the root.
+		var name: String {
+			let prefix = isSendable ? sendableSeamCarrierScopeTypeNamePrefix : seamCarrierScopeTypeNamePrefix
+			let stem = rootName.utf8.dropFirst(prefix.utf8.count)
+			return "\(builderFunctionNamePrefix)\(Substring(stem))\(isSendable ? "Sendable" : "")Carrier\(describedTypeName.map { "_\($0)" } ?? "")"
+		}
+
+		/// The name of the type whose level the enum describes, or `nil` for the root enum.
+		var describedTypeName: String? {
+			nestedName.map { $0.hasSuffix(Self.nestedEnumNameSuffix) ? String(Substring($0.utf8.dropLast(Self.nestedEnumNameSuffix.utf8.count))) : $0 }
+		}
+
+		/// What the name of an enum nested in the root adds to the name of the type it describes.
+		private static let nestedEnumNameSuffix = "_Scope"
+	}
+
+	/// The carrier of a seam's level whose scope enum is `enumType` (`seamCarrier(ofEnumNamed:nestedIn:)`); `nil` where
+	/// `enumType` is no seam's scope enum.
+	static func seamCarrier(ofEnum enumType: TypeDescription) -> SeamCarrier? {
 		enumType.simpleNameAndGenerics.flatMap { seamCarrier(ofEnumNamed: $0.name, nestedIn: $0.parentType) }
 	}
 
-	/// The name of the carrier of a seam's level whose scope enum is named `name`, nested in `parentType`, and the seam's
-	/// type where the enum is spelled qualified by it: `__safeDI_<Stem>Carrier` for a root enum `SafeDIScope_<Stem>`,
-	/// `…SendableCarrier` for `SafeDISendableScope_<Stem>`, followed by `_<enum>` for an enum nested in the root. `nil`
-	/// where the enum is no seam's scope enum. A scope enum is nominal, so it is read by its name and the type it is nested
-	/// in, never by the shape of a type spelling.
-	static func seamCarrier(ofEnumNamed name: String, nestedIn parentType: TypeDescription?) -> (name: String, seamType: TypeDescription?, isSendable: Bool, describedTypeName: String?)? {
-		let rootName: String
-		var nestedName: String?
-		let seamType: TypeDescription?
-		if let parent = parentType?.simpleNameAndGenerics, parent.name.hasPrefix(seamCarrierScopeTypeNamePrefix) || parent.name.hasPrefix(sendableSeamCarrierScopeTypeNamePrefix) {
-			rootName = parent.name
-			nestedName = name
-			seamType = parent.parentType
-		} else {
-			rootName = name
-			seamType = parentType
+	/// The carrier of a seam's level whose scope enum is named `name`, nested in `parentType`; `nil` where the enum is no
+	/// seam's scope enum. A scope enum is nominal, so it is read by its name and the type it is nested in, never by the shape
+	/// of a type spelling.
+	static func seamCarrier(ofEnumNamed name: String, nestedIn parentType: TypeDescription?) -> SeamCarrier? {
+		func isSendable(rootNamed name: String) -> Bool? {
+			if name.hasPrefix(sendableSeamCarrierScopeTypeNamePrefix) {
+				true
+			} else if name.hasPrefix(seamCarrierScopeTypeNamePrefix) {
+				false
+			} else {
+				nil
+			}
 		}
-		let stem: String
-		let isSendable: Bool
-		if rootName.hasPrefix(sendableSeamCarrierScopeTypeNamePrefix) {
-			stem = String(rootName.dropFirst(sendableSeamCarrierScopeTypeNamePrefix.count))
-			isSendable = true
-		} else if rootName.hasPrefix(seamCarrierScopeTypeNamePrefix) {
-			stem = String(rootName.dropFirst(seamCarrierScopeTypeNamePrefix.count))
-			isSendable = false
+		if let parent = parentType?.simpleNameAndGenerics, let isSendable = isSendable(rootNamed: parent.name) {
+			return SeamCarrier(rootName: parent.name, nestedName: name, seamType: parent.parentType, isSendable: isSendable)
+		} else if let isSendable = isSendable(rootNamed: name) {
+			return SeamCarrier(rootName: name, nestedName: nil, seamType: parentType, isSendable: isSendable)
 		} else {
 			return nil
 		}
-		let describedTypeName = nestedName.map { $0.hasSuffix("_Scope") ? String($0.dropLast("_Scope".count)) : $0 }
-		return ("\(builderFunctionNamePrefix)\(stem)\(isSendable ? "Sendable" : "")Carrier\(describedTypeName.map { "_\($0)" } ?? "")", seamType, isSendable, describedTypeName)
 	}
 
 	/// The name of a builder struct's generic parameter: the type its builder returns, prefixed so that no type a struct's

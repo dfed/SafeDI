@@ -23,7 +23,7 @@ extension TypeFactsGraph {
 	struct BuildOrder {
 		let holesArePlaces: Bool
 		let casesBeneath: BitRows
-		let carrierEdges: Set<Int>
+		let carrierEdges: [Int: SiblingOrder.Start]
 		let positions: [Int32]
 		/// Each edge's position in the inline order: its parent's build order without a child that holds a place starting
 		/// after its siblings (`ScopeGenerator.inlineOrdered(_:property:)`), which orders a mock's overrides and its
@@ -45,6 +45,7 @@ extension TypeFactsGraph {
 		edgeIsFill: [Bool],
 		forMockGeneration: Bool,
 		seeds: [Seed]?,
+		readsEveryRoot: Bool = false,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
 		childProperties: [(instance: Int32, aliasFulfilling: Int32)],
@@ -59,8 +60,10 @@ extension TypeFactsGraph {
 		}
 
 		// A hole is a place only in a seam's own tree or a public mock's: in any other world it is a property passed `nil`.
-		// The shared graph holds no place, and may hold no node.
-		let holesArePlaces = if seeds == nil, let rootInstantiable = nodes.first?.scope.instantiable {
+		// The shared graph holds no place, and may hold no node. A module's declarations are read by the bodies of apps and
+		// of libraries, so a hole is no place there and the library's bodies ask for an order of their own
+		// (`TypeFactsModuleDeclarations.children(of:startingAfterSiblings:)`).
+		let holesArePlaces = if !readsEveryRoot, seeds == nil, let rootInstantiable = nodes.first?.scope.instantiable {
 			rootInstantiable.generatesDependencyTree || (forMockGeneration && rootInstantiable.generateMock == .public)
 		} else {
 			false
@@ -78,7 +81,7 @@ extension TypeFactsGraph {
 		).rows : BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in }
 		// A hole inside a fill is a place too, whose siblings in the fill's tree start before it.
 		let worldHoldsHoles = holesArePlaces && nodes.contains { $0.key.leaf == .hole }
-		let carrierEdges = worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties) : []
+		let carrierEdges = worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties) : [:]
 
 		// The order each scope builds its children in, and the loops of builders among them.
 		var positions = [Int32](repeating: -1, count: graph.edgeCount)
@@ -97,17 +100,8 @@ extension TypeFactsGraph {
 		for index in nodes.indices where !graph.edgeIndices(from: index).isEmpty {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
-			let children = childEdges.map { edge -> SiblingOrder.Child in
-				let target = Int(graph.edgeTargets[edge])
-				return SiblingOrder.Child(
-					property: nodeProperties[target],
-					instance: childProperties[target].instance,
-					node: Int32(target),
-					isAlias: nodes[target].key.leaf == .alias,
-					isErasedAlias: nodes[target].key.leaf == .alias && nodes[target].key.erasedToConcreteExistential,
-					onlyIfAvailableAliasFulfilling: childProperties[target].aliasFulfilling,
-					isCarrier: carrierEdges.contains(edge),
-				)
+			let children = childEdges.map { edge in
+				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
 			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
 			if let observer, !forMockGeneration, seeds == nil {
@@ -178,7 +172,7 @@ extension TypeFactsGraph {
 			// holds a place starts after the fills that hold none (`ScopeGenerator.startsAsCarrier`).
 			var fillPosition = Int32(childEdges.count)
 			for startsAsCarrier in [false, true] {
-				for edge in edges where !followsEdge(edge) && carrierEdges.contains(edge) == startsAsCarrier {
+				for edge in edges where !followsEdge(edge) && (carrierEdges[edge] == .last) == startsAsCarrier {
 					positions[edge] = fillPosition
 					fillPosition += 1
 				}

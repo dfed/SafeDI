@@ -95,17 +95,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     (`ScopeGenerator.SeamRoot`'s signature), or what a mock root's body is declared inside,
 	///     the parameters of `mock()` and the overrides it binds before its nodes; empty for any other root.
 	///   - rootLazilyInstantiatedInstanceProperties: The instances a seam's root reads through the `LazilyInstantiated`
-	///     wrappers it holds or is handed (`DependencyTreeGenerator.RootScopeInfo.SeamTree.rootLazilyInstantiatedInstanceProperties`);
+	///     wrappers it holds or is handed;
 	///     empty for any other root.
 	///   - receivesPassedNil: By variant, the receives only if available a mock root's variant is passed `nil` for whatever
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	///   - seamTree: What the root, where it is a seam, is handed, with which a filled call's records are made
-	///     (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`); `nil` for any other root.
 	///   - madeFilledCalls: The records its kinds' claims made of the world's calls of other modules' public mocks, which the
 	///     answers read rather than make again; `nil` where none were made, and the answers make those they read.
-	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = [], seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, madeFilledCalls: FilledCallRecordsMemo? = nil) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = [], madeFilledCalls: FilledCallRecordsMemo? = nil) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -312,7 +310,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var labelsReadThroughOptionalCycleParameterByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
-		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
+		var filledCalls = FilledCallRecordsMemo()
 		// The records of the world's calls of other modules' public mocks, which its kinds' claims made where they were handed.
 		var publicMockCalls = madeFilledCalls ?? filledCalls
 		while let variant = variantsToVisit.popLast() {
@@ -1239,7 +1237,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
 	///
 	/// The merge only grows `existing`, which is why the walk that folds every call of a variant into its context ends
-	/// (`init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`, which reads a variant again only where its context changed): it keeps every declaration of `existing`
+	/// (`init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:madeFilledCalls:)`, which reads a variant again only where its context changed): it keeps every declaration of `existing`
 	/// where it is, changes one only to its optional form or to being hidden by a scope being built, never back, and adds
 	/// only a declaration of another unwrapped type than any it holds. Each such change takes one of finitely many steps
 	/// up, so a variant's context changes a bounded number of times, however its calls are met. A declaration is matched

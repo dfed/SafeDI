@@ -149,6 +149,58 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 	}
 
+	/// `Panel` hands on a level of each library type it opens as a function of what that type is forwarded, so twice the types,
+	/// or twice the values each is forwarded, may write twice the names and be twice the work.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsNoFasterThanTheForwardedValues_whenLibraryTypeOpensLibraryTypesThatForward(growsValues: Bool) async throws {
+		var counts = [AppCodeCount]()
+		var work = [Int]()
+		for size in [10, 20, 40] {
+			let modules = Self.libraryOpeningLibraryTypes(growsValues ? 10 : size, forwarding: growsValues ? size : 10)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await counts.append(appCodeCount(of: modules))
+			try await work.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 }[.declaringLevelsOfHoleTypes, default: 0])
+		}
+		for (smaller, larger) in zip(counts, counts.dropFirst()) {
+			#expect(larger.names.isAtMost(2, times: smaller.names))
+		}
+		#expect(work[0] >= 100)
+		#expect((work[2] - work[1]).isAtMost(2, times: work[1] - work[0]))
+	}
+
+	/// `Panel` opens library types that are each forwarded values and each leave places open. Twice the types, the values or
+	/// the places may write twice the names and be twice the work, but what twice the values add doesn’t grow with the
+	/// places: each doubled by itself, their product would look like either.
+	@Test(arguments: SeamTypeDoubled.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_addsAsMuchForMoreForwardedValues_whateverThePlacesOfTheTypesPanelOpens(doubled: SeamTypeDoubled) async throws {
+		var names = [Int]()
+		var work = [Int]()
+		for (isDoubled, placesPerType) in [(false, 10), (true, 10), (false, 20), (true, 20)] {
+			let modules = Self.libraryOpeningLibraryTypes(
+				isDoubled && doubled == .types ? 8 : 4,
+				forwarding: isDoubled && doubled == .values ? 24 : 12,
+				placesPerType: isDoubled && doubled == .places ? placesPerType * 2 : placesPerType,
+			)
+			try await names.append(generatedNames(of: modules))
+			try await work.append(countedWork(of: modules)[.declaringLevelsOfHoleTypes, default: 0])
+		}
+		#expect(work[0] > 0)
+		for counts in [names, work] {
+			#expect(counts[1].isAtMost(2, times: counts[0]))
+			#expect(counts[3].isAtMost(2, times: counts[2]))
+		}
+		switch doubled {
+		case .values:
+			for counts in [names, work] {
+				#expect((counts[3] - counts[2]).isAtMost(1, times: counts[1] - counts[0]))
+			}
+		case .types, .places:
+			break
+		}
+	}
+
 	/// A function that forms a level of a library another library calls reads nothing of a root, so roots share it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -277,7 +329,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for calls in [4, 8, 16] {
 			try await work.append(countedWork(of: SharedCalls.oneInsideAnother.modules(calls: calls, roots: 1))[.readingFillTrees, default: 0])
 		}
-		#expect(work == [86, 212, 608])
+		#expect(work == [102, 244, 672])
 	}
 
 	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
@@ -310,13 +362,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		withKnownIssue("A library’s `.safedi` file publishes a place once for each way there, and the app judges its fill at each, until the file publishes a place once.") {
-			#expect(stepsThatGrowFaster == [])
+		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
+		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
+		// steps, and no other, grow with the layers squared.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingFillTrees, .bindingTypeBodies])
+		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
+			let counts = appWork.map { $0[step, default: 0] }
+			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
 		}
+		#expect(stepsThatGrowFasterThanTheSquare == [])
 	}
 
-	/// The library's `.safedi` file publishes a place once for each way there, and the app may work for each it reads, but
-	/// never for a way once more for another: four times the ways are at most four times the work.
+	/// The app may work for each way to a library's places, but never for a way once more for another: four times the ways are
+	/// at most four times the work.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheWays_whenManyWaysLeadToTheLibrarysPlaces() async throws {
@@ -338,7 +396,36 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		#expect(stepsThatGrowFaster == [])
+		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
+		// (the test above), which over the first layers is more than the ways grow by.
+		#expect(stepsThatGrowFaster == [.findingSeamWays])
+		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [104, 648, 1_960, 3_972])
+	}
+
+	/// Each way to the place of a library binds a label of its own, which the others lack. A library that hands the place on,
+	/// or fills it with a type that leaves a place of its own, and an app above that library work for each way and what it
+	/// tells anew, never for each way times the labels of all.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheWays_whenLibraryHandsOnOrFillsPlaceWhoseWaysEachBindLabelOfTheirOwn(isFilled: Bool) async throws {
+		var workOfMiddle = [[GenerationWork.Step: Int]]()
+		var workOfApp = [[GenerationWork.Step: Int]]()
+		for layers in [3, 4, 5] {
+			let modules = Self.libraryAbovePlace(layers: layers, fillingIt: isFilled)
+			let workBeneathMiddle = try await countedWork(of: Array(modules.prefix(1)))
+			let workBeneathApp = try await countedWork(of: Array(modules.prefix(2)))
+			workOfMiddle.append(workBeneathApp.merging(workBeneathMiddle) { $0 - $1 })
+			try await workOfApp.append(countedWork(of: modules).merging(workBeneathApp) { $0 - $1 })
+		}
+		func countsThatGrowFasterThanTheWays(_ work: [[GenerationWork.Step: Int]]) -> [GenerationWork.Step: [Int]] {
+			Dictionary(uniqueKeysWithValues: GenerationWork.Step.allCases.map { step in (step, work.map { $0[step, default: 0] }) }).filter { _, counts in
+				// Twice the ways are one layer more too, and a way holds the labels of each layer: two times the work and a
+				// little more. A way that holds the labels of every other way is four times the work.
+				!(counts[2] - counts[1]).isAtMost(3, times: counts[1] - counts[0])
+			}
+		}
+		#expect(countsThatGrowFasterThanTheWays(workOfMiddle) == [:])
+		#expect(countsThatGrowFasterThanTheWays(workOfApp) == [:])
 	}
 
 	// MARK: Shapes
@@ -565,13 +652,46 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		return [module("Lib", library), module("App", fills + [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
 	}
 
-	private static func screenWhoseTypesShareAPlace(places: Int, typesInFill: Int) -> [ModuleFixture] {
+	/// A library whose screens each open two of the next layer, each under a label of its own, and whose last screens each
+	/// hold the place, a library whose one type builds the first screen and leaves to the app the place, or the one its own
+	/// fill of the place has, and that app. The ways to the place double with each layer.
+	private static func libraryAbovePlace(layers: Int, fillingIt isFilled: Bool) -> [ModuleFixture] {
+		let firstOfLastLayer = 1 << layers
 		let library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
-			+ (0..<places).map { finalClass("Tab\($0)", ["@Instantiated let panel: Panel"]) }
-			+ [seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" })]
-		let app = [finalClass("Value"), fill("Fill", of: "Place", ["@Received let value: Value", "@Instantiated let part0: Part0"])]
-			+ (0..<typesInFill).map { finalClass("Part\($0)", ["@Received let value: Value"] + ($0 + 1 < typesInFill ? ["@Instantiated let part\($0 + 1): Part\($0 + 1)"] : [])) }
-			+ [root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"])]
+			+ (1..<(2 * firstOfLastLayer)).map { screen in
+				seamFixtureType(
+					named: "Screen\(screen)",
+					isSeam: screen == 1,
+					isFinalClass: true,
+					declarations: screen < firstOfLastLayer
+						? [2 * screen, 2 * screen + 1].map { "@Instantiated let screen\($0): Screen\($0)" }
+						: ["@Instantiated let panel\(screen): Panel"],
+				)
+			}
+		return [
+			module("Lib", library),
+			module(
+				"Middle",
+				(isFilled ? [placeProtocol("Detail"), fill("MiddleFill", of: "Place", ["@Instantiated let detail: any Detail"])] : [])
+					+ [seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen1: Screen1"])],
+				importing: ["Lib"],
+			),
+			module("App", [fill("Fill", of: isFilled ? "Detail" : "Place", []), root("Root", ["@Instantiated let shell: Shell"])], importing: ["Lib", "Middle"]),
+		]
+	}
+
+	private static func screenWhoseTypesShareAPlace(places: Int, typesInFill: Int) -> [ModuleFixture] {
+		var library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
+		for place in 0..<places {
+			library.append(finalClass("Tab\(place)", ["@Instantiated let panel: Panel"]))
+		}
+		library.append(seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" }))
+		var app = [finalClass("Value"), fill("Fill", of: "Place", ["@Received let value: Value", "@Instantiated let part0: Part0"])]
+		for part in 0..<typesInFill {
+			let nextPart = part + 1 < typesInFill ? ["@Instantiated let part\(part + 1): Part\(part + 1)"] : []
+			app.append(finalClass("Part\(part)", ["@Received let value: Value"] + nextPart))
+		}
+		app.append(root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"]))
 		return [module("Lib", library), module("App", app, importing: ["Lib"])]
 	}
 
@@ -581,6 +701,29 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// The calls stand before the values their fills read, so each fill's read moves its call behind its value.
 		let declarations = (0..<calls).map { "@Instantiated let screen\($0): Screen\($0)" } + (0..<calls).map { "@Instantiated let value\($0): Value\($0)" }
 		return [module("Lib", library), module("App", (0..<calls).map { finalClass("Value\($0)") } + fills + [root("Root", declarations)], importing: ["Lib"])]
+	}
+
+	private static func libraryOpeningLibraryTypes(_ count: Int, forwarding values: Int) -> [ModuleFixture] {
+		let library = (0..<values).map { finalClass("Value\($0)") } + (0..<count).flatMap { screen in
+			[placeProtocol("Place\(screen)"), seamFixtureType(named: "Screen\(screen)", isSeam: true, isFinalClass: true, declarations: (0..<values).map { "@Forwarded let value\($0): Value\($0)" } + ["@Instantiated let place\(screen): SendableLazilyInstantiated<any Place\(screen)>"])]
+		}
+		let panel = seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
+		return [module("Lib", library), module("App", [panel], importing: ["Lib"])]
+	}
+
+	/// `Panel`, a library type over `Lib`’s: each of `count` types is forwarded `values` values and leaves a place of each of
+	/// `placesPerType` types open in a `Sendable` builder. `App` fills them.
+	private static func libraryOpeningLibraryTypes(_ count: Int, forwarding values: Int, placesPerType: Int) -> [ModuleFixture] {
+		let declarations = (0..<values).map { "@Forwarded let value\($0): Value\($0)" } + (0..<placesPerType).map { "@Instantiated(fulfilledByType: \"Fill\($0)\") let place\($0): SendableErasedInstantiator<(), any Place\($0)>" }
+		let library = (0..<values).map { finalClass("Value\($0)") } + (0..<placesPerType).map { placeProtocol("Place\($0)") } + (0..<count).map { screen in
+			seamFixtureType(named: "Screen\(screen)", isSeam: true, isFinalClass: true, declarations: declarations)
+		}
+		let panel = seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" })
+		return [
+			module("Lib", library),
+			module("Middle", [panel], importing: ["Lib"]),
+			module("App", (0..<placesPerType).map { fill("Fill\($0)", of: "Place\($0)", []) } + [root("Root", ["@Instantiated let panel: Panel"])], importing: ["Lib", "Middle"]),
+		]
 	}
 
 	private static func libraryWithUnrelatedTypes(_ count: Int) -> [ModuleFixture] {
@@ -621,6 +764,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		return try AppCodeCount(of: #require(output.modules["App"]?.generatedFiles["App.swift"]))
 	}
 
+	/// The names that the generated code of `modules` writes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func generatedNames(of modules: [ModuleFixture]) async throws -> Int {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		return output.modules.values.flatMap(\.generatedFiles.values).reduce(0) { $0 + AppCodeCount(of: $1).names }
+	}
+
 	/// The functions every file of `App` can call, by the generated file that declares them, where `roots` stand over three
 	/// libraries that call one another. Compiled, so a function missing or declared twice fails the test.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -646,6 +796,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
 	}
+}
+
+/// What `generate_addsAsMuchForMoreForwardedValues_whateverThePlacesOfTheTypesPanelOpens` doubles.
+enum SeamTypeDoubled: CaseIterable {
+	case types
+	case values
+	case places
 }
 
 /// What a file of generated code holds: the names it writes, its functions, and the parameters no function body reads.

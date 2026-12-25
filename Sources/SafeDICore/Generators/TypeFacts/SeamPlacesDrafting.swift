@@ -146,11 +146,16 @@ struct SeamPlacesDrafts: Sendable {
 		case publicMockCallsOmittingParameters
 	}
 
-	/// - Parameter targets: What the drafts lead to; a target is drafted as a place is, its level being the one before
-	///   its edge.
-	init(world: TypeFactsGraph, targets: Targets = .places) {
-		let variantCount = world.variantCount
-		let fillByEdge = Dictionary(world.fills.map { (Int($0.edge), $0) }, uniquingKeysWith: { first, _ in first })
+	/// - Parameters:
+	///   - tree: The tree of `world` the drafts are of.
+	///   - targets: What the drafts lead to; a target is drafted as a place is, its level being the one before its edge.
+	init(world: TypeFactsGraph, tree: TypeFactsTree, targets: Targets = .places) {
+		var fillByEdge = [Int: TypeFactsFill]()
+		for index in tree.fills.ids {
+			let fill = world.fills[Int(index)]
+			guard fillByEdge[Int(fill.edge)] == nil else { continue }
+			fillByEdge[Int(fill.edge)] = fill
+		}
 		/// Whether the edge's child is a target: for places, a hole or a call that passes places up.
 		func isPlaceEdge(target: DeclarationID) -> Bool {
 			let node = world.graph.nodes[Int(target)]
@@ -174,14 +179,14 @@ struct SeamPlacesDrafts: Sendable {
 				return node.scope.publicMockCall.map { !$0.omittedParameters.isEmpty } ?? false
 			}
 		}
-		let rootVariant = world.rootVariant(0)
-		let (buildsInLine, closesCycle, arrivals) = Self.routeFold(of: world)
+		let rootVariant = tree.rootVariant
+		let (buildsInLine, closesCycle, arrivals) = Self.routeFold(of: tree, in: world)
 		// Which variants hold a place beneath them on a route, and which a call that closes a cycle: a fold up the calls
 		// that build in line, from the variants whose own edges hold one.
-		var holdsPlace = [Bool](repeating: false, count: variantCount)
-		var holdsClosingCall = [Bool](repeating: false, count: variantCount)
-		var callers = [[VariantID]](repeating: [], count: variantCount)
-		for variant in 0..<VariantID(variantCount) {
+		var holdsPlace = TypeFactsTreeColumn(repeating: false, for: tree.variants)
+		var holdsClosingCall = TypeFactsTreeColumn(repeating: false, for: tree.variants)
+		var callers = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
+		for variant in tree.variants.ids {
 			let declaration = world.declaration(of: variant)
 			let targets = world.edges(from: declaration)
 			let callOffset = world.variants.callOffset(of: Int(variant))
@@ -198,7 +203,7 @@ struct SeamPlacesDrafts: Sendable {
 			}
 		}
 		for column in [0, 1] {
-			var pending = (0..<VariantID(variantCount)).filter { column == 0 ? holdsPlace[Int($0)] : holdsClosingCall[Int($0)] }
+			var pending = tree.variants.ids.filter { column == 0 ? holdsPlace[Int($0)] : holdsClosingCall[Int($0)] }
 			while let variant = pending.popLast() {
 				for caller in callers[Int(variant)] where !(column == 0 ? holdsPlace[Int(caller)] : holdsClosingCall[Int(caller)]) {
 					if column == 0 {
@@ -213,10 +218,10 @@ struct SeamPlacesDrafts: Sendable {
 		// The levels, in the order a walk from the seam's root in build order first reaches them.
 		var levels = [SeamPlacesLevelDraft]()
 		var closingLevels = [SeamPlacesLevelDraft]()
-		var levelIndexByCall = [Int32](repeating: -1, count: buildsInLine.count)
+		var levelIndexByCall = TypeFactsTreeColumn<Int32>(repeating: -1, for: tree.calls)
 		var sites = [SeamPlacesSiteDraft]()
-		var parentsByVariant = [[SeamPlacesLevelID]](repeating: [], count: variantCount)
-		var visited = [Bool](repeating: false, count: variantCount)
+		var parentsByVariant = TypeFactsTreeColumn<[SeamPlacesLevelID]>(repeating: [], for: tree.variants)
+		var visited = TypeFactsTreeColumn(repeating: false, for: tree.variants)
 		var order = [VariantID]()
 		var pending = [rootVariant]
 		visited[Int(rootVariant)] = true
@@ -224,7 +229,7 @@ struct SeamPlacesDrafts: Sendable {
 			order.append(variant)
 			let declaration = world.declaration(of: variant)
 			let targets = world.edges(from: declaration)
-			let facts = world.edgeFacts(from: declaration)
+			let facts = tree.edgeFacts(from: declaration, in: world)
 			let callees = world.calls(of: variant)
 			let callOffset = world.variants.callOffset(of: Int(variant))
 			let edgeIndices = facts.indices.sorted { facts[$0].buildPosition < facts[$1].buildPosition }
@@ -291,7 +296,7 @@ struct SeamPlacesDrafts: Sendable {
 		// The families each variant's body is built in on the routes to it: a `@Sendable` function an edge opens encloses
 		// everything beneath it, as does a fill's function that is `@Sendable` (`TypeFactsFill.buildsInSendableFunction`):
 		// one function fills the place in every family the call presents it in.
-		var families = [SeamPlacesFamilies](repeating: [], count: variantCount)
+		var families = TypeFactsTreeColumn<SeamPlacesFamilies>(repeating: [], for: tree.variants)
 		families[Int(rootVariant)] = .plain
 		var familyWork = [rootVariant]
 		while let variant = familyWork.popLast() {
@@ -318,7 +323,7 @@ struct SeamPlacesDrafts: Sendable {
 			let isSendable: Bool
 		}
 		var cases = [SeamPlacesCaseDraft]()
-		var caseIndexByKey = [CaseKey: Int]()
+		var caseIndexByKey = TableByKey<CaseKey, Int>()
 		for site in sites {
 			// A hole held in a `@Sendable` wrapper is built in the function the wrapper opens, on every route to it.
 			let isSendableHole = world.graph.nodes[Int(site.hole)].property?.propertyType.isSendable ?? false
@@ -326,7 +331,7 @@ struct SeamPlacesDrafts: Sendable {
 			for (family, isSendable) in [(SeamPlacesFamilies.plain, false), (.sendable, true)] where siteFamilies.contains(family) {
 				let key = CaseKey(declaration: world.declaration(of: site.owner.variant), edge: site.owner.edge, isSendable: isSendable)
 				guard let index = caseIndexByKey[key] else {
-					caseIndexByKey[key] = cases.count
+					caseIndexByKey.setValue(cases.count, for: key)
 					cases.append(SeamPlacesCaseDraft(owner: site.owner, isBuiltInSendableFunction: isSendable, siteOpensSendableFunction: isSendableHole, sites: [site], passedUp: nil, firstCasePresentingSamePlaces: nil, namingRoute: []))
 					continue
 				}
@@ -341,7 +346,8 @@ struct SeamPlacesDrafts: Sendable {
 		// Each case's naming route: the least route of its family to its owner in builder-label order.
 		let naming = Self.namingRoutes(
 			to: cases.map { draftCase in (draftCase.sites.map(\.owner), draftCase.siteOpensSendableFunction ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
-			in: world,
+			in: tree,
+			of: world,
 			buildsInLine: buildsInLine,
 			holdsPlace: holdsPlace,
 		)
@@ -366,7 +372,7 @@ struct SeamPlacesDrafts: Sendable {
 		// source order, whatever their holes' labels and however their builders are named apart. No two cases share a naming
 		// route: a route ends at its case's owner, whose declaration and edge key the case with its family, and the plain and
 		// `@Sendable` cases of one owner take their routes from different slots of the walk, which no route reaches both of
-		// (`namingRoutes(to:in:buildsInLine:holdsPlace:)`); a `@Sendable` case reads the plain slot too only where its hole is
+		// (`namingRoutes(to:in:of:buildsInLine:holdsPlace:)`); a `@Sendable` case reads the plain slot too only where its hole is
 		// held `@Sendable`, which leaves its owner no plain case.
 		self.cases = namedCases.sorted { routePrecedes($0.namingRoute, $1.namingRoute) }
 		namingWork = naming.work
@@ -381,6 +387,7 @@ struct SeamPlacesDrafts: Sendable {
 		self.families = families
 		variantOrder = order
 		self.world = world
+		self.tree = tree
 	}
 
 	/// The levels on routes to places, in the order a walk from the seam's root in build order first reaches them.
@@ -389,28 +396,30 @@ struct SeamPlacesDrafts: Sendable {
 	let closingLevels: [SeamPlacesLevelDraft]
 	/// For each call of each variant, by its position among every variant's calls, the index among `levels` of the level
 	/// whose next edge it is; -1 for a call on no route to a place.
-	let levelIndexByCall: [Int32]
+	let levelIndexByCall: TypeFactsTreeColumn<Int32>
 	let sites: [SeamPlacesSiteDraft]
 	/// The cases of the seam's own places, a case per site and family.
 	let cases: [SeamPlacesCaseDraft]
 	/// The families each variant's body is built in on the routes to it that reach a place.
-	let families: [SeamPlacesFamilies]
+	let families: TypeFactsTreeColumn<SeamPlacesFamilies>
 	/// The variants the walk reached, in the order it reached them.
 	let variantOrder: [VariantID]
 	/// The characters of the naming routes' label strings the fold built, and the candidates it compared: a growth row's
 	/// count of the fold's work.
 	let namingWork: Int
 	let world: TypeFactsGraph
+	/// The tree of `world` the drafts are of.
+	let tree: TypeFactsTree
 	/// For each call of each variant, by its position among every variant's calls (`TypeFactsVariants.callOffset(of:)`):
-	/// whether some route builds the callee in line there, and whether some route closes a cycle there (`routeFold(of:)`).
+	/// whether some route builds the callee in line there, and whether some route closes a cycle there (`routeFold(of:in:)`).
 	/// A call can do both, where routes with and without the callee's cycle identity above reach it.
-	let buildsInLine: [Bool]
-	let closesCycle: [Bool]
+	let buildsInLine: TypeFactsTreeColumn<Bool>
+	let closesCycle: TypeFactsTreeColumn<Bool>
 	/// For each call that builds its callee in line, by the same position, the identities the routes through it have above
-	/// the callee (`routeFold(of:)`); `nil` for a call that builds nothing in line.
-	let arrivals: [SeamPlacesRouteArrival?]
+	/// the callee (`routeFold(of:in:)`); `nil` for a call that builds nothing in line.
+	let arrivals: TypeFactsTreeColumn<SeamPlacesRouteArrival?>
 	/// Whether each variant holds a place beneath it on a route: a hole, or a call that passes places up.
-	let holdsPlace: [Bool]
+	let holdsPlace: TypeFactsTreeColumn<Bool>
 
 	/// The index among `levels` of `level`, a level on a route to a place: a case's owner, or a level of a naming route,
 	/// each of which some route builds in line toward a place.
@@ -430,7 +439,7 @@ struct SeamPlacesDrafts: Sendable {
 	/// Whether the routes through `parent`, a call that builds `level`'s variant, build the level's edge in line, and
 	/// whether they close a cycle at it: what `buildsInLine(_:)` and `closesCycle(_:)` say over every route, said over
 	/// those through one parent, so that a level a cycle splits keeps the parents of each way it is entered. `nil` where
-	/// `parent` builds nothing in line, as a call has an arrival exactly where it builds in line (`routeFold(of:)`).
+	/// `parent` builds nothing in line, as a call has an arrival exactly where it builds in line (`routeFold(of:in:)`).
 	func entries(of level: SeamPlacesLevelID, through parent: SeamPlacesLevelID) -> (buildsInLine: Bool, closesCycle: Bool)? {
 		arrivals[world.variants.callOffset(of: Int(parent.variant)) + Int(parent.edge)].map { arrival in
 			let declaration = world.declaration(of: level.variant)
@@ -516,18 +525,17 @@ struct SeamPlacesDrafts: Sendable {
 	/// prefix of the other (`panel` sorts before `panelMaker`, `panel_widget` after `panelMaker_widget`), and a later route
 	/// that some kept one does not prefix sorts after it under every extension. So each call is followed once per route
 	/// kept at its variant, one where no labels nest, and each piece of its labels is a trie node visited once.
-	static func namingRoutes(to owners: [(owners: [SeamPlacesLevelID], family: SeamPlacesRouteFamily)], in world: TypeFactsGraph, buildsInLine: [Bool], holdsPlace: [Bool]) -> (routes: [[SeamPlacesLevelID]], work: Int) {
+	static func namingRoutes(to owners: [(owners: [SeamPlacesLevelID], family: SeamPlacesRouteFamily)], in tree: TypeFactsTree, of world: TypeFactsGraph, buildsInLine: TypeFactsTreeColumn<Bool>, holdsPlace: TypeFactsTreeColumn<Bool>) -> (routes: [[SeamPlacesLevelID]], work: Int) {
 		// The calls cut: those a depth-first walk from the root over the calls that build in line meets back to a variant
 		// above it.
-		let variantCount = world.variantCount
-		let root = world.rootVariant(0)
+		let root = tree.rootVariant
 		enum WalkState {
 			case unseen
 			case onWalk
 			case done
 		}
-		var state = [WalkState](repeating: .unseen, count: variantCount)
-		var isCutCall = [Bool](repeating: false, count: buildsInLine.count)
+		var state = TypeFactsTreeColumn(repeating: WalkState.unseen, for: tree.variants)
+		var isCutCall = TypeFactsTreeColumn(repeating: false, for: tree.calls)
 		var stack: [(variant: VariantID, next: Int)] = [(root, 0)]
 		state[Int(root)] = .onWalk
 		while let (variant, next) = stack.last {
@@ -583,7 +591,7 @@ struct SeamPlacesDrafts: Sendable {
 			let piece: String
 		}
 		var trie = [TrieNode(parent: -1, depth: 0, piece: "")]
-		var childByPiece = [ChildKey: Int32]()
+		var childByPiece = TableByKey<ChildKey, Int32>()
 		var work = 0
 		func child(of node: Int32, piece: String) -> Int32 {
 			let key = ChildKey(node: node, piece: piece)
@@ -593,7 +601,7 @@ struct SeamPlacesDrafts: Sendable {
 			trie.append(TrieNode(parent: node, depth: trie[Int(node)].depth + 1, piece: piece))
 			let created = Int32(trie.count - 1)
 			trie[Int(node)].children.append(created)
-			childByPiece[key] = created
+			childByPiece.setValue(created, for: key)
 			work += 1 + piece.utf8.count
 			return created
 		}
@@ -609,8 +617,12 @@ struct SeamPlacesDrafts: Sendable {
 			work += trie[Int(node)].piece.utf8.count
 			return trie[Int(path[depth])].piece.hasPrefix(trie[Int(node)].piece)
 		}
+		/// The slot of the routes that reach `variant`, having opened a `@Sendable` function or not.
+		func arrivalSlot(of variant: VariantID, inSendableFunction: Bool) -> Int {
+			2 * tree.variants.position(of: Int(variant)) + (inSendableFunction ? 1 : 0)
+		}
 		// Each slot's kept routes, in the order the walk reached them: the first is the least.
-		var kept = [[(node: Int32, route: Int32, order: Int)]](repeating: [], count: 2 * variantCount)
+		var kept = [[(node: Int32, route: Int32, order: Int)]](repeating: [], count: 2 * tree.variants.count)
 		var reachedCount = 0
 		func visit(_ node: Int32) {
 			let arrivals = trie[Int(node)].arrivals
@@ -634,7 +646,7 @@ struct SeamPlacesDrafts: Sendable {
 				guard kept[slot].allSatisfy({ isPrefixOfVisited($0.node) }) else { continue }
 				kept[slot].append((node, route, reachedCount))
 				reachedCount += 1
-				let variant = VariantID(slot / 2)
+				let variant = tree.variants.id(at: slot / 2)
 				let opened = slot % 2 == 1
 				let callees = world.calls(of: variant)
 				let callOffset = world.variants.callOffset(of: Int(variant))
@@ -654,7 +666,7 @@ struct SeamPlacesDrafts: Sendable {
 						|| edges[edges.startIndex + index].opens.opensSendableFunction
 						|| edgeFillsInSendableFunction(step, in: world)
 						|| world.isMadeSendableByClosingCall(callee)
-					trie[Int(arrivalNode)].arrivals.append((Int32(routeNodes.count - 1), 2 * Int(callee) + (opensSendableFunction ? 1 : 0)))
+					trie[Int(arrivalNode)].arrivals.append((Int32(routeNodes.count - 1), arrivalSlot(of: callee, inSendableFunction: opensSendableFunction)))
 				}
 			}
 		}
@@ -664,7 +676,7 @@ struct SeamPlacesDrafts: Sendable {
 			work += 2 * children.count
 			return children.flatMap { child in [(trie[Int(child)].piece, child, false), (trie[Int(child)].piece + "_", child, true)] }.sorted { $0.key < $1.key }
 		}
-		trie[0].arrivals = [(-1, 2 * Int(root))]
+		trie[0].arrivals = [(-1, arrivalSlot(of: root, inSendableFunction: false))]
 		visit(0)
 		var frames: [(entries: [(key: String, child: Int32, isDescent: Bool)], next: Int)] = [(entries(of: 0), 0)]
 		while let (frameEntries, next) = frames.last {
@@ -688,11 +700,11 @@ struct SeamPlacesDrafts: Sendable {
 			let reached = owners.flatMap { owner -> [(owner: SeamPlacesLevelID, route: Int32, order: Int)] in
 				let slots = switch family {
 				case .plain:
-					[2 * Int(owner.variant)]
+					[arrivalSlot(of: owner.variant, inSendableFunction: false)]
 				case .opensSendableFunction:
-					[2 * Int(owner.variant) + 1]
+					[arrivalSlot(of: owner.variant, inSendableFunction: true)]
 				case .either:
-					[2 * Int(owner.variant), 2 * Int(owner.variant) + 1]
+					[arrivalSlot(of: owner.variant, inSendableFunction: false), arrivalSlot(of: owner.variant, inSendableFunction: true)]
 				}
 				return slots.compactMap { kept[$0].first.map { (owner, $0.route, $0.order) } }
 			}
@@ -709,7 +721,7 @@ struct SeamPlacesDrafts: Sendable {
 	/// beneath a fill starting again from the fills above it. An edge off every cycle (`isCallEdge` false) only builds in
 	/// line. Routes are folded down the calls that build in line, keeping for each variant the identities some route has
 	/// above it and those every route has, so the fold grows with the variants and identities, never with the routes.
-	static func routeFold(of world: TypeFactsGraph) -> (buildsInLine: [Bool], closesCycle: [Bool], arrivals: [SeamPlacesRouteArrival?]) {
+	static func routeFold(of tree: TypeFactsTree, in world: TypeFactsGraph) -> (buildsInLine: TypeFactsTreeColumn<Bool>, closesCycle: TypeFactsTreeColumn<Bool>, arrivals: TypeFactsTreeColumn<SeamPlacesRouteArrival?>) {
 		struct Above: Equatable {
 			/// The identities on some route above, and on every route above (`nil` before any route arrives).
 			var some = Set<CycleID>()
@@ -719,9 +731,9 @@ struct SeamPlacesDrafts: Sendable {
 			var everyFill: Set<CycleID>?
 			/// The fills that a call above every route takes beneath one of its fills: a call there that takes one of them
 			/// takes the fill the call above built, which it enters again, never builds (`nil` before any route arrives).
-			var fillsTakenAbove: Set<DeclarationID>?
+			var fillsTakenAbove: Set<TypeFactsTakenFill>?
 
-			mutating func meet(some: Set<CycleID>, every: Set<CycleID>, someFills: Set<CycleID>, everyFill: Set<CycleID>, fillsTakenAbove: Set<DeclarationID>) -> Bool {
+			mutating func meet(some: Set<CycleID>, every: Set<CycleID>, someFills: Set<CycleID>, everyFill: Set<CycleID>, fillsTakenAbove: Set<TypeFactsTakenFill>) -> Bool {
 				let before = self
 				self.some.formUnion(some)
 				self.every = self.every.map { $0.intersection(every) } ?? every
@@ -732,15 +744,18 @@ struct SeamPlacesDrafts: Sendable {
 			}
 		}
 		// Indexed by a call's position among every variant's calls, made-again calls included (`callOffset(of:)`).
-		let callCount = world.variants.callOffset(of: world.variantCount)
-		var buildsInLine = [Bool](repeating: false, count: callCount)
-		var closesCycle = [Bool](repeating: false, count: callCount)
-		var arrivals = [SeamPlacesRouteArrival?](repeating: nil, count: callCount)
-		var above = [Above](repeating: Above(), count: world.variantCount)
-		let rootVariant = world.rootVariant(0)
+		var buildsInLine = TypeFactsTreeColumn(repeating: false, for: tree.calls)
+		var closesCycle = TypeFactsTreeColumn(repeating: false, for: tree.calls)
+		var arrivals = TypeFactsTreeColumn<SeamPlacesRouteArrival?>(repeating: nil, for: tree.calls)
+		var above = TypeFactsTreeColumn(repeating: Above(), for: tree.variants)
+		let takenFillByEdge = Dictionary(tree.fills.ids.map { index in
+			let fill = world.fills[Int(index)]
+			return (Int(fill.edge), world.takenFill(fill))
+		}, uniquingKeysWith: { first, _ in first })
+		let rootVariant = tree.rootVariant
 		_ = above[Int(rootVariant)].meet(some: [], every: [], someFills: [], everyFill: [], fillsTakenAbove: [])
 		var pending = [rootVariant]
-		var isPending = [Bool](repeating: false, count: world.variantCount)
+		var isPending = TypeFactsTreeColumn(repeating: false, for: tree.variants)
 		isPending[Int(rootVariant)] = true
 		while let variant = pending.popLast() {
 			isPending[Int(variant)] = false
@@ -751,10 +766,13 @@ struct SeamPlacesDrafts: Sendable {
 			let fillsTakenAbove = state.fillsTakenAbove ?? []
 			// The fills this variant takes, which the routes beneath any of them take above.
 			var fillsTakenBeneathFills = fillsTakenAbove
-			for (edge, callee) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)) where edge.isFill {
-				fillsTakenBeneathFills.insert(world.declaration(of: callee))
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+			for (index, edge) in world.edgeFacts(from: declaration).enumerated() where edge.isFill {
+				if let fill = takenFillByEdge[edgeOffset + index] {
+					fillsTakenBeneathFills.insert(fill)
+				}
 			}
-			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)).enumerated() where !(edge.isFill && fillsTakenAbove.contains(world.declaration(of: callee))) {
+			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)).enumerated() where !(edge.isFill && takenFillByEdge[edgeOffset + index].map(fillsTakenAbove.contains) == true) {
 				// What the callee has above it on the routes through this call.
 				let (some, every, someFills, everyFill): (Set<CycleID>, Set<CycleID>, Set<CycleID>, Set<CycleID>)
 				if edge.isFill {
@@ -783,14 +801,12 @@ struct SeamPlacesDrafts: Sendable {
 
 	/// The naming fold's work beside the seam's size, which a growth row reads (the places-draft report). Test only.
 	func namingReport() -> String {
-		// Indexed by a call's position among every variant's calls, made-again calls included (`callOffset(of:)`).
-		let callCount = world.variants.callOffset(of: world.variantCount)
-		return "report: naming: \(namingWork) work, \(cases.count) cases, \(cases.reduce(0) { $0 + $1.namingRoute.count }) route steps, \(world.variantCount) variants, \(callCount) calls"
+		"report: naming: \(namingWork) work, \(cases.count) cases, \(cases.reduce(0) { $0 + $1.namingRoute.count }) route steps, \(tree.variants.count) variants, \(tree.calls.count) calls"
 	}
 }
 
 /// The identities of cycles the routes through one call have above its callee, and those of the fills above alone, on
-/// some route and on every route (`SeamPlacesDrafts.routeFold(of:)`).
+/// some route and on every route (`SeamPlacesDrafts.routeFold(of:in:)`).
 struct SeamPlacesRouteArrival: Equatable, Sendable {
 	let some: Set<CycleID>
 	let every: Set<CycleID>

@@ -379,12 +379,12 @@ struct SafeDIToolLazyCycleOnlyIfAvailableWrapperTests: ~Copyable {
 			    public convenience init() {
 			        func __safeDI_hub(leaf: SendableLazilyInstantiated<Leaf?>) -> Hub {
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf.instance })
+			                __safeDI_readerBuilder(leaf: leaf)
 			            }
 			            let providerBuilder = Instantiator<Provider>(__safeDI_providerBuilder)
 			            return Hub(readerBuilder: readerBuilder, providerBuilder: providerBuilder)
 			        }
-			        func __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?>) -> Reader {
+			        func __safeDI_readerBuilder(leaf: SendableLazilyInstantiated<Leaf?>) -> Reader {
 			            let openerBuilder = Instantiator<Opener>(__safeDI_openerBuilder)
 			            return Reader(openerBuilder: openerBuilder, leaf: leaf.instance)
 			        }
@@ -396,7 +396,7 @@ struct SafeDIToolLazyCycleOnlyIfAvailableWrapperTests: ~Copyable {
 			        func __safeDI_providerBuilder() -> Provider {
 			            let leaf = Leaf()
 			            let readerBuilder = Instantiator<Reader> {
-			                __safeDI_readerBuilder(leaf: LazilyInstantiated<Leaf?> { leaf })
+			                __safeDI_readerBuilder(leaf: SendableLazilyInstantiated<Leaf?> { leaf })
 			            }
 			            return Provider(readerBuilder: readerBuilder, leaf: leaf)
 			        }

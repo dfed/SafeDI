@@ -100,8 +100,9 @@ enum BinaryFile {
 	/// Version 3 writes each module's seam signatures as an encoding of their own, with its own string table, behind its
 	/// length (``BinaryWriter/writeEncoding(_:)``), so a run decodes only those of the seams it reaches. Version 4 writes
 	/// the lists a seam signature or a public mock plan holds for each place as differences from one another
-	/// (``BinaryWriter/writeDifference(of:in:)``).
-	static let formatVersion: UInt16 = 4
+	/// (``BinaryWriter/writeDifference(of:in:)``). Version 5 lists each place of a library once, with what its other ways
+	/// hold, where version 4 listed it once for each way.
+	static let formatVersion: UInt16 = 5
 
 	/// Every struct and enum a file holds.
 	static var schemaMembers: [any BinarySchemaMember.Type] {
@@ -172,6 +173,7 @@ enum BinaryFile {
 			SeamSignature.Hole.FieldOfReenteringPlace.self,
 			SeamSignature.Hole.ReenteringPlaceField.self,
 			SeamSignature.Hole.DeclarationHiddenByField.self,
+			SeamSignature.Hole.FactsOfOtherWay.self,
 			SeamSignature.Hole.PathType.self,
 			SeamSignature.Hole.EnumPlace.self,
 			SeamSignature.Hole.RouteStep.self,
@@ -213,7 +215,7 @@ enum BinaryFile {
 	/// because describing the schema reflects on every member's type, and reflection scans the runtime's
 	/// protocol conformance tables: computing it took most of a small module's `generate`. A test computes it
 	/// and fails, giving the new value, when a stored type's layout changes.
-	static let schemaFingerprint: UInt64 = 0xF29DF7290984F72C
+	static let schemaFingerprint: UInt64 = 0x231CADD928850C4C
 
 	/// The format version and every schema member's layout, one member per line: the name and type of each
 	/// field a struct writes, and the name and payload types of each case an enum writes, in the order written.

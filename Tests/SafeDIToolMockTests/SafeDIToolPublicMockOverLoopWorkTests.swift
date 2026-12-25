@@ -118,6 +118,129 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_refusesMock_whenFillOfAnotherMockBuildsLoopAgain() async {
+		// `Menu`'s mock builds the loop of `Home` and `Feed`, and calls `Showcase`'s mock, whose `playerBuilder` `Player` fills,
+		// which builds the loop again. The two loops hold the same properties and no call of one closes on the other. With a
+		// type of the outer loop taken to stop the walk of the inner one, a place of the inner loop forgot a type its calls
+		// close on, and the steps beneath it never ended, where the mock is refused now.
+		var messages = [String]()
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(
+						name: "Library",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							public protocol Screening {}
+							""",
+							"""
+							public final class Engine {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Home: Instantiable {
+							    public init(menuBuilder: ErasedInstantiator<(), any Screening>, settingsBuilder: ErasedInstantiator<(), any Screening>, feed: Feed) {
+							        self.menuBuilder = menuBuilder
+							        self.settingsBuilder = settingsBuilder
+							        self.feed = feed
+							    }
+
+							    @Instantiated(fulfilledByType: "Menu") let menuBuilder: ErasedInstantiator<(), any Screening>
+							    @Instantiated(fulfilledByType: "Settings") let settingsBuilder: ErasedInstantiator<(), any Screening>
+							    @Instantiated let feed: Feed
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Feed: Instantiable {
+							    public init(engine: Engine, homeBuilder: Instantiator<Home>) {
+							        self.engine = engine
+							        self.homeBuilder = homeBuilder
+							    }
+
+							    @Instantiated let engine: Engine
+							    @Instantiated let homeBuilder: Instantiator<Home>
+							}
+							""",
+							"""
+							@Instantiable(generateMock: .public)
+							public struct Showcase: Instantiable {
+							    public init(playerBuilder: SendableErasedInstantiator<(), any Sendable>) {
+							        self.playerBuilder = playerBuilder
+							    }
+
+							    @Instantiated(fulfilledByType: "Player") let playerBuilder: SendableErasedInstantiator<(), any Sendable>
+							}
+							""",
+						],
+					),
+					ModuleFixture(
+						name: "Media",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							import Library
+
+							@Instantiable
+							public actor Player: Instantiable {
+							    public init(feedBuilder: SendableInstantiator<Feed>) {
+							        self.feedBuilder = feedBuilder
+							    }
+
+							    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+							}
+							""",
+						],
+						dependencies: ["Library"],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							import Library
+
+							@Instantiable
+							public struct Settings: Screening, Instantiable {
+							    public init(showcase: Showcase) {
+							        self.showcase = showcase
+							    }
+
+							    @Instantiated let showcase: Showcase
+							}
+							""",
+							"""
+							import Library
+
+							@Instantiable(generateMock: .public)
+							public struct Menu: Screening, Instantiable, Sendable {
+							    init(startBuilder: SendableInstantiator<Home>) {
+							        self.startBuilder = startBuilder
+							    }
+
+							    @Instantiated let startBuilder: SendableInstantiator<Home>
+							}
+							""",
+						],
+						dependencies: ["Library", "Media"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		} catch {
+			messages = "\(error)".components(separatedBy: "\n").compactMap { line in
+				line.range(of: "error: ").map { String(line[$0.upperBound...]) }
+			}
+		}
+		#expect(messages == ["SafeDI cannot yet generate code for `Menu`: mock built after records refused (publicMockCallFills). Please file an issue with this graph."])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksCycleFunctionBodies_whenOnlyFillThatCalledMockBindsReceivesLabelLoopDeclares() async throws {
 		// `Root`'s mock calls `Feed`'s public mock of `Screen`, whose `service` `DefaultService` fills. Beneath the fill are two
 		// loops, of `First` with `Second` and with `Third`, which both declare `tag`, and `First` calls the mock again, whose

@@ -98,7 +98,7 @@ extension SeamPlacesDrafts {
 			let labelsNoRootChildDeclares = variant == rootVariant ? drafter.publicMockRoot?.labelsNoRootChildDeclares ?? [] : []
 			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || (declaresRootForwardedProperties || !$0.isForwarded) && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
-			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: world)
+			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: tree, of: world)
 			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant, siblings: siblings).declaration }
 			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
 		}
@@ -114,10 +114,37 @@ extension SeamPlacesDrafts {
 		}
 
 		struct ListKey: Hashable {
+			init(builtType: TypeDescription?, declarations: [SeamSignature.Places.Declaration], opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?, pathSegment: [Property]) {
+				self.builtType = builtType
+				self.declarations = declarations
+				self.opensSendableFunction = opensSendableFunction
+				self.pathSegment = pathSegment
+				// A list can hold hundreds of declarations, and the table hashes a key again whenever it grows. So a key is hashed
+				// once, by what tells the lists of one library apart, and `==` compares the rest.
+				var hasher = Hasher()
+				hasher.combine(builtType)
+				for declaration in declarations {
+					hasher.combine(declaration.field.property.label)
+					hasher.combine(declaration.isBoundBeforeNextProperty)
+					hasher.combine(declaration.builtAfter?.label)
+					hasher.combine(declaration.reason)
+				}
+				for property in pathSegment {
+					hasher.combine(property.label)
+				}
+				hashOfContents = hasher.finalize()
+			}
+
 			let builtType: TypeDescription?
 			let declarations: [SeamSignature.Places.Declaration]
 			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
 			let pathSegment: [Property]
+
+			func hash(into hasher: inout Hasher) {
+				hasher.combine(hashOfContents)
+			}
+
+			private let hashOfContents: Int
 		}
 		/// What decides a level's list besides its variant, whose built type and declarations are its own.
 		struct VariantListKey: Hashable {
@@ -148,10 +175,10 @@ extension SeamPlacesDrafts {
 			var declaredSegmentByParent = [[SeamSignature.Hole.DeclaredProperty]]()
 		}
 		var lists = [[SeamSignature.Places.Declaration]]()
-		var listIndexByKey = [ListKey: Int]()
-		var listIndexByVariantListKey = [VariantListKey: Int]()
+		var listIndexByKey = TableByKey<ListKey, Int>()
+		var listIndexByVariantListKey = TableByKey<VariantListKey, Int>()
 		var assembled = [AssembledLevel]()
-		var levelIndexByKey = [LevelKey: Int]()
+		var levelIndexByKey = TableByKey<LevelKey, Int>()
 		// The level each drafted level is built in line as, which its children's levels are enclosed by.
 		var inLineLevelByDraft = [SeamPlacesLevelID: Int]()
 		var levelsByDraft = [SeamPlacesLevelID: [Int]]()
@@ -200,9 +227,11 @@ extension SeamPlacesDrafts {
 		// those no such declaration's label hides, and of a deferred parameter only where the place is passed up.
 		// A fill of a case nested by type stands for every place of the case the call fills, the first such fill of the call:
 		// it binds the fields every route to the case hands (`CalledBuilders.caseFields(of:labelsSomeInnerRouteLacksBySite:)`), and
-		// the declarations any of the places leaves uncarried. Every other fill stands for its hole alone.
+		// the declarations any of the places leaves uncarried. Every other fill stands for its hole alone. The first declaration
+		// of each label counts, so the ways to a place are read with what each tells anew (`SeamSignature.Hole.waysToldAnew`):
+		// the declarations a further way repeats would be listed once for every way.
 		var caseHolesByKeyByCall = [VariantID: [String: [SeamSignature.Hole]]]()
-		func standsFor(_ entry: FillEntry) -> (places: [SeamSignature.Hole], fields: [SeamSignature.Hole.Field]) {
+		func standsFor(_ entry: FillEntry) -> (waysToldAnew: [SeamSignature.Hole], fields: [SeamSignature.Hole.Field]) {
 			let hole = entry.hole
 			guard hole.enumPlace != nil else { return ([hole], hole.fields) }
 			let scope = node(of: entry.call.variant).scope
@@ -215,15 +244,18 @@ extension SeamPlacesDrafts {
 				return caseHolesByKey
 			}()
 			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
-			return (places, CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: [:]).fields)
+			return (places.flatMap(\.waysToldAnew).map(\.hole), CalledBuilders.caseFields(of: places.flatMap(\.ways), labelsSomeInnerRouteLacksBySite: [:]).fields)
 		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {
 			let hole = entry.hole
 			let calledType = world.typeTable[Int(entry.fill.calledType)]
-			let (places, fields) = standsFor(entry)
+			let (waysToldAnew, fields) = standsFor(entry)
+			GenerationWork.record(waysToldAnew.reduce(0) { $0 + $1.uncarriedDeclarations.count }, by: .listingLabelsOutOfReach)
 			var declarations = [SeamSignature.Places.Declaration]()
+			// Kept for the module's run, a list for every place a call fills, so it is given the room one way needs and no more.
+			declarations.reserveCapacity((waysToldAnew.first?.uncarriedDeclarations.count ?? 0) + fields.count)
 			var labels = Set<String>()
-			for uncarried in places.flatMap(\.uncarriedDeclarations) where labels.insert(uncarried.property.label).inserted {
+			for uncarried in waysToldAnew.flatMap(\.uncarriedDeclarations) where labels.insert(uncarried.property.label).inserted {
 				declarations.append(SeamSignature.Places.Declaration(
 					field: SeamSignature.Hole.Field(property: uncarried.property, access: access?.seamTypeAccess ?? .internal, declaringType: uncarried.declaringType, declarationLocation: uncarried.declarationLocation, parameterTakingType: uncarried.parameterTakingType),
 					isBoundBeforeNextProperty: false,
@@ -240,9 +272,10 @@ extension SeamPlacesDrafts {
 					buildability: nil,
 				))
 			}
-			let uncarriedOnSomeRoute = Set(places.flatMap { place in
-				let fieldLabels = Set(place.fields.map(\.property.label))
-				return place.uncarriedDeclarations.map(\.property.label).filter { !fieldLabels.contains($0) }
+			// Of one way alone, no field is a declaration that way lacks.
+			let uncarriedOnSomeRoute: Set<String> = waysToldAnew.count == 1 ? [] : Set(waysToldAnew.flatMap { way in
+				let fieldLabels = Set(way.fields.map(\.property.label))
+				return way.uncarriedDeclarations.map(\.property.label).filter { !fieldLabels.contains($0) }
 			})
 			let readsDeferredFieldsFromStruct = hole.innerSeamType != nil && world.constructions[Int(world.declaration(of: entry.call.variant))] != .publicMockCall
 			for field in fields where (!field.isDeferredParameter || readsDeferredFieldsFromStruct) && !uncarriedOnSomeRoute.contains(field.property.label) {
@@ -279,7 +312,7 @@ extension SeamPlacesDrafts {
 			if let known = listIndexByKey[listKey] {
 				return known
 			}
-			listIndexByKey[listKey] = lists.count
+			listIndexByKey.setValue(lists.count, for: listKey)
 			lists.append(declarations)
 			return lists.count - 1
 		}
@@ -303,7 +336,7 @@ extension SeamPlacesDrafts {
 				continue
 			}
 			entryLevelByCall[entry.call] = assembled.count
-			levelIndexByKey[levelKey] = assembled.count
+			levelIndexByKey.setValue(assembled.count, for: levelKey)
 			entryLevelsByFillVariant[variant, default: []].append(assembled.count)
 			assembled.append(AssembledLevel(
 				draft: callDraft,
@@ -343,10 +376,10 @@ extension SeamPlacesDrafts {
 					listIndex = known
 				} else {
 					listIndex = lists.count
-					listIndexByKey[listKey] = listIndex
+					listIndexByKey.setValue(listIndex, for: listKey)
 					lists.append(listDeclarations)
 				}
-				listIndexByVariantListKey[variantListKey] = listIndex
+				listIndexByVariantListKey.setValue(listIndex, for: variantListKey)
 			}
 			let next = world.graph.nodes[Int(target(of: draft.id))]
 			let key = SeamSignature.Places.LevelKey(builtType: builtType, nextProperty: next.key.isFill ? nil : next.property, isSeamRoot: draft.id.variant == rootVariant, isInFill: isInFill.contains(draft.id.variant), filledType: nil)
@@ -364,7 +397,7 @@ extension SeamPlacesDrafts {
 					index = known
 				} else {
 					index = assembled.count
-					levelIndexByKey[levelKey] = index
+					levelIndexByKey.setValue(index, for: levelKey)
 					assembled.append(AssembledLevel(
 						draft: draft,
 						key: key,
@@ -408,7 +441,7 @@ extension SeamPlacesDrafts {
 				listIndex = known
 			} else {
 				listIndex = lists.count
-				listIndexByKey[listKey] = listIndex
+				listIndexByKey.setValue(listIndex, for: listKey)
 				lists.append([])
 			}
 			// A fill whose fulfiller is a seam call is that call: its level is in the fill.
@@ -419,7 +452,7 @@ extension SeamPlacesDrafts {
 				index = known
 			} else {
 				index = assembled.count
-				levelIndexByKey[levelKey] = index
+				levelIndexByKey.setValue(index, for: levelKey)
 				assembled.append(AssembledLevel(
 					draft: draft,
 					key: key,

@@ -127,7 +127,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		for (seed, outcome) in zip(Self.floorSeeds, outcomes) {
-			#expect(Self.withoutDiagnosticGroup(outcome) == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome.withoutDiagnosticGroup == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -235,7 +235,7 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	func outcomes_failOnlyAsKnownIssuesAtTwoLaps_inTheFloorsSeeds() async throws {
 		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: Self.floorSeeds.map { try Self.graph(of: GraphFuzzerLoopMatesChainDraw.draw(seed: $0), lapLimit: 2) })
 		for (seed, outcome) in zip(Self.floorSeeds, outcomes) {
-			#expect(Self.withoutDiagnosticGroup(outcome) == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome.withoutDiagnosticGroup == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -256,15 +256,6 @@ struct SafeDIToolGraphFuzzerLoopMatesChainDrawTests {
 	// The template's other oracle checks (isJudged_isFalse_forAGraphWithNoProbes, outcomes_sayNoProbes_…, outcomes_sayGeneratedCodeDoesNotCompile_…,
 	// outcomes_sayGeneratedCodeDrawsWarning_…, outcomes_sayValuesWereNotJudged_…) are not repeated here: they judge `GraphFuzzerTemplateOracle` on graphs
 	// of their own, not this draw's, and SafeDIToolGraphFuzzerLoopMatesDrawTests keeps them on the helpers this draw is built from.
-
-	/// `outcome` with the diagnostic group that ends a warning's message dropped: Swift 6.2 spells it `[#no-usage]` and
-	/// later compilers `[#NoUsage]`.
-	private static func withoutDiagnosticGroup(_ outcome: GraphFuzzerTemplateOracle.Outcome) -> GraphFuzzerTemplateOracle.Outcome {
-		guard case let .generatedCodeDrawsWarning(causeLine) = outcome, let group = causeLine.range(of: " [#", options: .backwards) else {
-			return outcome
-		}
-		return .generatedCodeDrawsWarning(causeLine: String(causeLine[..<group.lowerBound]))
-	}
 
 	private static func graph(of draw: GraphFuzzerLoopMatesChainDraw.Draw, lapLimit: Int = 1) throws -> GraphFuzzerTemplateOracle.Graph {
 		try GraphFuzzerTemplateOracle.Graph(

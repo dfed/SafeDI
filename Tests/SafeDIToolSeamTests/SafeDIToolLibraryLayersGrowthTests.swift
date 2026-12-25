@@ -1,0 +1,340 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// How the work of a library's own module grows with the layers beneath its library types, in the shapes where a place's
+/// ways meet something else that multiplies: several library types over the same layers, and layers that lead back to the
+/// first. `SafeDIToolLibraryOwnTreeGrowthTests` holds the shape with one library type and no loop.
+struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: LayeredLibrary.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenManyWaysLeadToThePlaces(library: LayeredLibrary) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for layers in LayeredLibrary.layerCounts {
+			try await work.append(countedWork(of: [library.module(layers: layers)]))
+		}
+		#expect(work.allSatisfy { $0[.findingSeamWays, default: 0] > 0 }, "The step that finds the ways to the places counted nothing, so its growth shows nothing.")
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
+		}
+		#expect(stepsThatGrowFaster == library.stepsThatGrowFasterThanTheLayers)
+		for step in stepsThatGrowFaster {
+			let counts = work.map { $0[step, default: 0] }
+			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue)")
+		}
+	}
+
+	@Test(arguments: LayeredLibrary.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesAsMuchModuleInfoForEachFurtherLayer_whenManyWaysLeadToThePlaces(library: LayeredLibrary) async throws {
+		var sizes = [Int]()
+		for layers in LayeredLibrary.layerCounts {
+			try await sizes.append(outputSize(of: library.module(layers: layers)).moduleInfoBytes)
+		}
+		let growsByAsMuch = (sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0])
+		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7).") {
+			#expect(growsByAsMuch)
+		}
+		#expect(Double(sizes[2] - sizes[1]) <= library.mostGrowthForTwoFurtherLayers * Double(sizes[1] - sizes[0]))
+	}
+
+	@Test(arguments: LayeredLibrary.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesAsMuchCodeForEachFurtherLayer_whenManyWaysLeadToThePlaces(library: LayeredLibrary) async throws {
+		var sizes = [Int]()
+		for layers in LayeredLibrary.layerCounts {
+			try await sizes.append(outputSize(of: library.module(layers: layers)).codeBytes)
+		}
+		#expect((sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0]))
+	}
+
+	/// Each layer builds both types of the next, so the ways to the last layer double with each layer. The last layer holds
+	/// the only places, so nothing on the way to them is told apart by a place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenEachLayerBuildsBothTypesOfTheNext() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for layers in [8, 12, 16, 20] {
+			try await work.append(countedWork(of: [moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)]))
+		}
+		#expect(work.allSatisfy { $0[.walkingTreeForBuilders, default: 0] > 0 })
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			let growth = zip(counts.dropFirst(), counts).map { $0 - $1 }
+			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
+		}
+		// Each layer tells the labels of the layers above it, so what each adds grows with the layers, not with the ways.
+		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [8, 12, 16, 20].map { 64 * $0 * $0 + 144 * $0 - 592 })
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
+		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
+		// screen, and each screen’s title is bound on some of those ways alone. The library lists the place once, with
+		// one way more that tells of a title. The app asks for the ways of the place, which looks at each screen’s label a
+		// fixed number of times.
+		var work = [Int]()
+		var listedPlaces = [Int]()
+		for screens in 4...6 {
+			let names = (0..<screens).map { "Screen\($0)" }
+			let library = ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen0Builder: Instantiator<Screen0>"])] + names.enumerated().map { index, name in
+					seamFixtureType(named: name, isFinalClass: true, declarations: (index == screens - 1 ? ["@Instantiated let place: any Place"] : []) + (0..<screens).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" } + ["@Instantiated let title\(index): Title"])
+				} + [seamFixtureType(named: "Title", isFinalClass: true, declarations: [])],
+			)
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: [
+					"import Feature\n\n" + LibraryAppType("LivePlace", .fulfilling("Place"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
+				],
+				dependencies: ["Feature"],
+			)
+			let workOfLibrary = try await countedWork(of: [library])[.findingSeamWays, default: 0]
+			let workOfApp = try await countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+			listedPlaces.append(signature.holes.count)
+			work.append(workOfApp)
+		}
+		#expect(listedPlaces == [1, 1, 1])
+		#expect(work == [22, 28, 34])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksAndWritesInProportionToTheSiblings_whenSiblingsOfOneTypeLeadToOnePlace() async throws {
+		// On the way through one screen, the screens before it are built already and those after it aren't yet, so each way
+		// tells the others' labels in another combination, and the declarations it lacks as built after another sibling.
+		var workOfApps = [Int]()
+		var workOfLibraries = [[GenerationWork.Step: Int]]()
+		var factsOfOtherWays = [Int]()
+		var moduleInfoBytes = [Int]()
+		for screens in [8, 16, 32] {
+			let library = ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Place: AnyObject {}",
+					seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: (0..<screens).map { "@Instantiated let screen\($0): Screen\($0)" }),
+					seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let place: any Place"]),
+				] + (0..<screens).map { seamFixtureType(named: "Screen\($0)", isFinalClass: true, declarations: ["@Instantiated let panel: Panel"]) },
+			)
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: [
+					"import Feature\n\n" + LibraryAppType("LivePlace", .fulfilling("Place"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
+				],
+				dependencies: ["Feature"],
+			)
+			let allWorkOfLibrary = try await countedWork(of: [library])
+			workOfLibraries.append(allWorkOfLibrary)
+			let workOfLibrary = allWorkOfLibrary[.findingSeamWays, default: 0]
+			try await workOfApps.append(countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+			#expect(signature.holes.count == 1)
+			factsOfOtherWays.append(signature.holes.reduce(0) { $0 + $1.factsOfOtherWays.count })
+			try await moduleInfoBytes.append(outputSize(of: library).moduleInfoBytes)
+		}
+		// The app's run makes a hole of the place for each way, since each way declares `panel` in another type, but copies
+		// what a way holds of the other screens for one of them alone.
+		#expect(workOfApps.allSatisfy { $0 > 0 })
+		#expect(factsOfOtherWays.allSatisfy { $0 > 0 })
+		// The library's run looks at each screen's label on the way through each other, screens times screens, as 2.4.6's did,
+		// and hands the place on each way the screens built before it, one by one.
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = workOfLibraries.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
+		}
+		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
+		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
+		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
+		#expect(workOfApps[2] - workOfApps[1] <= 2 * (workOfApps[1] - workOfApps[0]))
+		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
+		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The elements each counted step of `generate` counts over `modules`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedWork(of modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
+		let work = GenerationWorkTotals()
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(work.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
+	}
+
+	/// The bytes of the module's `.safedi` and of its generated code.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func outputSize(of module: ModuleFixture) async throws -> (moduleInfoBytes: Int, codeBytes: Int) {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [module], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let generated = try #require(output.modules[module.name])
+		let moduleInfoPath = try #require(generated.moduleInfoOutputPath)
+		let moduleInfo = try #require(FileManager.default.contents(atPath: moduleInfoPath))
+		return (moduleInfoBytes: moduleInfo.count, codeBytes: generated.generatedFiles.values.map(\.utf8.count).reduce(0, +))
+	}
+}
+
+/// A library over layers of screens, each holding a place the app fills and a builder of one of the two screens of the next
+/// layer or, in every second layer, of both, so that every two layers twice as many ways lead to a place.
+enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
+	/// Two library types build the first layer.
+	case underTwoLibraryTypes
+	/// One library type builds the first layer, and each screen of the last layer holds a builder of a screen of the first.
+	case leadingBackToTheFirstLayer
+
+	/// Three equally spaced sizes: as large as the work that still multiplies lets a test run in seconds, and with enough
+	/// layers that a place is reached with every form its labels take, which the first few layers don't bring yet.
+	static let layerCounts = [8, 10, 12]
+
+	var testDescription: String {
+		switch self {
+		case .underTwoLibraryTypes:
+			"two library types over the same layers"
+		case .leadingBackToTheFirstLayer:
+			"layers that lead back to the first"
+		}
+	}
+
+	/// The steps of the library's run that grow by more for each further layer, which end once the list of places is written
+	/// once per type (piece 3’s landing 4b).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	var stepsThatGrowFasterThanTheLayers: [GenerationWork.Step] {
+		switch self {
+		case .underTwoLibraryTypes:
+			[.comparingFormsOfSeamWays]
+		case .leadingBackToTheFirstLayer:
+			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
+			// forms. It ends once a place’s fields are read per declaring type, not per way.
+			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+		}
+	}
+
+	/// How many times as much two further layers may add to a step that grows faster than the layers, and to the module info, as
+	/// the two layers before them.
+	var mostGrowthForTwoFurtherLayers: Double {
+		switch self {
+		case .underTwoLibraryTypes:
+			// Each layer tells the labels of the layers above it, so what is added grows with the layers.
+			1.25
+		case .leadingBackToTheFirstLayer:
+			// Each layer adds labels, and forms of the labels of the layers above it.
+			2.4
+		}
+	}
+
+	func module(layers: Int) -> ModuleFixture {
+		let libraryNames = switch self {
+		case .underTwoLibraryTypes:
+			["Home", "Settings"]
+		case .leadingBackToTheFirstLayer:
+			["Home"]
+		}
+		let libraries = libraryNames.map {
+			seamFixtureType(named: $0, isSeam: true, isFinalClass: true, declarations: ["@Received let service: Service", "@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"])
+		}
+		let screens = (0..<layers).flatMap { layer in
+			(0..<2).map { position in
+				let next = if layer + 1 < layers {
+					(0..<(layer % 2 + 1)).map { "\(layer + 1)x\((position + $0) % 2)" }
+				} else {
+					switch self {
+					case .underTwoLibraryTypes:
+						[String]()
+					case .leadingBackToTheFirstLayer:
+						["0x\(position)"]
+					}
+				}
+				return seamFixtureType(
+					named: "Screen\(layer)x\(position)",
+					isFinalClass: true,
+					declarations: ["@Instantiated let place: any Place", "@Received let service: Service"] + next.map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" },
+				)
+			}
+		}
+		return ModuleFixture(
+			name: "Lib",
+			packageName: "Shop",
+			swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Service", isFinalClass: true, declarations: [])] + libraries + screens,
+		)
+	}
+}
+
+/// A library type over `layers` layers of two types, each of which builds both types of the next layer and each of the last
+/// a place that only an app fills.
+private func moduleWhoseLayersBuildBothTypesOfTheNext(layers: Int) -> ModuleFixture {
+	let bothOfLayer = { (layer: Int) in (0..<2).map { "@Instantiated let screen\(layer)x\($0): Screen\(layer)x\($0)" } }
+	let screens = (0..<layers).flatMap { layer in
+		(0..<2).map { position in
+			seamFixtureType(
+				named: "Screen\(layer)x\(position)",
+				isFinalClass: true,
+				declarations: layer + 1 < layers ? bothOfLayer(layer + 1) : ["@Instantiated(onlyIfAvailable: true) let place: (any Place)?"],
+			)
+		}
+	}
+	return ModuleFixture(
+		name: "Lib",
+		packageName: "Shop",
+		swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: bothOfLayer(0))] + screens,
+	)
+}
+
+extension Int {
+	/// Whether the count is at most `other`, with a tenth more allowed.
+	fileprivate func isAtMostAsMuch(as other: Int) -> Bool {
+		self * 10 <= other * 11
+	}
+}

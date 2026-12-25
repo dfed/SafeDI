@@ -93,43 +93,6 @@ extension FillJudgeWorld {
 		}
 	}
 
-	/// What each fill of `call` declares for the scopes beneath it, by the fill's key,
-	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
-	/// places' structs do not carry, each label once, then the fields it binds from its struct.
-	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
-		let scope = scope(of: call)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: holeArguments(of: call),
-			callPath: [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
-			// Made once for the call's record (`callDispatchers(ofCall:)`).
-			madeDispatchers: callDispatchers(ofCall: call),
-		)
-		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
-		for (fill, _, _) in callFills.fills {
-			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
-			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
-			var seenLabels = Set<String>()
-			for place in boundFill.caseHoles {
-				for declaration in place.uncarriedDeclarations where seenLabels.insert(declaration.property.label).inserted {
-					declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other))
-				}
-			}
-			for field in boundFields {
-				declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType, builtAfter: nil, reason: .other))
-			}
-			declarationsByKey[fill.key] = declarations
-		}
-		return declarationsByKey
-	}
-
 	/// Whether `declaration` is built in a `@Sendable` function of its own (`NodeRecords.buildsInSendableFunction(_:in:)`).
 	func isBuiltInSendableFunctionOfItsOwn(_ declaration: DeclarationID) -> Bool {
 		switch kind(of: declaration) {
@@ -188,10 +151,6 @@ extension TypeFactsGraph: FillJudgeWorld {
 /// root (`TypeFactsModuleDeclarations`), and held until the roots' fills are judged. It holds the walk's graph, a kind and a
 /// construction per declaration, a fill per place a call's library publishes, and each declaration's parents: linear in the
 /// module's declarations, edges and the places the libraries its calls name publish, whatever the roots.
-///
-/// The walk holds one place for each case of a library's enums (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`),
-/// which every place of the case shares its fill with. What a fill cannot read, and the form it is handed a value in, are
-/// each place's own, so this world gives every published place an argument and an edge, to its case's fill.
 struct ModuleFillJudgeWorld {
 	init(walk: TypeFactsWalk) {
 		graph = walk.graph
@@ -200,7 +159,6 @@ struct ModuleFillJudgeWorld {
 		var edgeOffsets = [0]
 		var edgeTargets = [DeclarationID]()
 		var fills = [(edge: Int32, holeIndex: Int32)]()
-		var everyPlaceArguments = [DeclarationID: [ConstructionScope.HoleArgument]]()
 		var nextFill = walk.fillHoles.startIndex
 		for declaration in graph.nodes.indices {
 			let edges = graph.edgeIndices(from: declaration)
@@ -211,40 +169,15 @@ struct ModuleFillJudgeWorld {
 			let walkFills = walk.fillHoles[firstFill..<nextFill]
 			// The fill edges are a declaration's last.
 			edgeTargets += graph.edgeTargets[edges.dropLast(walkFills.count)]
-			let scope = graph.nodes[declaration].scope
-			if !walkFills.isEmpty, let everyPlace = scope.calledBuilders?.everyPlace {
-				var walkFillByCaseKey = [String: Int32]()
-				for fill in walkFills where walkFillByCaseKey[fill.hole.fillCaseKey] == nil {
-					walkFillByCaseKey[fill.hole.fillCaseKey] = fill.edge
-				}
-				let handedArguments = scope.holeArguments
-				var arguments = [ConstructionScope.HoleArgument]()
-				for publishedPlace in everyPlace.holes {
-					// The call passes each builder under the label of the tier it calls, as the places it was handed have it.
-					let hole = scope.seamCall.map { publishedPlace.atTier($0.tier) } ?? publishedPlace
-					if let walkEdge = walkFillByCaseKey[hole.fillCaseKey],
-					   case let .fill(_, fulfillingScope, fillContext) = handedArguments[Int(walk.edgeEntries[Int(walkEdge)])]
-					{
-						fills.append((edge: Int32(edgeTargets.count), holeIndex: Int32(arguments.count)))
-						edgeTargets.append(graph.edgeTargets[Int(walkEdge)])
-						arguments.append(.fill(hole, fulfillingScope, fillContext))
-					} else {
-						arguments.append(.passUp(hole))
-					}
-				}
-				everyPlaceArguments[DeclarationID(declaration)] = arguments
-			} else {
-				for fill in walkFills {
-					fills.append((edge: Int32(edgeTargets.count), holeIndex: walk.edgeEntries[Int(fill.edge)]))
-					edgeTargets.append(graph.edgeTargets[Int(fill.edge)])
-				}
+			for fill in walkFills {
+				fills.append((edge: Int32(edgeTargets.count), holeIndex: walk.edgeEntries[Int(fill.edge)]))
+				edgeTargets.append(graph.edgeTargets[Int(fill.edge)])
 			}
 			edgeOffsets.append(edgeTargets.count)
 		}
 		self.edgeOffsets = edgeOffsets
 		self.edgeTargets = edgeTargets
 		self.fills = fills
-		self.everyPlaceArguments = everyPlaceArguments
 		fillHoles = walk.fillHoles
 		callDispatchers = TypeFactsCallDispatchers(nodes: walk.fillsOfCallNodes, dispatchers: walk.fillsOfCalls.map(\.dispatchers))
 		var parentCounts = [Int32](repeating: 0, count: graph.nodes.count + 1)
@@ -274,8 +207,6 @@ struct ModuleFillJudgeWorld {
 	private let constructions: [TypeFactsConstruction]
 	/// Each fill's edge and its argument's index among its call's `holeArguments(of:)`, in edge order.
 	private let fills: [(edge: Int32, holeIndex: Int32)]
-	/// The arguments of each call whose library publishes more than one place for some case, one for each place.
-	private let everyPlaceArguments: [DeclarationID: [ConstructionScope.HoleArgument]]
 	/// Where each declaration's edges start in `edgeTargets`, and the edges, one for each fill of `fills`.
 	private let edgeOffsets: [Int]
 	private let edgeTargets: [DeclarationID]
@@ -283,16 +214,6 @@ struct ModuleFillJudgeWorld {
 	/// Where each declaration's parents start in `parentSources`, and the parents, one for each edge to the declaration.
 	private let parentOffsets: [Int32]
 	private let parentSources: [DeclarationID]
-	/// The types the module's code can construct, its libraries' included, where a library's own types on the way to a place
-	/// are found.
-	private var instantiables = [TypeDescription: Instantiable]()
-
-	/// The world, with `instantiables` as the types its libraries' files name.
-	func readingLibraryTypes(from instantiables: [TypeDescription: Instantiable]) -> Self {
-		var world = self
-		world.instantiables = instantiables
-		return world
-	}
 }
 
 extension [TypeDescription: Instantiable] {
@@ -315,7 +236,7 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	}
 
 	func holeArguments(of declaration: DeclarationID) -> [ConstructionScope.HoleArgument] {
-		everyPlaceArguments[declaration] ?? scope(of: declaration).holeArguments
+		scope(of: declaration).holeArguments
 	}
 
 	func property(of declaration: DeclarationID) -> Property? {
@@ -384,65 +305,23 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	}
 
 	/// The bodies answer a read of a fill at each call that makes it, so what lies on the way to a call that passes the fill
-	/// on hides nothing where this module makes every call on that way: only what that call's library leaves uncarried does,
-	/// and what the library itself forwards anew (`ValuesForwardedAnew`). A call inside the fills is looked at also where it
-	/// is judged for the fill itself, since its own judgement reads none of the fills it passes on a second time: what one of
-	/// those receives is read here alone, by a call that doesn't pass it.
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
+	/// on hides nothing: only what that call's library leaves uncarried does. A call inside the fills is looked at also where
+	/// it is judged for the fill itself, since its own judgement reads none of the fills it passes on a second time: what one
+	/// of those receives is read here alone, by a call that doesn't pass it.
+	func reentryHidings(ofFillsOf _: DeclarationID, enclosingKeys _: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
 		var copyDeclarationsByKey = [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
-		var callsByKey = [String: [DeclarationID]]()
-		var forwardedLabels = Set<String>()
 		for declaration in declarationsInsideFills {
 			for fillEdge in reentryFillEdges(of: declaration) {
 				work += 1
-				forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
 				guard ownKeys.contains(fillEdge.key) else { continue }
-				for uncarried in fillEdge.hole.uncarriedDeclarations {
+				for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
 					work += 1
 					if pathLabels.contains(uncarried.property.label) {
 						copyDeclarationsByKey[fillEdge.key, default: [:]][uncarried.property.label, default: []].append(uncarried)
 					}
 				}
-				callsByKey[fillEdge.key, default: []].append(declaration)
 			}
 		}
-		let ownFills = reentryFillEdges(of: call).filter { ownKeys.contains($0.key) }
-		for fillEdge in ownFills {
-			forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
-		}
-		var hidings = copyDeclarationsByKey.mapValues { DependencyTreeGenerator.FillReentryHidings(calledCopyDeclarations: $0) }
-		guard !forwardedLabels.isEmpty else { return .hidings(hidings) }
-		var values = ValuesForwardedAnew(
-			world: self,
-			fills: ownFills,
-			keysPassedOn: enclosingKeys.union(ownKeys),
-			work: &work,
-		)
-		for (key, calls) in callsByKey {
-			for label in forwardedLabels {
-				let declarations = values.declarations(of: label, before: calls, work: &work)
-				if !declarations.isEmpty {
-					hidings[key, default: .init()].pathDeclarations[label] = declarations
-				}
-			}
-		}
-		return .hidings(hidings)
-	}
-
-	/// The labels among `labels` that a library makes a new value of on the way to `hole`, in code of its own, and doesn't
-	/// hand the place: those a type on the way forwards beneath the one this module calls.
-	private func labelsForwardedAnew(onTheWayTo hole: SeamSignature.Hole, among labels: Set<String>, work: inout Int) -> Set<String> {
-		guard hole.innerSeamType != nil else { return [] }
-		work += hole.typesToOwner.count
-		return Set(hole.typesToOwner.flatMap { type in
-			(instantiables.declaration(of: type)?.dependencies ?? []).compactMap { dependency -> String? in
-				switch dependency.source {
-				case .forwarded:
-					labels.contains(dependency.property.label) ? dependency.property.label : nil
-				case .instantiated, .aliased, .received:
-					nil
-				}
-			}
-		}).subtracting(hole.fields.map(\.property.label))
+		return .hidings(copyDeclarationsByKey.mapValues { .init(calledCopyDeclarations: $0) })
 	}
 }

@@ -44,8 +44,8 @@
 /// their children in their types' order too.
 ///
 /// A call of an inner seam that passes a place up is a place of the enums' graph (`PlacesOfEveryHoleType`), so the call
-/// has a case, which holds the inner seam's enum and no value of the calling type: a fill that would read what the
-/// passing-up seam binds before the call is reported (`boundByPassingUpSeam`).
+/// has a case, which holds the inner seam's enum and, in a seam's plain enum, what the calling type binds before the
+/// call.
 enum SeamDeclarationGraph {
 	/// What the graph of one hole type's places says of the types of the tree it was read from, for both of its enums: the
 	/// plain enum, whose places are built in plain code, and the `@Sendable` enum, whose places are built inside a `@Sendable`
@@ -66,7 +66,7 @@ enum SeamDeclarationGraph {
 		let holeType: SeamSignature.HoleType
 		/// The type each declaration of a type builds for a property, by the type and the property, for the properties that
 		/// are no place.
-		let builtTypeByTypeAndProperty: [TypeAndProperty: TypeDescription]
+		let builtTypeByTypeAndProperty: TableByKey<TypeAndProperty, TypeDescription>
 		/// The calls of each type with a case per builder they fill in its plain enum: a fill built in plain code whose type has
 		/// a plain enum.
 		let plainFillCasesByType: [TypeDescription: Set<FillCase>]
@@ -80,9 +80,13 @@ enum SeamDeclarationGraph {
 		/// The builds the walk expanded of each type that has a declaration in the graph, up to the first that every hole type's
 		/// graph reads (`PlacesOfEveryHoleType`).
 		let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
+		/// The calls that fill a place, of the types of which one has a fill of its own that leads on, by the type each builds
+		/// (`FulfillingCall`), in the order the walk first meets them.
+		let fulfillingCallsByType: [TypeDescription: [FulfillingCall<Node>]]
 
-		/// The first build the walk expanded of `type` that the hole type's graph reads: every build of a type that closes no
-		/// cycle has the same children in the same order, since the order is the type's (`startsAsCarrier(_:)`).
+		/// The first build the walk expanded of `type` that holds children and that the hole type's graph reads: every such build
+		/// of a type that closes no cycle has the same children in the same order, since the order is the type's
+		/// (`startsAsCarrier(_:)`).
 		func firstBuild(of type: TypeDescription) -> Node? {
 			firstBuildsByType[type]?.first { !$0.placeHoleTypes.contains(holeType) }?.generator
 		}
@@ -223,31 +227,40 @@ enum SeamDeclarationGraph {
 		}
 
 		/// Reads the graph of the tree `root` roots, in which `childPlaces` says what each child of a scope is, and
-		/// `fillEdges` says, for a child that is a call, which of its fills the graph enters: each an edge from the call's
-		/// declaration to the declaration of the type the fill builds, read as any.
+		/// `fillEdges` says, for a call and whether it fills a place itself, which of its fills the graph enters: each an edge
+		/// from the declaration of the type that makes the call, or for a call that fills a place from its own, to the
+		/// declaration of the type the fill builds, read as any. `fulfillersHaveLevels` says whether the graph reads the fills of
+		/// a call that fills a place.
 		init(
 			treeRootedAt root: Node,
+			fulfillersHaveLevels: Bool,
 			childPlaces: (_ parent: Node, _ child: Node) -> ChildPlaces,
-			fillEdges: (_ parent: Node, _ child: Node) -> [(edge: FillEdge, fulfiller: Node)],
+			fillEdges: (_ call: Node, _ fillsPlace: Bool) -> [(edge: FillEdge, fulfiller: Node)],
 		) {
-			var nodeIndexByDeclaration = [Declaration: Int]()
+			var nodeIndexByDeclaration = TableByKey<Declaration, Int>()
 			var types: [TypeDescription?] = [root.builtInstantiable?.concreteInstantiable, nil, nil, nil]
 			var successors: [[KindedEdge]] = [[], [], [], []]
 			var seenEdges: [Set<KindedEdge>] = [[], [], [], []]
-			var seenPlaces = Set<HoleTypePlace>()
+			var seenPlaces = TableByKey<HoleTypePlace, Void>()
 			var placesByHoleType = [SeamSignature.HoleType: [HeldPlace]]()
 			var firstBuildsByType = [TypeDescription: [FirstBuild<Node>]]()
-			var builtTypeByTypeAndProperty = [TypeAndProperty: TypeDescription]()
+			var builtTypeByTypeAndProperty = TableByKey<TypeAndProperty, TypeDescription>()
 			var fulfillerTypeByTypeAndFillCase = [TypeAndFillCase: TypeDescription]()
-			// Each build with the hole types whose graph does not read it: a call's own, in the graphs where it is a place.
-			var generatorsToVisit = [(generator: root, node: SeamDeclarationGraph.entry, placeHoleTypes: Set<SeamSignature.HoleType>())]
+			var fulfillingCallsByType = [TypeDescription: [FulfillingCall<Node>]]()
+			var fulfilledProperties = Set<TypeAndProperty>()
+			// The types of those of these calls that have a fill of their own, and the fills of each call.
+			var typesFilledAgain = Set<TypeDescription>()
+			var fillsOfFulfillers = [(fills: [(edge: FillEdge, fulfiller: Node)], call: Node, property: Property, node: Int)]()
+			// Each build with the hole types whose graph does not read it: a call's own, in the graphs where it is a place; and
+			// whether a fill builds it.
+			var generatorsToVisit = [(generator: root, node: SeamDeclarationGraph.entry, placeHoleTypes: Set<SeamSignature.HoleType>(), fillsPlace: false)]
 			/// The node of `declaration`, created when it is new.
 			func nodeIndex(of declaration: Declaration) -> Int {
 				if let existingNode = nodeIndexByDeclaration[declaration] {
 					return existingNode
 				}
 				let newNode = types.count
-				nodeIndexByDeclaration[declaration] = newNode
+				nodeIndexByDeclaration.setValue(newNode, for: declaration)
 				types.append(declaration.concreteType)
 				successors.append([])
 				seenEdges.append([])
@@ -255,8 +268,43 @@ enum SeamDeclarationGraph {
 			}
 			func addPlace(of holeType: SeamSignature.HoleType, from source: Int, property: Property, kind: PlaceKind) {
 				let place = HoleTypePlace(holeType: holeType, place: HeldPlace(source: source, property: property, kind: kind))
-				if seenPlaces.insert(place).inserted {
+				if seenPlaces.insert(place) {
 					placesByHoleType[holeType, default: []].append(place.place)
+				}
+			}
+			/// Adds the edges `fills` of the fills of `call`, which the declaration of `node` makes for `property`, or which is that
+			/// declaration itself where it fills a place.
+			func add(_ fills: [(edge: FillEdge, fulfiller: Node)], of call: Node, for property: Property, from node: Int) {
+				// A fill builds its type with the stack of the seam whose hole it fills, so it never closes on this tree's path.
+				for (fillEdge, fulfiller) in fills {
+					guard let fulfillerProperty = fulfiller.property, let fulfillerType = fulfiller.builtInstantiable?.concreteInstantiable else { continue }
+					let edge = KindedEdge(property: property, target: nodeIndex(of: Declaration(property: fulfillerProperty.asValidatedForDependencyCycles, concreteType: fulfillerType)), kind: .fill(fillEdge))
+					let target = edge.target
+					if let type = types[node] {
+						// The `@Sendable` family's case that holds what a `@Sendable` function beneath the fill builds carries no inner
+						// scope, whatever the fill's.
+						for filledBuilder in [fillEdge.filledBuilder, fillEdge.filledBuilder.withoutInnerScope] {
+							let typeAndFillCase = TypeAndFillCase(type: type, fillCase: FillCase(property: property, filledBuilder: filledBuilder))
+							if fulfillerTypeByTypeAndFillCase[typeAndFillCase] == nil {
+								fulfillerTypeByTypeAndFillCase[typeAndFillCase] = fulfillerType
+							}
+						}
+					}
+					if seenEdges[node].insert(edge).inserted {
+						successors[node].append(edge)
+					}
+					// The enclosing call's fill edge reads what a reused fill builds.
+					guard !fillEdge.reusesEnclosingFill else { continue }
+					generatorsToVisit.append((fulfiller, target, [], true))
+					// A fulfiller that is itself a call handing up an enum of the hole type holds a place, as a child call does: the
+					// fill's case then holds that call's enum, or that of the call's own level where its fills lead on too.
+					for (holeType, kind) in childPlaces(call, fulfiller).places {
+						// A call that hands up its plain enum from a `@Sendable` function is a plain place to the fill, whose edge says
+						// it is built in that function (`FillEdge.inSendableFunction`): the fill's case is then of the `@Sendable`
+						// family and holds the plain enum, as a child call's own case does. Counted here too, the function would put
+						// the case where only a `@Sendable` enum is held, and the call's enum would have no case.
+						addPlace(of: holeType, from: target, property: fulfillerProperty, kind: kind == .sendableBeneathPlace ? .sendableBeneathPlace : .plainPlace)
+					}
 				}
 			}
 			var buildsVisited = 0
@@ -265,66 +313,54 @@ enum SeamDeclarationGraph {
 			// read from facts shares one node per route key (`SeamFactsNode`), which every route to it reaches. The set holds one
 			// entry per (generator, node, hole types) build this walk visits and dies when `init` returns: the "set of the nodes
 			// one building walk has already seen" exception of "Share work by construction" (`.claude/rules/generator-design.md`).
-			var visited = Set<Visit>()
-			while let (generator, node, placeHoleTypes) = generatorsToVisit.popLast() {
-				guard visited.insert(Visit(generator: ObjectIdentifier(generator), node: node, placeHoleTypes: placeHoleTypes)).inserted else { continue }
+			var visited = TableByKey<Visit, Void>()
+			while let (generator, node, placeHoleTypes, fillsPlace) = generatorsToVisit.popLast() {
+				guard visited.insert(Visit(generator: ObjectIdentifier(generator), node: node, placeHoleTypes: placeHoleTypes)) else { continue }
 				buildsVisited += 1
-				if let type = types[node], firstBuildsByType[type]?.last?.placeHoleTypes.isEmpty != true {
+				// A build beneath which nothing leads to a place holds no children (`SeamFactsNode`), so it has none of the cases' properties.
+				if let type = types[node], !generator.children.isEmpty, firstBuildsByType[type]?.last?.placeHoleTypes.isEmpty != true {
 					firstBuildsByType[type, default: []].append(FirstBuild(generator: generator, placeHoleTypes: placeHoleTypes))
+				}
+				// A call that fills a place is the declaration of its node, and its own fills are that declaration's.
+				if fulfillersHaveLevels, fillsPlace, generator.calledBuilders != nil, let type = types[node], type != types[SeamDeclarationGraph.entry], let property = generator.property {
+					let fills = fillEdges(generator, true)
+					if fulfilledProperties.insert(TypeAndProperty(type: type, property: property)).inserted {
+						fulfillingCallsByType[type, default: []].append(FulfillingCall(property: property, call: generator))
+					}
+					if fills.contains(where: { !$0.edge.reusesEnclosingFill }) {
+						typesFilledAgain.insert(type)
+					}
+					fillsOfFulfillers.append((fills, generator, property, node))
+					add(fills.filter { !$0.edge.reusesEnclosingFill }, of: generator, for: property, from: node)
 				}
 				for child in generator.children {
 					guard let property = child.property else { continue }
-					// A fill builds its type with the stack of the seam whose hole it fills, so it never closes on this tree's path.
-					for (fillEdge, fulfiller) in fillEdges(generator, child) {
-						guard let fulfillerProperty = fulfiller.property, let fulfillerType = fulfiller.builtInstantiable?.concreteInstantiable else { continue }
-						let edge = KindedEdge(property: property, target: nodeIndex(of: Declaration(property: fulfillerProperty.asValidatedForDependencyCycles, concreteType: fulfillerType)), kind: .fill(fillEdge))
-						let target = edge.target
-						if let type = types[node] {
-							// The `@Sendable` family's case that holds what a `@Sendable` function beneath the fill builds carries no inner
-							// scope, whatever the fill's.
-							for filledBuilder in [fillEdge.filledBuilder, fillEdge.filledBuilder.withoutInnerScope] {
-								let typeAndFillCase = TypeAndFillCase(type: type, fillCase: FillCase(property: property, filledBuilder: filledBuilder))
-								if fulfillerTypeByTypeAndFillCase[typeAndFillCase] == nil {
-									fulfillerTypeByTypeAndFillCase[typeAndFillCase] = fulfillerType
-								}
-							}
-						}
-						if seenEdges[node].insert(edge).inserted {
-							successors[node].append(edge)
-						}
-						// The enclosing call's fill edge reads what a reused fill builds.
-						guard !fillEdge.reusesEnclosingFill else { continue }
-						generatorsToVisit.append((fulfiller, target, []))
-						// A fulfiller that is itself a call handing up an enum of the hole type holds a place, as a child call does: the
-						// fill's case then holds that call's enum.
-						for (holeType, kind) in childPlaces(child, fulfiller).places {
-							// A call that hands up its plain enum from a `@Sendable` function is a plain place to the fill, whose edge says
-							// it is built in that function (`FillEdge.inSendableFunction`): the fill's case is then of the `@Sendable`
-							// family and holds the plain enum, as a child call's own case does. Counted here too, the function would put
-							// the case where only a `@Sendable` enum is held, and the call's enum would have no case.
-							addPlace(of: holeType, from: target, property: fulfillerProperty, kind: kind == .sendableBeneathPlace ? .sendableBeneathPlace : .plainPlace)
-						}
-					}
+					add(fillEdges(child, false), of: child, for: property, from: node)
 					let placesOfChild = childPlaces(generator, child)
 					for (holeType, kind) in placesOfChild.places {
 						addPlace(of: holeType, from: node, property: property, kind: kind)
 					}
 					guard case let .declaration(inSendableFunction, places) = placesOfChild, let builtType = child.builtInstantiable?.concreteInstantiable else { continue }
 					if let type = types[node] {
-						builtTypeByTypeAndProperty[TypeAndProperty(type: type, property: property)] = builtType
+						builtTypeByTypeAndProperty.setValue(builtType, for: TypeAndProperty(type: type, property: property))
 					}
 					let edge = KindedEdge(property: property, target: nodeIndex(of: Declaration(property: property.asValidatedForDependencyCycles, concreteType: builtType)), kind: .declaration(inSendableFunction: inSendableFunction))
 					if seenEdges[node].insert(edge).inserted {
 						successors[node].append(edge)
 					}
 					if !child.closesPropertyCycle {
-						generatorsToVisit.append((child, edge.target, Set(places.map(\.holeType))))
+						generatorsToVisit.append((child, edge.target, Set(places.map(\.holeType)), false))
 					}
 				}
 			}
-			let immediateDominators = SeamDeclarationGraph.immediateDominators(successors: successors.map { edges in
+			// A reuse of an enclosing call's fill is an edge of a level that exists only where the type has a fill of its own too.
+			for (fills, call, property, node) in fillsOfFulfillers {
+				guard let type = types[node], typesFilledAgain.contains(type) else { continue }
+				add(fills.filter(\.edge.reusesEnclosingFill), of: call, for: property, from: node)
+			}
+			let immediateDominators = ImmediateDominators.find(from: entry, successors: successors.map { edges in
 				edges.filter { !$0.kind.reusesEnclosingFill }.map { Edge(property: $0.property, target: $0.target) }
-			})
+			}, target: \.target)
 			// An edge whose target dominates its source closes a cycle on every build: it is removed. A reuse of an enclosing
 			// call's fill closes the tree by name, so it is left.
 			var predecessorsByLeftEdges = Array(repeating: [PredecessorEdge](), count: successors.count)
@@ -339,6 +375,7 @@ enum SeamDeclarationGraph {
 			self.firstBuildsByType = firstBuildsByType
 			self.builtTypeByTypeAndProperty = builtTypeByTypeAndProperty
 			self.fulfillerTypeByTypeAndFillCase = fulfillerTypeByTypeAndFillCase
+			self.fulfillingCallsByType = fulfillingCallsByType.filter { typesFilledAgain.contains($0.key) }
 		}
 
 		/// What the graph of `holeType`'s places says of the types of the tree.
@@ -444,6 +481,7 @@ enum SeamDeclarationGraph {
 				sendableBeneathFillCasesByType: sendableBeneathFillCasesByType,
 				fulfillerTypeByTypeAndFillCase: fulfillerTypeByTypeAndFillCase,
 				firstBuildsByType: firstBuildsByType,
+				fulfillingCallsByType: fulfillingCallsByType,
 			)
 		}
 
@@ -454,8 +492,9 @@ enum SeamDeclarationGraph {
 		/// The edges into the places of each hole type, each once.
 		private let placesByHoleType: [SeamSignature.HoleType: [HeldPlace]]
 		private let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
-		private let builtTypeByTypeAndProperty: [TypeAndProperty: TypeDescription]
+		private let builtTypeByTypeAndProperty: TableByKey<TypeAndProperty, TypeDescription>
 		private let fulfillerTypeByTypeAndFillCase: [TypeAndFillCase: TypeDescription]
+		private let fulfillingCallsByType: [TypeDescription: [FulfillingCall<Node>]]
 	}
 
 	/// An edge as its target reads it: the declaration it comes from, the child's property, and what the child is.
@@ -472,12 +511,20 @@ enum SeamDeclarationGraph {
 		let kind: PlaceKind
 	}
 
-	/// A build of a type the walk expanded, with the hole types whose graphs do not read it: a call's own build, in the graphs
+	/// A build of a type the walk expanded and that holds children, with the hole types whose graphs do not read it: a call's own build, in the graphs
 	/// of the hole types it hands up an inner enum of, where it is a place. A type's builds are kept up to the first that
 	/// every graph reads.
 	struct FirstBuild<Node: SeamShapingNode> {
 		let generator: Node
 		let placeHoleTypes: Set<SeamSignature.HoleType>
+	}
+
+	/// A call that fills a place of an enclosing call, for `property`. Where one of a type's has a fill of its own that leads on
+	/// to a place, the type has a level, with a case for what each call hands up and one for each builder it fills, as the
+	/// level of a type that makes a call has. Every fill of one property's place in a tree fills the same builders of the call.
+	struct FulfillingCall<Node: SeamShapingNode> {
+		let property: Property
+		let call: Node
 	}
 
 	/// Whether an edge of `kind` builds its target in a `@Sendable` function of its own.
@@ -509,72 +556,6 @@ enum SeamDeclarationGraph {
 	/// The node of the tree's root.
 	private static let entry = 0
 
-	/// The immediate dominator of each node, by node, the entry's being itself, found as Cooper, Harvey and Kennedy's "A
-	/// Simple, Fast Dominance Algorithm" finds them: over the nodes in reverse postorder until no dominator changes. Every
-	/// node but the place's is reached from the entry, the walk that read the graph having started there, and the place's is
-	/// reached where any place is; a node reached from none has `unreached`.
-	private static func immediateDominators(successors: [[Edge]]) -> [Int] {
-		// The postorder, from a depth-first walk with its own stack, since a graph can be as deep as the module has types.
-		var postorderIndex = Array(repeating: unreached, count: successors.count)
-		var postorder = [Int]()
-		var isVisited = Array(repeating: false, count: successors.count)
-		isVisited[entry] = true
-		var path = [(node: entry, nextEdge: 0)]
-		while let (node, nextEdge) = path.last {
-			if nextEdge < successors[node].count {
-				path[path.count - 1].nextEdge += 1
-				let target = successors[node][nextEdge].target
-				if !isVisited[target] {
-					isVisited[target] = true
-					path.append((target, 0))
-				}
-			} else {
-				postorderIndex[node] = postorder.count
-				postorder.append(node)
-				path.removeLast()
-			}
-		}
-		var predecessors = Array(repeating: [Int](), count: successors.count)
-		for (source, edges) in successors.enumerated() {
-			for edge in edges {
-				predecessors[edge.target].append(source)
-			}
-		}
-		var immediateDominators = Array(repeating: unreached, count: successors.count)
-		immediateDominators[entry] = entry
-		// The nearest common dominator of two nodes whose dominators are known, walking up from the one later in postorder.
-		func intersect(_ first: Int, _ second: Int) -> Int {
-			var first = first
-			var second = second
-			while first != second {
-				while postorderIndex[first] < postorderIndex[second] {
-					first = immediateDominators[first]
-				}
-				while postorderIndex[second] < postorderIndex[first] {
-					second = immediateDominators[second]
-				}
-			}
-			return first
-		}
-		// In reverse postorder every node but the entry has a predecessor whose dominator is known: the node the walk reached
-		// it from.
-		var changed = true
-		while changed {
-			changed = false
-			for node in postorder.reversed() where node != entry {
-				var newImmediateDominator = unreached
-				for predecessor in predecessors[node] where immediateDominators[predecessor] != unreached {
-					newImmediateDominator = newImmediateDominator == unreached ? predecessor : intersect(predecessor, newImmediateDominator)
-				}
-				if newImmediateDominator != immediateDominators[node] {
-					immediateDominators[node] = newImmediateDominator
-					changed = true
-				}
-			}
-		}
-		return immediateDominators
-	}
-
 	/// Whether `dominator` is on every path from the entry to `node`, `node` itself included, `node` being reached from the
 	/// entry.
 	private static func dominates(_ dominator: Int, _ node: Int, immediateDominators: [Int]) -> Bool {
@@ -585,7 +566,4 @@ enum SeamDeclarationGraph {
 		}
 		return true
 	}
-
-	/// What `immediateDominators` holds for a node it has not reached.
-	private static let unreached = -1
 }

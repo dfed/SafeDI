@@ -82,6 +82,8 @@ struct TypeFactsRecordFacts {
 		// keeps the label it renames is the scope's one declaration of the label, and reads the declaration above it.
 		var aliasIsDeclaredAtRoot = [Bool]()
 		var aliasIsDeclaredBeneathRoot = [Bool]()
+		aliasIsDeclaredAtRoot.reserveCapacity(dependencies.count)
+		aliasIsDeclaredBeneathRoot.reserveCapacity(dependencies.count)
 		for dependency in instantiable.dependencies {
 			if case let .aliased(fulfillingProperty, _, isOnlyIfAvailable) = dependency.source, fulfillingProperty.label != dependency.property.label {
 				let forms = isOnlyIfAvailable ? fulfillingProperty.formsReadByOnlyIfAvailableReceive : [fulfillingProperty]
@@ -95,7 +97,7 @@ struct TypeFactsRecordFacts {
 		self.aliasIsDeclaredAtRoot = aliasIsDeclaredAtRoot
 		self.aliasIsDeclaredBeneathRoot = aliasIsDeclaredBeneathRoot
 		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope)
-		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map(\.forms.spelledInOrder)
+		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map { CycleParameter.spelledForms(providedBy: $0.property) }
 		var entryLocations = [Dependency.DeclarationLocation?]()
 		for propertyToGenerate in scope.identity.propertiesToGenerate {
 			switch propertyToGenerate {
@@ -193,22 +195,6 @@ struct TypeFactsRecordFacts {
 			return dispatchers
 		}
 
-		/// Makes the dispatchers of each of `scopes`, calls that pass a fill, `width` at once, and keeps them
-		/// as `callDispatchers(of:)` would the first time a walk reaches each: a module's first world otherwise made each on
-		/// its walk, one after another, though each reads its call's record alone. A record whose dispatchers the store
-		/// holds already is left as it is, so what a walk reads is the same either way.
-		mutating func makeCallDispatchers(of scopes: [ConstructionScope], width: Int) async throws {
-			let pending = scopes.filter { module?.callDispatchers(of: $0) == nil && dispatchersByRecord[ObjectIdentifier($0.identity)] == nil }
-			guard pending.count > 1 else { return }
-			let made = try await BoundedConcurrency.map(pending, width: width) { scope, _ in
-				let dispatchers = TypeFactsFillSendability.callDispatchers(of: scope)
-				return CallDispatchers(dispatchers: dispatchers, sendabilityDispatchers: TypeFactsFillSendability.recordDispatchers(of: dispatchers))
-			}
-			for (scope, dispatchers) in zip(pending, made) {
-				dispatchersByRecord[ObjectIdentifier(scope.identity)] = (scope.identity, dispatchers)
-			}
-		}
-
 		/// A call record's dispatchers (`callDispatchers(of:)`): as the tree declares them where no enclosing call declares
 		/// one of their enums, and what decides its fills' sendability of each.
 		struct CallDispatchers: Sendable {
@@ -236,8 +222,8 @@ struct TypeFactsRecordFacts {
 		struct Frozen: Sendable {
 			/// The facts of each record `table` was frozen with under one of `keys` that `isIncluded`, each made once and
 			/// counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out from
-			/// the types its components reach, which every signature pass of every seam reads, making for itself only the facts
-			/// of the records that pass freezes anew or that no key names.
+			/// the types its components’ own trees build, which every signature pass of every seam reads, making for itself only
+			/// the facts of the records that pass freezes anew or that no key names.
 			init(ofRecordsOf table: ScopeTable, forKeys keys: some Sequence<TypeDescription>, where isIncluded: (ScopeRecord) -> Bool) {
 				var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
 				for key in keys {
@@ -336,9 +322,9 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The tables, with what this world added, for the next world built: the world's IDs give no more labels after.
 	mutating func returningTables() -> TypeFactsModuleTables {
-		let tables = tables
-		self.tables = .empty
-		return tables
+		var returned = TypeFactsModuleTables.empty
+		swap(&returned, &tables)
+		return returned
 	}
 
 	/// The module ID of each of `nodes`, in order (`TypeFactsModuleTables.moduleDeclarationIDs(of:)`).

@@ -94,48 +94,28 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_screenABuilder_loopLevels = __safeDI_LoopLevels_0B2EF1D82F50807F(
-		            __safeDI_apiBuilder_screenABuilder: __safeDI_apiBuilder.screenABuilder,
-		            __safeDI_apiBuilder_screenBBuilder: __safeDI_apiBuilder.screenBBuilder
-		        )
-		        @inline(never) func __safeDI_screenABuilder(id: Int) -> ScreenA {
-		            let __safeDI_apiBuilder_screenABuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenABuilder
-		            let screenBBuilder = Instantiator<ScreenB> {
-		                __safeDI_screenBBuilder(id: $0)
-		            }
-		            let mark = Mark()
-		            let api: any Api = __safeDI_apiBuilder_screenABuilder.api(id, screenBBuilder, mark)
-		            return ScreenA(id: id, mark: mark, api: api, screenBBuilder: screenBBuilder)
-		        }
-		        let screenABuilder = Instantiator<ScreenA> {
-		            __safeDI_screenABuilder(id: $0)
-		        }
-		        @inline(never) func __safeDI_screenBBuilder(id: Int) -> ScreenB {
-		            let __safeDI_apiBuilder_screenBBuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenBBuilder
-		            let screenABuilder = Instantiator<ScreenA> {
-		                __safeDI_screenABuilder(id: $0)
-		            }
-		            let api: any Api = __safeDI_apiBuilder_screenBBuilder.api(id, screenABuilder)
+		        @inline(never) func __safeDI_screenBBuilder(id: Int, screenABuilder: Instantiator<ScreenA>, up: __safeDI_ApiCarrier_ScreenB<any Api>) -> ScreenB {
+		            let api: any Api = up.api(id, screenABuilder)
 		            return ScreenB(id: id, api: api, screenABuilder: screenABuilder)
 		        }
-		        let screenBBuilder = Instantiator<ScreenB> {
-		            __safeDI_screenBBuilder(id: $0)
+		        @inline(never) func __safeDI_screenABuilder(id: Int, screenBBuilder: Instantiator<ScreenB>, up: __safeDI_ApiCarrier_ScreenA<any Api>) -> ScreenA {
+		            let mark = Mark()
+		            let api: any Api = up.api(id, screenBBuilder, mark)
+		            return ScreenA(id: id, mark: mark, api: api, screenBBuilder: screenBBuilder)
 		        }
+		        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
+		            Instantiator<ScreenA> {
+		                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder.screenABuilder)
+		            }
+		        }
+		        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
+		            Instantiator<ScreenB> {
+		                __safeDI_screenBBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder.screenBBuilder)
+		            }
+		        }
+		        let screenABuilder = __safeDI_make_screenABuilder()
+		        let screenBBuilder = __safeDI_make_screenBBuilder()
 		        self.init(screenABuilder: screenABuilder, screenBBuilder: screenBBuilder)
-		    }
-
-		    /// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.
-		    nonisolated private final class __safeDI_LoopLevels_0B2EF1D82F50807F {
-		        init(
-		            __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>,
-		            __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
-		        ) {
-		            self.__safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder_screenABuilder
-		            self.__safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder_screenBBuilder
-		        }
-
-		        let __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>
-		        let __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
 		    }
 		}
 
@@ -234,62 +214,37 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        let __safeDI_screenABuilder_loopLevels = __safeDI_LoopLevels_6810F24E4F3FBD4D(
-		            __safeDI_apiBuilder_screenABuilder: __safeDI_apiBuilder.screenABuilder,
-		            __safeDI_apiBuilder_screenBBuilder: __safeDI_apiBuilder.screenBBuilder,
-		            __safeDI_apiBuilder_screenCBuilder: __safeDI_apiBuilder.screenCBuilder
-		        )
-		        @inline(never) func __safeDI_screenABuilder(id: Int) -> ScreenA {
-		            let __safeDI_apiBuilder_screenABuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenABuilder
-		            let screenBBuilder = Instantiator<ScreenB> {
-		                __safeDI_screenBBuilder(id: $0)
-		            }
-		            let api: any Api = __safeDI_apiBuilder_screenABuilder.api(id, screenBBuilder)
-		            return ScreenA(id: id, api: api, screenBBuilder: screenBBuilder)
-		        }
-		        let screenABuilder = Instantiator<ScreenA> {
-		            __safeDI_screenABuilder(id: $0)
-		        }
-		        @inline(never) func __safeDI_screenBBuilder(id: Int) -> ScreenB {
-		            let __safeDI_apiBuilder_screenBBuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenBBuilder
-		            let screenCBuilder = Instantiator<ScreenC> {
-		                __safeDI_screenCBuilder(id: $0)
-		            }
-		            let api: any Api = __safeDI_apiBuilder_screenBBuilder.api(id, screenCBuilder)
+		        @inline(never) func __safeDI_screenBBuilder(id: Int, screenCBuilder: Instantiator<ScreenC>, up: __safeDI_ApiCarrier_ScreenB<any Api>) -> ScreenB {
+		            let api: any Api = up.api(id, screenCBuilder)
 		            return ScreenB(id: id, api: api, screenCBuilder: screenCBuilder)
 		        }
-		        let screenBBuilder = Instantiator<ScreenB> {
-		            __safeDI_screenBBuilder(id: $0)
-		        }
-		        @inline(never) func __safeDI_screenCBuilder(id: Int) -> ScreenC {
-		            let __safeDI_apiBuilder_screenCBuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenCBuilder
-		            let screenABuilder = Instantiator<ScreenA> {
-		                __safeDI_screenABuilder(id: $0)
-		            }
-		            let api: any Api = __safeDI_apiBuilder_screenCBuilder.api(id, screenABuilder)
+		        @inline(never) func __safeDI_screenCBuilder(id: Int, screenABuilder: Instantiator<ScreenA>, up: __safeDI_ApiCarrier_ScreenC<any Api>) -> ScreenC {
+		            let api: any Api = up.api(id, screenABuilder)
 		            return ScreenC(id: id, api: api, screenABuilder: screenABuilder)
 		        }
-		        let screenCBuilder = Instantiator<ScreenC> {
-		            __safeDI_screenCBuilder(id: $0)
+		        @inline(never) func __safeDI_screenABuilder(id: Int, screenBBuilder: Instantiator<ScreenB>, up: __safeDI_ApiCarrier_ScreenA<any Api>) -> ScreenA {
+		            let api: any Api = up.api(id, screenBBuilder)
+		            return ScreenA(id: id, api: api, screenBBuilder: screenBBuilder)
 		        }
+		        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
+		            Instantiator<ScreenA> {
+		                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder.screenABuilder)
+		            }
+		        }
+		        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
+		            Instantiator<ScreenB> {
+		                __safeDI_screenBBuilder(id: $0, screenCBuilder: __safeDI_make_screenCBuilder(), up: __safeDI_apiBuilder.screenBBuilder)
+		            }
+		        }
+		        @inline(never) func __safeDI_make_screenCBuilder() -> Instantiator<ScreenC> {
+		            Instantiator<ScreenC> {
+		                __safeDI_screenCBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder.screenCBuilder)
+		            }
+		        }
+		        let screenABuilder = __safeDI_make_screenABuilder()
+		        let screenBBuilder = __safeDI_make_screenBBuilder()
+		        let screenCBuilder = __safeDI_make_screenCBuilder()
 		        self.init(screenABuilder: screenABuilder, screenBBuilder: screenBBuilder, screenCBuilder: screenCBuilder)
-		    }
-
-		    /// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.
-		    nonisolated private final class __safeDI_LoopLevels_6810F24E4F3FBD4D {
-		        init(
-		            __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>,
-		            __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>,
-		            __safeDI_apiBuilder_screenCBuilder: __safeDI_ApiCarrier_ScreenC<any Api>
-		        ) {
-		            self.__safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder_screenABuilder
-		            self.__safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder_screenBBuilder
-		            self.__safeDI_apiBuilder_screenCBuilder = __safeDI_apiBuilder_screenCBuilder
-		        }
-
-		        let __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>
-		        let __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
-		        let __safeDI_apiBuilder_screenCBuilder: __safeDI_ApiCarrier_ScreenC<any Api>
 		    }
 		}
 

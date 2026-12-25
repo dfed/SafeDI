@@ -99,29 +99,26 @@ struct SafeDIToolSeamSendableMemberCallTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_rowA(__safeDI_gadgetSendableBuilder_rowA: __safeDI_GadgetCarrier_RowA<any Gadget>) -> RowA {
-			            let __safeDI_gadgetSendableBuilder_cell = __safeDI_gadgetSendableBuilder_rowA.cell
-			            let cell: Cell = __safeDI_cell(__safeDI_gadgetSendableBuilder_cell: __safeDI_gadgetSendableBuilder_cell)
+			        @inline(never) @Sendable nonisolated func __safeDI_rowA(up: __safeDI_GadgetCarrier_RowA<any Gadget>) -> RowA {
+			            let cell: Cell = __safeDI_cell(up: up.cell)
 			            return RowA(cell: cell)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_cell(__safeDI_gadgetSendableBuilder_cell: __safeDI_GadgetCarrier_Cell<any Gadget>) -> Cell {
-			            let gadget: any Gadget = __safeDI_gadgetSendableBuilder_cell.gadget()
+			        @inline(never) @Sendable nonisolated func __safeDI_cell(up: __safeDI_GadgetCarrier_Cell<any Gadget>) -> Cell {
+			            let gadget: any Gadget = up.gadget()
 			            return Cell(gadget: gadget)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_rowB(__safeDI_gadgetSendableBuilder_rowB: __safeDI_GadgetCarrier_RowB<any Gadget>) -> RowB {
-			            let __safeDI_gadgetSendableBuilder_cell = __safeDI_gadgetSendableBuilder_rowB.cell
-			            let cell: Cell = __safeDI_cell(__safeDI_gadgetSendableBuilder_cell: __safeDI_gadgetSendableBuilder_cell)
+			        @inline(never) @Sendable nonisolated func __safeDI_rowB(up: __safeDI_GadgetCarrier_RowB<any Gadget>) -> RowB {
+			            let cell: Cell = __safeDI_cell(up: up.cell)
 			            return RowB(cell: cell)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-			            let __safeDI_gadgetSendableBuilder_screenBuilder = __safeDI_gadgetSendableBuilder.screenBuilder()
-			            let __safeDI_gadgetSendableBuilder_rowA = __safeDI_gadgetSendableBuilder_screenBuilder.rowA
-			            let rowA: RowA = __safeDI_rowA(__safeDI_gadgetSendableBuilder_rowA: __safeDI_gadgetSendableBuilder_rowA)
-			            let __safeDI_gadgetSendableBuilder_rowB = __safeDI_gadgetSendableBuilder_screenBuilder.rowB(rowA)
-			            let rowB: RowB = __safeDI_rowB(__safeDI_gadgetSendableBuilder_rowB: __safeDI_gadgetSendableBuilder_rowB)
+			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(up: __safeDI_GadgetCarrier_Screen<any Gadget>) -> Screen {
+			            let rowA: RowA = __safeDI_rowA(up: up.rowA)
+			            let rowB: RowB = __safeDI_rowB(up: up.rowB(rowA))
 			            return Screen(rowA: rowA, rowB: rowB)
 			        }
-			        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+			        let screenBuilder = SendableInstantiator<Screen> {
+			            __safeDI_screenBuilder(up: __safeDI_gadgetSendableBuilder.screenBuilder())
+			        }
 			        self.init(screenBuilder: screenBuilder)
 			    }
 			}

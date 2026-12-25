@@ -1021,12 +1021,11 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(log, z)
-		        @inline(never) func __safeDI_a() -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api()
+		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
+		            let api: any Api = up.api()
 		            return A(api: api)
 		        }
-		        let a: A = __safeDI_a()
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(log, z))
 		        self.init(a: a, z: z)
 		    }
 		}
@@ -1340,12 +1339,11 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(log, z)
-		        @inline(never) func __safeDI_a() -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api()
+		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
+		            let api: any Api = up.api()
 		            return A(api: api)
 		        }
-		        let a: A = __safeDI_a()
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(log, z))
 		        self.init(a: a, z: z)
 		    }
 		}
@@ -1657,12 +1655,11 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		    public convenience init(__safeDI_log: @autoclosure @escaping () -> Log, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
 		        let z = Z(log: log.instance)
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(log, z)
-		        @inline(never) func __safeDI_a() -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api()
+		        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
+		            let api: any Api = up.api()
 		            return A(api: api)
 		        }
-		        let a: A = __safeDI_a()
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(log, z))
 		        self.init(a: a, z: z)
 		    }
 		}

@@ -411,7 +411,8 @@ func executeSafeDIToolTest(
 		if let generatedFiles {
 			// A seam's carrier hands its members out only as calls: generated code never reads a closure member of a carrier
 			// apart from its carrier, so no closure the carrier stores outlives the carrier's own use (R2a, section 16).
-			let membersReadApart = GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles)
+			// The check parses the code, whose nesting may overflow the small stack a test generates on.
+			let membersReadApart = await onWideStack { GraphFuzzerCarrierMembers.membersReadApart(in: generatedFiles) }
 			#expect(membersReadApart.isEmpty, "\(membersReadApart.joined(separator: "\n"))", sourceLocation: sourceLocation)
 			// A fill's shared body is a function only where two or more fills of its root call it (`FillBodyCallerChecks`).
 			let bodiesCalledFewerThanTwice = FillBodyCallerChecks.bodiesCalledFewerThanTwice(in: generatedFiles)
@@ -598,12 +599,6 @@ func generateUnderTestObservers(
 	}
 	observers.append { generate in
 		try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {
-			try await generate()
-		}
-	}
-	// Every seam's own root answered after its build must equal the world built with its parameters (`SeamRootAnswersChecks`).
-	observers.append { generate in
-		try await SeamRootAnswersObservation.$comparesAnsweredWorld.withValue(SeamRootAnswersChecks.recordingDifferences(handingOn: SeamRootAnswersObservation.comparesAnsweredWorld)) {
 			try await generate()
 		}
 	}

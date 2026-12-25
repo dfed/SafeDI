@@ -30,20 +30,6 @@ struct SeamRoot: Sendable {
 		fixed.signature
 	}
 
-	/// How the seam's tree hands each inner seam's enum up from a call whose case is in an enum nested by type. Only
-	/// the generation of the seam's own tree reads them, so no signature holds them and no module info file stores
-	/// them: a root read from a file, and a root a seam is called through before its signature is computed, have none.
-	var callRoutes: [SeamSignature.CallRoute] {
-		fixed.callRoutes
-	}
-
-	/// The member call each step of the route to each of the seam's own sites makes, in the route's order
-	/// (`SeamSignature.Hole.RouteStep.Member`). As `callRoutes`, only the generation of the seam's own tree reads them, so
-	/// no signature holds them and no module info file stores them.
-	var routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] {
-		fixed.routeMembersBySite
-	}
-
 	/// The comment the generated `public` declarations' file carries, naming the types they name that SafeDI reads
 	/// no declaration of, or `nil` when the run writes none.
 	var unreadTypeComment: UnreadTypeComment?
@@ -51,10 +37,19 @@ struct SeamRoot: Sendable {
 	/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
 	/// No signature, call or guard reads it, so no caller depends on another module's setting.
 	var generatesPlainInitializers = false
-	/// The path of each of the seam's own sites, in the order the seam's tree reaches them, a site's key (`SeamSiteID`)
-	/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
-	/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
-	var sitePathsInWalkOrder = [[Property]]()
+	/// The builders of the initializer that each tier keeps for code people wrote, beside the one that also takes the
+	/// builders only the levels of library types that fill places lead to
+	/// (`SeamSignature.Builder.leadsOnlyThroughFulfillersLevels`), or `nil` where the seam takes none of those.
+	var buildersBesideFulfillersLevels: [BuilderBesideFulfillersLevels]?
+	/// The places the tree gives `nil` because the seam's widest initializer can't take a builder for them.
+	var placesLeftNil = [DependencyTreeGenerator.PlaceLeftNil]()
+
+	/// A builder of the initializer that asks for nothing beneath the level of a library type that fills a place.
+	struct BuilderBesideFulfillersLevels: Sendable {
+		let key: SeamSignature.ScopeEnum.Key
+		/// The label each tier takes it under.
+		let labelByTier: [AccessLevel: String]
+	}
 
 	/// What no step after a seam's signature is settled changes, held once: a seam root is copied wherever a pass hands it
 	/// on, and copying the signature's and the routes' storage retained each of them on every copy.
@@ -62,28 +57,20 @@ struct SeamRoot: Sendable {
 
 	init(
 		signature: SeamSignature,
-		callRoutes: [SeamSignature.CallRoute],
-		routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]],
 		unreadTypeComment: UnreadTypeComment? = nil,
 		generatesPlainInitializers: Bool = false,
-		sitePathsInWalkOrder: [[Property]] = [],
 	) {
-		fixed = Fixed(signature: signature, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite)
+		fixed = Fixed(signature: signature)
 		self.unreadTypeComment = unreadTypeComment
 		self.generatesPlainInitializers = generatesPlainInitializers
-		self.sitePathsInWalkOrder = sitePathsInWalkOrder
 	}
 
-	/// The parts of a seam root fixed once it is made (`signature`, `callRoutes`, `routeMembersBySite`).
+	/// The parts of a seam root fixed once it is made (`signature`).
 	private final class Fixed: Sendable {
 		let signature: SeamSignature
-		let callRoutes: [SeamSignature.CallRoute]
-		let routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]
 
-		init(signature: SeamSignature, callRoutes: [SeamSignature.CallRoute], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]) {
+		init(signature: SeamSignature) {
 			self.signature = signature
-			self.callRoutes = callRoutes
-			self.routeMembersBySite = routeMembersBySite
 		}
 	}
 

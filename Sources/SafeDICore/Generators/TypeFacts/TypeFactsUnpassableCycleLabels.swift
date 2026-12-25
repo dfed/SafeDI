@@ -332,16 +332,18 @@ extension TypeFactsGraph {
 			visitFrames.append((declaration, edges(from: declaration)))
 			visitPath.append(declaration)
 		}
-		enterVisit(0)
-		while let frame = visitFrames.last {
-			guard let child = frame.children.first else {
-				visitFrames.removeLast()
-				visitPath.removeLast()
-				continue
-			}
-			visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
-			if !visitPath.contains(where: { closes(child, on: $0) }) {
-				enterVisit(child)
+		for root in graph.rootNodes {
+			enterVisit(Int32(root))
+			while let frame = visitFrames.last {
+				guard let child = frame.children.first else {
+					visitFrames.removeLast()
+					visitPath.removeLast()
+					continue
+				}
+				visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
+				if !visitPath.contains(where: { closes(child, on: $0) }) {
+					enterVisit(child)
+				}
 			}
 		}
 		GenerationWork.record(visitedPlaces.count, by: .walkingCycleFunctionBodies)
@@ -547,9 +549,11 @@ extension TypeFactsGraph {
 
 	/// For each declaration of a group, the cycle identities of the declarations a call beneath it can build, and empty for
 	/// every other declaration. A walk beneath a declaration stops at each call that builds again one of the declarations
-	/// that dominate it, which are above it on every path, so a search that stops there reaches every call a walk beneath
-	/// it on any path reaches. One search per group member, each within what that member reaches: it grows with a group's
-	/// members times the edges beneath them, never with the paths to them.
+	/// of its group that dominate it, which are above it on every path, so a search that stops there reaches every call a
+	/// walk beneath it on any path reaches. It doesn't stop at a dominator of another group, which can have the identity of
+	/// a declaration beneath, as where a fill of another module's mock builds a loop the mock builds too: no call beneath
+	/// closes on it. One search per group member, each within what that member reaches: it grows with a group's members times
+	/// the edges beneath them, never with the paths to them.
 	private func closableCycles(cycleGroups: [Int32]) -> TypeFactsCycleFunctionParameters.ClosableCycles {
 		let dominators = Self.immediateDominators(of: graph, followsEdge: { _ in true })
 		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(cycleGroups: cycleGroups, cycle: cycle(of:))
@@ -557,7 +561,9 @@ extension TypeFactsGraph {
 			var dominatingCycles = Set<CycleID>()
 			var dominator = declaration
 			while dominator >= 0 {
-				dominatingCycles.insert(cycle(of: Int32(dominator)))
+				if cycleGroups[dominator] == cycleGroups[declaration] {
+					dominatingCycles.insert(cycle(of: Int32(dominator)))
+				}
 				dominator = dominators[dominator] == dominator ? -1 : dominators[dominator]
 			}
 			var isReached: Set<Int32> = [Int32(declaration)]

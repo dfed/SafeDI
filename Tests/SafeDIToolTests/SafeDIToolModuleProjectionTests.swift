@@ -123,6 +123,72 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 		#expect(fromProjections.modules["App"]?.generatedFiles == fromFiles.modules["App"]?.generatedFiles)
 		let moduleInfoDirectory = fromProjections.fixtureRoot.appendingPathComponent("ModuleInfo")
 		#expect(fromProjections.modules["App"]?.unusedInputs?.contains(moduleInfoDirectory.appendingPathComponent("Feature.safedi").path) == false)
+		#expect(fromProjections.modules["App"]?.generateOutput?.followsDiscardedRunThatReadProjections == true)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_parsesAndReadsNothingAgainButTheReferences_whenTheRootsTreeReachesASeamOfAProjectionThatTakesABuilder() async throws {
+		// `App` walks the tree of `Feature`’s seam, which `Feature`’s projection does not hold. In a chain of libraries whose
+		// first leaves a place open, every library above does.
+		let modules = Self.modulesFillingTheSeamsBuilder(appDeclarations: Self.appDeclarations)
+		let fromFiles = try await executeSafeDIToolMultiModuleTest(
+			modules: modules,
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			viewsReferToModules: true,
+			writesModuleTypes: true,
+			filesToDelete: &filesToDelete,
+		)
+		let fromProjections = try await executeSafeDIToolMultiModuleTest(
+			modules: modules,
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			viewsReferToModules: true,
+			writesModuleTypes: true,
+			writesModuleProjections: true,
+			filesToDelete: &filesToDelete,
+		)
+		let app = try #require(fromProjections.modules["App"])
+		#expect(app.generateOutput?.followsDiscardedRunThatReadProjections == false)
+		#expect(app.generatedFiles == fromFiles.modules["App"]?.generatedFiles)
+		// Bazel runs `App` again after an edit of the files it opened alone: those the run that reads files whole opens, and
+		// none of the projections, which `App` gave up.
+		let unusedFromFiles = try #require(fromFiles.modules["App"]?.unusedInputs).map { URL(fileURLWithPath: $0).lastPathComponent }
+		#expect(unusedFromFiles == ["Base.safedi_types", "Middle.safedi_types"])
+		#expect(app.unusedInputs?.map { URL(fileURLWithPath: $0).lastPathComponent } == ["Base.safedi_projection", "Base.safedi_types", "Feature.safedi_projection", "Middle.safedi_projection", "Middle.safedi_types"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameModuleInfo_whenALibrarysTreeReachesASeamOfAProjectionThatTakesABuilder() async throws {
+		// `Upper` is a library over `Middle`’s seam, which passes the place of `Feature`’s up, and passes it up once more.
+		let modules = Self.modulesFillingTheSeamsBuilder(appDeclarations: Self.appDeclarations).filter { $0.name != "App" } + [
+			ModuleFixture(name: "Upper", packageName: "Upper", swiftFileContent: ["import Middle\n\n" + seamFixtureType(named: "UpperFlow", isSeam: true, declarations: ["@Instantiated let middleFlow: MiddleFlow"])], dependencies: ["Middle"]),
+		]
+		let directoryName = UUID().uuidString
+		var filesByRun = [[Data]]()
+		var unusedInputs = [String]()
+		for writesModuleProjections in [false, true] {
+			let output = try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				modulesBeneath: { $0 },
+				viewsReferToModules: true,
+				writesModuleTypes: true,
+				writesModuleProjections: writesModuleProjections,
+				fixtureDirectoryName: directoryName,
+				filesToDelete: &filesToDelete,
+			)
+			let upper = try #require(output.modules["Upper"])
+			let moduleInfoPath = try #require(upper.moduleInfoOutputPath)
+			let code = try #require(upper.generatedFiles["Upper.swift"])
+			try filesByRun.append([Data(contentsOf: URL(fileURLWithPath: moduleInfoPath)), Data(contentsOf: URL(fileURLWithPath: moduleInfoPath + "_types")), Data(code.utf8)])
+			unusedInputs = try #require(upper.unusedInputs).map { URL(fileURLWithPath: $0).lastPathComponent }
+		}
+		#expect(filesByRun[1] == filesByRun[0])
+		// The second run gave the projections up.
+		#expect(unusedInputs.contains("Feature.safedi_projection"))
 	}
 
 	@Test
@@ -144,8 +210,8 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 		// that seam's tree, which `Feature`'s projection does not hold, so it runs again reading the files, which finds
 		// nothing that fulfills `Missing`, and runs once more without the stored signatures.
 		let directoryName = UUID().uuidString
-		let fromFiles = await thrownDescription(of: Self.modulesFillingTheSeamsBuilder, writesModuleProjections: false, directoryName: directoryName)
-		let fromProjections = await thrownDescription(of: Self.modulesFillingTheSeamsBuilder, writesModuleProjections: true, directoryName: directoryName)
+		let fromFiles = await thrownDescription(of: Self.modulesFillingTheSeamsBuilder(appDeclarations: Self.appDeclarations + ["@Instantiated let missing: Missing"]), writesModuleProjections: false, directoryName: directoryName)
+		let fromProjections = await thrownDescription(of: Self.modulesFillingTheSeamsBuilder(appDeclarations: Self.appDeclarations + ["@Instantiated let missing: Missing"]), writesModuleProjections: true, directoryName: directoryName)
 		#expect(fromFiles != nil)
 		#expect(fromProjections == fromFiles)
 	}
@@ -274,17 +340,18 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 	private static let appDeclarations = ["@Instantiated let middleFlow: MiddleFlow"]
 
 	/// `Feature`'s panel instantiates `Base`'s `Gadget`, which no module beneath `App` declares `@Instantiable`, so
-	/// `Feature`'s seam and `Middle`'s take a builder for it, which `App`, whose root also instantiates a type nothing
-	/// declares, fills.
-	private static let modulesFillingTheSeamsBuilder = [
-		ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: ["public struct Gadget {\n    public init() {}\n}\n"]),
-		ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: [feedScreen, "import Base\n\n" + internalPanel(declarations: ["@Instantiated let gadget: Gadget"])], dependencies: ["Base"]),
-		ModuleFixture(name: "Middle", packageName: "Middle", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "MiddleFlow", isSeam: true, declarations: middleDeclarations)], dependencies: ["Feature"]),
-		ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
-			"import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: appDeclarations + ["@Instantiated let missing: Missing"]),
-			"import Base\n\n@Instantiable\nextension Gadget: Instantiable {\n    public static func instantiate() -> Gadget {\n        Gadget()\n    }\n}\n",
-		], dependencies: ["Middle", "Base"]),
-	]
+	/// `Feature`'s seam and `Middle`'s take a builder for it, which `App`, whose root declares `appDeclarations`, fills.
+	private static func modulesFillingTheSeamsBuilder(appDeclarations: [String]) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: ["public struct Gadget {\n    public init() {}\n}\n"]),
+			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: [feedScreen, "import Base\n\n" + internalPanel(declarations: ["@Instantiated let gadget: Gadget"])], dependencies: ["Base"]),
+			ModuleFixture(name: "Middle", packageName: "Middle", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "MiddleFlow", isSeam: true, declarations: middleDeclarations)], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+				"import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: appDeclarations),
+				"import Base\n\n@Instantiable\nextension Gadget: Instantiable {\n    public static func instantiate() -> Gadget {\n        Gadget()\n    }\n}\n",
+			], dependencies: ["Middle", "Base"]),
+		]
+	}
 
 	/// A seam whose own initializer is `internal`, since it takes the `internal` panel.
 	private static let feedScreen = """

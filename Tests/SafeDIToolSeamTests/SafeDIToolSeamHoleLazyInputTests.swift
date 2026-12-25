@@ -294,12 +294,13 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 			            ExportScreen(exportService: exportService.instance)
 			        }
 			        let screenBuilder = Instantiator<ExportScreen>(__safeDI_screenBuilder)
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-			            let __safeDI_uploaderSendableBuilder_panelBuilder = __safeDI_uploaderSendableBuilder.panelBuilder()
-			            let uploader: any Uploader = __safeDI_uploaderSendableBuilder_panelBuilder.uploader()
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_UploaderCarrier_Panel<any Uploader>) -> Panel {
+			            let uploader: any Uploader = up.uploader()
 			            return Panel(uploader: uploader)
 			        }
-			        let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+			        let panelBuilder = SendableInstantiator<Panel> {
+			            __safeDI_panelBuilder(up: __safeDI_uploaderSendableBuilder.panelBuilder())
+			        }
 			        self.init(screenBuilder: screenBuilder, panelBuilder: panelBuilder)
 			    }
 			}
@@ -1010,11 +1011,11 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		            Header(exportService: exportService.instance)
 		        }
 		        let headerBuilder = Instantiator<Header>(__safeDI_headerBuilder)
-		        @inline(never) func __safeDI_exportFeature() -> ExportFeature {
+		        @inline(never) func __safeDI_exportFeature(up: ExportFeature.__safeDI_UploaderCarrier<any Uploader>) -> ExportFeature {
 		            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self
-		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder.exportFeature)
+		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: up)
 		        }
-		        let exportFeature: ExportFeature = __safeDI_exportFeature()
+		        let exportFeature: ExportFeature = __safeDI_exportFeature(up: __safeDI_uploaderBuilder.exportFeature)
 		        self.init(headerBuilder: headerBuilder, exportFeature: exportFeature)
 		    }
 		}
@@ -1068,11 +1069,11 @@ struct SafeDIToolSeamHoleLazyInputTests: ~Copyable {
 		            Header(exportService: exportService.instance)
 		        }
 		        let headerBuilder = Instantiator<Header>(__safeDI_headerBuilder)
-		        @inline(never) func __safeDI_exportFeature() -> ExportFeature {
+		        @inline(never) func __safeDI_exportFeature(up: ExportFeature.__safeDI_UploaderCarrier<any Uploader>) -> ExportFeature {
 		            _ = ExportFeature.__safeDI_ExportFeature_FF2BE1522AF7694B.self
-		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: __safeDI_uploaderBuilder.exportFeature)
+		            return ExportFeature(__safeDI_exportService: exportService.instance, __safeDI_uploaderBuilder: up)
 		        }
-		        let exportFeature: ExportFeature = __safeDI_exportFeature()
+		        let exportFeature: ExportFeature = __safeDI_exportFeature(up: __safeDI_uploaderBuilder.exportFeature)
 		        self.init(headerBuilder: headerBuilder, exportFeature: exportFeature)
 		    }
 		}

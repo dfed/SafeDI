@@ -290,6 +290,8 @@ extension DependencyTreeGenerator {
 			}
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
+		// The roots refused for their fills whose own worlds don't answer what is wrong with them, judged together below.
+		var rootsToJudgeTogether = [(instantiable: Instantiable, scope: ConstructionScope)]()
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
@@ -431,13 +433,18 @@ extension DependencyTreeGenerator {
 					if foldsCaptures, promoted.instantiable.generateMock != .public, case let captures = Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], worldAnswers: nil, worldBuiltWhole: worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), callPlaces: &worldAnswersFold.callPlaces), !captures.isEmpty {
 						throw DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(Array(Set(captures)))
 					}
-					// A mock root its world does not name, which the place tree named before it was deleted.
-					throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+					if refusal == .treeCheck {
+						rootsToJudgeTogether.append((instantiable: instantiable, scope: promoted.worldRoot))
+					} else {
+						// A mock root its world does not name, which the place tree named before it was deleted.
+						throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+					}
 				}
 			} catch let error as DependencyTreeGeneratorError {
 				mockRootErrors.append(error)
 			}
 		}
+		mockRootErrors += fillErrors(ofMockRoots: rootsToJudgeTogether, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		// The graphs with the top graphs the roots' naming made, read only from here on.
 		// Held in one place, so that it dies where the mock roots’ text is written (below).
 		var mockWorldsGraphs = graphsNamingRoots
@@ -1243,7 +1250,8 @@ extension DependencyTreeGenerator {
 		/// `@Instantiated` property's type has no declaration (`createMockTypeDescriptionToScopeMapping`). `nil` when the
 		/// module declares no public mock.
 		var publicMockTypeDescriptionToScopeMap: [TypeDescription: Scope]?
-		/// `typeDescriptionToScopeMap`, frozen, which every mock root's tree is built from.
+		/// `typeDescriptionToScopeMap`, frozen, which every mock root's tree is built from; `frozenPublicMockScopeMap` where
+		/// the scopes serve public mocks alone.
 		var frozenScopeMap: FrozenScopeMap
 		/// `publicMockTypeDescriptionToScopeMap`, frozen.
 		let frozenPublicMockScopeMap: FrozenScopeMap?
@@ -1281,9 +1289,12 @@ extension DependencyTreeGenerator {
 	///   - laterMockRootTypeNames: The names of the types whose mock roots later calls build from these scopes besides
 	///     those `additionalMocksToGenerate` names and those that generate a mock, as `query needs` builds one for each
 	///     type it is asked about: the module decides the cycle walks of the records their mock roots reach too.
+	///   - servesPublicMockRootsAlone: Whether every mock root built from these scopes is a public mock's, as where a run
+	///     computes the plans of another module's public mocks: only the scopes with holes are then frozen.
 	func mockScopes(
 		additionalMocksToGenerate: Set<String>,
 		laterMockRootTypeNames: Set<String> = [],
+		servesPublicMockRootsAlone: Bool = false,
 		publicMockRootsDeclaredIn publicMockRootSourceFilePaths: Set<String>? = nil,
 		mockEmittingModule: EmittingModule?,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
@@ -1410,19 +1421,10 @@ extension DependencyTreeGenerator {
 		let publicMockTypeDescriptionToScopeMap = generatesPublicMock
 			? createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, buildsHoles: true)
 			: nil
-		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(typeDescriptionToScopeMap.values)))
 		let frozenPublicMockScopeMap = publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(map.values))) }
 		// Promotion reads each map's facts, folded once here, before any mock root is promoted, with the cycle walks of the
 		// records the mock roots these scopes serve reach.
 		let mockRootTypeNames = additionalMocksToGenerate.union(laterMockRootTypeNames)
-		let promotionFacts = promotionRecordFacts(
-			of: frozenScopeMap,
-			in: typeDescriptionToScopeMap,
-			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
-			emittingModule: mockEmittingModule,
-			receivedPropertiesCache: receivedPropertiesCache,
-			mockRootRecords: mockRootRecords(in: frozenScopeMap, of: typeDescriptionToScopeMap, typesNamed: mockRootTypeNames),
-		)
 		var publicMockPromotionFacts: PromotionRecordFacts?
 		if let frozenPublicMockScopeMap, let publicMockTypeDescriptionToScopeMap {
 			publicMockPromotionFacts = promotionRecordFacts(
@@ -1432,6 +1434,24 @@ extension DependencyTreeGenerator {
 				emittingModule: mockEmittingModule,
 				receivedPropertiesCache: receivedPropertiesCache,
 				mockRootRecords: mockRootRecords(in: frozenPublicMockScopeMap, of: publicMockTypeDescriptionToScopeMap, typesNamed: mockRootTypeNames),
+			)
+		}
+		let frozenScopeMap: FrozenScopeMap
+		let promotionFacts: PromotionRecordFacts
+		if servesPublicMockRootsAlone, let frozenPublicMockScopeMap, let publicMockPromotionFacts {
+			// Every mock root these scopes serve reads the scopes with holes (`MockScopes.forMockRoot(_:)`), so freezing the
+			// others, and folding what promotion reads of them, would be work nothing reads.
+			frozenScopeMap = frozenPublicMockScopeMap
+			promotionFacts = publicMockPromotionFacts
+		} else {
+			frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(typeDescriptionToScopeMap.values)))
+			promotionFacts = promotionRecordFacts(
+				of: frozenScopeMap,
+				in: typeDescriptionToScopeMap,
+				erasedToConcreteTypeMap: erasedToConcreteTypeMap,
+				emittingModule: mockEmittingModule,
+				receivedPropertiesCache: receivedPropertiesCache,
+				mockRootRecords: mockRootRecords(in: frozenScopeMap, of: typeDescriptionToScopeMap, typesNamed: mockRootTypeNames),
 			)
 		}
 		return MockScopes(

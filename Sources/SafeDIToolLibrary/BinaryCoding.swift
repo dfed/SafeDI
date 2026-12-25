@@ -498,9 +498,9 @@ struct BinaryWriter {
 			writeUnsigned(0)
 			return
 		}
-		var history = listHistoriesBySlot[slot] ?? ListHistory()
 		// Taken out while it changes, so that it is changed in place.
-		listHistoriesBySlot[slot] = nil
+		var history = ListHistory()
+		swap(&history, &listHistoriesBySlot[slot.rawValue])
 		let listStart = bytes.count
 		var elements = [Int]()
 		elements.reserveCapacity(list.count)
@@ -550,7 +550,7 @@ struct BinaryWriter {
 			bytes.insert(contentsOf: wholeHeader.bytes, at: listStart)
 		}
 		history.append(elements)
-		listHistoriesBySlot[slot] = history
+		listHistoriesBySlot[slot.rawValue] = history
 	}
 
 	/// The lists ``writeDifference(of:in:)`` wrote in one slot, each element as a number that two elements share exactly
@@ -564,12 +564,12 @@ struct BinaryWriter {
 				// Most elements are a reference of a byte or two to a value written before.
 				var word: UInt64 = 0
 				withUnsafeMutableBytes(of: &word) { $0.copyMemory(from: bytes) }
-				let key = ShortElement(word: word, count: bytes.count)
-				if let identifier = identifiersByShortBytes[key] {
+				let key = UnsignedPair(first: word, second: UInt64(bytes.count))
+				if let identifier = identifiersByShortBytes.value(for: key) {
 					return identifier
 				} else {
 					let identifier = identifiersByShortBytes.count + identifiersByLongBytes.count
-					identifiersByShortBytes[key] = identifier
+					identifiersByShortBytes.setValue(identifier, for: key)
 					return identifier
 				}
 			} else {
@@ -626,12 +626,8 @@ struct BinaryWriter {
 			lists.append(elements)
 		}
 
-		private struct ShortElement: Hashable {
-			let word: UInt64
-			let count: Int
-		}
-
-		private var identifiersByShortBytes = [ShortElement: Int]()
+		/// By an element's bytes, in one word, and how many they are.
+		private var identifiersByShortBytes = TableByWords<UnsignedPair, Int>()
 		private var identifiersByLongBytes = [[UInt8]: Int]()
 		/// The first of the longest lists written that start with each element, and that end with each.
 		private var longestListByFirstElement = [Int: Int]()
@@ -640,7 +636,8 @@ struct BinaryWriter {
 		private var firstListByElements = [[Int]: Int]()
 	}
 
-	private var listHistoriesBySlot = [BinaryDifferenceSlot: ListHistory]()
+	/// By the slot's `rawValue`.
+	private var listHistoriesBySlot = [ListHistory](repeating: ListHistory(), count: BinaryDifferenceSlot.allCases.count)
 
 	/// Whether a value a seam signature repeats is written through ``writeSharedByBytes(_:)``, as it is inside
 	/// ``writeSharingSignatureValues(_:)``.
@@ -826,7 +823,7 @@ private struct TableByWords<Key: WordsKey, Value> {
 	}
 
 	private var slots = [(key: Key, value: Value)?]()
-	private var count = 0
+	private(set) var count = 0
 
 	/// The slot that holds `key`, or the empty one it belongs in. The table is never full.
 	private func slot(for key: Key) -> Int {
@@ -874,7 +871,7 @@ private struct ValueRepresentation: WordsKey {
 	}
 }
 
-/// Two unsigned integers a reader read one after the other.
+/// Two unsigned integers: what a reader read one after the other, or a short element's bytes and how many they are.
 private struct UnsignedPair: WordsKey {
 	let first: UInt64
 	let second: UInt64
@@ -1186,7 +1183,7 @@ struct BinaryReader {
 	}
 
 	/// Reads a list ``BinaryWriter/writeDifference(of:in:writingElement:)`` wrote without a part of each element, and
-	/// then what `readSuffix` reads of that part, given the list's count, which `apply` sets in every element of the
+	/// then what `readSuffix` reads of that part, given the list, which `apply` sets in every element of the
 	/// list: a list's elements come from the list it differs from, so each holds that list's part until then.
 	///
 	/// The list read is changed in place where nothing else holds it, so its elements are held once, and the list made
@@ -1198,12 +1195,12 @@ struct BinaryReader {
 	mutating func readDifference<Element, Suffix>(
 		in slot: BinaryDifferenceSlot,
 		readingElement readElement: (inout BinaryReader) throws(BinaryDecodingError) -> Element,
-		readingSuffix readSuffix: (inout BinaryReader, Int) throws(BinaryDecodingError) -> Suffix,
+		readingSuffix readSuffix: (inout BinaryReader, [Element]) throws(BinaryDecodingError) -> Suffix,
 		applying apply: (Suffix, inout [Element]) -> Void,
 	) throws(BinaryDecodingError) -> [Element] {
 		var list = try readDifferenceNotYetKept(in: slot, sharingStorageOfRepeats: false, readingElement: readElement)
 		let suffixOffset = offset
-		let suffix = try readSuffix(&self, list.count)
+		let suffix = try readSuffix(&self, list)
 		// The lists read as differences are held as long as the reader, so an address names one list.
 		let suffixBytes = [UInt8](UnsafeRawBufferPointer(rebasing: bytes[suffixOffset..<offset]))
 		let key = ListWithSuffixKey(storage: list.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }, suffixBytes: suffixBytes)
@@ -1235,7 +1232,7 @@ struct BinaryReader {
 			return
 		}
 		listDifferencesRead += 1
-		listsReadBySlot[slot, default: []].append(list)
+		listsReadBySlot[slot.rawValue].append(list)
 	}
 
 	private mutating func readDifferenceNotYetKept<Element>(in slot: BinaryDifferenceSlot, sharingStorageOfRepeats: Bool, readingElement readElement: (inout BinaryReader) throws(BinaryDecodingError) -> Element) throws(BinaryDecodingError) -> [Element] {
@@ -1268,7 +1265,7 @@ struct BinaryReader {
 			}
 		} else {
 			let unsharedCount = header >> 1
-			let history = listsReadBySlot[slot] ?? []
+			let history = listsReadBySlot[slot.rawValue]
 			let distance = try readUnsigned()
 			let sharedAtStart = try readUnsigned()
 			let sharedAtEnd = try readUnsigned()
@@ -1303,7 +1300,7 @@ struct BinaryReader {
 	/// Every list ``readDifference(in:)`` read that is not empty, by slot, for as long as the reader lives, which is one
 	/// module's signatures or plans. The signatures read hold the same storage, so this holds one reference per list,
 	/// but for the labels a case binds later, which the signature keeps as a set, and which it so holds a second copy of.
-	private var listsReadBySlot = [BinaryDifferenceSlot: [Any]]()
+	private var listsReadBySlot = [[Any]](repeating: [], count: BinaryDifferenceSlot.allCases.count)
 	/// How many lists ``readDifference(in:)`` read that are not empty: a value that holds one is not one
 	/// ``readSharingStorageOfRepeats(_:)`` hands back for the same bytes, since what those bytes say depends on the
 	/// lists read before, and the lists read after depend on its being read.
@@ -1675,12 +1672,14 @@ struct BinarySharingSignatureValues<Value: BinaryCodable>: BinaryCodable {
 
 /// The lists a seam signature or a public mock plan writes as differences (``BinaryWriter/writeDifference(of:in:)``):
 /// a list differs from one written before in its own slot.
-enum BinaryDifferenceSlot: Hashable {
+enum BinaryDifferenceSlot: Int, CaseIterable {
 	/// The fields bound before a place: `SeamSignature.Hole.fields`, `SeamSignature.Hole.EnumPlace.values` and
 	/// `SeamSignature.ScopeEnum.Values.fields`, which hold the same list for one place.
 	case fields
 	/// `SeamSignature.Hole.uncarriedDeclarations`, each without `builtAfter`.
 	case uncarriedDeclarations
+	/// `SeamSignature.Hole.factsOfOtherWays`, their uncarried declarations each without `builtAfter`.
+	case factsOfOtherWays
 	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, sorted.
 	case labelsBoundLater
 }

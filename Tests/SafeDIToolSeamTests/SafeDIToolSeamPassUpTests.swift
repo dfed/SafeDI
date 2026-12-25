@@ -161,59 +161,60 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_service service: Service, __safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
 				        let tracker: any Tracker = __safeDI_trackerBuilder.tracker(service)
-				        let __safeDI_trackerBuilder_thirdBuilder = __safeDI_trackerBuilder.thirdBuilder(service, tracker)
-				        @inline(never) func __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_TrackerCarrier_Third<any Tracker>) -> Third {
-				            let tracker: any Tracker = __safeDI_trackerBuilder_thirdBuilder.tracker()
-				            let __safeDI_trackerBuilder_firstBuilder = __safeDI_trackerBuilder_thirdBuilder.firstBuilder(tracker)
+				        @inline(never) func __safeDI_thirdBuilder(up: __safeDI_TrackerCarrier_Third<any Tracker>) -> Third {
+				            let tracker: any Tracker = up.tracker()
+				            let up_firstBuilder = up.firstBuilder(tracker)
 				            let firstBuilder = Instantiator<First> {
-				                __safeDI_firstBuilder(__safeDI_trackerBuilder_firstBuilder: __safeDI_trackerBuilder_firstBuilder)
+				                __safeDI_firstBuilder(up: up_firstBuilder)
 				            }
 				            return Third(tracker: tracker, service: service, firstBuilder: firstBuilder)
 				        }
-				        @inline(never) func __safeDI_firstBuilder(__safeDI_trackerBuilder_firstBuilder: __safeDI_TrackerCarrier_First<any Tracker>) -> First {
-				            let tracker: any Tracker = __safeDI_trackerBuilder_firstBuilder.tracker()
-				            let __safeDI_trackerBuilder_lastBuilder = __safeDI_trackerBuilder_firstBuilder.lastBuilder(tracker)
+				        @inline(never) func __safeDI_firstBuilder(up: __safeDI_TrackerCarrier_First<any Tracker>) -> First {
+				            let tracker: any Tracker = up.tracker()
+				            let up_lastBuilder = up.lastBuilder(tracker)
 				            let lastBuilder = Instantiator<Last> {
-				                __safeDI_lastBuilder(__safeDI_trackerBuilder_lastBuilder: __safeDI_trackerBuilder_lastBuilder)
+				                __safeDI_lastBuilder(up: up_lastBuilder)
 				            }
-				            let __safeDI_trackerBuilder_secondBuilder = __safeDI_trackerBuilder_firstBuilder.secondBuilder(tracker, lastBuilder)
+				            let up_secondBuilder = up.secondBuilder(tracker, lastBuilder)
 				            let secondBuilder = Instantiator<Second> {
-				                __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_trackerBuilder_secondBuilder)
+				                __safeDI_secondBuilder(up: up_secondBuilder)
 				            }
 				            return First(tracker: tracker, service: service, lastBuilder: lastBuilder, secondBuilder: secondBuilder)
 				        }
-				        @inline(never) func __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_TrackerCarrier_Second<any Tracker>) -> Second {
-				            let tracker: any Tracker = __safeDI_trackerBuilder_secondBuilder.tracker()
-				            let __safeDI_trackerBuilder_fourthBuilder = __safeDI_trackerBuilder_secondBuilder.fourthBuilder(tracker)
+				        @inline(never) func __safeDI_secondBuilder(up: __safeDI_TrackerCarrier_Second<any Tracker>) -> Second {
+				            let tracker: any Tracker = up.tracker()
+				            let up_fourthBuilder = up.fourthBuilder(tracker)
 				            let fourthBuilder = Instantiator<Fourth> {
-				                __safeDI_fourthBuilder(__safeDI_trackerBuilder_fourthBuilder: __safeDI_trackerBuilder_fourthBuilder)
+				                __safeDI_fourthBuilder(up: up_fourthBuilder)
 				            }
 				            return Second(tracker: tracker, service: service, fourthBuilder: fourthBuilder)
 				        }
-				        @inline(never) func __safeDI_fourthBuilder(__safeDI_trackerBuilder_fourthBuilder: __safeDI_TrackerCarrier_Fourth<any Tracker>) -> Fourth {
-				            let tracker: any Tracker = __safeDI_trackerBuilder_fourthBuilder.tracker()
-				            let __safeDI_trackerBuilder_thirdBuilder = __safeDI_trackerBuilder_fourthBuilder.thirdBuilder(tracker)
+				        @inline(never) func __safeDI_fourthBuilder(up: __safeDI_TrackerCarrier_Fourth<any Tracker>) -> Fourth {
+				            let tracker: any Tracker = up.tracker()
+				            let up_thirdBuilder = up.thirdBuilder(tracker)
 				            let thirdBuilder = Instantiator<Third> {
-				                __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_trackerBuilder_thirdBuilder)
+				                __safeDI_thirdBuilder(up: up_thirdBuilder)
 				            }
 				            return Fourth(tracker: tracker, service: service, thirdBuilder: thirdBuilder)
 				        }
-				        @inline(never) func __safeDI_lastBuilder(__safeDI_trackerBuilder_lastBuilder: __safeDI_TrackerCarrier_Last<any Tracker>) -> Last {
-				            let __safeDI_trackerBuilder_leafBuilder_passedUp = __safeDI_trackerBuilder_lastBuilder.leafBuilder
-				            @inline(never) func __safeDI_leafBuilder() -> Leaf {
-				                _ = Leaf.__safeDI_Leaf_09D44E4EF52E1EBF.self
-				                return Leaf(__safeDI_service: service, __safeDI_trackerBuilder: __safeDI_trackerBuilder_leafBuilder_passedUp)
+				        @inline(never) func __safeDI_lastBuilder(up: __safeDI_TrackerCarrier_Last<any Tracker>) -> Last {
+				            let leafBuilder = Instantiator<Leaf> {
+				                __safeDI_leafBuilder(up: up.leafBuilder)
 				            }
-				            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-				            let tracker: any Tracker = __safeDI_trackerBuilder_lastBuilder.tracker(leafBuilder)
+				            let tracker: any Tracker = up.tracker(leafBuilder)
 				            return Last(tracker: tracker, service: service, leafBuilder: leafBuilder)
 				        }
+				        @inline(never) func __safeDI_leafBuilder(up: Leaf.__safeDI_TrackerCarrier<any Tracker>) -> Leaf {
+				            _ = Leaf.__safeDI_Leaf_09D44E4EF52E1EBF.self
+				            return Leaf(__safeDI_service: service, __safeDI_trackerBuilder: up)
+				        }
+				        let __safeDI_trackerBuilder_thirdBuilder = __safeDI_trackerBuilder.thirdBuilder(service, tracker)
 				        let thirdBuilder = Instantiator<Third> {
-				            __safeDI_thirdBuilder(__safeDI_trackerBuilder_thirdBuilder: __safeDI_trackerBuilder_thirdBuilder)
+				            __safeDI_thirdBuilder(up: __safeDI_trackerBuilder_thirdBuilder)
 				        }
 				        let __safeDI_trackerBuilder_secondBuilder = __safeDI_trackerBuilder.secondBuilder(service, tracker, thirdBuilder)
 				        let secondBuilder = Instantiator<Second> {
-				            __safeDI_secondBuilder(__safeDI_trackerBuilder_secondBuilder: __safeDI_trackerBuilder_secondBuilder)
+				            __safeDI_secondBuilder(up: __safeDI_trackerBuilder_secondBuilder)
 				        }
 				        self.init(tracker: tracker, service: service, thirdBuilder: thirdBuilder, secondBuilder: secondBuilder)
 				    }
@@ -309,12 +310,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
-				        let __safeDI_apiBuilder_detail = __safeDI_apiBuilder.detail(logger)
-				        @inline(never) func __safeDI_detail() -> Detail {
-				            let api: any Api = __safeDI_apiBuilder_detail.api()
+				        @inline(never) func __safeDI_detail(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, api: api)
 				        }
-				        let detail: Detail = __safeDI_detail()
+				        let detail: Detail = __safeDI_detail(up: __safeDI_apiBuilder.detail(logger))
 				        self.init(detail: detail)
 				    }
 				}
@@ -337,11 +337,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = Logger()
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_A787746832C659F0.self
-				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)
 				    }
 				}
@@ -416,12 +416,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
-				        let __safeDI_apiBuilder_detail = __safeDI_apiBuilder.detail(logger)
-				        @inline(never) func __safeDI_detail() -> Detail {
-				            let api: any Api = __safeDI_apiBuilder_detail.api()
+				        @inline(never) func __safeDI_detail(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, api: api)
 				        }
-				        let detail: Detail = __safeDI_detail()
+				        let detail: Detail = __safeDI_detail(up: __safeDI_apiBuilder.detail(logger))
 				        self.init(detail: detail)
 				    }
 				}
@@ -444,11 +443,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = Logger()
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_A787746832C659F0.self
-				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)
 				    }
 				}
@@ -526,12 +525,14 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_tag: @autoclosure @escaping () -> Tag?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
 				        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
-				        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, tag)
-				        @inline(never) func __safeDI_detailBuilder() -> Detail {
-				            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+				        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, tag: tag.instance, api: api)
 				        }
-				        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+				        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, tag)
+				        let detailBuilder = Instantiator<Detail> {
+				            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+				        }
 				        self.init(detailBuilder: detailBuilder)
 				    }
 				}
@@ -555,11 +556,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
 				        let tag = Tag()
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_0A154B51BC26C0CC.self
-				            return Inner(__safeDI_logger: logger.instance, __safeDI_tag: tag, __safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_logger: logger.instance, __safeDI_tag: tag, __safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(tag: tag, inner: inner)
 				    }
 				}
@@ -582,11 +583,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = Logger()
-				        @inline(never) func __safeDI_middle() -> Middle {
+				        @inline(never) func __safeDI_middle(up: Middle.__safeDI_ApiCarrier<any Api>) -> Middle {
 				            _ = Middle.__safeDI_Middle_A3A5659060C2908C.self
-				            return Middle(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder.middle)
+				            return Middle(__safeDI_logger: logger, __safeDI_apiBuilder: up)
 				        }
-				        let middle: Middle = __safeDI_middle()
+				        let middle: Middle = __safeDI_middle(up: __safeDI_apiBuilder.middle)
 				        self.init(logger: logger, middle: middle)
 				    }
 				}
@@ -666,12 +667,14 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_tag: @autoclosure @escaping () -> Tag?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
 				        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
-				        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, tag)
-				        @inline(never) func __safeDI_detailBuilder() -> Detail {
-				            let api: any Api = __safeDI_apiBuilder_detailBuilder.api()
+				        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
+				            let api: any Api = up.api()
 				            return Detail(logger: logger.instance, tag: tag.instance, api: api)
 				        }
-				        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+				        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(logger, tag)
+				        let detailBuilder = Instantiator<Detail> {
+				            __safeDI_detailBuilder(up: __safeDI_apiBuilder_detailBuilder)
+				        }
 				        self.init(detailBuilder: detailBuilder)
 				    }
 				}
@@ -698,11 +701,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				            Tag()
 				        }
 				        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_0A154B51BC26C0CC.self
-				            return Inner(__safeDI_logger: logger.instance, __safeDI_tag: tag.instance, __safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_logger: logger.instance, __safeDI_tag: tag.instance, __safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(tag: tag, inner: inner)
 				    }
 				}
@@ -728,11 +731,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				            Logger()
 				        }
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
-				        @inline(never) func __safeDI_middle() -> Middle {
+				        @inline(never) func __safeDI_middle(up: Middle.__safeDI_ApiCarrier<any Api>) -> Middle {
 				            _ = Middle.__safeDI_Middle_A3A5659060C2908C.self
-				            return Middle(__safeDI_logger: logger.instance, __safeDI_apiBuilder: __safeDI_apiBuilder.middle)
+				            return Middle(__safeDI_logger: logger.instance, __safeDI_apiBuilder: up)
 				        }
-				        let middle: Middle = __safeDI_middle()
+				        let middle: Middle = __safeDI_middle(up: __safeDI_apiBuilder.middle)
 				        self.init(logger: logger, middle: middle)
 				    }
 				}
@@ -836,23 +839,18 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: SafeDIScope_Api.__safeDI_Builder<any Api>) {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
 				        let detail = Detail(logger: logger.instance)
-				        let __safeDI_apiBuilder_nest_serviceBuilder = __safeDI_apiBuilder.nest_serviceBuilder(SafeDIScope_Api.nest_serviceBuilder_Values(logger: logger, detail: detail))
-				        @inline(never) func __safeDI_nest() -> Nest {
-				            _ = Nest.__safeDI_Nest_798DEDE6CA20D0EB.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Nest_service(__safeDI_nest_serviceBuilder: SafeDIScope_Api.NestImpl_Scope.__safeDI_Builder<any Api>) -> any Service {
-				                @inline(never) func __safeDI_service() -> NestImpl {
-				                    let api: any Api = __safeDI_nest_serviceBuilder.api(SafeDIScope_Api.NestImpl_Scope.api_Values())
-				                    return NestImpl(api: api)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Nest(up: Nest.__safeDI_ServiceCarrier<SafeDIScope_Api.NestImpl_Scope.__safeDI_Builder<any Api>>) -> Nest.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Nest_service(__safeDI_nest_serviceBuilder: up.service()) })
-				            }
-				            return Nest(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Nest(up: __safeDI_apiBuilder_nest_serviceBuilder))
+				        @inline(never) func __safeDI_serviceBuilder(up: Nest.__safeDI_ServiceCarrier<SafeDIScope_Api.NestImpl_Scope.__safeDI_Builder<any Api>>) -> Nest.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up.service()) })
 				        }
-				        let nest: Nest = __safeDI_nest()
+				        @inline(never) func __safeDI_service(up: SafeDIScope_Api.NestImpl_Scope.__safeDI_Builder<any Api>) -> NestImpl {
+				            let api: any Api = up.api(SafeDIScope_Api.NestImpl_Scope.api_Values())
+				            return NestImpl(api: api)
+				        }
+				        @inline(never) func __safeDI_nest(up: Nest.__safeDI_ServiceCarrier<SafeDIScope_Api.NestImpl_Scope.__safeDI_Builder<any Api>>) -> Nest {
+				            _ = Nest.__safeDI_Nest_798DEDE6CA20D0EB.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Nest(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let nest: Nest = __safeDI_nest(up: __safeDI_apiBuilder.nest_serviceBuilder(SafeDIScope_Api.nest_serviceBuilder_Values(logger: logger, detail: detail)))
 				        self.init(detail: detail, nest: nest)
 				    }
 				}
@@ -875,11 +873,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = Logger()
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.SafeDIScope_Api.__safeDI_Builder<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_97CBE63D6BAF6B81.self
-				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_logger: logger, __safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)
 				    }
 				}
@@ -982,16 +980,15 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_logger: @autoclosure @escaping () -> Logger, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
-				        let __safeDI_apiBuilder_detail = __safeDI_apiBuilder.detail(logger)
 				        @inline(never) func __safeDI_readerBuilder() -> Reader {
 				            Reader(logger: logger.instance)
 				        }
-				        @inline(never) func __safeDI_detail() -> Detail {
+				        @inline(never) func __safeDI_detail(up: __safeDI_ApiCarrier_Detail<any Api>) -> Detail {
 				            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
-				            let api: any Api = __safeDI_apiBuilder_detail.api(readerBuilder)
+				            let api: any Api = up.api(readerBuilder)
 				            return Detail(api: api, readerBuilder: readerBuilder)
 				        }
-				        let detail: Detail = __safeDI_detail()
+				        let detail: Detail = __safeDI_detail(up: __safeDI_apiBuilder.detail(logger))
 				        self.init(detail: detail)
 				    }
 				}
@@ -1017,11 +1014,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				            Logger()
 				        }
 				        let logger = LazilyInstantiated<Logger>(__safeDI_logger)
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_0E42011CE0D78A8C.self
-				            return Inner(__safeDI_logger: logger.instance, __safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_logger: logger.instance, __safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(logger: logger, inner: inner)
 				    }
 				}
@@ -1111,11 +1108,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(inner: inner)
 				    }
 				}
@@ -1240,28 +1237,24 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first
-				        @inline(never) func __safeDI_shared(__safeDI_apiBuilder_shared: __safeDI_ApiCarrier_Shared<any Api>) -> Shared {
-				            @inline(never) func __safeDI_inner() -> Inner {
-				                _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder_shared.inner)
-				            }
-				            let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_shared(up: __safeDI_ApiCarrier_Shared<any Api>) -> Shared {
+				            let inner: Inner = __safeDI_inner(up: up.inner)
 				            return Shared(inner: inner)
 				        }
-				        @inline(never) func __safeDI_first() -> First {
-				            let __safeDI_apiBuilder_shared = __safeDI_apiBuilder_first.shared
-				            let shared: Shared = __safeDI_shared(__safeDI_apiBuilder_shared: __safeDI_apiBuilder_shared)
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+				            _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_apiBuilder: up)
+				        }
+				        @inline(never) func __safeDI_first(up: __safeDI_ApiCarrier_First<any Api>) -> First {
+				            let shared: Shared = __safeDI_shared(up: up.shared)
 				            return First(shared: shared)
 				        }
-				        let first: First = __safeDI_first()
-				        let __safeDI_apiBuilder_second = __safeDI_apiBuilder.second(first)
-				        @inline(never) func __safeDI_second() -> Second {
-				            let __safeDI_apiBuilder_shared = __safeDI_apiBuilder_second.shared
-				            let shared: Shared = __safeDI_shared(__safeDI_apiBuilder_shared: __safeDI_apiBuilder_shared)
+				        let first: First = __safeDI_first(up: __safeDI_apiBuilder.first)
+				        @inline(never) func __safeDI_second(up: __safeDI_ApiCarrier_Second<any Api>) -> Second {
+				            let shared: Shared = __safeDI_shared(up: up.shared)
 				            return Second(shared: shared)
 				        }
-				        let second: Second = __safeDI_second()
+				        let second: Second = __safeDI_second(up: __safeDI_apiBuilder.second(first))
 				        self.init(first: first, second: second)
 				    }
 				}
@@ -1388,28 +1381,24 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a
-				        @inline(never) func __safeDI_c(__safeDI_apiBuilder_c: __safeDI_ApiCarrier_C<any Api>) -> C {
-				            @inline(never) func __safeDI_inner() -> Inner {
-				                _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder_c.inner)
-				            }
-				            let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_c(up: __safeDI_ApiCarrier_C<any Api>) -> C {
+				            let inner: Inner = __safeDI_inner(up: up.inner)
 				            return C(inner: inner)
 				        }
-				        @inline(never) func __safeDI_a() -> A {
-				            let __safeDI_apiBuilder_c = __safeDI_apiBuilder_a.c
-				            let c: C = __safeDI_c(__safeDI_apiBuilder_c: __safeDI_apiBuilder_c)
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+				            _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_apiBuilder: up)
+				        }
+				        @inline(never) func __safeDI_a(up: __safeDI_ApiCarrier_A<any Api>) -> A {
+				            let c: C = __safeDI_c(up: up.c)
 				            return A(c: c)
 				        }
-				        let a: A = __safeDI_a()
-				        let __safeDI_apiBuilder_b = __safeDI_apiBuilder.b(a)
-				        @inline(never) func __safeDI_b() -> B {
-				            let __safeDI_apiBuilder_c = __safeDI_apiBuilder_b.c
-				            let c: C = __safeDI_c(__safeDI_apiBuilder_c: __safeDI_apiBuilder_c)
+				        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a)
+				        @inline(never) func __safeDI_b(up: __safeDI_ApiCarrier_B<any Api>) -> B {
+				            let c: C = __safeDI_c(up: up.c)
 				            return B(c: c)
 				        }
-				        let b: B = __safeDI_b()
+				        let b: B = __safeDI_b(up: __safeDI_apiBuilder.b(a))
 				        self.init(a: a, b: b)
 				    }
 				}
@@ -1496,11 +1485,13 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-				        @inline(never) @Sendable nonisolated func __safeDI_innerBuilder() -> Inner {
+				        @inline(never) @Sendable nonisolated func __safeDI_innerBuilder(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Inner(__safeDI_apiBuilder: __safeDI_apiSendableBuilder.innerBuilder())
+				            return Inner(__safeDI_apiBuilder: up)
 				        }
-				        let innerBuilder = SendableInstantiator<Inner>(__safeDI_innerBuilder)
+				        let innerBuilder = SendableInstantiator<Inner> {
+				            __safeDI_innerBuilder(up: __safeDI_apiSendableBuilder.innerBuilder())
+				        }
 				        self.init(innerBuilder: innerBuilder)
 				    }
 				}
@@ -1590,11 +1581,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
 				            _ = Inner.__safeDI_Inner_41C26D1D60F916DF.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            return Inner(__safeDI_apiBuilder: __safeDI_apiBuilder.inner)
+				            return Inner(__safeDI_apiBuilder: up)
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_apiBuilder.inner)
 				        self.init(inner: inner)
 				    }
 				}
@@ -1616,11 +1607,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        @inline(never) func __safeDI_outer() -> Outer {
+				        @inline(never) func __safeDI_outer(up: Outer.__safeDI_ApiCarrier<any Api>) -> Outer {
 				            _ = Outer.__safeDI_Outer_BED03DDA7301F4EB.self
-				            return Outer(__safeDI_apiBuilder: __safeDI_apiBuilder.outer)
+				            return Outer(__safeDI_apiBuilder: up)
 				        }
-				        let outer: Outer = __safeDI_outer()
+				        let outer: Outer = __safeDI_outer(up: __safeDI_apiBuilder.outer)
 				        self.init(outer: outer)
 				    }
 				}
@@ -1690,16 +1681,19 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let __safeDI_apiBuilder_screenBuilder = __safeDI_apiBuilder.screenBuilder()
-				        @inline(never) func __safeDI_screenBuilder() -> Screen {
-				            @inline(never) func __safeDI_homeBuilder() -> Home {
-				                _ = Home.__safeDI_Home_6F48405E060C16E3.self
-				                return Home(__safeDI_apiBuilder: __safeDI_apiBuilder_screenBuilder.homeBuilder())
+				        @inline(never) func __safeDI_homeBuilder(up: __safeDI_ApiCarrier<any Api>) -> Home {
+				            _ = Home.__safeDI_Home_6F48405E060C16E3.self
+				            return Home(__safeDI_apiBuilder: up)
+				        }
+				        @inline(never) func __safeDI_screenBuilder(up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
+				            let homeBuilder = Instantiator<Home> {
+				                __safeDI_homeBuilder(up: up.homeBuilder())
 				            }
-				            let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
 				            return Screen(homeBuilder: homeBuilder)
 				        }
-				        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+				        let screenBuilder = Instantiator<Screen> {
+				            __safeDI_screenBuilder(up: __safeDI_apiBuilder.screenBuilder())
+				        }
 				        let api: any Api = __safeDI_apiBuilder.api(screenBuilder)
 				        self.init(api: api, screenBuilder: screenBuilder)
 				    }
@@ -1816,24 +1810,19 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 				        let tag = Tag()
-				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag))
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> any Service {
-				                @inline(never) func __safeDI_service() -> DefaultService {
-				                    let logger = Logger()
-				                    let gadget: any Gadget = __safeDI_inner_serviceBuilder.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values(logger: logger))
-				                    return DefaultService(logger: logger, gadget: gadget)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: up.service()) })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder))
+				        @inline(never) func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up.service()) })
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_service(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+				            let logger = Logger()
+				            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values(logger: logger))
+				            return DefaultService(logger: logger, gadget: gadget)
+				        }
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag)))
 				        self.init(tag: tag, inner: inner)
 				    }
 				}
@@ -1970,24 +1959,21 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
 				        let tag = Tag()
-				        @inline(never) @Sendable nonisolated func __safeDI_innerBuilder() -> Inner {
-				            let __safeDI_gadgetSendableBuilder_innerBuilder_serviceBuilder = __safeDI_gadgetSendableBuilder.innerBuilder_serviceBuilder(SafeDISendableScope_Gadget.innerBuilder_serviceBuilder_Values())
-				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service(__safeDI_innerBuilder_serviceBuilder: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> any Service {
-				                @inline(never) func __safeDI_service() -> DefaultService {
-				                    let logger = Logger()
-				                    let gadget: any Gadget = __safeDI_innerBuilder_serviceBuilder.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values(logger: logger))
-				                    return DefaultService(logger: logger, gadget: gadget)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Inner_service(__safeDI_innerBuilder_serviceBuilder: up.service()) })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetSendableBuilder_innerBuilder_serviceBuilder))
+				        @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up.service()) })
 				        }
-				        let innerBuilder = SendableInstantiator<Inner>(__safeDI_innerBuilder)
+				        @inline(never) @Sendable nonisolated func __safeDI_service(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+				            let logger = Logger()
+				            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values(logger: logger))
+				            return DefaultService(logger: logger, gadget: gadget)
+				        }
+				        @inline(never) @Sendable nonisolated func __safeDI_innerBuilder(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let innerBuilder = SendableInstantiator<Inner> {
+				            __safeDI_innerBuilder(up: __safeDI_gadgetSendableBuilder.innerBuilder_serviceBuilder(SafeDISendableScope_Gadget.innerBuilder_serviceBuilder_Values()))
+				        }
 				        self.init(tag: tag, innerBuilder: innerBuilder)
 				    }
 				}
@@ -2060,11 +2046,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 				        let navigator = Navigator()
-				        @inline(never) func __safeDI_innermost() -> Innermost {
+				        @inline(never) func __safeDI_innermost(up: Innermost.__safeDI_ServiceCarrier<any Service>) -> Innermost {
 				            _ = Innermost.__safeDI_Innermost_E286A5310BB7EA4E.self
-				            return Innermost(__safeDI_serviceBuilder: __safeDI_serviceBuilder.innermost)
+				            return Innermost(__safeDI_serviceBuilder: up)
 				        }
-				        let innermost: Innermost = __safeDI_innermost()
+				        let innermost: Innermost = __safeDI_innermost(up: __safeDI_serviceBuilder.innermost)
 				        self.init(navigator: navigator, innermost: innermost)
 				    }
 				}
@@ -2096,12 +2082,14 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 				        let logger = Logger()
-				        let __safeDI_serviceBuilder_detailBuilder = __safeDI_serviceBuilder.detailBuilder(logger)
-				        @inline(never) func __safeDI_detailBuilder() -> Detail {
-				            let service: any Service = __safeDI_serviceBuilder_detailBuilder.service()
+				        @inline(never) func __safeDI_detailBuilder(up: __safeDI_ServiceCarrier_Detail<any Service>) -> Detail {
+				            let service: any Service = up.service()
 				            return Detail(service: service)
 				        }
-				        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+				        let __safeDI_serviceBuilder_detailBuilder = __safeDI_serviceBuilder.detailBuilder(logger)
+				        let detailBuilder = Instantiator<Detail> {
+				            __safeDI_detailBuilder(up: __safeDI_serviceBuilder_detailBuilder)
+				        }
 				        self.init(logger: logger, detailBuilder: detailBuilder)
 				    }
 				}
@@ -2149,29 +2137,24 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 				        let tag = Tag()
-				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag))
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_6B37CE7AAF7A1362.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Innermost_Detail_Scope_service(logger: Logger, __safeDI_inner_serviceBuilder: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> any Service {
-				                @inline(never) func __safeDI_service() -> DefaultService {
-				                    let gadget: any Gadget = __safeDI_inner_serviceBuilder.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
-				                    return DefaultService(logger: logger, gadget: gadget)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(innermost: __safeDI_serviceBuilder_Innermost(up: up.innermost))
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Innermost(up: Innermost.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Innermost.__safeDI_ServiceCarrier<any Service> {
-				                .init(detailBuilder: { values_logger in __safeDI_serviceBuilder_Innermost_Detail_Scope(up: up.detailBuilder(values_logger), logger: values_logger) })
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Innermost_Detail_Scope(up: Innermost.__safeDI_ServiceCarrier_Detail<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, logger: Logger) -> Innermost.__safeDI_ServiceCarrier_Detail<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Innermost_Detail_Scope_service(logger: logger, __safeDI_inner_serviceBuilder: up.service()) })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder))
+				        @inline(never) func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(innermost: __safeDI_innermost(up: up.innermost))
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_innermost(up: Innermost.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Innermost.__safeDI_ServiceCarrier<any Service> {
+				            .init(detailBuilder: { values_logger in __safeDI_detailBuilder(logger: values_logger, up: up.detailBuilder(values_logger)) })
+				        }
+				        @inline(never) func __safeDI_detailBuilder(logger: Logger, up: Innermost.__safeDI_ServiceCarrier_Detail<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Innermost.__safeDI_ServiceCarrier_Detail<any Service> {
+				            .init(service: { __safeDI_service(logger: logger, up: up.service()) })
+				        }
+				        @inline(never) func __safeDI_service(logger: Logger, up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+				            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
+				            return DefaultService(logger: logger, gadget: gadget)
+				        }
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+				            _ = Inner.__safeDI_Inner_6B37CE7AAF7A1362.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag)))
 				        self.init(tag: tag, inner: inner)
 				    }
 				}
@@ -2322,26 +2305,20 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>, __safeDI_widgetBuilder: SafeDIScope_Widget.__safeDI_Builder<any Widget>) {
 				        let tag = Tag()
-				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag))
-				        let __safeDI_widgetBuilder_inner_serviceBuilder = __safeDI_widgetBuilder.inner_serviceBuilder(SafeDIScope_Widget.inner_serviceBuilder_Values(tag: tag))
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder_gadgetBuilder: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>, __safeDI_inner_serviceBuilder_widgetBuilder: SafeDIScope_Widget.DefaultService_Scope.__safeDI_Builder<any Widget>) -> any Service {
-				                @inline(never) func __safeDI_service() -> DefaultService {
-				                    let logger = Logger()
-				                    let gadget: any Gadget = __safeDI_inner_serviceBuilder_gadgetBuilder.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values(logger: logger))
-				                    let widget: any Widget = __safeDI_inner_serviceBuilder_widgetBuilder.widget(SafeDIScope_Widget.DefaultService_Scope.widget_Values(logger: logger, gadget: gadget))
-				                    return DefaultService(logger: logger, gadget: gadget, widget: widget)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner(up_inner_serviceBuilder_gadgetBuilder: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, up_inner_serviceBuilder_widgetBuilder: Inner.__safeDI_ServiceCarrier<SafeDIScope_Widget.DefaultService_Scope.__safeDI_Builder<any Widget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder_gadgetBuilder: up_inner_serviceBuilder_gadgetBuilder.service(), __safeDI_inner_serviceBuilder_widgetBuilder: up_inner_serviceBuilder_widgetBuilder.service()) })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up_inner_serviceBuilder_gadgetBuilder: __safeDI_gadgetBuilder_inner_serviceBuilder, up_inner_serviceBuilder_widgetBuilder: __safeDI_widgetBuilder_inner_serviceBuilder))
+				        @inline(never) func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, up_above: Inner.__safeDI_ServiceCarrier<SafeDIScope_Widget.DefaultService_Scope.__safeDI_Builder<any Widget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up.service(), up_above: up_above.service()) })
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_service(up: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>, up_above: SafeDIScope_Widget.DefaultService_Scope.__safeDI_Builder<any Widget>) -> DefaultService {
+				            let logger = Logger()
+				            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values(logger: logger))
+				            let widget: any Widget = up_above.widget(SafeDIScope_Widget.DefaultService_Scope.widget_Values(logger: logger, gadget: gadget))
+				            return DefaultService(logger: logger, gadget: gadget, widget: widget)
+				        }
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, up_above: Inner.__safeDI_ServiceCarrier<SafeDIScope_Widget.DefaultService_Scope.__safeDI_Builder<any Widget>>) -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up, up_above: up_above))
+				        }
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag)), up_above: __safeDI_widgetBuilder.inner_serviceBuilder(SafeDIScope_Widget.inner_serviceBuilder_Values(tag: tag)))
 				        self.init(tag: tag, inner: inner)
 				    }
 				}
@@ -2416,23 +2393,18 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
-				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values())
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> any Service {
-				                @inline(never) func __safeDI_service() -> GadgetSeam {
-				                    _ = GadgetSeam.__safeDI_GadgetSeam_09F393EA155A8685.self
-				                    return GadgetSeam(__safeDI_gadgetBuilder: __safeDI_inner_serviceBuilder)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: up.service()) })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder))
+				        @inline(never) func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up.service()) })
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_service(up: GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> GadgetSeam {
+				            _ = GadgetSeam.__safeDI_GadgetSeam_09F393EA155A8685.self
+				            return GadgetSeam(__safeDI_gadgetBuilder: up)
+				        }
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values()))
 				        self.init(inner: inner)
 				    }
 				}
@@ -2594,29 +2566,21 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
-				        @inline(never) func __safeDI_widgetBuilder_GadgetSeam() -> GadgetSeam.__safeDI_WidgetCarrier<any Widget> {
-				            .init(widget: { scope_gadget in
-				                let widget: any Widget = LiveWidget()
-				                return widget
-				            })
+				        @inline(never) func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up.service()) })
 				        }
-				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values())
-				        @inline(never) func __safeDI_inner() -> Inner {
+				        @inline(never) func __safeDI_service(up: GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> GadgetSeam {
+				            _ = GadgetSeam.__safeDI_GadgetSeam_53039CC9C100544C.self // If this line does not compile, compile the code SafeDI generates for module Gear into Gear: under Bazel, add Gear’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return GadgetSeam(__safeDI_gadgetBuilder: up, __safeDI_widgetBuilder: __safeDI_widgetBuilder())
+				        }
+				        @inline(never) func __safeDI_widgetBuilder() -> GadgetSeam.__safeDI_WidgetCarrier<any Widget> {
+				            .init(widget: { values_gadget in LiveWidget() })
+				        }
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner {
 				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> any Service {
-				                @inline(never) func __safeDI_service() -> GadgetSeam {
-				                    _ = GadgetSeam.__safeDI_GadgetSeam_53039CC9C100544C.self // If this line does not compile, compile the code SafeDI generates for module Gear into Gear: under Bazel, add Gear’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				                    return GadgetSeam(__safeDI_gadgetBuilder: __safeDI_inner_serviceBuilder, __safeDI_widgetBuilder: __safeDI_widgetBuilder_GadgetSeam())
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner(up: Inner.__safeDI_ServiceCarrier<GadgetSeam.__safeDI_GadgetCarrier<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Inner_service(__safeDI_inner_serviceBuilder: up.service()) })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up: __safeDI_gadgetBuilder_inner_serviceBuilder))
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values()))
 				        self.init(inner: inner)
 				    }
 				}
@@ -2711,23 +2675,18 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
-				        let __safeDI_gadgetSendableBuilder_inner_serviceBuilder_Sendable = __safeDI_gadgetSendableBuilder.inner_serviceBuilder_Sendable(SafeDISendableScope_Gadget.inner_serviceBuilder_Sendable_Values())
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service() -> any Service {
-				                @inline(never) func __safeDI_service() -> GadgetSeam {
-				                    _ = GadgetSeam.__safeDI_GadgetSeam_A69ACCD78B556826.self
-				                    return GadgetSeam(__safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder_inner_serviceBuilder_Sendable)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Inner_service() })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner())
+				        @inline(never) func __safeDI_serviceBuilder(up: GadgetSeam.__safeDI_GadgetSendableCarrier<any Gadget>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up) })
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_service(up: GadgetSeam.__safeDI_GadgetSendableCarrier<any Gadget>) -> GadgetSeam {
+				            _ = GadgetSeam.__safeDI_GadgetSeam_A69ACCD78B556826.self
+				            return GadgetSeam(__safeDI_gadgetSendableBuilder: up)
+				        }
+				        @inline(never) func __safeDI_inner(up: GadgetSeam.__safeDI_GadgetSendableCarrier<any Gadget>) -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetSendableBuilder.inner_serviceBuilder_Sendable(SafeDISendableScope_Gadget.inner_serviceBuilder_Sendable_Values()))
 				        self.init(inner: inner)
 				    }
 				}
@@ -2749,10 +2708,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
-				        @inline(never) @Sendable nonisolated func __safeDI_gadget() -> any Gadget {
-				            __safeDI_gadgetSendableBuilder.gadget()
-				        }
-				        let gadget = SendableLazilyInstantiated<any Gadget>(__safeDI_gadget)
+				        let gadget = SendableLazilyInstantiated<any Gadget> { __safeDI_gadgetSendableBuilder.gadget() }
 				        self.init(gadget: gadget)
 				    }
 				}
@@ -2844,22 +2800,18 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_A122B03294DB720B.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder_Inner_service() -> any Service {
-				                @inline(never) @Sendable nonisolated func __safeDI_service() -> GadgetSeam {
-				                    let __safeDI_gadgetSendableBuilder_inner_serviceSendableBuilder = __safeDI_gadgetSendableBuilder.inner_serviceSendableBuilder(SafeDISendableScope_Gadget.inner_serviceSendableBuilder_Values())
-				                    _ = GadgetSeam.__safeDI_GadgetSeam_09F393EA155A8685.self
-				                    return GadgetSeam(__safeDI_gadgetBuilder: __safeDI_gadgetSendableBuilder_inner_serviceSendableBuilder)
-				                }
-				                return __safeDI_service()
-				            }
-				            @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder_Inner() -> Inner.__safeDI_ServiceSendableCarrier<any Service> {
-				                .init(service: { __safeDI_serviceSendableBuilder_Inner_service() })
-				            }
-				            return Inner(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Inner())
+				        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: @escaping @Sendable () -> GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> Inner.__safeDI_ServiceSendableCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up()) })
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) @Sendable nonisolated func __safeDI_service(up: GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> GadgetSeam {
+				            _ = GadgetSeam.__safeDI_GadgetSeam_09F393EA155A8685.self
+				            return GadgetSeam(__safeDI_gadgetBuilder: up)
+				        }
+				        @inline(never) func __safeDI_inner(up: @escaping @Sendable () -> GadgetSeam.__safeDI_GadgetCarrier<any Gadget>) -> Inner {
+				            _ = Inner.__safeDI_Inner_A122B03294DB720B.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+				        }
+				        let inner: Inner = __safeDI_inner(up: { __safeDI_gadgetSendableBuilder.inner_serviceSendableBuilder(SafeDISendableScope_Gadget.inner_serviceSendableBuilder_Values()) })
 				        self.init(inner: inner)
 				    }
 				}
@@ -2904,10 +2856,7 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-				        @inline(never) @Sendable nonisolated func __safeDI_service() -> any Service {
-				            __safeDI_serviceSendableBuilder.service()
-				        }
-				        let service = SendableLazilyInstantiated<any Service>(__safeDI_service)
+				        let service = SendableLazilyInstantiated<any Service> { __safeDI_serviceSendableBuilder.service() }
 				        self.init(service: service)
 				    }
 				}
@@ -3003,35 +2952,21 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_gadgetBuilder: SafeDIScope_Gadget.__safeDI_Builder<any Gadget>) {
 				        let tag = Tag()
-				        let __safeDI_gadgetBuilder_inner_serviceBuilder = __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag))
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_9DCB9CF5F4F9B43F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service(_ scope_up: Up, _ scope_screenBuilder: Instantiator<Screen>, __safeDI_inner_serviceBuilder: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> any Service {
-				                let up = scope_up
-				                @inline(never) func __safeDI_service() -> DefaultService {
-				                    let gadget: any Gadget = __safeDI_inner_serviceBuilder.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
-				                    return DefaultService(up: up, gadget: gadget)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner_Screen_Scope_service(_ scope_id: Int, up: Up, __safeDI_inner_serviceBuilder: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> any Service {
-				                @inline(never) func __safeDI_service() -> DefaultService {
-				                    let gadget: any Gadget = __safeDI_inner_serviceBuilder.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
-				                    return DefaultService(up: up, gadget: gadget)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner(up_: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(screenBuilder: { values_up in __safeDI_serviceBuilder_Inner_Screen_Scope(up_: up_.screenBuilder(values_up), up: values_up) }, service: { scope_up, scope_screenBuilder in __safeDI_serviceBuilder_Inner_service(scope_up, scope_screenBuilder, __safeDI_inner_serviceBuilder: up_.service(scope_up, scope_screenBuilder)) })
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner_Screen_Scope(up_: Inner.__safeDI_ServiceCarrier_Screen<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>, up: Up) -> Inner.__safeDI_ServiceCarrier_Screen<any Service> {
-				                .init(service: { scope_id in __safeDI_serviceBuilder_Inner_Screen_Scope_service(scope_id, up: up, __safeDI_inner_serviceBuilder: up_.service(scope_id)) })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner(up_: __safeDI_gadgetBuilder_inner_serviceBuilder))
+				        @inline(never) func __safeDI_serviceBuilder(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(screenBuilder: { values_up in __safeDI_screenBuilder(up: values_up, up_above: up.screenBuilder(values_up)) }, service: { values_up, values_screenBuilder in __safeDI_service(up: values_up, up_above: up.service(values_up, values_screenBuilder)) })
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_screenBuilder(up: Up, up_above: Inner.__safeDI_ServiceCarrier_Screen<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner.__safeDI_ServiceCarrier_Screen<any Service> {
+				            .init(service: { values_id in __safeDI_service(up: up, up_above: up_above.service(values_id)) })
+				        }
+				        @inline(never) func __safeDI_service(up: Up, up_above: SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>) -> DefaultService {
+				            let gadget: any Gadget = up_above.gadget(SafeDIScope_Gadget.DefaultService_Scope.gadget_Values())
+				            return DefaultService(up: up, gadget: gadget)
+				        }
+				        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<SafeDIScope_Gadget.DefaultService_Scope.__safeDI_Builder<any Gadget>>) -> Inner {
+				            _ = Inner.__safeDI_Inner_9DCB9CF5F4F9B43F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetBuilder.inner_serviceBuilder(SafeDIScope_Gadget.inner_serviceBuilder_Values(tag: tag)))
 				        self.init(tag: tag, inner: inner)
 				    }
 				}
@@ -3066,13 +3001,13 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 				        let up = Up()
-				        let __safeDI_serviceBuilder_screenBuilder = __safeDI_serviceBuilder.screenBuilder(up)
-				        @inline(never) func __safeDI_screenBuilder(id: Int) -> Screen {
-				            let service: any Service = __safeDI_serviceBuilder_screenBuilder.service(id)
+				        @inline(never) func __safeDI_screenBuilder(id: Int, up: __safeDI_ServiceCarrier_Screen<any Service>) -> Screen {
+				            let service: any Service = up.service(id)
 				            return Screen(id: id, service: service)
 				        }
+				        let __safeDI_serviceBuilder_screenBuilder = __safeDI_serviceBuilder.screenBuilder(up)
 				        let screenBuilder = Instantiator<Screen> {
-				            __safeDI_screenBuilder(id: $0)
+				            __safeDI_screenBuilder(id: $0, up: __safeDI_serviceBuilder_screenBuilder)
 				        }
 				        let service: any Service = __safeDI_serviceBuilder.service(up, screenBuilder)
 				        self.init(up: up, screenBuilder: screenBuilder, service: service)
@@ -3146,23 +3081,18 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetSendableBuilder: SafeDISendableScope_Gadget.__safeDI_Builder<any Gadget>) {
-				        let __safeDI_gadgetSendableBuilder_inner_serviceBuilder_Sendable = __safeDI_gadgetSendableBuilder.inner_serviceBuilder_Sendable(SafeDISendableScope_Gadget.inner_serviceBuilder_Sendable_Values())
-				        @inline(never) func __safeDI_inner() -> Inner {
-				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				            @inline(never) func __safeDI_serviceBuilder_Inner_service() -> any Service {
-				                @inline(never) func __safeDI_service() -> GadgetSeam {
-				                    _ = GadgetSeam.__safeDI_GadgetSeam_DE6E94D5EE83F41C.self
-				                    return GadgetSeam(__safeDI_gadgetSendableBuilder: __safeDI_gadgetSendableBuilder_inner_serviceBuilder_Sendable)
-				                }
-				                let service: any Service = __safeDI_service()
-				                return service
-				            }
-				            @inline(never) func __safeDI_serviceBuilder_Inner() -> Inner.__safeDI_ServiceCarrier<any Service> {
-				                .init(service: { __safeDI_serviceBuilder_Inner_service() })
-				            }
-				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Inner())
+				        @inline(never) func __safeDI_serviceBuilder(up: GadgetSeam.__safeDI_GadgetSendableCarrier<any Gadget>) -> Inner.__safeDI_ServiceCarrier<any Service> {
+				            .init(service: { __safeDI_service(up: up) })
 				        }
-				        let inner: Inner = __safeDI_inner()
+				        @inline(never) func __safeDI_service(up: GadgetSeam.__safeDI_GadgetSendableCarrier<any Gadget>) -> GadgetSeam {
+				            _ = GadgetSeam.__safeDI_GadgetSeam_DE6E94D5EE83F41C.self
+				            return GadgetSeam(__safeDI_gadgetSendableBuilder: up)
+				        }
+				        @inline(never) func __safeDI_inner(up: GadgetSeam.__safeDI_GadgetSendableCarrier<any Gadget>) -> Inner {
+				            _ = Inner.__safeDI_Inner_99BD917DA5EDFC3D.self // If this line does not compile, compile the code SafeDI generates for module Up into Up: under Bazel, add Up’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Inner(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+				        }
+				        let inner: Inner = __safeDI_inner(up: __safeDI_gadgetSendableBuilder.inner_serviceBuilder_Sendable(SafeDISendableScope_Gadget.inner_serviceBuilder_Sendable_Values()))
 				        self.init(inner: inner)
 				    }
 				}
@@ -3193,12 +3123,13 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_gadgetSendableBuilder: __safeDI_GadgetSendableCarrier<any Gadget>) {
-				        @inline(never) @Sendable nonisolated func __safeDI_holderBuilder() -> GadgetHolder {
-				            let __safeDI_gadgetSendableBuilder_holderBuilder = __safeDI_gadgetSendableBuilder.holderBuilder()
-				            let gadget: any Gadget = __safeDI_gadgetSendableBuilder_holderBuilder.gadget()
+				        @inline(never) @Sendable nonisolated func __safeDI_holderBuilder(up: __safeDI_GadgetCarrier_GadgetHolder<any Gadget>) -> GadgetHolder {
+				            let gadget: any Gadget = up.gadget()
 				            return GadgetHolder(gadget: gadget)
 				        }
-				        let holderBuilder = SendableInstantiator<GadgetHolder>(__safeDI_holderBuilder)
+				        let holderBuilder = SendableInstantiator<GadgetHolder> {
+				            __safeDI_holderBuilder(up: __safeDI_gadgetSendableBuilder.holderBuilder())
+				        }
 				        self.init(holderBuilder: holderBuilder)
 				    }
 				}
@@ -3953,11 +3884,11 @@ struct SafeDIToolSeamPassUpTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-		        @inline(never) func __safeDI_middle() -> Middle {
+		        @inline(never) func __safeDI_middle(up: Middle.__safeDI_ApiCarrier<any Api>) -> Middle {
 		            _ = Middle.__safeDI_Middle_28D5FFE7A9EFA484.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Middle(__safeDI_apiBuilder: __safeDI_apiBuilder.middle)
+		            return Middle(__safeDI_apiBuilder: up)
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(up: __safeDI_apiBuilder.middle)
 		        self.init(middle: middle)
 		    }
 		}
