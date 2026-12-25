@@ -944,8 +944,9 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	mutating func mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
 		// The mock holds `thing` in two forms, for the two types `Leaf` builds. `Third` receives the builder only if
 		// available, and the `First` it builds requires the value, so an app that builds `Third` declares the value above it
-		// and has no builder to give. So the mock passes `Third` `nil` in both places: beside the root's own `thing`, and in
-		// `Holder`, whatever builder the caller sets for `Leaf`. `Recorder` logs each type as its override builds it.
+		// and has no builder to give. The mock makes one itself, for `Leaf`'s `Second`, and hands it to the `Third` that the root
+		// builds beside it. `Holder` declares no `thing`, so its `Third` gets `nil`, whatever builder the caller sets for `Leaf`.
+		// `Recorder` logs each type as its override builds it.
 		let fixture = Self.fixtureOfReceivePinnedWhereverBuilt.merging([
 			"Recorder.swift": """
 			public final class Recorder {
@@ -1002,11 +1003,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		#expect(description == """
 		probe third, holder.third
 		Array<Bool>
-		  0: Bool true
+		  0: Bool false
 		  1: Bool true
 		probe third, holder.third and leaf.second, with an override of the builder
 		Array<Bool>
-		  0: Bool true
+		  0: Bool false
 		  1: Bool true
 		  2: Bool true
 		probe types in the order they are built
@@ -3052,15 +3053,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesNilToOwnChildsReceiveOnlyIfAvailable_whenMockedTypesOwnRequiredReceivePinsLabelAsAnotherType() async throws {
-		// A deliberate difference from 2.4.5, by the rule on the mocked type’s own required receives in
-		// `.claude/rules/mock-root-promotion.md`: `Root` receives `value` as a `Holder` (its rename `renamed`), so for
-		// anything `Root` builds the nearest declaration of `value` is a `Holder`, and `Reader`'s `value: Token?` has
-		// nothing to read: the mocked type's own required receive of the label as another type pins it, and the mock
-		// passes `nil` in either declaration order. 2.4.5 passes `value_Token` where the rename is declared first and
-		// `nil` where `reader` is, an answer that depends on declaration order. Production refuses this graph:
-		// `Keeper`, in the tree of the `Holder` declared as `value`, receives `value` as a `Token`. `mock()` and
-		// `SafeDIOverrides` are 2.4.5's in both orders, and the `value_Token` override still reaches `Keeper`.
+	mutating func mock_handsReceiveOnlyIfAvailableValueMockBuildsBeforeIt_whenMockedTypeRenamesLabelAsAnotherType() async throws {
+		// `Root` receives `value` as a `Holder` through its rename `renamed`, and the `Keeper` in that `Holder` requires a
+		// `Token` under the label, which the mock builds. `Reader`’s `value: Token?` reads that `Token` where the rename is
+		// declared first, so that it stands before `Reader`, and `nil` where `reader` is, as in 2.4.5 and 2.4.6. Production
+		// refuses this graph: `Keeper`, in the tree of the `Holder` declared as `value`, receives `value` as a `Token`.
 		let leaves = [
 			"Token.swift": "@Instantiable public final class Token: Instantiable { public init() {} }",
 			"Keeper.swift": "@Instantiable public final class Keeper: Instantiable { public init(value: Token) { self.value = value }; @Received let value: Token }",
@@ -3141,7 +3138,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			        }
 			        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
 			        let renamed: Holder = value_Holder // Declared as Root.renamed
-			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(nil) } else { Reader(value: nil) }
+			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Token) } else { Reader(value: value_Token) }
 			        return Root(renamed: renamed, reader: reader)
 			    }
 			}
