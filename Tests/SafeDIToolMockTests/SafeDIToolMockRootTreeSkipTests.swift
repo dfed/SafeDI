@@ -1749,6 +1749,76 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
+	@Test(arguments: [false, true])
+	mutating func mock_namesTheShorterWayBeneathTheFill_whenTheFillsTreeBuildsTheTypeThatClosesTheCycleTwice(anotherRootReachesTheFill: Bool) async {
+		// `DefaultService` closes the cycle where it fills `Panel`'s `service` and again beneath `Helper`, which the mock of
+		// `DefaultService` builds outside the fill too. Both are one finding, whose text names one way.
+		let otherRoot = """
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		"""
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>, screenBuilder: Instantiator<Screen>) {
+			        self.panel = panel
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let panel: Instantiator<Panel>
+			    @Received let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: true)
+			public final class DefaultService: Service, Instantiable {
+			    public init(helperBuilder: Instantiator<Helper>, screenBuilder: Instantiator<Screen>) {
+			        self.helperBuilder = helperBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let helperBuilder: Instantiator<Helper>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(serviceBuilder: Instantiator<DefaultService>) {
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated let serviceBuilder: Instantiator<DefaultService>
+			}
+
+			""" + (anotherRootReachesTheFill ? otherRoot : ""),
+		)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder, and other ways to the same place). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"`Screen`’s mock builds `screenBuilder: Instantiator<Screen>`, which `Screen` receives here.",
+		])
+	}
+
 	@Test
 	mutating func mock_leavesTreesUnbuilt_whenFillBuildingCalledMockAgainHoldsTwoCyclesOfInstantiatorsThroughOneEntry() async throws {
 		// The fill of `Screen`'s `service` holds two cycles of instantiators through `A`, which the fill's tree enters at `A`
@@ -6171,6 +6241,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 			return []
 		} catch {
+			// An error’s text alone, and a note’s with its kind, without the path either stands at.
 			return "\(error)".split(separator: "\n").map { line in
 				line.components(separatedBy: ": error: ").last?.components(separatedBy: ": note: ").last ?? String(line)
 			}

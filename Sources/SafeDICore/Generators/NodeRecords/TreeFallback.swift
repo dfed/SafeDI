@@ -34,7 +34,7 @@ enum TreeFallback: Hashable, Sendable {
 	/// A mock root whose calls need its tree (`MockRootTreeChecks.callsThatNeedTree`).
 	case mockCallsNeedTree
 	/// A public mock left unbuilt whose facts do not read the builders of its own hole sites, and why
-	/// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
 	/// A mock root built from its tree after its records refused it, with their refusal (`UnbuiltMockRootLowering.refusal`).
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)

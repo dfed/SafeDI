@@ -268,6 +268,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
+		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
 		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
@@ -309,7 +310,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingFulfillersOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFillThatStandsForPlace: Unit(of: .seam, asserting: .noInteraction),
 		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),
-		.findingPropertiesFillsBind: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -469,6 +469,11 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
+		// Each public mock with places of its own is walked and listed once, for what it writes, and what two build alike is
+		// held once.
+		.numberingFormsOfPublicMocks: Unit(of: .world, asserting: .noInteraction),
+		.listingTreesOfPublicMocks: Unit(of: .world, asserting: .noInteraction),
+		.holdingBodiesPublicMocksShare: Unit(of: .record, asserting: .flatInRoots),
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
 		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
@@ -499,7 +504,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
-		// One store per run that no module store serves: per other module whose plans a module computes, per query view.
+		// One store per run that no module store serves: per other module whose plans a module computes, per query view, and
+		// one for the view that the callers of a module’s public mocks have of it, however many public mocks it holds.
 		.makingRecordFactsStoreOfARun: Unit(of: .module, asserting: .flatInRoots),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),

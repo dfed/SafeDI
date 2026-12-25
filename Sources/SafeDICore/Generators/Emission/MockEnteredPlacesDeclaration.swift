@@ -99,23 +99,7 @@ extension MockEnteredSlot {
 				"}",
 			]
 		} else {
-			// Each declaration is `nonisolated`, since a module may put what spells no isolation on the main actor while a mock
-			// of it is spelled `nonisolated`. Swift 6.2 refuses a lazy property there ("'nonisolated' is not supported on
-			// lazy properties"), so the class keeps what it made itself.
-			lines += [
-				"nonisolated final class \(made)<Configuration> {",
-				"\(indent)init(_ make: @escaping () -> Configuration) {",
-				"\(indent)\(indent)self.make = make",
-				"\(indent)}",
-				"\(indent)var \(configuration): Configuration {",
-				"\(indent)\(indent)if let kept { return kept }",
-				"\(indent)\(indent)let made = make()",
-				"\(indent)\(indent)kept = made",
-				"\(indent)\(indent)return made",
-				"\(indent)}",
-				"\(indent)private var kept: Configuration?",
-				"\(indent)let make: () -> Configuration",
-				"}",
+			lines += madeDeclaration + [
 				"nonisolated struct \(configured)<Configuration> {",
 				"\(indent)let made: \(made)<Configuration>",
 				"}",
@@ -318,6 +302,30 @@ extension MockEnteredSlot {
 		lines.append("}")
 		lines.append("let \(form.noneEnteredName) = \(entered)(\(configuration): ())")
 		return lines
+	}
+
+	/// The class the plain form of a place holds its configuration in, which makes it the first time it is read.
+	static var madeDeclaration: [String] {
+		let indent = ScopeGenerator.standardIndent
+		let configuration = ReservedName.mockEnteredConfigurationMemberName
+		// Each declaration is `nonisolated`, since a module may put what spells no isolation on the main actor while a mock
+		// of it is spelled `nonisolated`. Swift 6.2 refuses a lazy property there ("'nonisolated' is not supported on
+		// lazy properties"), so the class keeps what it made itself.
+		return [
+			"nonisolated final class \(ReservedName.mockEnteredMadeTypeName)<Configuration> {",
+			"\(indent)init(_ make: @escaping () -> Configuration) {",
+			"\(indent)\(indent)self.make = make",
+			"\(indent)}",
+			"\(indent)var \(configuration): Configuration {",
+			"\(indent)\(indent)if let kept { return kept }",
+			"\(indent)\(indent)let made = make()",
+			"\(indent)\(indent)kept = made",
+			"\(indent)\(indent)return made",
+			"\(indent)}",
+			"\(indent)private var kept: Configuration?",
+			"\(indent)let make: () -> Configuration",
+			"}",
+		]
 	}
 
 	/// The function a call of a function a path can close on hands its value with in a world whose cycles build one concrete

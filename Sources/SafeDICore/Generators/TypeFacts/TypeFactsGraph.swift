@@ -369,8 +369,6 @@ struct TypeFactsGraph: Sendable {
 		let fillFields: [TypeFactsFillField]
 		let refusedFillDeclarations: [DeclarationID]
 		let fillSitePathLabels: [Int32]
-		let passUpOffsets: [Int32]
-		let passUps: [TypeFactsPassUp]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		var propertyFacts: TypeFactsPropertyFacts
 		var readTable: TypeFactsSharedValues<Read>
@@ -400,7 +398,8 @@ struct TypeFactsGraph: Sendable {
 			// (`TypeFactsRecordFacts`): every record of the world is its root's table's. A graph of no roots, the mock
 			// worlds' shared graph where every world is built whole, holds no
 			// record, and asks an empty table nothing.
-			let interner = graph.nodes.first?.scope.interner ?? .empty
+			// The snapshot of the module's IDs taken last names what every root's records hold.
+			let interner = graph.rootNodes.map { graph.nodes[$0].scope.interner }.max { $0.internedCount < $1.internedCount } ?? .empty
 			// The world numbers its labels in the tables of its store of record facts, which every world of the store numbers
 			// them in, and gives them back once built.
 			var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
@@ -408,8 +407,9 @@ struct TypeFactsGraph: Sendable {
 			// Each node's frontier rows, from the walk's one call of the frontier closure per node.
 			let frontiers = walk.frontiers
 			// A mock root's world, whose root is its first node: the mock root's pins, made once for the root's level and the
-			// outcomes' pinned sources.
-			let mockRootPinsOfEveryLabel = forMockGeneration && seeds == nil
+			// outcomes' pinned sources. The joined world of several public mocks (`TypeFactsForms`), whose outcomes no plan
+			// reads, makes none.
+			let mockRootPinsOfEveryLabel = forMockGeneration && seeds == nil && graph.rootNodes.count == 1
 				? TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill, requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] })
 				: nil
 
@@ -446,7 +446,7 @@ struct TypeFactsGraph: Sendable {
 			aliasHiddenColumnCount = receiveColumns.aliasHiddenColumnCount
 
 			let moduleDeclarationIDs = ids.moduleDeclarationIDs(of: nodes)
-			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
+			let buildOrder = TypeFactsGraph.buildOrder(of: graph, edgeIsFill: edgeIsFill, carrierEdges: walk.carrierEdges, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, childProperties: receiveColumns.childProperties, siblingOrderReceives: receiveColumns.siblingOrderReceives, rootLevelSiblingOrderReceives: receiveColumns.rootLevelSiblingOrderReceives, propertyFactsOfNodes: propertyFactsOfNodes, ids: &ids)
 			let holesArePlaces = buildOrder.holesArePlaces
 			let casesBeneath = buildOrder.casesBeneath
 			let rootLoopMembersReadOutsideTheirLoop = buildOrder.rootLoopMembersReadOutsideTheirLoop
@@ -577,9 +577,6 @@ struct TypeFactsGraph: Sendable {
 			self.fillFields = fillFields.trimmedToCount()
 			refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
 			self.fillSitePathLabels = fillSitePathLabels
-			let passUpColumns = TypeFactsGraph.passUpColumns(of: nodes)
-			passUpOffsets = passUpColumns.passUpOffsets
-			passUps = passUpColumns.passUps
 			self.fillHandedMemos = fillHandedMemos
 			owedFactsByNode = TypeFactsGraph.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
 			moduleNames = ids.modules.values
@@ -904,35 +901,19 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
-	/// (`closingCallSendableMarks(of:rootVariants:graph:edgeOpens:cycleIDs:oneFunctionGroups:startsAgainBeneathFills:)`).
+	/// (`closingCallSendableMarks(of:rootVariants:)`).
 	private(set) var variantIsMadeSendableByClosingCall: [Bool] {
 		get { storage.fields.variantIsMadeSendableByClosingCall }
 		set { changeFields { $0.variantIsMadeSendableByClosingCall = newValue } }
 	}
 
 	/// Whether the fold of closing calls dropped a closing of a variant met again
-	/// (`closingCallSendableMarks(of:rootVariants:graph:edgeOpens:cycleIDs:oneFunctionGroups:startsAgainBeneathFills:)`): a path on which the variant's subtree
+	/// (`closingCallSendableMarks(of:rootVariants:)`): a path on which the variant's subtree
 	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
 	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`); a library's signature reads its marks.
 	private(set) var dropsClosingOfVariantMetAgain: Bool {
 		get { storage.fields.dropsClosingOfVariantMetAgain }
 		set { changeFields { $0.dropsClosingOfVariantMetAgain = newValue } }
-	}
-
-	/// The graph with the marks of its closing calls folded as if the tree started again beneath each fill, as a library's
-	/// own does, so that a `@Sendable` function inside a fill makes no function above the fill `@Sendable`.
-	func markingClosingCallsBeneathFillsAlone() -> TypeFactsGraph {
-		var marked = self
-		(marked.variantIsMadeSendableByClosingCall, marked.dropsClosingOfVariantMetAgain) = Self.closingCallSendableMarks(
-			of: variants,
-			rootVariants: [0],
-			graph: graph,
-			edgeOpens: edgeFacts.map(\.opens),
-			cycleIDs: cycleIDs,
-			oneFunctionGroups: oneFunctionGroups,
-			startsAgainBeneathFills: true,
-		)
-		return marked
 	}
 
 	/// By declaration, whether every variant of it is built inside a `@Sendable` function: one of the `Sendable` family,
@@ -1280,7 +1261,7 @@ struct TypeFactsGraph: Sendable {
 		func finishingJoinedFacts() -> TypeFactsGraph {
 			var finished = copy
 			finished.variants = TypeFactsVariants(finishing: worklist, graph: copy.graph)
-			let joined = TypeFactsGraph.joinedFacts(of: finished.variants, seeds: seeds, forMockGeneration: copy.forMockGeneration, graph: copy.graph, edgeFacts: copy.edgeFacts, madeAgain: copy.madeAgain, cycleIDs: copy.cycleIDs, twins: copy.twins, readRow: copy.readRow(ofNode:))
+			let joined = TypeFactsGraph.joinedFacts(of: finished.variants, seeds: seeds, graph: copy.graph, edgeFacts: copy.edgeFacts, madeAgain: copy.madeAgain, cycleIDs: copy.cycleIDs, twins: copy.twins, readRow: copy.readRow(ofNode:))
 			finished.oneFunctionGroups = joined.oneFunctionGroups
 			finished.variantBuildsInSendableFunction = joined.variantBuildsInSendableFunction
 			finished.variantIsMadeSendableByClosingCall = joined.variantIsMadeSendableByClosingCall
@@ -1479,7 +1460,7 @@ struct TypeFactsGraph: Sendable {
 			inlinePlaceBuilderAnswersByBinder: inlinePlaceBuilderAnswersByBinder,
 			forMockGeneration: forMockGeneration,
 		)
-		let joined = Self.joinedFacts(of: variants, seeds: seeds, forMockGeneration: forMockGeneration, graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
+		let joined = Self.joinedFacts(of: variants, seeds: seeds, graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
 		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, answersCalls: mockRootPins != nil || (!forMockGeneration && seeds == nil), rootTakesMockValues: forMockGeneration, sourcePin: mockRootPins.flatMap { pins in
 			Self.sourcePin(by: pins, variants: variants, graph: graph, edgeIsFill: edgeFacts.map(\.isFill), readTable: readTable, labels: inputs.ids.labelValues, properties: inputs.ids.propertyValues, onlyIfAvailableReceivesByLabel: inputs.onlyIfAvailableReceivesByLabel, readRows: readRows)
 		})
@@ -1512,7 +1493,7 @@ struct TypeFactsGraph: Sendable {
 	/// The facts joined over every call into a variant, which only the final set of seeds decides: the twin groups and,
 	/// over them, the `@Sendable` marks, each seed's variant marked where its caller builds it in a `@Sendable` function,
 	/// the marks of the closing calls, and the set each node makes again.
-	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed]?, forMockGeneration: Bool, graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: some Sequence<TypeFactsEdge>, madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
+	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed]?, graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: some Sequence<TypeFactsEdge>, madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
 		let edgeOpens = edgeFacts.map(\.opens)
 		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readRow: readRow)
 		var initiallyMarked = [Int]()
@@ -1520,7 +1501,12 @@ struct TypeFactsGraph: Sendable {
 			initiallyMarked.append(Int(variant))
 		}
 		let variantBuildsInSendableFunction = sendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, rootVariants: seeds == nil ? variants.seedVariants.map(Int.init) : [0], graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, startsAgainBeneathFills: !forMockGeneration)
+		// Where the roots share what they build, which calls close a cycle differs from one root's tree to another's, so each
+		// tree asks for its own (`TypeFactsTree.madeSendableByClosingCall`), and no mark holds for all of them. A world whose
+		// every edge opens no `@Sendable` function marks nothing, and neither does one whose seeds call no variant yet.
+		let mayMark = variants.count > 0 && !graph.rootsShareNodes && edgeOpens.contains { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }
+		let closingCalls = !mayMark ? nil : ClosingCalls(of: variants, in: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups)
+		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCalls.map { closingCallSendableMarks(of: $0, rootVariants: seeds == nil ? variants.seedVariants.map(Int.init) : [0]) } ?? ([Bool](repeating: false, count: variants.count), false)
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
@@ -2890,15 +2876,6 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.fillSitePathLabels
 	}
 
-	/// Every call's passed-up holes, each node's in a run starting at its offset; the last offset is the count.
-	var passUpOffsets: [Int32] {
-		storage.fields.passUpOffsets
-	}
-
-	var passUps: [TypeFactsPassUp] {
-		storage.fields.passUps
-	}
-
 	/// The memos the fills take of labels some route hands them a memo of (`TypeFactsFill.handedMemoStart`), each fill's
 	/// run by label.
 	var fillHandedMemos: [TypeFactsHandedMemo] {
@@ -3106,11 +3083,6 @@ struct TypeFactsGraph: Sendable {
 	/// The node's bindings, in the order its scope binds them.
 	func worldBindings(of index: Int) -> ArraySlice<TypeFactsWorldBinding> {
 		bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])]
-	}
-
-	/// The holes the call at the node passes up, in the order of the called signature's holes: empty for any other node.
-	func passUps(of index: Int) -> ArraySlice<TypeFactsPassUp> {
-		passUps[Int(passUpOffsets[index])..<Int(passUpOffsets[index + 1])]
 	}
 
 	/// The node's parents, in the order the walk meets their edges to it.
@@ -3493,7 +3465,8 @@ struct TypeFactsGraph: Sendable {
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. A fact of the parent's type in one tree, so every declaration of it there starts its children in one order. The
-	/// graph's trees share no node, and what one says of a type says nothing of another's.
+	/// graph's trees share no node, and what one says of a type says nothing of another's; where the graph holds the trees
+	/// of several roots as one, a declaration of the type that leads to no hole is another root's, and takes nothing of it.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> Set<Int> {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
@@ -3573,6 +3546,7 @@ struct TypeFactsGraph: Sendable {
 				_ = holdsPlace.insert(TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])]))
 			}
 		}
+		let holdsSeveralRootsInOneTree = graph.rootNodes.count > 1 && graph.rootNodes.allSatisfy { nodes[$0].key.tree == nodes[0].key.tree }
 		var carrierEdges = Set<Int>()
 		for source in nodes.indices {
 			for edge in graph.edgeIndices(from: source) where holdsPlace[TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])])] != nil {
@@ -3738,6 +3712,111 @@ struct TypeFactsGraph: Sendable {
 		return marks
 	}
 
+	/// The calls of a set of variants that call no other, as `closingCallSendableMarks(of:rootVariants:)` walks them: every
+	/// variant of a world, or those of one root's tree in a world whose roots share what they build, each numbered by its
+	/// position among them.
+	struct ClosingCalls {
+		/// Every variant's calls.
+		init(of variants: TypeFactsVariants, in graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) {
+			self.init(
+				nodes: (0..<variants.count).map(variants.node(of:)),
+				graph: graph,
+				callees: { variants.callees(of: $0) },
+				opens: { edgeOpens[$0] },
+				identityOfNode: { cycleIDs[Int($0)] },
+				identityCount: Int(cycleIDs.max() ?? -1) + 1,
+				treeOfNode: { graph.nodes[Int($0)].key.tree },
+				oneFunctionGroups: oneFunctionGroups,
+			)
+		}
+
+		/// The calls of the variants `tree` holds of `world`, whose roots share what they build.
+		/// - Parameter oneFunctionGroupByVariant: For each variant of the world one function serves with others, the position
+		///   of its group (`TypeFactsGraph.oneFunctionGroups`).
+		init(of tree: TypeFactsTree, in world: TypeFactsGraph, oneFunctionGroupByVariant: [VariantID: Int]) {
+			let nodes = tree.variants.map { world.variants.node(of: Int($0)) }
+			// The identities the tree's variants have, numbered in the world's order, which the walk hands closings up in.
+			var identities = TypeFactsInterner<CycleID>()
+			for identity in Set(nodes.map(world.cycle(of:))).sorted() {
+				_ = identities.id(of: identity)
+			}
+			var groups = TypeFactsInterner<Int>()
+			var members = [[Int]]()
+			for (position, variant) in tree.variants.enumerated() {
+				guard let group = oneFunctionGroupByVariant[variant] else { continue }
+				let (index, isNew) = groups.insertingID(of: group)
+				if isNew {
+					members.append([])
+				}
+				members[Int(index)].append(position)
+			}
+			self.init(
+				nodes: nodes,
+				graph: world.graph,
+				callees: { position in world.variants.callees(of: Int(tree.variants[position])).map { Int32(tree.variants.position(of: Int($0))) }[...] },
+				opens: { world.edgeFacts[$0].opens },
+				identityOfNode: { identities.existingID(of: world.cycle(of: $0)) ?? 0 },
+				identityCount: identities.values.count,
+				treeOfNode: { _ in 0 },
+				oneFunctionGroups: members,
+			)
+		}
+
+		private init(
+			nodes: [DeclarationID],
+			graph: OrderedGraph<TypeFactsDeclaration>,
+			callees calleesOfVariant: (Int) -> ArraySlice<VariantID>,
+			opens: (_ edge: Int) -> TypeFactsFunctionOpened,
+			identityOfNode: (DeclarationID) -> CycleID,
+			identityCount: Int,
+			treeOfNode: (DeclarationID) -> Int32,
+			oneFunctionGroups: [[Int]],
+		) {
+			var callOffsets: [Int32] = [0]
+			callOffsets.reserveCapacity(nodes.count + 1)
+			var callees = [Int32]()
+			var opensSendableFunction = [Bool]()
+			for (variant, node) in nodes.enumerated() {
+				let edgeOffset = graph.edgeOffset(of: Int(node))
+				for (index, callee) in calleesOfVariant(variant).enumerated() {
+					callees.append(callee)
+					opensSendableFunction.append(familyOfCall(opening: opens(edgeOffset + index), callerFamily: .plain) == .sendable)
+				}
+				callOffsets.append(Int32(callees.count))
+			}
+			self.callOffsets = callOffsets
+			self.callees = callees
+			self.opensSendableFunction = opensSendableFunction
+			identityByVariant = nodes.map(identityOfNode)
+			isFill = nodes.map { graph.nodes[Int($0)].key.isFill }
+			self.identityCount = identityCount
+			treeByVariant = nodes.map(treeOfNode)
+			self.oneFunctionGroups = oneFunctionGroups
+		}
+
+		var variantCount: Int {
+			identityByVariant.count
+		}
+
+		/// The variant each edge of `variant`'s node calls, at the calls' positions in `opensSendableFunction`.
+		func callees(of variant: Int) -> ArraySlice<Int32> {
+			callees[Int(callOffsets[variant])..<Int(callOffsets[variant + 1])]
+		}
+
+		/// By call, whether it opens a `@Sendable` function of its own.
+		let opensSendableFunction: [Bool]
+		let identityByVariant: [CycleID]
+		let identityCount: Int
+		/// By variant, the tree of the world it is in, whose trees share no declaration.
+		let treeByVariant: [Int32]
+		/// By variant, whether its node is a fill.
+		let isFill: [Bool]
+		/// The variants one function serves, each group's together.
+		let oneFunctionGroups: [[Int]]
+		private let callOffsets: [Int32]
+		private let callees: [Int32]
+	}
+
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`. That happens when the call is
 	/// made inside a `@Sendable` function the variant's own function does not enclose, which then captures it, or when the
 	/// call hands it to a `Sendable` wrapper of its own (`ScopeGenerator`'s `cycleClosedOnDeclarationsReferencedFromSendableFunction`).
@@ -3745,7 +3824,7 @@ struct TypeFactsGraph: Sendable {
 	/// `sendableMarks(of:graph:edgeOpens:oneFunctionGroups:)` folds over every call, this folds over closing calls alone.
 	///
 	/// A walk from the root, depth first in edge order, as the tree is built, finds the closing calls as the tree does: a
-	/// call of a node whose cycle identity (`cycleIDs`) a variant on the walk's stack has closes on the innermost such
+	/// call of a node whose cycle identity (`ClosingCalls.identityByVariant`) a variant on the walk's stack has closes on the innermost such
 	/// variant, its own node or its twin, whatever the call's own variant, which the facts may key apart. The call marks
 	/// that variant where a function between the two, or the call's own wrapper, is `@Sendable`. A variant met again on
 	/// another path is not walked again: its subtree's closings that leave it, each cycle identity once with whether a
@@ -3761,33 +3840,29 @@ struct TypeFactsGraph: Sendable {
 	/// found in the walk's preorder interval of the shared variant, so a meeting again costs the stack's depth times a
 	/// binary search, a known cost beyond linear in a deep tangle, which the growth row counts.
 	///
-	/// Where the tree starts again beneath a fill (`startsAgainBeneathFills`), a call beneath one closes only on a
-	/// declaration beneath that fill or on a fill: a library filled here, or another module's public mock, is called again
-	/// beneath its own fill, not handed the function above it (`SeamSiteWalk`). A second call of a library whose tree is
-	/// being walked hands on that tree's fills and closes nothing.
+	/// A call beneath a fill (`ClosingCalls.isFill`) closes only on a declaration beneath that fill or on a fill: a library
+	/// or a public mock filled here is called again beneath its own fill, not handed the function above it (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
 	///
-	/// Every variant of a group one function serves (`oneFunctionGroups`) shares the mark, and the walk runs again while
+	/// Every variant of a group one function serves (`ClosingCalls.oneFunctionGroups`) shares the mark, and the walk runs again while
 	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it.
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
 	/// and each body hands up its closings that leave it, at most one per cycle identity on the stack above it, as the
 	/// tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of variants: TypeFactsVariants, rootVariants: [Int], graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]], startsAgainBeneathFills: Bool) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
-		var marks = [Bool](repeating: false, count: variants.count)
-		guard variants.count >= 1 else { return (marks, false) }
+	static func closingCallSendableMarks(of calls: ClosingCalls, rootVariants: [Int]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
-		// one does, so a world whose every edge opens none marks nothing, with none of the walks below.
-		guard edgeOpens.contains(where: { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }) else { return (marks, false) }
+		// one does, so no caller asks where none does.
+		var marks = [Bool](repeating: false, count: calls.variantCount)
 		// The trees of one world share no declaration (`TypeFactsDeclaration.Key.tree`), so what the walks of one tree tell the
 		// next step or the next round is kept for that tree alone: a library type's marks never follow the library types it is
 		// settled with.
-		let treeByRoot = rootVariants.map { Int(graph.nodes[Int(variants.node(of: $0))].key.tree) }
+		let treeByRoot = rootVariants.map { Int(calls.treeByVariant[$0]) }
 		let treeCount = (treeByRoot.max() ?? -1) + 1
 		var dropsClosingOfVariantMetAgain = [Bool](repeating: false, count: treeCount)
 		/// The variants of each loop, and by variant the loop it is in, found where a loop is first walked again.
 		var loops: (variants: [[Int]], loopByVariant: [Int])?
 		// Without a `@Sendable` function no closing marks anything, in the tree or here, so a dropped closing changes nothing.
 		var someCallOpensSendableFunction = [Bool](repeating: false, count: treeCount)
-		let identityCount = Int(cycleIDs.max() ?? -1) + 1
+		let identityCount = calls.identityCount
 		/// A closing in a body's subtree that leaves the body: the depth of the variant it closes on, and the depth of the
 		/// deepest `@Sendable` function at or above the closing call, its own wrapper counted.
 		struct Closing {
@@ -3817,9 +3892,9 @@ struct TypeFactsGraph: Sendable {
 		while isWalkedNext.contains(true) {
 			let isWalked = isWalkedNext
 			isWalkedNext = [Bool](repeating: false, count: treeCount)
-			var state = [UInt8](repeating: 0, count: variants.count)
+			var state = [UInt8](repeating: 0, count: calls.variantCount)
 			// By variant, its finished walks: one, or two where its loop is walked again.
-			var finishedWalksByVariant = [[FinishedWalk]](repeating: [], count: variants.count)
+			var finishedWalksByVariant = [[FinishedWalk]](repeating: [], count: calls.variantCount)
 			// The innermost variant on the stack of each cycle identity, by depth, and for each depth the one it hides.
 			var innermostDepthByIdentity = [Int](repeating: -1, count: identityCount)
 			// The same of the fills on the stack alone.
@@ -3855,13 +3930,13 @@ struct TypeFactsGraph: Sendable {
 			/// The loops walked a second time, on a path that builds a node one of their variants closed on before.
 			var loopsWalkedAgain = Set<Int>()
 			func identity(of variant: Int) -> Int {
-				Int(cycleIDs[Int(variants.node(of: variant))])
+				Int(calls.identityByVariant[variant])
 			}
 			func tree(of variant: Int) -> Int {
-				Int(graph.nodes[Int(variants.node(of: variant))].key.tree)
+				Int(calls.treeByVariant[variant])
 			}
 			func isFill(_ variant: Int) -> Bool {
-				startsAgainBeneathFills && graph.nodes[Int(variants.node(of: variant))].key.isFill
+				calls.isFill[variant]
 			}
 			/// The depth of the variant a call of `identity` closes on, whose deepest fill is at `fillDepth`, -1 for none.
 			func depthClosedOn(by identity: Int, beneathFillAt fillDepth: Int) -> Int {
@@ -3925,7 +4000,7 @@ struct TypeFactsGraph: Sendable {
 			/// wasn't walked again yet.
 			func loopToWalkAgain(at variant: Int) -> (index: Int, variants: [Int])? {
 				guard buildsNodeClosedOnBefore(at: variant) else { return nil }
-				let foundLoops = loops ?? variantsByLoop(of: variants)
+				let foundLoops = loops ?? variantsByLoop(of: calls)
 				loops = foundLoops
 				let index = foundLoops.loopByVariant[variant]
 				guard !loopsWalkedAgain.contains(index) else { return nil }
@@ -3934,11 +4009,11 @@ struct TypeFactsGraph: Sendable {
 			for (rootVariant, tree) in zip(rootVariants, treeByRoot) where isWalked[tree] {
 				push(rootVariant, opensSendableFunction: false)
 				while let frame = frames.last {
-					let callees = variants.callees(of: frame.variant)
+					let callees = calls.callees(of: frame.variant)
 					if frame.nextEdge < callees.count {
 						frames[frames.count - 1].nextEdge += 1
 						let callee = Int(callees[callees.startIndex + frame.nextEdge])
-						let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
+						let opens = calls.opensSendableFunction[callees.startIndex + frame.nextEdge]
 						someCallOpensSendableFunction[tree] = someCallOpensSendableFunction[tree] || opens
 						let calleeDepth = frames.count
 						let fillDepth = isFill(callee) ? calleeDepth : frame.fillDepth
@@ -4028,7 +4103,7 @@ struct TypeFactsGraph: Sendable {
 					))
 				}
 			}
-			for members in oneFunctionGroups where members.contains(where: { marks[$0] }) {
+			for members in calls.oneFunctionGroups where members.contains(where: { marks[$0] }) {
 				for member in members where !marks[member] {
 					marks[member] = true
 					isWalkedNext[tree(of: member)] = true
@@ -4039,8 +4114,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The variants of each loop of calls, a variant on none alone, and by variant the index of its own.
-	private static func variantsByLoop(of variants: TypeFactsVariants) -> (variants: [[Int]], loopByVariant: [Int]) {
-		let loopByVariant = ScopeGenerator.stronglyConnectedComponents(of: (0..<variants.count).map { Set(variants.callees(of: $0).map(Int.init)) })
+	private static func variantsByLoop(of calls: ClosingCalls) -> (variants: [[Int]], loopByVariant: [Int]) {
+		let loopByVariant = ScopeGenerator.stronglyConnectedComponents(of: (0..<calls.variantCount).map { Set(calls.callees(of: $0).map(Int.init)) })
 		var variantsByLoop = [[Int]](repeating: [], count: (loopByVariant.max() ?? -1) + 1)
 		for (variant, loop) in loopByVariant.enumerated() {
 			variantsByLoop[loop].append(variant)
@@ -4582,7 +4657,14 @@ struct TypeFactsWalk {
 		return false
 	}
 
-	private init(building roots: [TypeFactsDeclaration], callsDeclareEnclosingLevelsAgain: Bool, frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	/// The walk of every root of `forms` as one graph, which holds each form once: a tree of one root is the declarations
+	/// that root's own walk finds (`TypeFactsForms.declarations(ofRoot:)`), some of which other roots' trees hold too.
+	init(joining forms: TypeFactsForms, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		self.init(building: forms.roots, callsDeclareEnclosingLevelsAgain: true, edgesOf: forms.edges(of:), frontierRows: { _ in nil }, recordFacts: &recordFacts)
+		carrierEdges = forms.carrierEdges(in: graph)
+	}
+
+	private init(building roots: [TypeFactsDeclaration], callsDeclareEnclosingLevelsAgain: Bool, edgesOf: (TypeFactsDeclaration) -> [TypeFactsDeclaration.Edge] = \.edges, frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
 		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
 		// its scope's properties to generate, or among its fills, is appended in edge order.
@@ -4606,7 +4688,7 @@ struct TypeFactsWalk {
 			let frontier = frontierRows(declaration)
 			frontiers.append(frontier)
 			guard frontier == nil else { return [] }
-			let edges = declaration.edges
+			let edges = edgesOf(declaration)
 			var fillEdges = [(edge: Int32, hole: SeamSignature.Hole)]()
 			for edge in edges {
 				if let filledHole = edge.filledHole {
@@ -4735,6 +4817,9 @@ struct TypeFactsWalk {
 	/// Each node's rows where it is a frontier of a mock world's top graph (a leaf whose subtree is the mock worlds' shared
 	/// graph's), else `nil`, in node order: the frontier closure is called once per node, here.
 	let frontiers: [TypeFactsGraph.FrontierRows?]
+	/// The edges whose children start after their siblings that hold no place, where the walk was told them: an answer for
+	/// one root's tree, which a graph whose roots share declarations cannot find. `nil` where the graph finds them.
+	private(set) var carrierEdges: Set<Int>?
 }
 
 /// The arguments of each node's construction that are fields of its mock configuration, in a mock root's world

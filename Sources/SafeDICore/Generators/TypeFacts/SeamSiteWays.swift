@@ -273,8 +273,11 @@ struct SeamSiteWays {
 		firstVisitByScope = builder.firstVisitByScope
 		keysVisited = Set(builder.visits.map(\.key))
 		keysByScope = builder.numberByScope.mapValues { builder.visitsByScope[$0].map { builder.visits[$0].key } }
+		reentryMemo = builder.reentryMemo
 	}
 
+	/// What the search for the ways read of the calls that close cycles, which the reader of the places goes on from.
+	let reentryMemo: SeamCycleReentryMemo
 	private let visits: [Visit]
 	private let visitCountByScope: [Int]
 	/// By visit, the visit of each child the walk enters from it, by the child's index.
@@ -308,7 +311,11 @@ struct SeamSiteWays {
 		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
-		private var reentryMemo = SeamCycleReentryMemo()
+		private(set) var reentryMemo = SeamCycleReentryMemo()
+		/// By level, what it binds: each label, its declaration's number and whether it is a cycle parameter or a fill's field
+		/// that hides a declaration.
+		private var boundByLevel = [Int: [(label: String, declaration: Int, isCycleParameter: Bool, hides: Bool)]]()
+
 		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
 			self.graph = graph
 			self.places = places

@@ -99,7 +99,7 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// This root, a public mock's, with `builders` in its inputs: the builders its facts shape for its own hole sites
-	/// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), which its
+	/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`), which its
 	/// signature is lowered again with, so that `mock()` takes them and its records bind each site from its builder, as the
 	/// tree's build carries the builders it shapes (`buildMockRootTree`).
 	func takingBuilders(_ builders: DependencyTreeGenerator.ShapedBuilders, of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
@@ -193,7 +193,7 @@ struct UnbuiltMockRoot: Sendable {
 		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
 		/// A public mock whose facts do not read the builders of its own hole sites
-		/// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), which its
+		/// (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`), which its
 		/// tree's build shapes.
 		case publicMockHoles
 	}

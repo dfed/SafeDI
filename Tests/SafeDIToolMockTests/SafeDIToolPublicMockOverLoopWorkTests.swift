@@ -66,32 +66,34 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_shapesBuildersOnce_whenNoParameterHasBuildersLabel() async throws {
 		// Four names the builders are claimed apart from are taken each time the builders are shaped: shaped again with
-		// nothing to name them apart from, the count was 25.
+		// nothing to name them apart from, the count was 13. Each level the builders pass is named once, however many ways lead
+		// to it.
 		let work = try await work(of: .namingSeamBuilders, memberCounts: [4], receivesMark: false)
-		#expect(work == [4: 21])
+		#expect(work == [4: 9])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsLabelsReceivedInLoopsInLineWithTypesAndMockRoots_whenLoopsGrow() async throws {
-		// Each declaration on a mock root's loop is read once, with the labels its subtree receives, whatever the routes.
+		// Each declaration on a loop is read once for all of the module’s public mocks, with the labels its subtree receives,
+		// whatever the routes.
 		var workByRootCount = [Int: [Int: Int]]()
 		for rootCount in [1, 2, 4] {
 			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6, 8], receivesMark: true, ringCount: rootCount)
 		}
-		#expect(workByRootCount == [1: [4: 8, 6: 11, 8: 14], 2: [4: 16, 6: 22, 8: 28], 4: [4: 32, 6: 44, 8: 56]])
+		#expect(workByRootCount == [1: [4: 8, 6: 11, 8: 14], 2: [4: 13, 6: 19, 8: 25], 4: [4: 23, 6: 35, 8: 47]])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_findsLabelsReceivedInSharedLoopOncePerMockRoot_whenMockRootsAboveLoopGrow() async throws {
-		// The loop's parameters are solved once for each mock root whose types hold it, and the loop's labels are read with
-		// them: never once per route, and not twice per root. One hole per case of a public mock removes the solve.
+	mutating func mock_findsLabelsReceivedInSharedLoopOnce_whenMockRootsAboveLoopGrow() async throws {
+		// The mocks read one world, so the loop’s parameters are solved once however many mocks stand above it, and the loop’s
+		// labels are read with them.
 		var workByRootCount = [Int: [Int: Int]]()
 		for rootCount in [1, 2, 4] {
 			workByRootCount[rootCount] = try await work(of: .findingLabelsReceivedInCycles, memberCounts: [4, 6], receivesMark: true, mockedRoots: .aboveEveryRing(count: rootCount))
 		}
-		#expect(workByRootCount == [1: [4: 8, 6: 11], 2: [4: 16, 6: 22], 4: [4: 32, 6: 44]])
+		#expect(workByRootCount == [1: [4: 8, 6: 11], 2: [4: 8, 6: 11], 4: [4: 8, 6: 11]])
 	}
 
 	@Test
@@ -111,7 +113,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsStepsToReenteringCallsOncePerBuild_whenLoopGrows() async throws {
 		// The edges of each build of a member, told apart by the members above it, are read once, however many walks pass the
-		// build: read again at each visit, they counted once per walk that passes it.
+		// build: read again at each visit, they counted once per walk that passes it. The
+		// search for the ways that bring a place other declarations and the reader of the places share one table.
 		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6], receivesMark: true)
 		#expect(work == [4: 61, 6: 181])
 	}
@@ -232,7 +235,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 84)
+		// Counted once: the readers of the places share one table. With a table each, the count was 90.
+		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 48)
 	}
 
 	@Test(.mocksFromNodeRecords)

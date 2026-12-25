@@ -297,6 +297,11 @@ public struct GenerationWork: Sendable {
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
 		/// each way.
 		case comparingFormsOfSeamWays
+		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
+		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
+		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
+		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
+		case findingPlaceWays
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
@@ -423,6 +428,16 @@ public struct GenerationWork: Sendable {
 		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
 		/// call that omits a parameter reads.
 		case judgingPublicMockTierOmissionsFromPlaces
+		/// Finding which declarations the module's public mocks with places of their own build alike (`TypeFactsForms`): each
+		/// declaration and edge of each mock's own walk once, and one element per edge and 64 declarations of one identity
+		/// where a fill and a child share theirs. The joined graph then holds each form once.
+		case numberingFormsOfPublicMocks
+		/// Listing the declarations and calls each public mock with places of its own reaches of the module's joined world
+		/// (`TypeFactsGraph.trees(ofRootsOf:)`): each of them once per mock that writes it, never the world's others.
+		case listingTreesOfPublicMocks
+		/// Holding the bodies the module's public mocks with places of their own share (`PublicMockPlacesWorld`): each variant of
+		/// their joined world once, however many mocks write it.
+		case holdingBodiesPublicMocksShare
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
@@ -440,13 +455,18 @@ public struct GenerationWork: Sendable {
 		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the walk visits, with the properties
 		/// provided above it and the fill's scopes above it that it hands its children, and each read a judgement takes.
 		case readingFillTrees
+		/// Reading the places a library's file says its builders reach (`LevelsRecord.placesHandedToCallers()`): each member of
+		/// a level that leads on, with the labels handed there, each time what reaches the level changes, and each place, with
+		/// the labels handed there and the properties on the way to it.
+		case readingLevelsRecords
 		/// Merging the findings of fills that differ only in the places they name
 		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
 		/// such findings.
 		case mergingFillFindings
-		/// Finding what the calls inside a seam call's fills hide from each fill
-		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
-		/// the declarations on its path it hands its children.
+		/// Finding what the calls inside a public mock call's fills hide from each fill, where the fills close a cycle
+		/// (`TypeFactsGraph.hidingsWhereEachCallMakesItsFills(ofFillsOf:enclosingKeys:)`): each declaration beneath the call's
+		/// own fills, by the edges that lead to it, and each declaration a call among them leaves uncarried. Once per call and
+		/// set of fills around it.
 		case findingDeclarationsHiddenByReenteringCalls
 		/// Resolving what the module that declares a public mock sees (`SeamResolution.ForeignPublicMock.visibleDeclarations`),
 		/// which reads every declaration of that module and of each module it depends on directly: each resolution counts
@@ -607,11 +627,13 @@ public struct GenerationWork: Sendable {
 		case readingPlacesOfEveryHoleType
 		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
 		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the
-		/// parameters and wrappers of each type's functions, and for the places and calls (`placesAndCalls(in:)`). Scopes that
-		/// build one type alike share its children, and each walk visits such a scope once, the last one again only on the way
-		/// to a place that holds a hole. So where each layer of a library builds both types of the next, they grow with the
-		/// layers; visiting a scope along every way to it, they doubled with each layer. The walk for places and calls counts
-		/// each child it asks whether to enter, entered or not.
+		/// parameters and wrappers of each type's functions, for what each build binds again of what it receives
+		/// (`receivesBoundAgainOfAnyBuild`), and for the places and calls (`placesAndCalls(in:)`). Scopes that build one type
+		/// alike share its children, and each walk visits such a scope once, the one for what builds bind again once for each
+		/// set of declarations above it, and the last one again only on the way to a place that holds a hole. So where each
+		/// layer of a library or of a public mock builds both types of the next, they grow with the layers; visiting a scope
+		/// along every way to it, they doubled with each layer. The walk for places and calls counts each child it asks whether
+		/// to enter, entered or not.
 		case walkingTreeForBuilders
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
@@ -892,8 +914,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
 		case makingRecordFactsMissingFromModule
 		/// Making the record-facts store of a run that no module store serves: one per run of another module's generator whose
-		/// public mock plans a module computes (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`), and one per view of
-		/// a `query needs` run (`DependencyTreeGenerator.requirements(of:)`), however many plans or types the run asks for.
+		/// public mock plans a module computes (`DependencyTreeGenerator.computePublicMockPlans(ofOwnTypes:declaredBy:into:)`), one for the plans of
+		/// a module's own public mocks as its callers compute them (`DependencyTreeGenerator.callersViewPlans(ofOwnTypes:foreignPublicMockPlans:)`),
+		/// and one per view of a `query needs` run (`DependencyTreeGenerator.requirements(of:)`), however many plans or types
+		/// the run asks for.
 		case makingRecordFactsStoreOfARun
 		/// Making the dispatchers a call's record declares, which decide its fills' sendability
 		/// (`TypeFactsFillSendability.callDispatchers(of:)`): once per call record for each store of record facts, so once

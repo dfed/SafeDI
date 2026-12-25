@@ -34,10 +34,9 @@ extension SeamSignature {
 	/// (`Query`), so the record grows with the seam's types and cases, never with its paths.
 	///
 	/// It lives as long as the signature that holds it.
-	public struct Places: Codable, Sendable {
-		public init(levels: [Level], cases: [Case], declarationLists: [[Declaration]] = []) {
+	public struct Places: Sendable {
+		public init(levels: [Level], declarationLists: [[Declaration]]) {
 			self.levels = levels
-			self.cases = cases
 			self.declarationLists = declarationLists
 		}
 
@@ -47,19 +46,16 @@ extension SeamSignature {
 		/// route: each declaration as it is before any next property (`Declaration.child`), so a type with many properties
 		/// that lead to places holds its declarations once, not once per such property.
 		public let declarationLists: [[Declaration]]
-		/// The cases, in the order the seam's places first reach them.
-		public let cases: [Case]
 
 		/// Which level of which type a level is. A build of one type before one property is one key, however many paths reach
 		/// it.
-		public struct LevelKey: Codable, Hashable, Sendable {
-			public init(builtType: TypeDescription?, nextProperty: Property?, isSeamRoot: Bool, isInFill: Bool, filledType: TypeDescription?, filledCase: CalledCase? = nil) {
+		public struct LevelKey: Hashable, Sendable {
+			public init(builtType: TypeDescription?, nextProperty: Property?, isSeamRoot: Bool, isInFill: Bool, filledType: TypeDescription?) {
 				self.builtType = builtType
 				self.nextProperty = nextProperty
 				self.isSeamRoot = isSeamRoot
 				self.isInFill = isInFill
 				self.filledType = filledType
-				self.filledCase = filledCase
 			}
 
 			/// The type the scope builds, or `nil` for a fill of a seam the tree calls.
@@ -73,14 +69,10 @@ extension SeamSignature {
 			public let isInFill: Bool
 			/// For a fill, the type the level before it builds, which the fill fills a place of.
 			public let filledType: TypeDescription?
-			/// For a fill, the case of the called seam that holds the place it fills, so that a question about the routes to
-			/// the place continues into that seam's graph; `nil` where the call's graph was not built, and for every other level.
-			/// Two fills of places of different cases are different levels, however alike their trees.
-			public let filledCase: CalledCase?
 		}
 
 		/// One entry of the stack a place's owner is built with: a property and the concrete type it is built for.
-		public struct StackEntry: Codable, Hashable, Sendable {
+		public struct StackEntry: Hashable, Sendable {
 			public init(property: Property, concreteType: TypeDescription) {
 				self.property = property
 				self.concreteType = concreteType
@@ -92,7 +84,7 @@ extension SeamSignature {
 
 		/// The `@Sendable` function a level's scope opens, which encloses what the level binds and everything beneath it: the
 		/// scope's builder function, or a `@Sendable` fill.
-		public struct SendableFunctionOpened: Codable, Hashable, Sendable {
+		public struct SendableFunctionOpened: Hashable, Sendable {
 			public init(property: Property, function: Hole.UncarriedDeclaration.SendableFunction) {
 				self.property = property
 				self.function = function
@@ -105,7 +97,7 @@ extension SeamSignature {
 
 		/// For a fill's field bound from a parameter of the filled seam: what a diagnostic about the declaration it hides
 		/// names (`Hole.DeclarationHiddenByField`), beside the hidden declaration, which the route above the fill decides.
-		public struct FillFieldHiding: Codable, Hashable, Sendable {
+		public struct FillFieldHiding: Hashable, Sendable {
 			public init(calledSeam: TypeDescription, receivingSeam: TypeDescription) {
 				self.calledSeam = calledSeam
 				self.receivingSeam = receivingSeam
@@ -118,21 +110,18 @@ extension SeamSignature {
 		}
 
 		/// Where a type above the seam can build the tree a declaration instantiates (`Hole.UncarriedDeclaration.isBuildableAboveSeam`).
-		public struct Buildability: Codable, Hashable, Sendable {
-			public init(labelsHeldAboveSeam: [String], placesInTree: [Int]) {
+		public struct Buildability: Hashable, Sendable {
+			public init(labelsHeldAboveSeam: [String]) {
 				self.labelsHeldAboveSeam = labelsHeldAboveSeam
-				self.placesInTree = placesInTree
 			}
 
 			/// The labels the seam's caller would hold (`Hole.UncarriedDeclaration.labelsHeldAboveSeam`), sorted, so that the
 			/// record encodes the same bytes on every run.
 			public let labelsHeldAboveSeam: [String]
-			/// The indices in `cases` of the cases of the places the tree holds or passes up, in the order the tree reaches them.
-			public let placesInTree: [Int]
 		}
 
 		/// A declaration of a level, with everything any place beneath reads of it.
-		public struct Declaration: Codable, Hashable, Sendable {
+		public struct Declaration: Hashable, Sendable {
 			public init(
 				field: Hole.Field,
 				isBoundBeforeNextProperty: Bool,
@@ -256,7 +245,7 @@ extension SeamSignature {
 		}
 
 		/// What a child of a level's scope brings to the facts that depend on the level's next property.
-		public struct ChildFacts: Codable, Hashable, Sendable {
+		public struct ChildFacts: Hashable, Sendable {
 			/// How a scope binds a child before its next property, or why it does not.
 			enum Placement: Int, CaseIterable {
 				case bound
@@ -319,7 +308,7 @@ extension SeamSignature {
 		}
 
 		/// One level variant: what its scope binds, in binding order, and the levels that can enclose it.
-		public struct Level: Codable, Sendable {
+		public struct Level: Sendable {
 			public init(
 				key: LevelKey,
 				declarationList: Int,
@@ -380,104 +369,15 @@ extension SeamSignature {
 			public let closesOn: StackEntry?
 		}
 
-		/// A place another seam's tree holds, which a call in this seam's tree presents: a reference to that seam's case,
-		/// never a copy of its levels.
-		public struct CalledCase: Codable, Hashable, Sendable {
-			public init(seamType: TypeDescription, isPublicMock: Bool, caseIndex: Int) {
-				self.seamType = seamType
-				self.isPublicMock = isPublicMock
-				self.caseIndex = caseIndex
+		/// The access of a builder of places, and what proves it.
+		public struct BuilderAccess: Hashable, Sendable {
+			public init(level: AccessLevel, cause: TypeAccessProof.Cause?) {
+				self.level = level
+				self.cause = cause
 			}
 
-			/// The seam, or the public mock, whose signature holds the place's case.
-			public let seamType: TypeDescription
-			/// Whether that is another module's public mock, whose plan the run holds in `PublicMockPlans`, rather than a seam.
-			public let isPublicMock: Bool
-			/// The index of the case in that signature's `places.cases`.
-			public let caseIndex: Int
-		}
-
-		/// The places of one owner level in one family.
-		public struct Case: Codable, Sendable {
-			public init(
-				ownerLevel: Int,
-				isBuiltInSendableFunction: Bool,
-				siteOpensSendableFunction: Bool,
-				passedUp: CalledCase?,
-				firstCasePresentingSamePlaces: Int? = nil,
-				isPassedOnSendable: Bool = false,
-				calledCopyDeclarations: [Hole.UncarriedDeclaration] = [],
-				reenteringCallDeclarations: [Hole.ReenteringCallDeclaration] = [],
-				reenteringPlaceFields: [Hole.ReenteringPlaceField] = [],
-				namingRoute: [Int] = [],
-				narrowestAccess: Access? = nil,
-			) {
-				self.namingRoute = namingRoute
-				self.narrowestAccess = narrowestAccess
-				self.ownerLevel = ownerLevel
-				self.isBuiltInSendableFunction = isBuiltInSendableFunction
-				self.siteOpensSendableFunction = siteOpensSendableFunction
-				self.passedUp = passedUp
-				self.firstCasePresentingSamePlaces = firstCasePresentingSamePlaces
-				self.isPassedOnSendable = isPassedOnSendable
-				self.calledCopyDeclarations = calledCopyDeclarations
-				self.reenteringCallDeclarations = reenteringCallDeclarations
-				self.reenteringPlaceFields = reenteringPlaceFields
-			}
-
-			/// The index in `levels` of the owner level of every place of the case, whose next property is the hole's; for a
-			/// passed-up place, the level of the call that presents it.
-			public let ownerLevel: Int
-			/// Whether the places are built inside a `@Sendable` function: the family of the builder that builds them. Only the
-			/// routes of that family lead to the case.
-			public let isBuiltInSendableFunction: Bool
-			/// Whether the places are held in a `Sendable` wrapper, built in a `@Sendable` function of their own.
-			public let siteOpensSendableFunction: Bool
-			/// For a place a call presents, the inner seam's case it stands for.
-			public let passedUp: CalledCase?
-			/// For a case of a call that presents places a case before it in `cases` presents too, the first such case: another
-			/// call that presents them, or the same call through another case of the seam it calls. `nil` for that first case, and
-			/// for a case of the seam's own places. The cases that name one first case, and it, are every call of the seam's tree
-			/// that presents the places, so a reader finds them in this graph alone, whichever call each seam's hole is filed
-			/// under: two seams that call each other can each present a place first through the other, and then the references
-			/// of those two cases lead to each other and never to the seam that holds the place.
-			public let firstCasePresentingSamePlaces: Int?
-			/// The levels, root first, of the route of the case's first place in builder-label order: the place a name made from a
-			/// path, or a diagnostic that names one place, names, as each did when a seam held a hole per site. Stored, since the
-			/// order of the places is the generated code's, which the levels' parents do not keep.
-			public let namingRoute: [Int]
-
-			// What the calls on the paths to the places, and the fills those paths run through, add to the places, stored per
-			// case: they come from calls and fills, which the levels do not hold, and each is bounded by the declarations, not by
-			// the paths. Each is the union over the case's places in site order, the first of each equal entry.
-
-			/// Whether a call that presents a place of the case is made inside a `@Sendable` function, or takes the builder
-			/// `@Sendable` (`Hole.isSendable`), on any route.
-			public let isPassedOnSendable: Bool
-			/// The declarations the calls that present the places add to them, and those the copies of the places that the seams
-			/// called inside fills on their paths leave uncarried (`SiteAdditions.presenting`, `calledCopyDeclarations`),
-			/// appended to the places' own uncarried declarations.
-			public let calledCopyDeclarations: [Hole.UncarriedDeclaration]
-			/// `Hole.reenteringCallDeclarations` of the places.
-			public let reenteringCallDeclarations: [Hole.ReenteringCallDeclaration]
-			/// `Hole.reenteringPlaceFields` of the places.
-			public let reenteringPlaceFields: [Hole.ReenteringPlaceField]
-			/// The narrowest access of a builder of the places (`Hole.tierAccess`), with the cause of the first place in site
-			/// order that has it (`Hole.accessCause`): what a builder that reaches the case is no wider than. Every place of
-			/// a case has one owner level, so one owner type and one property, and so one access; the fold keeps the case's
-			/// answer a fact of its places, not of its first. `nil` while no place was added.
-			public let narrowestAccess: Access?
-
-			/// The access of a builder of a case's places, and what proves it.
-			public struct Access: Codable, Hashable, Sendable {
-				public init(level: AccessLevel, cause: TypeAccessProof.Cause?) {
-					self.level = level
-					self.cause = cause
-				}
-
-				public let level: AccessLevel
-				public let cause: TypeAccessProof.Cause?
-			}
+			public let level: AccessLevel
+			public let cause: TypeAccessProof.Cause?
 		}
 
 		/// What the places of a case read of a label whose nearest declaration on a route to the case no field carries

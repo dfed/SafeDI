@@ -92,10 +92,34 @@ enum FillFindingsFromFacts {
 		/// What the fills' trees receive of each seam's parameters, which completes a seam's two forms of a label.
 		let seamTreeReceives: DependencyTreeGenerator.SeamTreeReceives
 
-		/// These with each cycle a fill closes named by the shortest way to its place (`FillFinding.namingShortestWays`), before
-		/// they are merged with other roots'.
-		func namingShortestWays(readFrom placeWays: SeamPlaceWays) -> Self {
-			Self(findings: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.namingShortestWays(in: findings, readFrom: placeWays), seamTreeReceives: seamTreeReceives)
+		/// `recorded`, what each of a module's roots reports, `nil` for a root without findings, with each cycle a fill closes
+		/// named by the shortest way to its place (`FillFinding.namingShortestWay(readFrom:)`), before they are merged with other
+		/// roots'. The findings of all the roots are named in one source order, so which of many are searched never follows
+		/// the roots' names.
+		static func namingShortestWays(in recorded: [Recorded?], readFrom placeWays: SeamPlaceWays) -> [Recorded?] {
+			var closedWays = DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays(placeWays: placeWays)
+			var namedByRoot = recorded.map { _ in [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]() }
+			let findings = recorded.enumerated().flatMap { root, recorded in (recorded?.findings ?? []).map { (root: root, finding: $0) } }
+			for (root, finding) in findings.sorted(by: { $0.finding.precedesInSourceOrder($1.finding) }) {
+				namedByRoot[root].append(finding.namingShortestWay(readFrom: &closedWays))
+			}
+			return zip(recorded, namedByRoot).map { recorded, findings in
+				recorded.map { Recorded(findings: findings, seamTreeReceives: $0.seamTreeReceives) }
+			}
+		}
+
+		/// These findings of one mock root's fills, named alike: a mock root's error stands alone, though `closedWays` holds
+		/// what the module's other mock roots found. As they are where the mocks' calls fill no place (`closedWays` is `nil`).
+		func namingShortestWays(readFrom closedWays: inout DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays?) -> Recorded {
+			guard var ways = closedWays else { return self }
+			// Moved out and back, so that what it holds isn't copied.
+			closedWays = nil
+			defer { closedWays = ways }
+			ways.countSearchesAnew()
+			return Recorded(
+				findings: findings.sorted { $0.precedesInSourceOrder($1) }.map { $0.namingShortestWay(readFrom: &ways) },
+				seamTreeReceives: seamTreeReceives,
+			)
 		}
 	}
 
@@ -129,12 +153,50 @@ enum FillFindingsFromFacts {
 		guard unforwardingErasedInstantiators(in: world, declaredTypeNames: declaredTypeNames).isEmpty else { return .findings(nil) }
 		var routes: Routes?
 		var declaredByFills = DeclaredByFillsMemo()
-		return switch judged(in: world, from: [world.rootDeclaration], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, routes: &routes, declaredByFills: &declaredByFills) {
-		case let .judged(judged):
-			.findings(judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives))
-		case .declined:
-			.declined
+		var declines = false
+		let recorded = recorded(ofEach: [world.rootDeclaration], waysNamedIn: &declaredByFills) { start, declaredByFills in
+			guard case let .judged(judged) = judged(in: world, from: [start], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, routes: &routes, declaredByFills: &declaredByFills) else {
+				declines = true
+				return nil
+			}
+			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 		}
+		return declines ? .declined : .findings(recorded.compactMap(\.self).first)
+	}
+
+	/// What `judge` records of each of `roots`, with the way beneath the fill of the first cycles in source order named
+	/// whole (`DeclaredByFillsMemo.namedWays`). Which those are is known once every root is judged, so a run whose errors
+	/// leave types out judges its roots once more.
+	private static func recorded(ofEach roots: [DeclarationID], waysNamedIn declaredByFills: inout DeclaredByFillsMemo, judge: (DeclarationID, inout DeclaredByFillsMemo) -> Recorded?) -> [Recorded?] {
+		let recorded = roots.map { judge($0, &declaredByFills) }
+		let findings = recorded.flatMap { $0?.findings ?? [] }.filter { WayEnds(shortenedIn: $0) != nil }.sorted { $0.precedesInSourceOrder($1) }
+		for case let ends? in findings.lazy.map(WayEnds.init(shortenedIn:)) where declaredByFills.namedWays.count < SeamPlaceWays.mostSearchedClosedWays {
+			declaredByFills.namedWays.insert(ends)
+		}
+		return declaredByFills.namedWays.isEmpty ? recorded : roots.map { judge($0, &declaredByFills) }
+	}
+
+	/// A type that fills a place, and the declaration in its tree that closes a cycle: what the way beneath the fill that an
+	/// error names leads from and to.
+	private struct WayEnds: Hashable {
+		init(fillType: TypeDescription, closingType: TypeDescription, closingProperty: Property) {
+			self.fillType = fillType
+			self.closingType = closingType
+			self.closingProperty = closingProperty
+		}
+
+		/// The ends of the way `finding` names with types left out, or `nil` where it names a whole way or none.
+		init?(shortenedIn finding: DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding) {
+			guard case let .closesCycleInSeamTree(closingProperty, closingType, _, fillAncestors, _, _, _) = finding.kind,
+			      fillAncestors.contains(where: { $0.unnamedTypesAboveCount > 0 }),
+			      let fill = fillAncestors.first
+			else { return nil }
+			self.init(fillType: fill.builtType, closingType: closingType, closingProperty: closingProperty)
+		}
+
+		let fillType: TypeDescription
+		let closingType: TypeDescription
+		let closingProperty: Property
 	}
 
 	/// The findings of the fills of each of `roots`, the roots of a module written from its facts, judged from the module's
@@ -169,13 +231,17 @@ enum FillFindingsFromFacts {
 		var declaredByFills = DeclaredByFillsMemo()
 		// The roots are judged as one first, which reads what they share once: a fill some root makes is judged there, so where
 		// nothing is found no root has findings. Only a run that reports findings asks which root each is of.
-		func judgement(from starts: [DeclarationID], stoppingAtFirstFinding: Bool) -> Recorded? {
+		func judgement(from starts: [DeclarationID], stoppingAtFirstFinding: Bool, declaredByFills: inout DeclaredByFillsMemo) -> Recorded? {
 			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, stoppingAtFirstFinding: stoppingAtFirstFinding, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
 			GenerationWork.record(judged.work, by: .readingFillTrees)
 			return judged.findings.isEmpty ? nil : Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 		}
-		guard judgement(from: roots.filter { !reachingUnforwardedErasure.contains($0) }, stoppingAtFirstFinding: true) != nil else { return roots.map { _ in nil } }
-		return roots.map { reachingUnforwardedErasure.contains($0) ? nil : judgement(from: [$0], stoppingAtFirstFinding: stoppingAtFirstOfEachRoot) }
+		guard judgement(from: roots.filter { !reachingUnforwardedErasure.contains($0) }, stoppingAtFirstFinding: true, declaredByFills: &declaredByFills) != nil else { return roots.map { _ in nil } }
+		func judgement(of root: DeclarationID, declaredByFills: inout DeclaredByFillsMemo) -> Recorded? {
+			reachingUnforwardedErasure.contains(root) ? nil : judgement(from: [root], stoppingAtFirstFinding: stoppingAtFirstOfEachRoot, declaredByFills: &declaredByFills)
+		}
+		// Where only it matters whether a root has a finding, no error names a way.
+		return stoppingAtFirstOfEachRoot ? roots.map { judgement(of: $0, declaredByFills: &declaredByFills) } : recorded(ofEach: roots, waysNamedIn: &declaredByFills, judge: judgement(of:declaredByFills:))
 	}
 
 	/// The erased instantiators of `world` but its fills that may not forward the properties of the type each builds,
@@ -588,7 +654,7 @@ enum FillFindingsFromFacts {
 	}
 
 	/// The node of each fill `call` passes, by the key of the place it fills, as `FillFacts.of(call:in:levelsOfCallingTree:)`
-	/// finds it, or `nil` where two of its fills have one key.
+	/// finds it, or `nil` where two declarations fill places of one key.
 	private static func fillNodesByKey(of call: DeclarationID, in world: some FillJudgeWorld) -> [String: DeclarationID]? {
 		let holeArguments = world.holeArguments(of: call)
 		let edges = world.edges(from: call)
@@ -598,7 +664,9 @@ enum FillFindingsFromFacts {
 			// Neither subscript can trap: the world makes a fill of each `.fill` among this call's `holeArguments`, recording its
 			// index there as `holeIndex` (`TypeFactsGraph`), and `fillIndices(ofEdgesIn:)` returns only fills whose edge is
 			// among `edges`.
-			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return nil }
+			// Both builders of a public mock can lead to one place, whose two fills have one key and are one declaration of the world.
+			let node = edges[Int(worldFill.edge)]
+			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], [nil, node].contains(fillNodeByKey.updateValue(node, forKey: ScopeGenerator.fillKey(of: hole))) else { return nil }
 		}
 		return fillNodeByKey
 	}
@@ -656,6 +724,10 @@ enum FillFindingsFromFacts {
 				return declared
 			}
 		}
+
+		/// The ways beneath a fill that errors name whole, the first `SeamPlaceWays.mostSearchedClosedWays` in source order. Of
+		/// every other an error names the ends, and says that types between them are left out.
+		var namedWays = Set<WayEnds>()
 	}
 
 	/// What each fill `call`, a call in the tree of another call's fill, passes declares for its own tree, by the fill's
@@ -1032,7 +1104,7 @@ enum FillFindingsFromFacts {
 			holds(providedByScope[scope], property)
 		}
 		// The fill's own scope is above every scope beneath it.
-		let fillAncestors = world.property(of: fill).map { [FillAncestor(property: $0, builtType: type(of: fill))] } ?? []
+		let fillAncestors = world.property(of: fill).map { [FillAncestor(property: $0, builtType: type(of: fill), unnamedTypesAboveCount: 0)] } ?? []
 		// A call's fill beneath this one is entered only beneath what it declares, which every walk below applies; a cycle
 		// closed beside it is not modeled where that call takes an enclosing call's fills by name.
 		guard world.makesFillsAtEveryCall || declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
@@ -1069,17 +1141,37 @@ enum FillFindingsFromFacts {
 				fillAncestors: fillAncestors,
 			)))
 		}
-		// A scope declared by the fill's own is beneath one scope of the fill; any other, beneath more.
-		func ancestorsAbove(declaredBy source: DeclarationID) -> [FillAncestor] {
-			guard source != fill, let property = world.property(of: source) else { return fillAncestors }
-			return fillAncestors + [FillAncestor(property: property, builtType: type(of: source))]
+		// The scopes on the shortest way from the fill's own to the one that declares a closer, the fill's own first. One walk,
+		// the nearest scopes first, finds the way to each closer.
+		var parentOnShortestWay = [DeclarationID: DeclarationID]()
+		var lengthOfWay = [fill: 0]
+		var toWalk = closers.isEmpty ? [] : [fill]
+		var next = 0
+		while next < toWalk.count {
+			let declaration = toWalk[next]
+			next += 1
+			work += 1
+			for target in built(from: declaration) where lengthOfWay[target] == nil && builtOutsideCallFills.contains(target) && isScope(target, in: world) && closedOn(at: target) == nil {
+				parentOnShortestWay[target] = declaration
+				lengthOfWay[target] = lengthOfWay[declaration, default: 0] + 1
+				toWalk.append(target)
+			}
+		}
+		func ancestorsAbove(declaredBy source: DeclarationID, closing property: Property) -> [FillAncestor] {
+			let ends = WayEnds(fillType: type(of: fill), closingType: type(of: source), closingProperty: property)
+			let isNamed = declaredByFills.namedWays.contains(ends)
+			let way = isNamed ? sequence(first: source) { parentOnShortestWay[$0] }.reversed() : source == fill ? [fill] : [fill, source]
+			let unnamedCount = lengthOfWay[source, default: 0] + 1 - way.count
+			return way.compactMap { declaration in
+				world.property(of: declaration).map { FillAncestor(property: $0, builtType: type(of: declaration), unnamedTypesAboveCount: declaration == source ? unnamedCount : 0) }
+			}
 		}
 		for (property, source, closedOn) in closers {
 			reads.append(.closer(.init(
 				property: property,
 				closingType: type(of: source),
 				declarationLocation: declarationLocation(of: property, declaredBy: source),
-				fillAncestors: ancestorsAbove(declaredBy: source),
+				fillAncestors: ancestorsAbove(declaredBy: source, closing: property),
 				closedOnDeclaration: closedOn,
 			)))
 		}

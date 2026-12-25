@@ -220,7 +220,7 @@ final class SeamFactsNode: SeamShapingNode {
 				cycleParameters: parameters.map { parameter in
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
 				},
-				reboundProperties: cycleParameters.reboundProperties(atVariant: variant, rootVariant: rootVariant, takingCycleParameters: parameters, in: world).map(\.property),
+				reboundProperties: cycleParameters.reboundProperties(atVariant: variant, in: walk.tree, rootVariant: rootVariant, takingCycleParameters: parameters, of: world).map(\.property),
 				onlyIfAvailableUnwrappedReceivedProperties: Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(declaration)).map { world.propertyTable[Int($0)] }),
 			)
 		}

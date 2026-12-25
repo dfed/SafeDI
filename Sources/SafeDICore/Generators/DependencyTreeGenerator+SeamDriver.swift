@@ -83,7 +83,9 @@ extension DependencyTreeGenerator {
 	/// generated signature equals its own initializer's (see `computeSeamRoots(foreignSeamRoots:)`), computed once per
 	/// run, before the inlined trees are validated: a module info this run lacks is then reported with its remedy, rather
 	/// than as the dependencies that module's declarations would have fulfilled.
-	func computeForeignSeamRoots() async throws -> [TypeDescription: ScopeGenerator.SeamRoot?] {
+	///
+	/// Beside them, what the files of the libraries read say of the labels out of their places' reach.
+	func computeForeignSeamRoots() async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], librariesBeneath: LibrariesBeneath) {
 		var seamRoots = [TypeDescription: ScopeGenerator.SeamRoot?]()
 		var errors = [DependencyTreeGeneratorError]()
 		// Only the foreign seams this module's trees reach are computed, each from what its module sees, and a seam
@@ -131,6 +133,14 @@ extension DependencyTreeGenerator {
 			),
 			uniquingKeysWith: { first, _ in first },
 		)
+		/// The signatures read from files, by seam: their places are read once the signatures beneath are known.
+		var readSignatures = [TypeDescription: SeamSignature]()
+		for module in modulesWithStoredSignatures {
+			for stored in decodedStoredSignaturesByModuleName[module.moduleName] ?? [] where readSignatures[stored.seamType] == nil {
+				readSignatures[stored.seamType] = stored.signature
+			}
+		}
+		var librariesBeneath = LibrariesBeneath()
 		while let module = modulesToCompute.last {
 			guard !computedModules.contains(module.moduleName) else {
 				modulesToCompute.removeLast()
@@ -148,8 +158,11 @@ extension DependencyTreeGenerator {
 				for stored in try decodedStoredSignaturesByModuleName.removeValue(forKey: module.moduleName) ?? storedSignatures.read() where storedSignatureBySeam[stored.seamType] == nil {
 					storedSignatureBySeam[stored.seamType] = stored
 				}
+				// A signature whose record names a library no file here holds has no places, and its module is computed.
 				storedSeamRoots = module.seams.compactMap { seam in
-					storedSignatureBySeam[seam.type].map { (type: seam.type, seamRoot: $0.signature.map { ScopeGenerator.SeamRoot(signature: $0) }) }
+					guard let stored = storedSignatureBySeam[seam.type] else { return nil }
+					guard stored.signature != nil else { return (type: seam.type, seamRoot: nil) }
+					return Self.signatureWithPlaces(of: seam.type, from: readSignatures, librariesBeneath: &librariesBeneath).map { (type: seam.type, seamRoot: ScopeGenerator.SeamRoot(signature: $0)) }
 				}
 			} else {
 				storedSeamRoots = []
@@ -217,7 +230,30 @@ extension DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
 			throw error
 		}
-		return seamRoots
+		return (seamRoots, librariesBeneath)
+	}
+
+	/// The signature `seamType`'s file holds, with the places its builders reach, read with what the records of the libraries
+	/// it names say (`LevelsRecord.librariesBeneath`), which `librariesBeneath` is given first, each once per run. It is `nil`
+	/// when one of those libraries is missing from `readSignatures` or names it in turn.
+	private static func signatureWithPlaces(of seamType: TypeDescription, from readSignatures: [TypeDescription: SeamSignature], librariesBeneath: inout LibrariesBeneath) -> SeamSignature? {
+		var pending = [seamType]
+		var opened = Set<TypeDescription>()
+		while let library = pending.last {
+			guard !librariesBeneath.holds(library), let record = readSignatures[library]?.levelsRecord else {
+				pending.removeLast()
+				continue
+			}
+			if opened.insert(library).inserted {
+				pending += record.librariesBeneath.filter { !librariesBeneath.holds($0) && !opened.contains($0) }.reversed()
+			} else {
+				pending.removeLast()
+				if record.librariesBeneath.allSatisfy(librariesBeneath.holds) {
+					librariesBeneath.add(record, of: library)
+				}
+			}
+		}
+		return librariesBeneath.holds(seamType) ? readSignatures[seamType]?.reading(librariesBeneath: librariesBeneath) : nil
 	}
 
 	/// The signature of each seam this module generates or calls, by concrete type, or `nil` for a seam whose
@@ -445,6 +481,7 @@ extension DependencyTreeGenerator {
 	func seamWorldRootScopeGenerators(
 		validationPassed: ValidationPassed,
 		foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
+		librariesBeneath: LibrariesBeneath,
 		unreadTypeComment: UnreadTypeComment?,
 		ownAccessProof: OwnAccessProof,
 		drawsTrees: Bool,
@@ -507,12 +544,12 @@ extension DependencyTreeGenerator {
 		}
 		// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
 		// The module's declarations judge every root's fills at once.
-		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
+		let judgements = FillFindingsFromFacts.Recorded.namingShortestWays(in: FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames), readFrom: placeWays)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index] else { continue }
-			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded.namingShortestWays(readFrom: placeWays)))
+			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
 			refused.insert(index)
 		}
 		let rootScopeGenerators = try await rootTrees(
@@ -526,10 +563,18 @@ extension DependencyTreeGenerator {
 				seamTierOmissionsFromWorld(of: root.scope.instantiable, rootScope: root.scope, seamSignature: root.ownSeamRoot?.signature, typeFacts: &typeFacts)
 			},
 		)
+		// A signature's record names the libraries of other modules it calls in place of what their files say. A library whose
+		// signature this run computed is not read yet.
+		var librariesBeneath = librariesBeneath
+		for (seamType, seamRoot) in seamRoots where seams.foreignSeams[seamType] != nil && !librariesBeneath.holds(seamType) {
+			if let signature = seamRoot?.signature {
+				librariesBeneath.add(signature.levelsRecord, of: seamType)
+			}
+		}
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules
 		// that call the seams (`SeamResolution.ForeignSeam.storedSignature`).
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
-			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
+			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature.recorded(librariesBeneath: librariesBeneath)) }
 		}
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
@@ -1171,7 +1216,7 @@ extension DependencyTreeGenerator {
 		var world: SeamFactsView?
 		var assembledPlaces: SeamAssembledPlaces?
 		var siteWalk: SeamSiteWalk?
-		var holesAndPlaces = HolesAndPlaces()
+		var holes = [SeamSignature.Hole]()
 		var shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
 		/// The seam's root or why it has none, once a step has found it.
 		var found: Result<ScopeGenerator.SeamRoot?, any Error>?
@@ -1294,7 +1339,7 @@ extension DependencyTreeGenerator {
 		step { reading in
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			do throws(PlacesNotReadFromFacts) {
-				reading.holesAndPlaces = try Self.ownHolesFromFacts(
+				reading.holes = try Self.ownHolesFromFacts(
 					of: reading.seam,
 					assembledPlaces: assembledPlaces,
 					factsView: world,
@@ -1312,11 +1357,11 @@ extension DependencyTreeGenerator {
 			}
 		}
 		step { reading in
-			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
+			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holes.isEmpty else { return }
 			reading.shapedBuilders = Self.shapedBuilders(
 				of: reading.seam,
 				generator: SeamFactsNode.root(of: world, walk: reading.siteWalk, cycleParameters: cycleParameters),
-				holesAndPlaces: reading.holesAndPlaces,
+				holes: reading.holes,
 				parameters: parameters.parameters,
 				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
 				proof: proof,
@@ -1333,7 +1378,6 @@ extension DependencyTreeGenerator {
 				of: reading.seam,
 				reads: reads,
 				parameters: parameters,
-				holesAndPlaces: reading.holesAndPlaces,
 				shapedBuilders: reading.shapedBuilders,
 				instantiables: instantiables,
 				generatesPlainInitializers: context.seams.generatesPlainDependencyTreeInitializers,
@@ -1741,8 +1785,6 @@ extension DependencyTreeGenerator {
 						callerModuleName: callerModule.moduleName,
 						seamPackageName: instantiable.packageName,
 						callerPackageName: callerModule.packageName,
-						places: signature.places,
-						caseIndexByHole: handed.caseIndexByHole,
 					),
 				)
 			} else {
@@ -2173,7 +2215,6 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		reads: SeamTreeReads,
 		parameters seamParameters: SeamParameters,
-		holesAndPlaces: HolesAndPlaces,
 		shapedBuilders: ShapedBuilders,
 		instantiables: [TypeDescription: Instantiable],
 		generatesPlainInitializers: Bool,
@@ -2287,8 +2328,6 @@ extension DependencyTreeGenerator {
 				builders: shapedBuilders.builders,
 				scopeEnums: shapedBuilders.scopeEnums,
 				typesDeclaredEscaping: reads.typesDeclaredEscaping.intersection(parameters.map(\.property.typeDescription)),
-				places: holesAndPlaces.places,
-				caseIndexByHole: holesAndPlaces.caseIndices(of: holes),
 			),
 		)
 	}

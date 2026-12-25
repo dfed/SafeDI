@@ -3474,7 +3474,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func passedUpLabelsBySeam(of feature: [String]) async throws -> [String] {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: [Self.modules(feature: feature, app: [])[0]], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		return try #require(output.modules["Feature"]?.moduleInfoFile).seamSignatures.decoded.map { stored in
+		return try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo).map { stored in
 			let holes = stored.signature?.holes ?? []
 			let ownLabels = holes.filter { $0.innerSeamType == nil }.map(\.builderLabel)
 			let passedUpLabels = holes.filter { $0.innerSeamType != nil }.map { "\($0.scopeSeamType.asSource).\($0.property.label): \($0.builderLabel)" }

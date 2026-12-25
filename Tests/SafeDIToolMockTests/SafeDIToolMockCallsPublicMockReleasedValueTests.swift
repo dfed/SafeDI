@@ -1377,6 +1377,64 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The first `Dune` and the first `Drift` read the plain builder, and those of each later round the `@Sendable` one.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsPlainBuilderToFirstRoundAlone_whenLaterRoundOfMockedTypeReadsPlaceToo(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .laterRoundOfMockedTypeReadsPlaceToo,
+			order: order,
+			printed: #"""
+			Zinc.mock, both builders: Zinc 1
+			  drift: Drift 2
+			    ripple: Named 3 name=plain
+			  vesperBuilder(): Vesper 4
+			    dune(): Dune 5
+			      ripple: Named 6 name=plain
+			    vault: Vault 7
+			      indigoBuilder(): Zinc 8
+			        drift: Drift 9
+			          ripple: Named 10 name=sendable
+			        vesperBuilder(): Vesper 11
+			          dune(): Dune 12
+			            ripple: Named 13 name=sendable
+			          vault: Vault 14
+			            indigoBuilder(): Zinc 15
+			              drift: Drift 16
+			                ripple: Named 17 name=sendable
+			              vesperBuilder(): Vesper 18
+			                vault: Vault 19
+			"""#,
+		)
+	}
+
+	/// `Top.mock` takes only a plain builder, which its `Drift` and the first `Dune` read.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_takesPlainBuilderAlone_whenMockedTypeOutsideLoopReadsPlaceBesideIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockedTypeOutsideLoopReadsPlaceBesideIt,
+			order: order,
+			printed: #"""
+			Top.mock, plain builder: Top 1
+			  drift: Drift 2
+			    ripple: Named 3 name=plain
+			  zinc: Zinc 4
+			    vesperBuilder(): Vesper 5
+			      dune(): Dune 6
+			        ripple: Named 7 name=plain
+			      vault: Vault 8
+			        indigoBuilder(): Zinc 9
+			          vesperBuilder(): Vesper 10
+			            dune(): Dune 11 ripple=nil
+			            vault: Vault 12
+			              indigoBuilder(): Zinc 13
+			                vesperBuilder(): Vesper 14
+			                  vault: Vault 15
+			"""#,
+		)
+	}
+
 	/// `Home.mock` takes a plain builder and a `Sendable` one for the place of `engraving`: the first shelf reads the plain one,
 	/// and the shelves a `Sendable` builder makes read the other.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

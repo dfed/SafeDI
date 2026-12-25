@@ -155,6 +155,7 @@ struct MockTypePlaces: Sendable {
 		}
 		// What a call from outside every loop enters is handed on to each slot beneath it.
 		var isBeneathEntry = [Bool](repeating: false, count: bodies.count)
+		var isEnteredUnderNoSlot = isBeneathEntry
 		pending = []
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
@@ -165,9 +166,11 @@ struct MockTypePlaces: Sendable {
 				calls[caller][call].entersNearestOfType = slot < 0 && isLookedUpByType && isAboveSlot[Int(called.body)]
 				guard slot >= 0 || calls[caller][call].entersNearestOfType else { continue }
 				takesPlaces[Int(called.body)] = true
+				isEnteredUnderNoSlot[Int(called.body)] = isEnteredUnderNoSlot[Int(called.body)] || slot < 0
 				pending += bodies[Int(called.body)].calls.map { Int($0.body) }
 			}
 		}
+		bodiesEnteredUnderNoSlot = isEnteredUnderNoSlot.count { $0 }
 		while let body = pending.popLast() {
 			guard !isBeneathEntry[body] else { continue }
 			isBeneathEntry[body] = true
@@ -215,6 +218,8 @@ struct MockTypePlaces: Sendable {
 	/// out, or `configurationsBuiltTwoWays` refuses the module, so nothing overrides it: it is built with defaults.
 	private(set) var readsNoConfiguration: [Bool]
 	private(set) var slotCount = 0
+	/// How many bodies some call enters as the nearest place of its type alone.
+	private(set) var bodiesEnteredUnderNoSlot = 0
 	/// Whether the mocks that enter these places build a type of their loops as two types (`TypesBuiltAsTwo.areBuilt(inLoops:)`). A
 	/// call then reads its own field before the nearest place of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
 	let readsFieldBeforeNearest: Bool
@@ -346,6 +351,8 @@ struct MockTypePlaces: Sendable {
 			sharesWalkKeys: sharedWalkKeyBySlot.contains { $0 != nil },
 			tellsConstructionsApart: constructionBySlot.contains { $0 != nil },
 			slotCount: MockEnteredSlot.numberCount(slotCount: slotCount, sharedWalkKeys: sharedWalkKeyBySlot),
+			readsNearestOfType: calls.contains { $0.contains(where: \.readsNearestOfType) },
+			mostPlacesOnPath: slotCount + bodiesEnteredUnderNoSlot,
 		)
 	}
 

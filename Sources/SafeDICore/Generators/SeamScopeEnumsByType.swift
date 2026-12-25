@@ -977,7 +977,10 @@ extension DependencyTreeGenerator {
 				guard !child.reboundProperties.isEmpty else { continue }
 				var properties = propertiesByType[type, default: []]
 				for property in child.reboundProperties where !properties.contains(where: { $0.label == property.label }) {
-					properties.append(child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
+					let isReceivedOnlyIfAvailable = child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty)
+					// A public mock can rebind what `mock()` takes, which is optional already: a second optional would let no fill
+					// read the field, and its caller's check would not know the property by it.
+					properties.append(isReceivedOnlyIfAvailable && !property.typeDescription.isOptional ? property.asOptionalProperty : property)
 				}
 				propertiesByType[type] = properties
 			}
@@ -1015,8 +1018,12 @@ extension DependencyTreeGenerator {
 		let rootChildren = root.children.compactMap(\.property).filter { !namesApartAtRoot.labels.contains($0.label) && !rootFieldLabels.contains($0.label) }
 		declaring(root.builtInstantiable.map { mockedType in rootChildren.map { mockRootBinding(ofChild: $0, of: mockedType) } } ?? rootChildren, in: &rootDeclarations)
 		var generatorsToVisit = root.children.map { (generator: $0, nearestDeclarations: rootDeclarations) }
+		// A tree read from facts shares a node among the routes that build one subtree: where they bring the same declarations
+		// too, one visit says what each build of it binds again.
+		var declarationsAboveVisits = [ObjectIdentifier: Set<[String: Property]>]()
 		while let (generator, inheritedDeclarations) = generatorsToVisit.popLast() {
-			guard generator.fillHole == nil, generator.holeSite == nil, !generator.closesPropertyCycle, let instantiable = generator.builtInstantiable else { continue }
+			guard generator.fillHole == nil, generator.holeSite == nil, !generator.closesPropertyCycle, let instantiable = generator.builtInstantiable, declarationsAboveVisits[ObjectIdentifier(generator), default: []].insert(inheritedDeclarations).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			var nearestDeclarations = inheritedDeclarations
 			declaring(instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property), in: &nearestDeclarations)
 			// A scope that closes no cycle declares every parameter of its builder function a lazy cycle closes on.

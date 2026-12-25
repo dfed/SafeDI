@@ -160,24 +160,8 @@ struct MockTypeBodies: Sendable {
 
 	// MARK: What the bodies build
 
-	/// Whether a call beneath one of the declarations `roots`, inside a fill too, passes builders up to its caller: a public
-	/// mock publishes builders of its own for their places, which have no level here. Visits each declaration once.
-	static func holdsCallPassingUpBuilders(beneath roots: [Int], in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
-		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
-		var pending = roots
-		while let node = pending.popLast() {
-			guard !isVisited[node] else { continue }
-			isVisited[node] = true
-			guard graph.nodes[node].scope.publicMockCall?.passedUpBuilders.isEmpty != false else { return true }
-			pending += graph.edges(from: node).map(Int.init)
-		}
-		return false
-	}
-
 	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
-		let scope = declaration.scope
-		return declaration.key.leaf != .hole
-			&& scope.seamCall == nil
+		declaration.scope.seamCall == nil
 	}
 
 	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a

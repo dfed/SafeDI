@@ -173,7 +173,7 @@ struct PublicMockParameterFacts {
 		PublicMockReceivers(facts: facts, labels: labels)
 	}
 
-	private let facts: MockParameterFacts
+	let facts: MockParameterFacts
 	let context: PublicMockContext
 	private let receivers: [Receiver]
 	private let receiverRows: MockParameterStates.Rows

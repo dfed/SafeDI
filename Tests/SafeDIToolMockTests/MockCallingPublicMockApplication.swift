@@ -2604,36 +2604,7 @@ extension MockLibraryTypesApplication {
 	/// opens a `Zinc` again, so only the first `Dune` stands outside every `@Sendable` function, and only it reads the place.
 	static let fillOpensMockedTypeAgainAboveReaderOfPlace = Self(
 		modules: [
-			Module(name: "Kit", dependencies: [], types: #"""
-			public protocol Rippling: Sendable {}
-			public protocol Indigo {}
-
-			@Instantiable
-			public struct Vesper: Instantiable {
-			    public init(vault: Vault, dune: LazilyInstantiated<Dune>) {
-			        self.vault = vault
-			        self.dune = dune
-			    }
-			    @Instantiated public let vault: Vault
-			    @Instantiated public let dune: LazilyInstantiated<Dune>
-			}
-
-			@Instantiable(generateMock: .public)
-			public struct Vault: Instantiable {
-			    init(indigoBuilder: SendableErasedInstantiator<(), any Indigo>) {
-			        self.indigoBuilder = indigoBuilder
-			    }
-			    @Instantiated(fulfilledByType: "Zinc") public let indigoBuilder: SendableErasedInstantiator<(), any Indigo>
-			}
-
-			@Instantiable
-			public final class Dune: Instantiable {
-			    public init(ripple: (any Rippling)?) {
-			        self.ripple = ripple
-			    }
-			    @Instantiated(onlyIfAvailable: true) public let ripple: (any Rippling)?
-			}
-			"""#),
+			moduleWhoseTypesReadRipple,
 			Module(name: "App", dependencies: ["Kit"], types: #"""
 			import Kit
 
@@ -2654,6 +2625,109 @@ extension MockLibraryTypesApplication {
 		describe("Zinc.mock, plain builder", Zinc.mock(ripplingOptionalBuilder: { Named(name: "plain") }), rounds: 5)
 		"""# },
 	)
+
+	/// As above, but each `Zinc` holds a `Drift`, which reads the place too: the later `Zinc`s are built inside `@Sendable`
+	/// functions, so their `Drift` and `Dune` read the `@Sendable` builder, and the first ones the plain one.
+	static let laterRoundOfMockedTypeReadsPlaceToo = Self(
+		modules: [
+			moduleWhoseTypesReadRipple,
+			Module(name: "App", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Indigo.self], generateMock: .public)
+			public final class Zinc: Instantiable, Indigo {
+			    public init(drift: Drift, vesperBuilder: Instantiator<Vesper>) {
+			        self.drift = drift
+			        self.vesperBuilder = vesperBuilder
+			    }
+			    @Instantiated public let drift: Drift
+			    @Instantiated public let vesperBuilder: Instantiator<Vesper>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		struct Named: Rippling {
+		    let name: String
+		}
+		describe("Zinc.mock, both builders", Zinc.mock(ripplingOptionalBuilder: { Named(name: "plain") }, ripplingOptionalSendableBuilder: { Named(name: "sendable") }), rounds: 5)
+		"""# },
+	)
+
+	/// As above, but `Top`, which no fill opens again, holds the `Drift` beside the `Zinc`: nothing inside a `@Sendable`
+	/// function reads the place.
+	static let mockedTypeOutsideLoopReadsPlaceBesideIt = Self(
+		modules: [
+			moduleWhoseTypesReadRipple,
+			Module(name: "App", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Indigo.self], generateMock: .public)
+			public final class Zinc: Instantiable, Indigo {
+			    public init(vesperBuilder: Instantiator<Vesper>) {
+			        self.vesperBuilder = vesperBuilder
+			    }
+			    @Instantiated public let vesperBuilder: Instantiator<Vesper>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Top: Instantiable {
+			    public init(drift: Drift, zinc: Zinc) {
+			        self.drift = drift
+			        self.zinc = zinc
+			    }
+			    @Instantiated public let drift: Drift
+			    @Instantiated public let zinc: Zinc
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		struct Named: Rippling {
+		    let name: String
+		}
+		describe("Top.mock, plain builder", Top.mock(ripplingOptionalBuilder: { Named(name: "plain") }), rounds: 5)
+		"""# },
+	)
+
+	/// `Dune` and `Drift` read the place of `ripple`, which nothing in the module fills, and `Vesper` calls the public mock of
+	/// `Vault`, whose `Sendable` builder another module fills.
+	private static let moduleWhoseTypesReadRipple = Module(name: "Kit", dependencies: [], types: #"""
+	public protocol Rippling: Sendable {}
+	public protocol Indigo {}
+
+	@Instantiable
+	public struct Vesper: Instantiable {
+	    public init(vault: Vault, dune: LazilyInstantiated<Dune>) {
+	        self.vault = vault
+	        self.dune = dune
+	    }
+	    @Instantiated public let vault: Vault
+	    @Instantiated public let dune: LazilyInstantiated<Dune>
+	}
+
+	@Instantiable(generateMock: .public)
+	public struct Vault: Instantiable {
+	    init(indigoBuilder: SendableErasedInstantiator<(), any Indigo>) {
+	        self.indigoBuilder = indigoBuilder
+	    }
+	    @Instantiated(fulfilledByType: "Zinc") public let indigoBuilder: SendableErasedInstantiator<(), any Indigo>
+	}
+
+	@Instantiable
+	public final class Dune: Instantiable {
+	    public init(ripple: (any Rippling)?) {
+	        self.ripple = ripple
+	    }
+	    @Instantiated(onlyIfAvailable: true) public let ripple: (any Rippling)?
+	}
+
+	@Instantiable
+	public final class Drift: Instantiable {
+	    public init(ripple: (any Rippling)?) {
+	        self.ripple = ripple
+	    }
+	    @Instantiated(onlyIfAvailable: true) public let ripple: (any Rippling)?
+	}
+	"""#)
 
 	/// What fills the place of the `Lamp` that `Room` calls the public mock of builds a `Room` again and reads the name of
 	/// the `Room` it is built for.

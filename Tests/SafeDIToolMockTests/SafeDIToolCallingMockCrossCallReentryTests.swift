@@ -2552,7 +2552,7 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 		}
 		let boundOnPath = declaringType == calledType
 			? "which `\(calledType)` builds where it calls `Page`"
-			: "which `\(declaringType)` builds on the path where `\(calledType)` calls `Page`"
+			: "which `\(declaringType)` builds above `\(calledType)`’s call of `Page`"
 		let handed = declaringType == calledType ? "`\(calledType)`’s values" : "that value"
 		let diagnostics = { (fixtures: [String: FixturePaths]) in
 			"""

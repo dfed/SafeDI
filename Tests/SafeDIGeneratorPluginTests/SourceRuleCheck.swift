@@ -286,10 +286,11 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
 		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 4, growsWith: "mock roots", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
+		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "seams a test observes the place drafts of", lane: "C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
 		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsForms.swift": PendingRootedSites(count: 1, growsWith: "public mocks with a place of their own, each walked once to number what it shares with the others", lane: "SafeDI 2.4.8, with the generated functions that mocks share"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift": PendingRootedSites(count: 1, growsWith: "roots a report observer asks of", lane: "facts core"),
 	]

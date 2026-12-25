@@ -23,7 +23,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The check that holds each place graph a module info file holds to the graph its run computed
+/// The check that holds each library type's and each public mock's record in a module info file to what its run computed
 /// (`StoredPlaceGraphChecks`), which every run of the multi-module harness makes.
 struct SafeDIToolStoredPlaceGraphChecksTests {
 	@Test
@@ -47,39 +47,35 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 	}
 
 	@Test
-	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherGraphOrNone() {
-		let ownerCase = SeamSignature.Places.Case(ownerLevel: 0, isBuiltInSendableFunction: false, siteOpensSendableFunction: false, passedUp: nil)
-		let computed = SeamSignature.Places(levels: [], cases: [ownerCase])
-		// The same graph records nothing.
-		StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "`Seam`", computed: computed, read: computed)], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherRecordOrNone() {
+		let computed = Self.record(of: "Seam", takingValuesPositionally: [false])
+		// The same record records nothing.
+		StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "the record of `Seam`", computed: computed, read: computed)], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		withKnownIssue {
-			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "`Seam`", computed: computed, read: SeamSignature.Places(levels: [], cases: []))], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "the record of `Seam`", computed: computed, read: Self.record(of: "Seam", takingValuesPositionally: []))], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("A place graph the run of module `Feature` wrote reads back as another graph than the one it computed: the places of `Seam`.cases is read with 0 members, and was computed with 1")
+			issue.description.contains("What the run of module `Feature` wrote reads back as something else than it computed: the record of `Seam`.levels is read with 0 members, and was computed with 1")
 		}
 		withKnownIssue {
-			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "`Seam`", computed: computed, read: nil)], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "the record of `Seam`", computed: computed, read: nil)], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("the places of `Seam` is read as absent, and was computed as")
+			issue.description.contains("the record of `Seam` is read as absent, and was computed as")
 		}
 		withKnownIssue {
-			let sendableCase = SeamSignature.Places.Case(ownerLevel: 0, isBuiltInSendableFunction: true, siteOpensSendableFunction: false, passedUp: nil)
-			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "`Seam`", computed: computed, read: SeamSignature.Places(levels: [], cases: [sendableCase]))], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed([.init(subject: "the record of `Seam`", computed: computed, read: Self.record(of: "Seam", takingValuesPositionally: [true]))], byRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("the places of `Seam`.cases.0.isBuiltInSendableFunction is read as `true`, and was computed as `false`")
+			issue.description.contains("the record of `Seam`.levels.0.takesValuesPositionally is read as `true`, and was computed as `false`")
 		}
 	}
 
 	@Test
-	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherGraphOfSeamOrOtherSeams() throws {
-		func signature(of seam: String, cases: [SeamSignature.Places.Case]) -> StoredSeamSignature {
+	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherRecordOfSeamOrOtherSeams() throws {
+		func signature(of seam: String, takingValuesPositionally: [Bool]) -> StoredSeamSignature {
 			let seamType = TypeDescription.simple(name: seam)
-			return StoredSeamSignature(seamType: seamType, signature: SeamSignature(seamType: seamType, parameters: [], tiers: [.public], places: SeamSignature.Places(levels: [], cases: cases)))
+			return StoredSeamSignature(seamType: seamType, signature: SeamSignature(seamType: seamType, parameters: [], tiers: [.public], noTierParameters: [], levelsRecord: Self.record(of: seam, takingValuesPositionally: takingValuesPositionally), typesDeclaredEscaping: []))
 		}
-		let plainCase = SeamSignature.Places.Case(ownerLevel: 0, isBuiltInSendableFunction: false, siteOpensSendableFunction: false, passedUp: nil, namingRoute: [0])
-		let sendableCase = SeamSignature.Places.Case(ownerLevel: 0, isBuiltInSendableFunction: true, siteOpensSendableFunction: false, passedUp: nil, namingRoute: [0])
-		// A seam whose generated signature is its own initializer's stores none, and has no graph on either side.
-		let written = [signature(of: "Host", cases: [plainCase]), signature(of: "Panel", cases: [plainCase, sendableCase]), StoredSeamSignature(seamType: .simple(name: "Plain"), signature: nil)]
+		// A seam whose generated signature is its own initializer's stores none, and has no record on either side.
+		let written = [signature(of: "Host", takingValuesPositionally: [false]), signature(of: "Panel", takingValuesPositionally: [false, true]), StoredSeamSignature(seamType: .simple(name: "Plain"), signature: nil)]
 		let file = try ModuleInfoFile(moduleInfoData: ModuleInfoFile(
 			moduleName: "Feature",
 			packageName: nil,
@@ -98,44 +94,38 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 		// The signatures the file was written from record nothing.
 		StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: written, in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		withKnownIssue {
-			let computed = [written[0], signature(of: "Panel", cases: [plainCase, plainCase]), written[2]]
+			let computed = [written[0], signature(of: "Panel", takingValuesPositionally: [false, false]), written[2]]
 			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: computed, in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("A place graph the run of module `Feature` wrote reads back as another graph than the one it computed: the places of seam `Panel`.cases.1.isBuiltInSendableFunction is read as `true`, and was computed as `false`")
+			issue.description.contains("What the run of module `Feature` wrote reads back as something else than it computed: the record of seam `Panel`.levels.1.takesValuesPositionally is read as `true`, and was computed as `false`")
 		}
 		withKnownIssue {
-			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: written + [signature(of: "Sheet", cases: [plainCase])], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: written + [signature(of: "Sheet", takingValuesPositionally: [false])], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("the places of seam `Sheet` is read as absent, and was computed as")
+			issue.description.contains("the record of seam `Sheet` is read as absent, and was computed as")
 		}
 		withKnownIssue {
 			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: [written[1], written[2]], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("the places of seam `Host` is read as") && issue.description.contains("and was computed as absent")
+			issue.description.contains("the record of seam `Host` is read as") && issue.description.contains("and was computed as absent")
 		}
 	}
 
 	@Test
-	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherGraphOfPublicMockOrMockTheRunDidNotCompute() throws {
-		func plan(of mockedType: String, cases: [SeamSignature.Places.Case]) -> StoredPublicMockPlan {
+	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherRecordOfPublicMockOrMockTheRunDidNotCompute() throws {
+		func plan(of mockedType: String, takingValuesPositionally: [Bool]) -> StoredPublicMockPlan {
 			StoredPublicMockPlan(
 				mockedType: .simple(name: mockedType),
 				parameters: [],
 				noTierParameters: [],
 				tiers: [.public],
 				guardTypeName: "\(mockedType)Guard",
-				holes: [],
-				builders: [],
-				scopeEnums: [],
-				places: SeamSignature.Places(levels: [], cases: cases),
-				caseIndexByHole: [0, -1],
+				levelsRecord: Self.record(of: mockedType, takingValuesPositionally: takingValuesPositionally),
 				receivers: [],
 				typesDeclaredEscaping: [],
 			)
 		}
-		let plainCase = SeamSignature.Places.Case(ownerLevel: 0, isBuiltInSendableFunction: false, siteOpensSendableFunction: false, passedUp: nil, namingRoute: [0])
-		let sendableCase = SeamSignature.Places.Case(ownerLevel: 0, isBuiltInSendableFunction: true, siteOpensSendableFunction: false, passedUp: nil, namingRoute: [0])
-		let written = [plan(of: "Host", cases: [plainCase]), plan(of: "Panel", cases: [plainCase, sendableCase])]
+		let written = [plan(of: "Host", takingValuesPositionally: [false]), plan(of: "Panel", takingValuesPositionally: [false, true])]
 		let file = try ModuleInfoFile(moduleInfoData: ModuleInfoFile(
 			moduleName: "Feature",
 			packageName: nil,
@@ -154,16 +144,39 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 		).moduleInfoData)
 		// The plans the file was written from record nothing, and neither does a plan the run computed that the file
 		// leaves out.
-		StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofPublicMockPlans: written + [plan(of: "Sheet", cases: [plainCase])], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+		StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofPublicMockPlans: written + [plan(of: "Sheet", takingValuesPositionally: [false])], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		withKnownIssue {
-			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofPublicMockPlans: [written[0], plan(of: "Panel", cases: [plainCase, plainCase])], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
+			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofPublicMockPlans: [written[0], plan(of: "Panel", takingValuesPositionally: [false, false])], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("A place graph the run of module `Feature` wrote reads back as another graph than the one it computed: the places of the public mock of `Panel`.cases.1.isBuiltInSendableFunction is read as `true`, and was computed as `false`")
+			issue.description.contains("What the run of module `Feature` wrote reads back as something else than it computed: the record of the public mock of `Panel`.levels.1.takesValuesPositionally is read as `true`, and was computed as `false`")
 		}
 		withKnownIssue {
 			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofPublicMockPlans: [written[1]], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("the places of the public mock of `Host` is read as") && issue.description.contains("and was computed as absent")
+			issue.description.contains("the record of the public mock of `Host` is read as") && issue.description.contains("and was computed as absent")
 		}
+	}
+
+	// MARK: Private
+
+	/// The record of the type named `name`, with one level for each of `takingValuesPositionally`.
+	private static func record(of name: String, takingValuesPositionally: [Bool]) -> LevelsRecord {
+		let type = TypeDescription.simple(name: name)
+		return LevelsRecord(
+			builders: [],
+			levels: takingValuesPositionally.map { takesValuesPositionally in
+				LevelsRecord.Level(
+					key: SeamSignature.ScopeEnum.Key(seamType: type, holeType: SeamSignature.HoleType(instantiatedType: type, builtType: type), isSendable: false),
+					moduleName: "Feature",
+					typeName: "Level",
+					rootTypeName: nil,
+					builderLabel: "builder",
+					takesValuesPositionally: takesValuesPositionally,
+					labelsWithheld: [],
+					members: [],
+				)
+			},
+			librariesBeneath: [],
+		)
 	}
 }

@@ -1296,6 +1296,24 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func firstDeclarationOneIntegrationGenerates_returnsNil_whenOnlyPluginFlowWritesExtensionBeforeTypeDeclaredOncePerModule() {
+		// A public mock's configuration stands unconditionally before the type the module declares once. The plugin's flow
+		// writes the extension that builds the configured type between the two, the module-info flow in a file of its own.
+		let configuration = "/// Configuration for how `S31_Desk` is constructed.\nnonisolated public struct __safeDI_FuzzFeature_S31_Desk_MockConfiguration {\n}"
+		let typeDeclaredOnce = "nonisolated final class __safeDI_Place {\n}"
+		let extensionThatBuilds = "extension S31_Desk {\n    static func __safeDI_init() -> S31_Desk {\n        S31_Desk()\n    }\n}"
+		let declaration = GraphFuzzerOracle.firstDeclarationOneIntegrationGenerates(
+			moduleInfoFiles: [
+				"FuzzFeature/S31_Desk+SafeDI.swift": "\(extensionThatBuilds)\n",
+				"FuzzFeature/SafeDIMockConfiguration.swift": "\(configuration)\n\n\(typeDeclaredOnce)\n",
+			],
+			pluginFiles: ["FuzzFeature/SafeDIMockConfiguration.swift": "\(configuration)\n\n\(extensionThatBuilds)\n\n\(typeDeclaredOnce)\n"],
+			conditionsSpelledOnlyInDependencies: [:],
+		)
+		#expect(declaration == nil)
+	}
+
+	@Test
 	func seamCorpus_drawsEachShapeInThePinnedNumberOfGraphs_whenFixturesAreGeneratedWithoutTheTool() throws {
 		// Each shape `addingSeam` draws lands in exactly the pinned number of the seam corpus's graphs, read from
 		// their source: the draw is deterministic, so a change in a shape's share is a reviewed diff, as the
@@ -3436,7 +3454,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(drawFeatures.contains(.reenteredFillReadsValueOfOneRoute) || drawFeatures.contains(.reenteredFillReadsValueOfOneRouteBoundAboveCall))
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
 		let prefix = fixture.typeNamePrefix
-		let finding = "`\(prefix)ReenteredGadgetImpl` receives `reenteredMark: \(prefix)ReenteredMark?`, which `\(prefix)ReenteredFirstImpl` declares on the path from the builder for"
+		let finding = "`\(prefix)ReenteredGadgetImpl` receives `reenteredMark: \(prefix)ReenteredMark?`, which `\(prefix)ReenteredFirstImpl` declares between the builder for"
 		guard case let .rejected(diagnostics) = runs.firstOutcome else {
 			Issue.record("Seed \(seed)’s build is not rejected")
 			return
@@ -6363,9 +6381,9 @@ struct SafeDIToolGraphFuzzerTests {
 		// per declaring type, in that order, which a renaming of the types or the files reverses. The same items and notes in
 		// another order are the same diagnostic; another call, a place of another builder, a declaring type renamed in the
 		// list, or a note dropped or changed is not.
-		let alphaClause = "`MiddleAlpha` declares on the paths from the builders for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and `Screen`’s `screenRouter: any Router` (`screenRouter` of `routerBuilder`) to the call by which `MiddleAlpha` instantiates `Flow` again (`flowBuilder`)"
-		let reorderedAlphaClause = "`MiddleAlpha` declares on the paths from the builders for `Screen`’s `screenRouter: any Router` (`screenRouter` of `routerBuilder`) and `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `MiddleAlpha` instantiates `Flow` again (`flowBuilder`)"
-		let zedClause = "`MiddleZed` declares on the path from the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which `MiddleZed` instantiates `Flow` again (`flowBuilder`)"
+		let alphaClause = "`MiddleAlpha` declares between the builders for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and `Screen`’s `screenRouter: any Router` (`screenRouter` of `routerBuilder`) and the call by which `MiddleAlpha` instantiates `Flow` again (`flowBuilder`)"
+		let reorderedAlphaClause = "`MiddleAlpha` declares between the builders for `Screen`’s `screenRouter: any Router` (`screenRouter` of `routerBuilder`) and `Profile`’s `router: any Router` (`router` of `routerBuilder`) and the call by which `MiddleAlpha` instantiates `Flow` again (`flowBuilder`)"
+		let zedClause = "`MiddleZed` declares between the builder for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and the call by which `MiddleZed` instantiates `Flow` again (`flowBuilder`)"
 		let alphaNote = "/a/<fixture-directory>/MiddleAlpha.swift:10:5: note: `MiddleAlpha` declares `logger: Logger` here."
 		let zedNote = "/a/<fixture-directory>/MiddleZed.swift:10:5: note: `MiddleZed` declares `logger: Logger` here."
 		func diagnostics(clauses: String, declaringTypes: String = "`MiddleAlpha`’s and `MiddleZed`’s", notes: [String] = [alphaNote, zedNote]) -> GraphFuzzerToolOutcome {

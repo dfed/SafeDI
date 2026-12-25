@@ -358,9 +358,9 @@ enum SeamDeclarationGraph {
 				guard let type = types[node], typesFilledAgain.contains(type) else { continue }
 				add(fills.filter(\.edge.reusesEnclosingFill), of: call, for: property, from: node)
 			}
-			let immediateDominators = SeamDeclarationGraph.immediateDominators(successors: successors.map { edges in
+			let immediateDominators = ImmediateDominators.find(from: entry, successors: successors.map { edges in
 				edges.filter { !$0.kind.reusesEnclosingFill }.map { Edge(property: $0.property, target: $0.target) }
-			})
+			}, target: \.target)
 			// An edge whose target dominates its source closes a cycle on every build: it is removed. A reuse of an enclosing
 			// call's fill closes the tree by name, so it is left.
 			var predecessorsByLeftEdges = Array(repeating: [PredecessorEdge](), count: successors.count)
@@ -556,72 +556,6 @@ enum SeamDeclarationGraph {
 	/// The node of the tree's root.
 	private static let entry = 0
 
-	/// The immediate dominator of each node, by node, the entry's being itself, found as Cooper, Harvey and Kennedy's "A
-	/// Simple, Fast Dominance Algorithm" finds them: over the nodes in reverse postorder until no dominator changes. Every
-	/// node but the place's is reached from the entry, the walk that read the graph having started there, and the place's is
-	/// reached where any place is; a node reached from none has `unreached`.
-	private static func immediateDominators(successors: [[Edge]]) -> [Int] {
-		// The postorder, from a depth-first walk with its own stack, since a graph can be as deep as the module has types.
-		var postorderIndex = Array(repeating: unreached, count: successors.count)
-		var postorder = [Int]()
-		var isVisited = Array(repeating: false, count: successors.count)
-		isVisited[entry] = true
-		var path = [(node: entry, nextEdge: 0)]
-		while let (node, nextEdge) = path.last {
-			if nextEdge < successors[node].count {
-				path[path.count - 1].nextEdge += 1
-				let target = successors[node][nextEdge].target
-				if !isVisited[target] {
-					isVisited[target] = true
-					path.append((target, 0))
-				}
-			} else {
-				postorderIndex[node] = postorder.count
-				postorder.append(node)
-				path.removeLast()
-			}
-		}
-		var predecessors = Array(repeating: [Int](), count: successors.count)
-		for (source, edges) in successors.enumerated() {
-			for edge in edges {
-				predecessors[edge.target].append(source)
-			}
-		}
-		var immediateDominators = Array(repeating: unreached, count: successors.count)
-		immediateDominators[entry] = entry
-		// The nearest common dominator of two nodes whose dominators are known, walking up from the one later in postorder.
-		func intersect(_ first: Int, _ second: Int) -> Int {
-			var first = first
-			var second = second
-			while first != second {
-				while postorderIndex[first] < postorderIndex[second] {
-					first = immediateDominators[first]
-				}
-				while postorderIndex[second] < postorderIndex[first] {
-					second = immediateDominators[second]
-				}
-			}
-			return first
-		}
-		// In reverse postorder every node but the entry has a predecessor whose dominator is known: the node the walk reached
-		// it from.
-		var changed = true
-		while changed {
-			changed = false
-			for node in postorder.reversed() where node != entry {
-				var newImmediateDominator = unreached
-				for predecessor in predecessors[node] where immediateDominators[predecessor] != unreached {
-					newImmediateDominator = newImmediateDominator == unreached ? predecessor : intersect(predecessor, newImmediateDominator)
-				}
-				if newImmediateDominator != immediateDominators[node] {
-					immediateDominators[node] = newImmediateDominator
-					changed = true
-				}
-			}
-		}
-		return immediateDominators
-	}
-
 	/// Whether `dominator` is on every path from the entry to `node`, `node` itself included, `node` being reached from the
 	/// entry.
 	private static func dominates(_ dominator: Int, _ node: Int, immediateDominators: [Int]) -> Bool {
@@ -632,7 +566,4 @@ enum SeamDeclarationGraph {
 		}
 		return true
 	}
-
-	/// What `immediateDominators` holds for a node it has not reached.
-	private static let unreached = -1
 }

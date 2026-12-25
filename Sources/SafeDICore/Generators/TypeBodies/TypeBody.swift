@@ -40,8 +40,8 @@ struct TypeBody: Sendable {
 		/// test sets reaches its reader in every round.
 		var isGivenOnlyByOverride = false
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. It declares no
-		/// value then, so what a mock takes, makes or offers for the types beneath the mocked type reaches the read past it, as in
-		/// 2.4.6. What a type is forwarded, or declares itself, doesn’t, as in an app, but for what it instantiates and `mock()`
+		/// value then for a read made only if available, so what a mock takes, makes or offers for the types beneath the mocked
+		/// type reaches that read past it, as in 2.4.6. A read that requires the optional value stops at that type. What a type is forwarded, or declares itself, doesn’t, as in an app, but for what it instantiates and `mock()`
 		/// takes under a name apart from the label.
 		var passesUnprovided = false
 		/// Whether, for such a read, a type further out instantiates the value itself, where nothing in the module builds it
@@ -929,7 +929,7 @@ struct TypeBody: Sendable {
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
 		/// of the case.
 		let loopParameters: [LoopParameter]
-		/// The place the member fills, for a member that calls a fill: the case's first place (`SeamSignature.CasePlace.hole`).
+		/// The place the member fills, for a member that calls a fill: the case's first place.
 		let place: SeamSignature.Hole?
 	}
 

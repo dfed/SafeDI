@@ -17218,8 +17218,8 @@ enum GraphFuzzerToolOutcome: Equatable {
 	/// fulfil remedies ("declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its
 	/// SafeDI dependencies, so `Mid` fills the builders itself, and declare … that fulfills `Gadget` …", `boundByPassingUpSeam`),
 	/// and, where a declaration hides a value on the paths to a call that re-enters a seam
-	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares on the path from the builder
-	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which
+	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares between the builder
+	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and the call by which
 	/// `MiddleAlpha` instantiates `Flow` again (`flowBuilder`) and `MiddleZed` declares …, but"), each clause's places, and
 	/// its declaring types ("cannot hand it `MiddleAlpha`’s and `MiddleZed`’s values"), and, where a fill's seam opened again
 	/// loses a value (`fieldOfReenteringPlace`), the types the places carry it from ("carries from `AScreen` and `BScreen`,
@@ -17241,9 +17241,9 @@ enum GraphFuzzerToolOutcome: Equatable {
 		let separator = "(?:, and |, | and )"
 		// A remedy that fulfills one type of a merged fill finding's places.
 		let fulfillRemedy = "declare an @Instantiable type that fulfills `[^`]*` in (?:module `[^`]*`|this module) or a module it lists among its SafeDI dependencies, so `[^`]*` fills the builders? itself"
-		// A clause of a declaration that hides a value on the paths from its places to a call that re-enters a seam: a call of
+		// A clause of a declaration that hides a value between its places and a call that re-enters a seam: a call of
 		// the seam itself, or of a seam that builds it, such as one that passes its place up.
-		let reenteringCallClause = "`[^`]*` declares on the paths? from the builders? for \(place)(?:\(separator)\(place))* to the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
+		let reenteringCallClause = "`[^`]*` declares between the builders? for \(place)(?:\(separator)\(place))* and the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
 		var diagnostic = diagnostic
 		for (list, item) in [
 			("(?<=Did you mean one of )`[^`]*`(?:, `[^`]*`)+(?=\\?)", backtickedItem),
@@ -20540,7 +20540,7 @@ enum GraphFuzzerOracle {
 				let code = integrationSpecificTrailingComments.reduce(line) { code, comment in
 					code.range(of: comment).map { code[..<$0.lowerBound] } ?? code
 				}
-				if integrationComparedBlockStarts.contains(where: { code.hasPrefix($0) }) {
+				if integrationComparedBlockStarts.contains(where: { code.hasPrefix($0) }) || typeOfItsModuleStarts.contains(where: { code.hasPrefix($0) }) {
 					endBlock()
 				}
 				block.append(code)
@@ -20624,6 +20624,11 @@ enum GraphFuzzerOracle {
 		"// Any modifications made to this file will be overwritten on subsequent builds.",
 		"// Please refrain from editing this file directly.",
 	]
+
+	/// How the first line of a type SafeDI declares once for a module, at file scope, begins, such as the places a mock's
+	/// cycles enter. It begins a compared block too: a public mock's configurations stand before it unconditionally, and the
+	/// extensions that build the types stand between them in the plugin flow's file and in files of their own in the other.
+	static let typeOfItsModuleStarts = ["nonisolated final class __safeDI_", "nonisolated struct __safeDI_"]
 
 	/// The comment lines generated code carries in one flow and not the other: the comment naming the types SafeDI counts
 	/// as `public` because it reads no declaration of them, which a run without a target graph writes, since it may not

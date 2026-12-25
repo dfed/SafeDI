@@ -29,8 +29,11 @@
 struct MockParameterFacts {
 	/// - Parameters:
 	///   - roots: The scopes of the module's mock roots.
+	///   - startsAfterSiblingsByRoot: For each root that is a public mock's with places of its own, by its position, whether
+	///     each child of the mocked type, in edge order, starts after its siblings that hold no place: a fact of the
+	///     mock's own tree, which these facts, of every root at once, do not find (`PublicMockPlacesWorld`).
 	///   - recordFacts: What each record gives its facts, and the module's tables.
-	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+	init(roots: [ConstructionScope], startsAfterSiblingsByRoot: [Int: [Bool]] = [:], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		let graph = walk.graph
@@ -79,17 +82,30 @@ struct MockParameterFacts {
 		}
 		var positions = buildOrder.positions
 		var loops = buildOrder.loops
-		for (root, level) in pins.rootLevels where !level.passedNilByChild.isEmpty {
-			let order = Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: buildOrder.carrierEdges, passedNil: level.passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
-			for (position, child) in order.enumerated() {
+		var inlinePositions = buildOrder.inlinePositions
+		for (position, root) in self.roots.enumerated() {
+			let passedNilByChild = pins.rootLevels[root]?.passedNilByChild ?? [:]
+			let startsAfterSiblings = startsAfterSiblingsByRoot[position]
+			guard !passedNilByChild.isEmpty || startsAfterSiblings != nil else { continue }
+			func order(carrierEdges: Set<Int>) -> [(edge: Int, loop: Int32)] {
+				Self.childrenInBuildOrder(of: root, in: graph, edgeIsFill: edgeIsFill, carrierEdges: carrierEdges, passedNil: passedNilByChild, nodeProperties: nodeProperties, receiveColumns: receiveColumns)
+			}
+			let carrierEdges = startsAfterSiblings.map { Set(zip(graph.edgeIndices(from: root), $0).filter(\.1).map(\.0)) }
+			for (position, child) in order(carrierEdges: carrierEdges ?? buildOrder.carrierEdges).enumerated() {
 				positions[child.edge] = Int32(position)
+				inlinePositions[child.edge] = Int32(position)
 				loops[child.edge] = child.loop
+			}
+			if carrierEdges?.isEmpty == false {
+				for (position, child) in order(carrierEdges: []).enumerated() {
+					inlinePositions[child.edge] = Int32(position)
+				}
 			}
 		}
 		let children = graph.nodes.indices.map { Children(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions) }
 		self.children = children
 		rootLevelNodes = self.roots.map { Self.levelNodes(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions) }
-		rootChildren = self.roots.map { Self.rootChildren(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions, loops: loops) }
+		rootChildren = self.roots.map { Self.rootChildren(of: $0, in: graph, edgeIsFill: edgeIsFill, positions: positions, inlinePositions: inlinePositions, loops: loops) }
 		reach = MockParameterReach(graph: graph, children: children)
 		fills = MockParameterFills(walk: walk)
 
@@ -220,16 +236,25 @@ struct MockParameterFacts {
 
 	/// What the mocked type of each root builds or renames itself, in the order it does, each with the loop of builders it is
 	/// on, or -1.
-	let rootChildren: [[(property: Property, loop: Int32)]]
+	let rootChildren: [[RootChild]]
+
+	/// What a mocked type builds or renames itself.
+	struct RootChild {
+		let property: Property
+		/// The loop of builders it is on, or -1.
+		let loop: Int32
+		/// Its position among the mocked type's children in a tree without places (`TypeFactsEdge.inlinePosition`).
+		let inlinePosition: Int32
+	}
 
 	/// What the mocked type of the root at `node` builds or renames itself, as
 	/// `MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)` lists it.
-	private static func rootChildren(of node: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], positions: [Int32], loops: [Int32]) -> [(property: Property, loop: Int32)] {
+	private static func rootChildren(of node: Int, in graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], positions: [Int32], inlinePositions: [Int32], loops: [Int32]) -> [RootChild] {
 		// A child that lists a property a sibling before it lists is never built.
 		var listed = Set<Property>()
 		return graph.edgeIndices(from: node).filter { !edgeIsFill[$0] }.sorted { (positions[$0], $0) < (positions[$1], $1) }.compactMap { edge in
 			guard let property = graph.nodes[Int(graph.edgeTargets[edge])].property, listed.insert(property).inserted else { return nil }
-			return (property: property, loop: loops[edge])
+			return RootChild(property: property, loop: loops[edge], inlinePosition: inlinePositions[edge])
 		}
 	}
 

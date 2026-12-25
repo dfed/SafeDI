@@ -42,6 +42,10 @@ struct SeamCycleReentryMemo {
 	fileprivate var reenteringTypesOfNestedCycles = [ScopeID: [TypeDescription]]()
 	/// The same without the cycles nested deeper: what the ways down themselves declare.
 	fileprivate var declarationsOnPaths = [ScopeID: [SeamCycleReentryDeclarationOnPath]]()
+	/// The members the calls beneath each scope close on, found once per scope.
+	fileprivate var membersClosedOnBeneath = [ScopeID: Set<DeclarationID>]()
+	/// The scopes whose nested cycles are all in `declarationsOfNestedCycles`, so that no walk passes one again.
+	fileprivate var scopesWithNestedCyclesRead = Set<ScopeID>()
 
 	/// The scopes met so far, each numbered by the order it is first met, with the steps down its edges: the members each
 	/// step's place keeps are found once per scope, never again by each walk that passes it.
@@ -275,6 +279,8 @@ extension SeamAssembledPlaces {
 		if let known = memo.declarationsOfNestedCycles[scope], let reenteringTypes = memo.reenteringTypesOfNestedCycles[scope] {
 			return (known, reenteringTypes)
 		}
+		// Most builds of a member are closed on by no call beneath them, which their steps down tell without a walk for each.
+		guard isClosedOn(scope, cycles: cycles, memo: &memo) else { return ([], []) }
 		for nestedScope in scopesClosedOnInPostOrder(beneath: scope, cycles: cycles, memo: &memo) + [scope] where memo.declarationsOfNestedCycles[nestedScope] == nil {
 			let joined = joinedDeclarations(beneath: nestedScope, cycles: cycles, includesNestedCycles: true, memo: &memo)
 			memo.declarationsOfNestedCycles[nestedScope] = joined.declarations
@@ -308,17 +314,20 @@ extension SeamAssembledPlaces {
 		}
 	}
 
-	/// The scopes beneath `scope` on ways down to calls closing on it that a call beneath them closes a cycle on, each
-	/// after every such scope beneath it.
-	private func scopesClosedOnInPostOrder(beneath scope: SeamCycleReentryMemo.ScopeID, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryMemo.ScopeID] {
-		let world = drafts.world
-		let group = cycles.cycleGroups[Int(world.declaration(of: memo.scopes[Int(scope)].variant))]
-		// The members the calls beneath each scope close on: one member of a cycle identity is built on a path.
-		var closedOnBeneath = [SeamCycleReentryMemo.ScopeID: Set<DeclarationID>]()
-		var closedOn = [SeamCycleReentryMemo.ScopeID]()
+	/// Whether a call beneath `scope` closes a cycle on it.
+	private func isClosedOn(_ scope: SeamCycleReentryMemo.ScopeID, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> Bool {
+		let closedOnDeclaration = drafts.world.declaration(of: memo.scopes[Int(scope)].variant)
+		findMembersClosedOn(beneath: scope, cycles: cycles, memo: &memo)
+		return memo.membersClosedOnBeneath[scope]?.contains(closedOnDeclaration) == true
+	}
+
+	/// Finds the members the calls beneath `scope`, and beneath each scope on the ways down from it, close on, each scope's
+	/// once per memo: the members its own calls close on, with those of the scopes its steps lead to.
+	private func findMembersClosedOn(beneath scope: SeamCycleReentryMemo.ScopeID, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) {
+		let group = cycles.cycleGroups[Int(drafts.world.declaration(of: memo.scopes[Int(scope)].variant))]
 		var toVisit = [(scope: scope, isEntered: false)]
 		while let (visitedScope, isEntered) = toVisit.popLast() {
-			guard closedOnBeneath[visitedScope] == nil else { continue }
+			guard memo.membersClosedOnBeneath[visitedScope] == nil else { continue }
 			let steps = wayDownSteps(from: visitedScope, group: group, cycles: cycles, memo: &memo)
 			if isEntered {
 				var members = Set<DeclarationID>()
@@ -327,18 +336,37 @@ extension SeamAssembledPlaces {
 					case let .closing(member):
 						members.insert(member)
 					case let .scope(child):
-						members.formUnion(closedOnBeneath[child] ?? [])
+						members.formUnion(memo.membersClosedOnBeneath[child] ?? [])
 					case .none:
 						break
 					}
 				}
-				closedOnBeneath[visitedScope] = members
-				if visitedScope != scope, members.contains(world.declaration(of: memo.scopes[Int(visitedScope)].variant)) {
+				memo.membersClosedOnBeneath[visitedScope] = members
+			} else {
+				toVisit.append((visitedScope, true))
+				for case let .scope(child) in steps {
+					toVisit.append((child, false))
+				}
+			}
+		}
+	}
+
+	/// The scopes beneath `scope` on ways down to calls closing on it that a call beneath them closes a cycle on, each
+	/// after every such scope beneath it, but those a walk from another scope met, whose nested cycles are read.
+	private func scopesClosedOnInPostOrder(beneath scope: SeamCycleReentryMemo.ScopeID, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryMemo.ScopeID] {
+		let group = cycles.cycleGroups[Int(drafts.world.declaration(of: memo.scopes[Int(scope)].variant))]
+		var closedOn = [SeamCycleReentryMemo.ScopeID]()
+		var toVisit = [(scope: scope, isEntered: false)]
+		while let (visitedScope, isEntered) = toVisit.popLast() {
+			guard !memo.scopesWithNestedCyclesRead.contains(visitedScope) else { continue }
+			if isEntered {
+				memo.scopesWithNestedCyclesRead.insert(visitedScope)
+				if visitedScope != scope, isClosedOn(visitedScope, cycles: cycles, memo: &memo) {
 					closedOn.append(visitedScope)
 				}
 			} else {
 				toVisit.append((visitedScope, true))
-				for case let .scope(child) in steps.reversed() {
+				for case let .scope(child) in wayDownSteps(from: visitedScope, group: group, cycles: cycles, memo: &memo).reversed() {
 					toVisit.append((child, false))
 				}
 			}
@@ -409,6 +437,8 @@ extension SeamAssembledPlaces {
 			return joined
 		}
 
+		// A way down that reaches no call closing on `scope` is not followed.
+		findMembersClosedOn(beneath: scope, cycles: cycles, memo: &memo)
 		let rootSteps = wayDownSteps(from: scope, group: group, cycles: cycles, memo: &memo)
 		var toVisit = [(scope: SeamCycleReentryMemo.ScopeID, isEntered: Bool)]()
 		for case let .scope(child) in rootSteps.reversed() {
@@ -416,7 +446,7 @@ extension SeamAssembledPlaces {
 		}
 		var scopesRead = 0
 		while let (visitedScope, isEntered) = toVisit.popLast() {
-			guard joinedBeneath[visitedScope] == nil else { continue }
+			guard joinedBeneath[visitedScope] == nil, memo.membersClosedOnBeneath[visitedScope]?.contains(closedOnDeclaration) == true else { continue }
 			let declaration = world.declaration(of: memo.scopes[Int(visitedScope)].variant)
 			let visitedSteps = wayDownSteps(from: visitedScope, group: group, cycles: cycles, memo: &memo)
 			if isEntered {

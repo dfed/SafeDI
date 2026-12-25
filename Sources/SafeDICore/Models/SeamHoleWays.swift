@@ -43,6 +43,12 @@ extension SeamSignature.Hole {
 			self.init(label: label, fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])
 		}
 
+		/// The facts of `label` where `field` alone is handed under it, or nothing where there is none.
+		init(label: String, field: Field?) {
+			self.init(label: label)
+			fields = field.map { [$0] } ?? []
+		}
+
 		public let label: String
 		public fileprivate(set) var fields: [Field]
 		public var uncarriedDeclarations: [UncarriedDeclaration]
@@ -192,6 +198,15 @@ extension SeamSignature.Hole {
 			countByLabel[facts.label] = facts.uncarriedDeclarations.count
 		}
 		return labels.compactMap { factsByLabel[$0] }
+	}
+
+	/// The labels of the hole's own fields that some other way hands nothing under, so that a fill which decides on each way
+	/// what it reads takes them of its caller there.
+	var labelsSomeOtherWayLacks: Set<String> {
+		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [] }
+		return ways.dropFirst().reduce(into: Set()) { labels, way in
+			labels.formUnion(Set(fields.map(\.property.label)).subtracting(way.fields.map(\.property.label)))
+		}
 	}
 
 	/// The fields the place carries on any way to it: the hole's own, then those its other ways tell differently.

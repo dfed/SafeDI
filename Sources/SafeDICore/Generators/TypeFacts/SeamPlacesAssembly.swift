@@ -32,12 +32,6 @@ struct SeamPlacesLevelAssembly {
 	let draftedLevels: [SeamPlacesLevelID]
 	/// The level each drafted level is built in line as.
 	let inLineLevelByDraft: [SeamPlacesLevelID: Int]
-	/// The level each of the drafts' `levels` is built in line as, by its index among them: every one of them is, since
-	/// some route builds each in line toward a place.
-	let inLineLevelByLevelIndex: [Int]
-	/// For each of the drafts' `levels` whose next edge is a call that passes up places, by its index among them, the level
-	/// of the called seam that owns their cases; -1 for any other.
-	let passingUpLevelByLevelIndex: [Int]
 	/// For each drafted level whose next edge is a fill, the fill's entry level for the hole that edge fills.
 	let entryLevelByCall: [SeamPlacesLevelID: Int]
 	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesCycleParameters.solved`).
@@ -82,7 +76,7 @@ extension SeamPlacesDrafts {
 			let builtType = world.typeTable[Int(world.builtTypes[Int(target(of: parent))])]
 			switch parentDraft.opens {
 			case .none, .instantiatorBuilder, .otherSendableFunction:
-				guard world.isMadeSendableByClosingCall(draft.id.variant) else { return nil }
+				guard tree.isMadeSendableByClosingCall(draft.id.variant, in: world) else { return nil }
 				return .init(property: property, function: DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType))
 			case .sendableInstantiatorBuilder:
 				return .init(property: property, function: .instantiator(builtType: builtType))
@@ -99,7 +93,7 @@ extension SeamPlacesDrafts {
 			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || (declaresRootForwardedProperties || !$0.isForwarded) && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
 			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: tree, of: world)
-			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant, siblings: siblings).declaration }
+			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant, siblings: siblings) }
 			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
 		}
 		// What a parent declares on the way to a level: the level's property, declared by the parent's type.
@@ -142,7 +136,7 @@ extension SeamPlacesDrafts {
 			let pathSegment: [Property]
 			let pathTypes: [SeamSignature.Hole.PathType]
 			let closesOn: SeamSignature.Places.StackEntry?
-			/// Whether the level builds no child next: a passing-up call's, which `draft` encloses, and a fill's entry level.
+			/// Whether the level builds no child next: a fill's entry level.
 			var hasNoNextPosition = false
 			var parents = [Int]()
 			var declaredSegmentByParent = [[SeamSignature.Hole.DeclaredProperty]]()
@@ -172,7 +166,6 @@ extension SeamPlacesDrafts {
 			let call: SeamPlacesLevelID
 			let fill: SeamPlacesFillDraft
 			let hole: SeamSignature.Hole
-			let calledCase: SeamSignature.Places.CalledCase?
 		}
 		var fillEntriesByVariant = [VariantID: [FillEntry]]()
 		// The calls whose fill of a hole is a fill variant another call reached first, each with that first call: both
@@ -191,8 +184,6 @@ extension SeamPlacesDrafts {
 				call: draft.id,
 				fill: fill,
 				hole: hole,
-				// A called signature numbers no case of its own (`HolesAndPlaces.caseIndexBySite` is never set).
-				calledCase: nil,
 			))
 		}
 		// A fill's entry level, beneath the call level whose edge passes it: the declarations on the paths of the places it
@@ -295,7 +286,7 @@ extension SeamPlacesDrafts {
 			let opened: SeamSignature.Places.SendableFunctionOpened? = Self.edgeFillsInSendableFunction(entry.call, in: world) ? .init(property: hole.property, function: .other) : nil
 			let pathSegment = hole.pathBeforePropertyInItsFill
 			let list = indexOfList(entryDeclarations(of: entry), builtType: nil, opensSendableFunction: opened, pathSegment: pathSegment)
-			let key = SeamSignature.Places.LevelKey(builtType: nil, nextProperty: hole.property, isSeamRoot: false, isInFill: true, filledType: world.typeTable[Int(entry.fill.calledType)], filledCase: entry.calledCase)
+			let key = SeamSignature.Places.LevelKey(builtType: nil, nextProperty: hole.property, isSeamRoot: false, isInFill: true, filledType: world.typeTable[Int(entry.fill.calledType)])
 			let levelKey = LevelKey(declarationList: list, key: key, nextPosition: -1, nextLoop: -1, closesOn: nil)
 			if let known = levelIndexByKey[levelKey] {
 				entryLevelsByFillVariant[variant, default: []].append(known)
@@ -321,8 +312,7 @@ extension SeamPlacesDrafts {
 		for (call, firstEntry) in firstEntryOfFillByCall {
 			entryLevelByCall[call] = entryLevelByCall[firstEntry.call]
 		}
-		var inLineLevelByLevelIndex = [Int](repeating: -1, count: levels.count)
-		for (draftIndex, draft) in (levels + closingLevels).enumerated() {
+		for draft in levels + closingLevels {
 			let variantNode = node(of: draft.id.variant)
 			let instantiable = variantNode.scope.instantiable
 			let builtType = instantiable.concreteInstantiable
@@ -378,61 +368,8 @@ extension SeamPlacesDrafts {
 				levelsByDraft[draft.id, default: []].append(index)
 				if entry == nil {
 					inLineLevelByDraft[draft.id] = index
-					if draftIndex < levels.count {
-						inLineLevelByLevelIndex[draftIndex] = index
-					}
 				}
 			}
-		}
-		// A call that passes up places of the seam it calls owns their cases at a level of the called seam with no next
-		// property and no declarations, enclosed by the level whose next edge is the call.
-		var passingUpLevelByCall = [SeamPlacesLevelID: Int]()
-		var passingUpLevelByLevelIndex = [Int](repeating: -1, count: levels.count)
-		for (levelIndex, draft) in levels.enumerated() where buildsInLine(draft.id) && !world.passUps(of: Int(target(of: draft.id))).isEmpty {
-			let call = world.graph.nodes[Int(target(of: draft.id))]
-			let calledType = world.typeTable[Int(world.builtTypes[Int(target(of: draft.id))])]
-			let opened: SeamSignature.Places.SendableFunctionOpened? = switch draft.opens {
-			case .none, .instantiatorBuilder:
-				nil
-			case .sendableInstantiatorBuilder:
-				call.property.map { .init(property: $0, function: .instantiator(builtType: calledType)) }
-			case .sendableLazyWrapper:
-				call.property.map { .init(property: $0, function: .sendableLazyWrapper(builtType: calledType)) }
-			case .otherSendableFunction:
-				call.property.map { .init(property: $0, function: .other) }
-			}
-			let pathSegment = call.property.map { [$0] } ?? []
-			let listKey = ListKey(builtType: calledType, declarations: [], opensSendableFunction: opened, pathSegment: pathSegment)
-			let listIndex: Int
-			if let known = listIndexByKey[listKey] {
-				listIndex = known
-			} else {
-				listIndex = lists.count
-				listIndexByKey.setValue(listIndex, for: listKey)
-				lists.append([])
-			}
-			// A fill whose fulfiller is a seam call is that call: its level is in the fill.
-			let key = SeamSignature.Places.LevelKey(builtType: calledType, nextProperty: nil, isSeamRoot: false, isInFill: call.key.isFill || isInFill.contains(draft.id.variant), filledType: nil)
-			let levelKey = LevelKey(declarationList: listIndex, key: key, nextPosition: -1, nextLoop: -1, closesOn: nil)
-			let index: Int
-			if let known = levelIndexByKey[levelKey] {
-				index = known
-			} else {
-				index = assembled.count
-				levelIndexByKey.setValue(index, for: levelKey)
-				assembled.append(AssembledLevel(
-					draft: draft,
-					key: key,
-					declarationList: listIndex,
-					opensSendableFunction: opened,
-					pathSegment: pathSegment,
-					pathTypes: [SeamSignature.Hole.PathType(type: calledType, moduleName: call.scope.instantiable.moduleName)],
-					closesOn: nil,
-					hasNoNextPosition: true,
-				))
-			}
-			passingUpLevelByCall[draft.id] = index
-			passingUpLevelByLevelIndex[levelIndex] = index
 		}
 		// A fill's entry level is enclosed by its call's level, and declares on the way what the filled seam's path does; the
 		// fulfiller's levels are enclosed by the entry level, which declares the hole's property on the way.
@@ -469,24 +406,6 @@ extension SeamPlacesDrafts {
 				}
 			}
 		}
-		for (call, index) in passingUpLevelByCall.sorted(by: { $0.value < $1.value }) {
-			// A fill's call is enclosed by the fill's entry level, which declares the hole's property on the way, as the
-			// fulfiller's levels are.
-			let calls = world.calls(of: call.variant)
-			if let entryLevel = entryLevelByCall[call], let entry = fillEntriesByVariant[calls[calls.startIndex + Int(call.edge)]]?.first(where: { $0.call == call }) {
-				guard !assembled[index].parents.contains(entryLevel) else { continue }
-				assembled[index].parents.append(entryLevel)
-				assembled[index].declaredSegmentByParent.append([SeamSignature.Hole.DeclaredProperty(property: entry.hole.property, declaringType: entry.hole.ownerType, declarationLocation: entry.hole.declarationLocation)])
-			} else {
-				guard let parentIndex = inLineLevelByDraft[call], !assembled[index].parents.contains(parentIndex) else { continue }
-				let callProperty = world.graph.nodes[Int(target(of: call))].property
-				let parentInstantiable = node(of: call.variant).scope.instantiable
-				assembled[index].parents.append(parentIndex)
-				assembled[index].declaredSegmentByParent.append(callProperty.map { property in
-					[SeamSignature.Hole.DeclaredProperty(property: property, declaringType: parentInstantiable.concreteInstantiable, declarationLocation: parentInstantiable.dependencies.first { $0.property == property }?.declarationLocation)]
-				} ?? [])
-			}
-		}
 		return SeamPlacesLevelAssembly(
 			levels: assembled.map { level in
 				SeamSignature.Places.Level(
@@ -507,8 +426,6 @@ extension SeamPlacesDrafts {
 			declarationLists: lists,
 			draftedLevels: assembled.map(\.draft.id),
 			inLineLevelByDraft: inLineLevelByDraft,
-			inLineLevelByLevelIndex: inLineLevelByLevelIndex,
-			passingUpLevelByLevelIndex: passingUpLevelByLevelIndex,
 			entryLevelByCall: entryLevelByCall,
 			variantCycleParameters: cycleParameters.solved,
 		)

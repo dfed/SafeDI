@@ -433,7 +433,7 @@ public enum SeamDrawnFillsObservation {
 	/// The keys of the fills the tree of `view` draws, each once, sorted.
 	static func drawnFillKeys(of view: SeamFactsView) -> [String] {
 		let world = view.world
-		return Set(world.drawnFills.fills.filter { view.tree.fills.ids.contains(Int32($0)) }.map { world.fillKeyTexts[Int(world.fills[Int($0)].key)] }).sorted()
+		return Set(world.drawnFills.fills.filter { view.tree.fills.contains(Int32($0)) }.map { world.fillKeyTexts[Int(world.fills[Int($0)].key)] }).sorted()
 	}
 }
 
@@ -544,7 +544,7 @@ extension DependencyTreeGenerator.ParameterReads {
 		/// order: the only labels a route to a site can be closed to.
 		func boundLabelColumns(in view: SeamFactsView) -> [Int32] {
 			var columns = Set<Int32>()
-			for node in view.tree.declarations.ids {
+			for node in view.tree.declarations {
 				columns.formUnion(boundColumnsByNode[Int(node)])
 				for edge in view.world.graph.edgeIndices(from: Int(node)) {
 					columns.formUnion(structBoundColumnsByEdge[edge])
@@ -762,7 +762,7 @@ extension TypeFactsGraph {
 	func builderFunctionNames(of tree: TypeFactsTree) -> (includingHoleSites: Set<String>, excludingHoleSites: Set<String>) {
 		var includingHoleSites = Set<String>()
 		var excludingHoleSites = Set<String>()
-		for declaration in tree.declarations.ids {
+		for declaration in tree.declarations {
 			let node = graph.nodes[Int(declaration)]
 			guard let property = node.property else { continue }
 			let name = ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
@@ -781,7 +781,7 @@ extension TypeFactsGraph {
 	/// which a seam's tree builds and its signature reads.
 	fileprivate func typesDeclaredEscaping(in tree: TypeFactsTree) -> Set<Int32> {
 		var types = Set<Int32>()
-		for declaration in tree.declarations.ids {
+		for declaration in tree.declarations {
 			types.formUnion(ownEscapingTypes(ofNode: Int(declaration)))
 		}
 		return types
@@ -819,7 +819,7 @@ extension TypeFactsGraph {
 	/// The fill edges of `tree` whose fill builds in a `@Sendable` function (`TypeFactsFill.buildsInSendableFunction`).
 	fileprivate func fillEdgesBuiltInSendableFunction(in tree: TypeFactsTree) -> Set<Int32> {
 		var edges = Set<Int32>()
-		for index in tree.fills.ids where fills[Int(index)].buildsInSendableFunction {
+		for index in tree.fills where fills[Int(index)].buildsInSendableFunction {
 			edges.insert(fills[Int(index)].edge)
 		}
 		return edges
@@ -829,7 +829,7 @@ extension TypeFactsGraph {
 	/// (`TypeFactsFill.handedMemoStart`). Empty for nearly every tree.
 	fileprivate func handedMemoByLabelByFillEdge(in tree: TypeFactsTree) -> [Int: [String: ScopeGenerator.FillDispatcher.HandedMemo]] {
 		var handedMemoByLabelByFillEdge = [Int: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
-		for index in tree.fills.ids where fills[Int(index)].handedMemoCount > 0 {
+		for index in tree.fills where fills[Int(index)].handedMemoCount > 0 {
 			let fill = fills[Int(index)]
 			var handedMemoByLabel = [String: ScopeGenerator.FillDispatcher.HandedMemo]()
 			for memo in fillHandedMemos[Int(fill.handedMemoStart)..<Int(fill.handedMemoStart + fill.handedMemoCount)] {

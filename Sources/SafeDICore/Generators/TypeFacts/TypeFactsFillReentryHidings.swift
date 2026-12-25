@@ -796,4 +796,38 @@ extension TypeFactsGraph {
 		}
 		return .hidings(hiddenByFillKey)
 	}
+
+	/// What `fillReentryHidings(ofFillsOf:enclosingKeys:pathLabels:work:)` answers where the calls make fills of their own, as
+	/// in a mock written from its types' bodies: a call inside the fills that passes one of them on hides only what its own
+	/// copy of the place leaves uncarried, whatever lies on the way to it, so no path matters and a loop beneath the fills
+	/// asks nothing. `closesCycle` where the called type forwards a value one of the places doesn't hold: a call that
+	/// forwards it anew hides the value above it, and which declaration that is follows the path.
+	///
+	/// Visits each declaration beneath the call's own fills once, so it grows with the types beneath them, never with the
+	/// paths.
+	func hidingsWhereEachCallMakesItsFills(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>) -> ReentryHidingsFold {
+		var work = 0
+		defer { GenerationWork.record(work, by: .findingDeclarationsHiddenByReenteringCalls) }
+		let ownFills = reentryFillEdges(of: call).filter { !enclosingKeys.contains($0.key) }
+		let ownKeys = Set(ownFills.map(\.key))
+		let forwardedLabels = Set(scope(of: call).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
+		guard ownFills.allSatisfy({ forwardedLabels.isSubset(of: $0.hole.fields.map(\.property.label)) }) else { return .closesCycle }
+		var hidings = [String: DependencyTreeGenerator.FillReentryHidings]()
+		var seen = Set(ownFills.map(\.target))
+		var pending = ownFills.map(\.target)
+		while let declaration = pending.popLast() {
+			work += 1
+			for fillEdge in reentryFillEdges(of: declaration) where ownKeys.contains(fillEdge.key) {
+				for uncarried in fillEdge.hole.uncarriedDeclarations {
+					work += 1
+					hidings[fillEdge.key, default: .init()].calledCopyDeclarations[uncarried.property.label, default: []].append(uncarried)
+				}
+			}
+			for child in edges(from: declaration) where graph.nodes[Int(child)].key.leaf == .none && seen.insert(child).inserted {
+				work += 1
+				pending.append(child)
+			}
+		}
+		return .hidings(hidings)
+	}
 }

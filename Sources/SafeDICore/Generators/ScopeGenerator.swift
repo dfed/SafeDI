@@ -178,11 +178,13 @@ actor ScopeGenerator: Sendable {
 		for field in fields where readsDeferredFieldsFromStruct || !field.isDeferredParameter || handedMemoByLabel[field.property.label] != nil {
 			boundLabels.insert(field.property.label)
 		}
+		// A public mock's caller decides on each way to the place what the fill reads, so it hands what one way lacks.
+		let labelsSomeOtherWayLacks = passedByPublicMockCall ? hole.labelsSomeOtherWayLacks : []
 		// Most fills read no bound label of the caller's scope, so what hides the fill's reads is what it binds.
-		let hiddenLabels: Set<String>? = if labelsSomeInnerRouteLacks.isEmpty, callerReadLabels.isEmpty {
+		let hiddenLabels: Set<String>? = if labelsSomeInnerRouteLacks.isEmpty, callerReadLabels.isEmpty, labelsSomeOtherWayLacks.isEmpty {
 			nil
 		} else {
-			boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)
+			boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels).subtracting(labelsSomeOtherWayLacks)
 		}
 		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels?.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole))
 	}

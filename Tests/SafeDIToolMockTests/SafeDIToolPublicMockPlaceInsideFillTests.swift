@@ -661,6 +661,971 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	/// `Lobby`’s public mock builds `Room`, whose `Rack` holds a place that `Cover` fills with a type that builds `Room` again.
+	/// `Room` also holds a place no module fills, so `Cover`’s public mock takes a builder, which cannot be read while a
+	/// fill builds again what the called mock is building. The error is about the fill.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillError_whenPublicMocksFillBuildsAgainTypeBesideAnUnfilledPlace() async {
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "app", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Page {}
+			public protocol Shelf {}
+			public protocol Binding {}
+			public final class AnyShelf: Shelf {
+			    public init(_ value: any Shelf) {
+			        self.value = value
+			    }
+			    public let value: any Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Shelf).self], generateMock: true)
+			public final class Rack: Instantiable, Shelf {
+			    public init(pageBuilder: ErasedInstantiator<(), any Page>) {
+			        self.pageBuilder = pageBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Cover") let pageBuilder: ErasedInstantiator<(), any Page>
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .internal)
+			public final class Room: Instantiable {
+			    public init(binderBuilder: ErasedInstantiator<(), any Binding>, near: AnyShelf, far: LazilyInstantiated<AnyShelf>) {
+			        self.binderBuilder = binderBuilder
+			        self.near = near
+			        self.far = far
+			    }
+			    @Instantiated(fulfilledByType: "Binder") let binderBuilder: ErasedInstantiator<(), any Binding>
+			    @Instantiated(fulfilledByType: "Rack", erasedToConcreteExistential: true) let near: AnyShelf
+			    @Instantiated(fulfilledByType: "Rack", erasedToConcreteExistential: true) let far: LazilyInstantiated<AnyShelf>
+			}
+
+			@Instantiable
+			public final class Lamp: Instantiable {
+			    package init() {}
+			}
+			"""]),
+			ModuleFixture(name: "Hall", packageName: "app", swiftFileContentByFilePath: ["Hall.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Lobby: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>, lobbyBuilder: SendableInstantiator<Lobby>, lamp: Lamp) {
+			        self.roomBuilder = roomBuilder
+			        self.lobbyBuilder = lobbyBuilder
+			        self.lamp = lamp
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			    @Received let lobbyBuilder: SendableInstantiator<Lobby>
+			    @Instantiated let lamp: Lamp
+			}
+			"""], dependencies: ["Library"]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Hall
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public final class Desk: Instantiable, Sendable {
+			    public init(rackBuilder: SendableInstantiator<Rack>, roomBuilder: SendableInstantiator<Room>, lobbyBuilder: SendableInstantiator<Lobby>) {
+			        self.rackBuilder = rackBuilder
+			        self.roomBuilder = roomBuilder
+			        self.lobbyBuilder = lobbyBuilder
+			    }
+			    @Instantiated let rackBuilder: SendableInstantiator<Rack>
+			    @Instantiated let roomBuilder: SendableInstantiator<Room>
+			    @Received let lobbyBuilder: SendableInstantiator<Lobby>
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Cover: Instantiable, Page {
+			    public init(deskBuilder: Instantiator<Desk>, lobbyBuilder: SendableInstantiator<Lobby>) {
+			        self.deskBuilder = deskBuilder
+			        self.lobbyBuilder = lobbyBuilder
+			    }
+			    @Instantiated let deskBuilder: Instantiator<Desk>
+			    @Instantiated let lobbyBuilder: SendableInstantiator<Lobby>
+			}
+			"""], dependencies: ["Hall", "Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):24:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageSendableBuilder`) in `Lobby`’s dependency tree: `Cover`, which fills it, instantiates `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> lobbyBuilder -> Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> lobbyBuilder, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `Lobby` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Cover` builds `Lobby` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`, or declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Hall"]!["Hall.swift"]):12:5: note: `Lobby`’s mock builds `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby` receives here.
+			\(fixtures["Library"]!["Library.swift"]):29:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `near: AnyShelf`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> near, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `near` on `Room` another label, so the cycle closes at `pageBuilder` itself.
+			\(fixtures["Library"]!["Library.swift"]):29:5: note: `Room` instantiates `near: AnyShelf` here.
+			\(fixtures["Library"]!["Library.swift"]):30:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `far: LazilyInstantiated<AnyShelf>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> far -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> far, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `far` on `Room` another label, so the cycle closes at `pageBuilder` itself.
+			\(fixtures["Library"]!["Library.swift"]):30:5: note: `Room` instantiates `far: LazilyInstantiated<AnyShelf>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `Vault`’s public mock builds `keeper` right beneath its `Mixer` first, and again in the `Vault` its own loop through `Badge`
+	/// and `Shelf` builds. Only that longer way holds the `Shelf` that `Keeper`, which fills the place, builds again.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillError_whenPublicMocksFillBuildsAgainTypeOnLongerWayToPlace() async {
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "libraries", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Keeping {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public struct Vault: Instantiable {
+			    package init(mixerBuilder: Instantiator<Mixer>, badge: Badge) {
+			        self.mixerBuilder = mixerBuilder
+			        self.badge = badge
+			    }
+			    @Instantiated let mixerBuilder: Instantiator<Mixer>
+			    @Instantiated let badge: Badge
+			}
+
+			@Instantiable
+			package struct Mixer: Instantiable {
+			    package init(keeper: any Keeping) {
+			        self.keeper = keeper
+			    }
+			    @Instantiated(fulfilledByType: "Keeper") let keeper: any Keeping
+			}
+
+			@Instantiable
+			public struct Badge: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable
+			public struct Shelf: Instantiable {
+			    public init(vaultBuilder: Instantiator<Vault>) {
+			        self.vaultBuilder = vaultBuilder
+			    }
+			    @Instantiated let vaultBuilder: Instantiator<Vault>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public struct Keeper: Keeping, Instantiable {
+			    public init(crest: Badge) {
+			        self.crest = crest
+			    }
+			    @Instantiated let crest: Badge
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(vault: Vault) {
+			        self.vault = vault
+			    }
+			    @Instantiated let vault: Vault
+			}
+			"""], dependencies: ["Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Library"]!["Library.swift"]):28:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Badge`, beneath `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> badge -> Badge -> shelfBuilder -> Shelf -> vaultBuilder -> Vault -> mixerBuilder -> Mixer -> keeper -> Keeper -> crest -> Badge -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Badge` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Library"]!["Library.swift"]):28:5: note: `Badge` instantiates `shelfBuilder: Instantiator<Shelf>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	mutating func generate_throwsFillError_whenPublicMocksFillBuildsAgainWhatMockBuildsForReceiver() async {
+		// `Vault` instantiates `Mixer`, whose `keeper` the app fills, and no `Shelf`: its mock builds the `shelfBuilder` that
+		// `Guide` receives, which leads to the place by `Vault` again. `Guide` itself leads to no place.
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "libraries", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Keeping {}
+
+			@Instantiable(generateMock: .public)
+			public final class Vault: Instantiable {
+			    package init(mixerBuilder: Instantiator<Mixer>, guideBuilder: Instantiator<Guide>) {
+			        self.mixerBuilder = mixerBuilder
+			        self.guideBuilder = guideBuilder
+			    }
+			    @Instantiated let mixerBuilder: Instantiator<Mixer>
+			    @Received let guideBuilder: Instantiator<Guide>
+			}
+
+			@Instantiable
+			public final class Mixer: Instantiable {
+			    public init(keeper: any Keeping) {
+			        self.keeper = keeper
+			    }
+			    @Instantiated(fulfilledByType: "Keeper") let keeper: any Keeping
+			}
+
+			@Instantiable
+			public final class Guide: Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Received let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(vaultBuilder: Instantiator<Vault>) {
+			        self.vaultBuilder = vaultBuilder
+			    }
+			    @Instantiated let vaultBuilder: Instantiator<Vault>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public final class Keeper: Keeping, Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(vault: Vault) {
+			        self.vault = vault
+			    }
+			    @Instantiated let vault: Vault
+			}
+			"""], dependencies: ["Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> shelfBuilder -> Shelf -> vaultBuilder -> Vault -> mixerBuilder -> Mixer -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Library"]!["Library.swift"]):28:5: note: `Vault`’s mock builds `shelfBuilder: Instantiator<Shelf>`, which `Guide` receives here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsWhatMockBuildsForReceiversInProportionToThem_whenEachReceivesTheNext() async throws {
+		// `Vault`'s mock builds each `Guide` for the one before it, and the `Shelf` that leads to the place for the last.
+		var stepsFound = [Int]()
+		for count in [4, 8, 12] {
+			let guides = (0..<count).map { index in
+				seamFixtureType(named: "Guide\(index)", isFinalClass: true, declarations: [index + 1 < count ? "@Received public let guide\(index + 1)Builder: Instantiator<Guide\(index + 1)>" : "@Received public let shelfBuilder: Instantiator<Shelf>"])
+			}
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let mixerBuilder: Instantiator<Mixer>", "@Received public let guide0Builder: Instantiator<Guide0>"]),
+					seamFixtureType(named: "Mixer", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let vaultBuilder: Instantiator<Vault>"]),
+				] + guides,
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]),
+				],
+			)
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(stepsFound == [117, 129, 141])
+	}
+
+	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill
+	/// closes a cycle, so nothing walks the mocks' trees: walked for each mock, the count grew with the mocks times the types.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksNoTreeOfCalledMock_whenNoFillClosesCycle() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let panels = (0..<count).map { Self.publicMockType(named: "Panel\($0)", declarations: ["@Received public let shelfBuilder: Instantiator<Shelf>"]) }
+			let links = (0..<count).map { index in
+				seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: index + 1 < count ? ["@Instantiated public let link\(index + 1): Link\(index + 1)"] : [])
+			}
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping", "@Instantiated public let link0: Link0"]),
+				] + panels + links,
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let pen: Pen"]),
+					seamFixtureType(named: "Pen", isFinalClass: true, declarations: []),
+					Self.mockedRoot(declarations: (0..<count).map { "@Instantiated public let panel\($0): Panel\($0)" }),
+				],
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: false))
+		}
+		// What `Keeper` instantiates, read to find that it closes no cycle.
+		#expect(stepsFound == [1, 1, 1])
+	}
+
+	/// Each `Root` reports the cycle that `Keeper` closes in the tree of `Vault`, whose way is searched for once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_searchesForWayOnce_whenSeveralMocksReportTheSameCycle() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+				],
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+				] + (0..<count).map { Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]).replacingOccurrences(of: "struct Root", with: "struct Root\($0)") },
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
+		}
+		#expect(stepsFound == [27, 27, 27])
+	}
+
+	/// `Keeper` instantiates every type of the ring that `Vault`’s mock builds, whose last type owns the place. An error
+	/// closes on each, and names the shortest way for no more than `SeamPlaceWays.mostSearchedClosedWays` of them.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_searchesForWaysInProportionToLoop_whenFillBuildsEveryTypeOfCalledMocksLoopAgain() async throws {
+		var stepsFound = [Int]()
+		for count in [20, 40, 80] {
+			let builders = (0..<count).map { "@Instantiated public let ring\($0)Builder: Instantiator<Ring\($0)>" }
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: [builders[0]]),
+				] + (0..<count).map { index in
+					seamFixtureType(named: "Ring\(index)", isFinalClass: true, declarations: [builders[(index + 1) % count]] + (index + 1 == count ? ["@Instantiated public let keeper: any Keeping"] : []))
+				},
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: builders),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]),
+				],
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
+		}
+		#expect(stepsFound == [2_262, 3_762, 6_762])
+	}
+
+	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
+	/// through the first `Vault`’s own initializer, which is accepted.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_searchesForWaysInProportionToMocks_whenEachPassesThePlaceOfTheOneBeforeItUp() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let names = (0..<count).map { "Feature\($0)" }
+			func imports(_ count: Int) -> String {
+				names.prefix(count).map { "import \($0)\n" }.joined()
+			}
+			let features = names.enumerated().map { index, name in
+				ModuleFixture(
+					name: name,
+					packageName: "Package\(index)",
+					swiftFileContent: index == 0
+						? [
+							"public protocol Keeping {}",
+							seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+							Self.publicMockType(named: "Vault0", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+						]
+						: [imports(index) + Self.publicMockType(named: "Vault\(index)", declarations: ["@Instantiated public let vault\(index - 1)Builder: Instantiator<Vault\(index - 1)>"])],
+					dependencies: Array(names.prefix(index)),
+				)
+			}
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Other",
+				swiftFileContent: [
+					imports(count) + Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let vault0Builder: Instantiator<Vault0>"]),
+					imports(count) + Self.mockedRoot(declarations: (0..<count).map { "@Instantiated public let vault\($0): Vault\($0)" }),
+				],
+				dependencies: names,
+			)
+			try await stepsFound.append(placeWaysFound(in: features + [app], throwsError: false))
+		}
+		#expect(stepsFound == [7, 7, 7])
+	}
+
+	/// `Desk`’s hand-written mock takes none of its lamps, and building one shows that the lamp before it is received, so the
+	/// mocks' scopes are built once more for each. `Keeper` closes a cycle through `Vault`’s own initializer, which is accepted.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksAtOtherWaysOnce_whenScopesAreBuiltSeveralTimes() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let lamps = (0..<count).map { index in
+				seamFixtureType(named: "Lamp\(index)", isFinalClass: true, declarations: index > 0 ? ["@Received public let lamp\(index - 1): Lamp\(index - 1)"] : [])
+			}
+			let desk = """
+			@Instantiable
+			public final class Desk: Instantiable {
+			    public init(drawer: Drawer\((0..<count).map { ", lamp\($0): Lamp\($0)" }.joined())) {
+			        self.drawer = drawer
+			\((0..<count).map { "        self.lamp\($0) = lamp\($0)" }.joined(separator: "\n"))
+			    }
+			    @Instantiated public let drawer: Drawer
+			\((0..<count).map { "    @Instantiated public let lamp\($0): Lamp\($0)" }.joined(separator: "\n"))
+
+			    public static func mock(drawer: Drawer) -> Desk {
+			        fatalError("\(count) lamps")
+			    }
+			}
+			"""
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+				],
+				middle: ["public enum Unused {}"],
+				app: lamps + [
+					desk,
+					seamFixtureType(named: "Drawer", isFinalClass: true, declarations: ["@Received public let lamp\(count - 1): Lamp\(count - 1)"]),
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let vaultBuilder: Instantiator<Vault>"]),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault", "@Instantiated public let desk: Desk"]),
+				],
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: false))
+		}
+		#expect(stepsFound == [7, 7, 7])
+	}
+
+	/// `Feature` builds `lender` in `Vault`’s mock with its own `FakeLender`. In the tree `App` generates `lender` is `Lender`,
+	/// beneath which `Keeper` builds a `Vault`, so the fill of `keeper` looked as if it built again what stands above its place,
+	/// and `App` was refused.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenWayBackToItLeadsThroughTypeThatCalledMockBuildsAsFake() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modules(
+				feature: [
+					"public protocol Keeping {}\npublic protocol Lending {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let lender: any Lending", "@Instantiated public let keeper: any Keeping"]),
+					"""
+					#if DEBUG
+					@Instantiable(fulfillingAdditionalTypes: [Lending.self], mockOnly: true)
+					public final class FakeLender: Lending {
+					    public init() {}
+
+					    public static func mock() -> FakeLender {
+					        FakeLender()
+					    }
+					}
+					#endif
+					""",
+				],
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Lender", fulfilling: "Lending", declarations: ["@Instantiated public let keeperBuilder: Instantiator<Keeper>"]),
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let vaultBuilder: Instantiator<Vault>"]),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]),
+				],
+			),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            vault: Vault.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                vault: vault
+		            )
+		        }
+
+		        var vault: Vault.SafeDIOverrides { __safeDI_storage.vault }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                vault: Vault.SafeDIOverrides
+		            ) {
+		                self.vault = vault
+		            }
+
+		            let vault: Vault.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        keepingBuilder: (() -> any Keeping)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_keepingBuilder() -> Vault.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping> {
+		            .init(keeper: { values in __safeDI_keeper() })
+		        }
+		        func __safeDI_keeper() -> Keeper {
+		            let vaultBuilder = Instantiator<Vault>(__safeDI_vaultBuilder)
+		            return Keeper(vaultBuilder: vaultBuilder)
+		        }
+		        func __safeDI_vaultBuilder() -> Vault {
+		            _ = Vault.__safeDI_Vault_mock_F0C61C20AF3DA414.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Vault.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder())
+		        }
+		        func __safeDI_vault(safeDIOverrides: Vault.SafeDIOverrides) -> Vault {
+		            _ = Vault.__safeDI_Vault_mock_F0C61C20AF3DA414.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Vault.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let vault: Vault = __safeDI_vault(safeDIOverrides: safeDIOverrides.vault)
+		        return Root(vault: vault)
+		    }
+		}
+		#endif
+		"""])
+	}
+
+	/// `Outer`’s mock takes `editorBuilder` as an optional parameter, and the loop beneath rebinds that parameter for `Editor`,
+	/// whose place `keeper` hands it on. `Keeper` requires it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillError_whenFillRequiresValueThatPublicMocksLoopRebindsFromItsOptionalParameter() async {
+		let modules = Self.modules(
+			feature: [
+				"public protocol Keeping {}",
+				Self.publicMockType(named: "Page", declarations: ["@Received public let editorBuilder: Instantiator<Editor>"]),
+				seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>", "@Instantiated public let keeper: any Keeping"]),
+			],
+			middle: [Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>"])],
+			app: [
+				Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Received public let editorBuilder: Instantiator<Editor>"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Keeper.swift"]):10:5: error: `Keeper` receives `editorBuilder: Instantiator<Editor>`, which SafeDI hands the builder for `Editor`’s `keeper: any Keeping` (`keeper` of `keepingBuilder`) only as `editorBuilder: Instantiator<Editor>?`, since `Outer`’s tree receives it only if available. Declare `@Received let editorBuilder: Instantiator<Editor>` on `Outer`, or receive it on `Keeper` with `@Received(onlyIfAvailable: true) let editorBuilder: Instantiator<Editor>?`.
+			note: `Outer` receives `editorBuilder: Instantiator<Editor>?` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same graph with a `Keeper` that receives `editorBuilder` only if available: the place hands it on as one optional.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillOneOptional_whenPublicMocksLoopRebindsItsOptionalParameter() async throws {
+		try await expectPlaceInsideFill(
+			feature: [
+				"public protocol Keeping {}",
+				Self.publicMockType(named: "Page", declarations: ["@Received public let editorBuilder: Instantiator<Editor>"]),
+				seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>", "@Instantiated public let keeper: any Keeping"]),
+			],
+			middle: [Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>"])],
+			app: [
+				Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Received(onlyIfAvailable: true) public let editorBuilder: Instantiator<Editor>?"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+			probes: [
+				Self.probe(".outer.pageBuilder.instantiate().editorBuilder.instantiate().keeper"),
+				DifferentialValueProbe(
+					name: "Keeper receives editorBuilder",
+					expression: "(Root.mock().outer.pageBuilder.instantiate().editorBuilder.instantiate().keeper as! Keeper).editorBuilder != nil",
+				),
+			],
+			expectedMiddle: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			#if DEBUG
+			extension Outer {
+			    nonisolated public enum SafeDIMockScope_Keeping {
+			        nonisolated public struct pageBuilder_Values: Sendable {}
+
+			        nonisolated public struct editorBuilder_Values {}
+
+			        nonisolated public enum Editor_Scope {
+			            nonisolated public struct pageBuilder_Values: Sendable {}
+
+			            nonisolated public struct keeper_Values {
+			                public let editorBuilder: Instantiator<Editor>?
+			                public let pageBuilder: Instantiator<Page>
+			            }
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let pageBuilder: (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>
+			                public let keeper: (keeper_Values) -> __safeDI_Built
+
+			                public init(pageBuilder: @escaping (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>, keeper: @escaping (keeper_Values) -> __safeDI_Built) {
+			                    self.pageBuilder = pageBuilder
+			                    self.keeper = keeper
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, keeper: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let pageBuilder: (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>
+			            public let editorBuilder: (editorBuilder_Values) -> SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(pageBuilder: @escaping (pageBuilder_Values) -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<__safeDI_Built>, editorBuilder: @escaping (editorBuilder_Values) -> SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.pageBuilder = pageBuilder
+			                self.editorBuilder = editorBuilder
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(pageBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, editorBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            editorBuilder: __safeDI_Middle_Editor_MockConfiguration = .init(),
+			            pageBuilder: Page.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                editorBuilder: editorBuilder,
+			                pageBuilder: pageBuilder
+			            )
+			        }
+
+			        public var editorBuilder: __safeDI_Middle_Editor_MockConfiguration { __safeDI_storage.editorBuilder }
+			        public var pageBuilder: Page.SafeDIOverrides { __safeDI_storage.pageBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                editorBuilder: __safeDI_Middle_Editor_MockConfiguration,
+			                pageBuilder: Page.SafeDIOverrides
+			            ) {
+			                self.editorBuilder = editorBuilder
+			                self.pageBuilder = pageBuilder
+			            }
+
+			            let editorBuilder: __safeDI_Middle_Editor_MockConfiguration
+			            let pageBuilder: Page.SafeDIOverrides
+			        }
+			    }
+
+			    public static func mock(
+			        keepingBuilder: @escaping () -> any Keeping,
+			        editorBuilder: Instantiator<Editor>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        Outer.__safeDI_mock(keepingBuilder: .init(__safeDI_noScope: keepingBuilder), editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        keepingBuilder __safeDI_keepingBuilder: Outer.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping>,
+			        editorBuilder: Instantiator<Editor>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        func __safeDI_pageBuilder(editorBuilder: Instantiator<Editor>?, up: Page.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping>, safeDIOverrides: Page.SafeDIOverrides) -> Page {
+			            _ = Page.__safeDI_Page_mock_A4D1AC3015D06468.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Page.__safeDI_mock(keepingBuilder: up, editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        func __safeDI_editorBuilder(editorBuilder: Instantiator<Editor>?, up: SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping>, safeDIOverrides: __safeDI_Middle_Editor_MockConfiguration) -> Editor {
+			            let up_pageBuilder = up.pageBuilder(SafeDIMockScope_Keeping.Editor_Scope.pageBuilder_Values())
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(editorBuilder: editorBuilder, up: up_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			            }
+			            let keeper: any Keeping = up.keeper(SafeDIMockScope_Keeping.Editor_Scope.keeper_Values(editorBuilder: editorBuilder, pageBuilder: pageBuilder))
+			            return Editor.__safeDI_init(pageBuilder: pageBuilder, keeper: keeper, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let __safeDI_keepingBuilder_editorBuilder = __safeDI_keepingBuilder.editorBuilder(SafeDIMockScope_Keeping.editorBuilder_Values())
+			        func __safeDI_make_editorBuilder() -> Instantiator<Editor> {
+			            if let editorBuilder { editorBuilder } else { Instantiator<Editor> {
+			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), up: __safeDI_keepingBuilder_editorBuilder, safeDIOverrides: safeDIOverrides.editorBuilder)
+			            } }
+			        }
+			        let editorBuilder = __safeDI_make_editorBuilder()
+			        let __safeDI_keepingBuilder_pageBuilder = __safeDI_keepingBuilder.pageBuilder(SafeDIMockScope_Keeping.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(editorBuilder: editorBuilder, up: __safeDI_keepingBuilder_pageBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			        }
+			        return Outer(pageBuilder: pageBuilder)
+			    }
+			}
+
+			extension Outer {
+			    public enum __safeDI_Outer_mock_F365412E46AC7166 {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Editor` is constructed within the public mock trees of module `Middle`.
+			nonisolated public struct __safeDI_Middle_Editor_MockConfiguration {
+			    public init(
+			        pageBuilder: Page.SafeDIOverrides = .init(),
+			        _ safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            pageBuilder: pageBuilder,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var pageBuilder: Page.SafeDIOverrides { __safeDI_storage.pageBuilder }
+			    /// Overrides how `Editor` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            pageBuilder: Page.SafeDIOverrides,
+			            safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			        ) {
+			            self.pageBuilder = pageBuilder
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let pageBuilder: Page.SafeDIOverrides
+			        let safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			    }
+			}
+
+			extension Editor {
+			    static func __safeDI_init(pageBuilder: Instantiator<Page>, keeper: any Keeping, safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?) -> Editor {
+			        if let safeDIBuilder { safeDIBuilder(pageBuilder, keeper) } else { Editor(pageBuilder: pageBuilder, keeper: keeper) }
+			    }
+			}
+			#endif
+
+			""",
+			expectedApp: """
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(Middle)
+			import Middle
+			#endif
+
+			#if DEBUG
+			extension Root {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            editorBuilder: Editor.SafeDIMockConfiguration = .init(),
+			            outer: Outer.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                editorBuilder: editorBuilder,
+			                outer: outer
+			            )
+			        }
+
+			        var editorBuilder: Editor.SafeDIMockConfiguration { __safeDI_storage.editorBuilder }
+			        var outer: Outer.SafeDIOverrides { __safeDI_storage.outer }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                editorBuilder: Editor.SafeDIMockConfiguration,
+			                outer: Outer.SafeDIOverrides
+			            ) {
+			                self.editorBuilder = editorBuilder
+			                self.outer = outer
+			            }
+
+			            let editorBuilder: Editor.SafeDIMockConfiguration
+			            let outer: Outer.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        keepingBuilder: (() -> any Keeping)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Root {
+			        func __safeDI_pageBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: Page.SafeDIOverrides) -> Page {
+			            _ = Page.__safeDI_Page_mock_A4D1AC3015D06468.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Page.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder(), editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        func __safeDI_keepingBuilder() -> Page.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping> {
+			            .init(editorBuilder: { _ in __safeDI_editorBuilder_() })
+			        }
+			        func __safeDI_editorBuilder_() -> Page.SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping> {
+			            .init(keeper: { values in Keeper(editorBuilder: values.editorBuilder) })
+			        }
+			        func __safeDI_editorBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
+			            }
+			            let keeper: any Keeping = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(editorBuilder) } else { Keeper(editorBuilder: editorBuilder) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(pageBuilder, keeper) } else { Editor(pageBuilder: pageBuilder, keeper: keeper) }
+			        }
+			        func __safeDI_make_editorBuilder() -> Instantiator<Editor>? {
+			            Instantiator<Editor> {
+			                __safeDI_editorBuilder(editorBuilder: __safeDI_make_editorBuilder(), safeDIOverrides: safeDIOverrides.editorBuilder)
+			            }
+			        }
+			        let editorBuilder = __safeDI_make_editorBuilder()
+			        func __safeDI_keepingBuilder_() -> Outer.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping> {
+			            .init(pageBuilder: { _ in __safeDI_keepingBuilder() }, editorBuilder: { _ in __safeDI_editorBuilder_3() })
+			        }
+			        func __safeDI_editorBuilder_3() -> Outer.SafeDIMockScope_Keeping.Editor_Scope.__safeDI_Builder<any Keeping> {
+			            .init(pageBuilder: { _ in __safeDI_keepingBuilder() }, keeper: { values in Keeper(editorBuilder: values.editorBuilder) })
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+			            _ = Outer.__safeDI_Outer_mock_F365412E46AC7166.self // If this line does not compile, compile the code SafeDI generates for module Middle into Middle: under Bazel, add Middle’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Outer.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder_(), editorBuilder: editorBuilder, safeDIOverrides: safeDIOverrides)
+			        }
+			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
+			        return Root(outer: outer)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Editor {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            pageBuilder: Page.SafeDIOverrides = .init(),
+			            keeper: ((Instantiator<Editor>?) -> any Keeping)? = nil,
+			            _ safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                pageBuilder: pageBuilder,
+			                keeper: keeper,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var pageBuilder: Page.SafeDIOverrides { __safeDI_storage.pageBuilder }
+			        var keeper: ((Instantiator<Editor>?) -> any Keeping)? { __safeDI_storage.keeper }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                pageBuilder: Page.SafeDIOverrides,
+			                keeper: ((Instantiator<Editor>?) -> any Keeping)?,
+			                safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			            ) {
+			                self.pageBuilder = pageBuilder
+			                self.keeper = keeper
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let pageBuilder: Page.SafeDIOverrides
+			            let keeper: ((Instantiator<Editor>?) -> any Keeping)?
+			            let safeDIBuilder: ((Instantiator<Page>, any Keeping) -> Editor)?
+			        }
+			    }
+			}
+			#endif
+
+			""",
+		)
+	}
+
+	/// `Vault`’s public mock takes a plain and a `@Sendable` builder for `keeper`, which both lead to the place by its shortest
+	/// way. `Keeper`, which fills it for both, builds the `Vault` that only a longer way holds again.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillError_whenBothBuildersOfPublicMockLeadToPlaceWhoseFillBuildsAgainTypeOnLongerWay() async {
+		let modules = [
+			ModuleFixture(name: "Library", packageName: "libraries", swiftFileContentByFilePath: ["Library.swift": """
+			import SafeDI
+
+			public protocol Keeping {}
+
+			@Instantiable(generateMock: .public)
+			public final class Vault: Instantiable {
+			    package init(mixerBuilder: SendableInstantiator<Mixer>, shelfBuilder: Instantiator<Shelf>) {
+			        self.mixerBuilder = mixerBuilder
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let mixerBuilder: SendableInstantiator<Mixer>
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable
+			public final class Mixer: Instantiable {
+			    public init(vaultBuilder: Instantiator<Vault>, keeper: any Keeping) {
+			        self.vaultBuilder = vaultBuilder
+			        self.keeper = keeper
+			    }
+			    @Instantiated let vaultBuilder: Instantiator<Vault>
+			    @Instantiated(fulfilledByType: "Keeper") let keeper: any Keeping
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(mixer: Mixer) {
+			        self.mixer = mixer
+			    }
+			    @Instantiated let mixer: Mixer
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["App.swift": """
+			import Library
+			import SafeDI
+
+			@Instantiable
+			public final class Keeper: Keeping, Instantiable {
+			    public init(vaultBuilder: Instantiator<Vault>) {
+			        self.vaultBuilder = vaultBuilder
+			    }
+			    @Instantiated let vaultBuilder: Instantiator<Vault>
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(vault: Vault) {
+			        self.vault = vault
+			    }
+			    @Instantiated let vault: Vault
+			}
+			"""], dependencies: ["Library"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingSendableBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `vaultBuilder: Instantiator<Vault>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> mixerBuilder -> Mixer -> vaultBuilder -> Vault -> shelfBuilder -> Shelf -> mixer -> Mixer -> keeper -> Keeper -> vaultBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Vault` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Vault` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Library"]!["Library.swift"]):21:5: note: `Mixer` instantiates `vaultBuilder: Instantiator<Vault>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEachRouteItsNearestToken_whenOneCaseOfCalledMockStandsForTwoPlacesOneRouteOfWhichHoldsValue() async throws {
@@ -929,7 +1894,8 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(fillTreesRead == [1_002, 1_752, 3_252])
+		// 56 of each count are the one judgement of `Middle`’s own four mocks.
+		#expect(fillTreesRead == [1_058, 1_808, 3_308])
 	}
 
 	@Test
@@ -2986,6 +3952,408 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesPlainBuilder_whenPublicMocksFillBuildsPlacesTypeAgainInsideSendableFunction() async throws {
+		// `Harbor` builds `Reader`, whose builders lead through the library `Loader` to `Queue`'s public mock, and `Harbor`
+		// fills `Queue`'s place: the loop runs through the fill, inside the `@Sendable` function that builds `Queue`. The
+		// library builds `Editor` under two names, one of which `Editor` receives, so its loop closes in two ways. The
+		// fill builds a `Harbor` and a `Reader` of its own, so `Reader`'s function around it stays plain, and so does the
+		// builder of the place in it. `Pebble` is internal, so `App` calls `Queue`'s mock rather than building it.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Drawing", packageName: "Shop", swiftFileContent: ["""
+				import SafeDI
+
+				public protocol Beacon {}
+				public protocol Detecting: Sendable {}
+
+				@Instantiable(generateDependencyTree: true)
+				public final class Loader: Instantiable, Sendable {
+				    public init(firstBuilder: SendableInstantiator<Editor>, secondBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>) { self.firstBuilder = firstBuilder; self.secondBuilder = secondBuilder; self.queueBuilder = queueBuilder }
+				    @Instantiated let firstBuilder: SendableInstantiator<Editor>
+				    @Instantiated let secondBuilder: SendableInstantiator<Editor>
+				    @Instantiated let queueBuilder: SendableInstantiator<Queue>
+				}
+
+				@Instantiable
+				public final class Editor: Instantiable {
+				    public init(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, againBuilder: SendableInstantiator<Loader>) { self.firstBuilder = firstBuilder; self.queueBuilder = queueBuilder; self.againBuilder = againBuilder }
+				    @Received let firstBuilder: SendableInstantiator<Editor>
+				    @Received let queueBuilder: SendableInstantiator<Queue>
+				    @Instantiated let againBuilder: SendableInstantiator<Loader>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Queue: Instantiable {
+				    init(harbor: any Beacon) { self.harbor = harbor }
+				    @Instantiated let harbor: any Beacon
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: ["""
+				import Drawing
+				import SafeDI
+
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(loaderBuilder: SendableInstantiator<Loader>, detecting: (any Detecting)?) { self.loaderBuilder = loaderBuilder; self.detecting = detecting }
+				    @Instantiated let loaderBuilder: SendableInstantiator<Loader>
+				    @Instantiated(onlyIfAvailable: true) let detecting: (any Detecting)?
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Beacon.self], generateMock: .public)
+				public final class Harbor: Beacon, Instantiable {
+				    public init(readerBuilder: Instantiator<Reader>) { self.readerBuilder = readerBuilder }
+				    @Instantiated let readerBuilder: Instantiator<Reader>
+				}
+
+				@Instantiable
+				final class Pebble: Instantiable {
+				    init() {}
+				}
+				"""], dependencies: ["Drawing"]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Drawing)
+		import Drawing
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Harbor {
+		    nonisolated public enum SafeDIMockScope_DetectingOptional {
+		        nonisolated public struct readerBuilder_Values {}
+
+		        nonisolated public enum Reader_Scope {
+		            nonisolated public struct detecting_Values {
+		                public let loaderBuilder: SendableInstantiator<Loader>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let detecting: (detecting_Values) -> __safeDI_Built
+
+		                public init(detecting: @escaping (detecting_Values) -> __safeDI_Built) {
+		                    self.detecting = detecting
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(detecting: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let readerBuilder: (readerBuilder_Values) -> SafeDIMockScope_DetectingOptional.Reader_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(readerBuilder: @escaping (readerBuilder_Values) -> SafeDIMockScope_DetectingOptional.Reader_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.readerBuilder = readerBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                self.init(readerBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            readerBuilder: __safeDI_App_Reader_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                readerBuilder: readerBuilder
+		            )
+		        }
+
+		        public var readerBuilder: __safeDI_App_Reader_MockConfiguration { __safeDI_storage.readerBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                readerBuilder: __safeDI_App_Reader_MockConfiguration
+		            ) {
+		                self.readerBuilder = readerBuilder
+		            }
+
+		            let readerBuilder: __safeDI_App_Reader_MockConfiguration
+		        }
+		    }
+
+		    // SafeDI counts `Detecting` as `public`: no module it reads declares it narrower. If `Detecting` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    public static func mock(
+		        detectingOptionalBuilder: @escaping () -> (any Detecting)? = { nil },
+		        beaconSendableBuilder: (@Sendable () -> any Beacon)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Harbor {
+		        Harbor.__safeDI_mock(detectingOptionalBuilder: .init(__safeDI_noScope: detectingOptionalBuilder), beaconSendableBuilder: beaconSendableBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        detectingOptionalBuilder __safeDI_detectingOptionalBuilder: Harbor.SafeDIMockScope_DetectingOptional.__safeDI_Builder<(any Detecting)?> = .init(__safeDI_noScope: { nil }),
+		        beaconSendableBuilder __safeDI_beaconSendableBuilder: (@Sendable () -> any Beacon)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Harbor {
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_loaderBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Loader_MockConfiguration>) -> Loader {
+		            let __safeDI_queueBuilder__overrides = __safeDI_entered.configuration.queueBuilder
+		            let queueBuilder = SendableInstantiator<Queue> {
+		                __safeDI_queueBuilder(safeDIBuilder: __safeDI_queueBuilder__overrides)
+		            }
+		            @Sendable nonisolated func __safeDI_make_firstBuilder() -> SendableInstantiator<Editor> {
+		                SendableInstantiator<Editor> {
+		                    __safeDI_firstBuilder_(firstBuilder: __safeDI_make_firstBuilder(), queueBuilder: queueBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Editor_MockConfiguration(), nearestOfType: true))
+		                }
+		            }
+		            let firstBuilder = __safeDI_make_firstBuilder()
+		            let secondBuilder = SendableInstantiator<Editor> {
+		                __safeDI_firstBuilder_(firstBuilder: firstBuilder, queueBuilder: queueBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_App_Editor_MockConfiguration(), nearestOfType: true))
+		            }
+		            return Loader.__safeDI_init(firstBuilder: firstBuilder, secondBuilder: secondBuilder, queueBuilder: queueBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_firstBuilder_(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Editor_MockConfiguration>) -> Editor {
+		            let __safeDI_againBuilder__overrides = __safeDI_entered.configuration.againBuilder
+		            let againBuilder = SendableInstantiator<Loader> {
+		                __safeDI_loaderBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_againBuilder__overrides, nearestOfType: true))
+		            }
+		            return Editor.__safeDI_init(firstBuilder: firstBuilder, queueBuilder: queueBuilder, againBuilder: againBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_queueBuilder(safeDIBuilder: ((@escaping () -> any Beacon) -> Queue)?) -> Queue {
+		            _ = Queue.__safeDI_Queue_mock_6077DDC0DA29785F.self // If this line does not compile, compile the code SafeDI generates for module Drawing into Drawing: under Bazel, add Drawing’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let __safeDI_beaconSendableBuilder { __safeDI_beaconSendableBuilder() } else { __safeDI_harbor() } }) } else { Queue.__safeDI_mock(beaconBuilder: __safeDI_beaconSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_beaconBuilder()) }
+		        }
+		        @Sendable nonisolated func __safeDI_beaconBuilder() -> Queue.SafeDIMockScope_Beacon.__safeDI_Builder<any Beacon> {
+		            .init(harbor: { _ in __safeDI_harbor() })
+		        }
+		        @Sendable nonisolated func __safeDI_harbor() -> Harbor {
+		            let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder_)
+		            return Harbor(readerBuilder: readerBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_readerBuilder_() -> Reader {
+		            let loaderBuilder = SendableInstantiator<Loader>(__safeDI_loaderBuilder_)
+		            let detecting: (any Detecting)? = nil
+		            return Reader(loaderBuilder: loaderBuilder, detecting: detecting)
+		        }
+		        @Sendable nonisolated func __safeDI_loaderBuilder_() -> Loader {
+		            let queueBuilder = SendableInstantiator<Queue>(__safeDI_queueBuilder_)
+		            @Sendable nonisolated func __safeDI_make_firstBuilder_() -> SendableInstantiator<Editor> {
+		                SendableInstantiator<Editor> {
+		                    __safeDI_firstBuilder(firstBuilder: __safeDI_make_firstBuilder_(), queueBuilder: queueBuilder)
+		                }
+		            }
+		            let firstBuilder = __safeDI_make_firstBuilder_()
+		            let secondBuilder = SendableInstantiator<Editor> {
+		                __safeDI_firstBuilder(firstBuilder: firstBuilder, queueBuilder: queueBuilder)
+		            }
+		            return Loader(firstBuilder: firstBuilder, secondBuilder: secondBuilder, queueBuilder: queueBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_queueBuilder_() -> Queue {
+		            _ = Queue.__safeDI_Queue_mock_6077DDC0DA29785F.self // If this line does not compile, compile the code SafeDI generates for module Drawing into Drawing: under Bazel, add Drawing’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Queue.__safeDI_mock(beaconBuilder: __safeDI_beaconSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_beaconBuilder())
+		        }
+		        @Sendable nonisolated func __safeDI_firstBuilder(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>) -> Editor {
+		            let againBuilder = SendableInstantiator<Loader>(__safeDI_loaderBuilder_)
+		            return Editor(firstBuilder: firstBuilder, queueBuilder: queueBuilder, againBuilder: againBuilder)
+		        }
+		        func __safeDI_readerBuilder(up: SafeDIMockScope_DetectingOptional.Reader_Scope.__safeDI_Builder<(any Detecting)?>, safeDIOverrides: __safeDI_App_Reader_MockConfiguration) -> Reader {
+		            let __safeDI_loaderBuilder__overrides = safeDIOverrides.loaderBuilder
+		            let loaderBuilder = SendableInstantiator<Loader> {
+		                __safeDI_loaderBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(__safeDI_loaderBuilder__overrides))
+		            }
+		            let detecting: (any Detecting)? = up.detecting(SafeDIMockScope_DetectingOptional.Reader_Scope.detecting_Values(loaderBuilder: loaderBuilder))
+		            return Reader.__safeDI_init(loaderBuilder: loaderBuilder, detecting: detecting, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_detectingOptionalBuilder_readerBuilder = __safeDI_detectingOptionalBuilder.readerBuilder(SafeDIMockScope_DetectingOptional.readerBuilder_Values())
+		        let readerBuilder = Instantiator<Reader> {
+		            __safeDI_readerBuilder(up: __safeDI_detectingOptionalBuilder_readerBuilder, safeDIOverrides: safeDIOverrides.readerBuilder)
+		        }
+		        return Harbor(readerBuilder: readerBuilder)
+		    }
+		}
+
+		extension Harbor {
+		    public enum __safeDI_Harbor_mock_4EC0CE0B4977C462 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Loader` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Loader_MockConfiguration: Sendable {
+		    public init(
+		        queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)? = nil,
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            queueBuilder: queueBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)? { __safeDI_storage.queueBuilder }
+		    /// Overrides how `Loader` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)?,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)?
+		        ) {
+		            self.queueBuilder = queueBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let queueBuilder: (@Sendable (@escaping () -> any Beacon) -> Queue)?
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)?
+		    }
+		}
+
+		extension Loader {
+		    static func __safeDI_init(firstBuilder: SendableInstantiator<Editor>, secondBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Editor>, SendableInstantiator<Queue>) -> Loader)?) -> Loader {
+		        if let safeDIBuilder { safeDIBuilder(firstBuilder, secondBuilder, queueBuilder) } else { Loader(firstBuilder: firstBuilder, secondBuilder: secondBuilder, queueBuilder: queueBuilder) }
+		    }
+		}
+
+		/// Configuration for how `Reader` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Reader_MockConfiguration {
+		    public init(
+		        loaderBuilder: __safeDI_App_Loader_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            loaderBuilder: loaderBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var loaderBuilder: __safeDI_App_Loader_MockConfiguration { __safeDI_storage.loaderBuilder }
+		    /// Overrides how `Reader` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            loaderBuilder: __safeDI_App_Loader_MockConfiguration,
+		            safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)?
+		        ) {
+		            self.loaderBuilder = loaderBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let loaderBuilder: __safeDI_App_Loader_MockConfiguration
+		        let safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)?
+		    }
+		}
+
+		extension Reader {
+		    static func __safeDI_init(loaderBuilder: SendableInstantiator<Loader>, detecting: (any Detecting)?, safeDIBuilder: ((SendableInstantiator<Loader>, (any Detecting)?) -> Reader)?) -> Reader {
+		        if let safeDIBuilder { safeDIBuilder(loaderBuilder, detecting) } else { Reader(loaderBuilder: loaderBuilder, detecting: detecting) }
+		    }
+		}
+
+		/// Configuration for how `Editor` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Editor_MockConfiguration: Sendable {
+		    public init(
+		        againBuilder: __safeDI_App_Loader_MockConfiguration = .init(),
+		        _ safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            againBuilder: againBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var againBuilder: __safeDI_App_Loader_MockConfiguration { __safeDI_storage.againBuilder }
+		    /// Overrides how `Editor` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage: Sendable {
+		        init(
+		            againBuilder: __safeDI_App_Loader_MockConfiguration,
+		            safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)?
+		        ) {
+		            self.againBuilder = againBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let againBuilder: __safeDI_App_Loader_MockConfiguration
+		        let safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)?
+		    }
+		}
+
+		extension Editor {
+		    static func __safeDI_init(firstBuilder: SendableInstantiator<Editor>, queueBuilder: SendableInstantiator<Queue>, againBuilder: SendableInstantiator<Loader>, safeDIBuilder: (@Sendable (SendableInstantiator<Editor>, SendableInstantiator<Queue>, SendableInstantiator<Loader>) -> Editor)?) -> Editor {
+		        if let safeDIBuilder { safeDIBuilder(firstBuilder, queueBuilder, againBuilder) } else { Editor(firstBuilder: firstBuilder, queueBuilder: queueBuilder, againBuilder: againBuilder) }
+		    }
+		}
+
+		nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		}
+		nonisolated final class __safeDI_SendablePlace: Sendable {
+		    let slot: Int
+		    let isNearestOfType: Bool
+		    let configured: any Sendable
+		    let above: __safeDI_SendablePlace?
+		    init(slot: Int, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		    var top: __safeDI_SendablePlace?
+		    func place(of slot: Int) -> __safeDI_SendablePlace? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		                return found.configuration
+		            }
+		            next = place.above
+		        }
+		        return nil
+		    }
+		    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		            return __safeDI_SendableEntered<Handed>(configuration: found.configuration, top: place)
+		        }
+		        if nearestOfType, let configuration = nearest(Handed.self) {
+		            return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		        }
+		        let configuration = handed()
+		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		    }
+		    func enteringNearest<Handed: Sendable>(_ handed: @autoclosure () -> Handed) -> __safeDI_SendableEntered<Handed> {
+		        let configuration = handed()
+		        return __safeDI_SendableEntered<Handed>(configuration: configuration, top: __safeDI_SendablePlace(slot: -1, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
+		    }
+		}
+		#endif
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -3011,6 +4379,23 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		seamFixtureType(named: name, declarations: declarations, conformances: conformances)
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
 			.replacingOccurrences(of: "    public init(", with: "    package init(")
+	}
+
+	/// The properties that the walks of the called mocks' ways read in a run of `modules`, which fails where `throwsError`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func placeWaysFound(in modules: [ModuleFixture], throwsError: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws -> Int {
+		let work = GenerationWorkCount(of: [.findingPlaceWays])
+		var files = [URL]()
+		defer { filesToDelete += files }
+		do {
+			try await GenerationWork.$observer.withValue(work.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			#expect(!throwsError, sourceLocation: sourceLocation)
+		} catch let error as SafeDIToolMultiModuleTestError {
+			#expect(throwsError, "\(error)", sourceLocation: sourceLocation)
+		}
+		return work.elementCount
 	}
 
 	/// `Root`, which generates an internal mock, with `declarations`.

@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -67,7 +67,7 @@ struct SafeDIToolLibraryInnerPlaceValueTests: ~Copyable {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let stored = try #require(output.modules[library.name]?.moduleInfoFile).seamSignatures.decoded
 		let cases = stored.flatMap { signature in
-			(signature.signature?.scopeEnums ?? []).filter { !$0.key.isSendable }.flatMap { scopeEnum in
+			(signature.signature?.reading(librariesBeneath: LibrariesBeneath()).scopeEnums ?? []).filter { !$0.key.isSendable }.flatMap { scopeEnum in
 				scopeEnum.cases.map { "\(signature.seamType.asSource): \($0.name)(\($0.values.map { $0.fields.map(\.property.asSource).joined(separator: ", ") } ?? "nothing"))" }
 			}
 		}

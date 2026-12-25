@@ -71,7 +71,7 @@ enum MockTreeNamesFromWorld {
 	enum Refusal: String, Sendable {
 		/// A public mock's root, refused unless the caller answers it (`answersPublicMockRoot`): the tree names comparison
 		/// (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), and a public mock's plan read from its world, whose
-		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
 		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
 		/// A public mock whose calls pass a builder up to a leaf that receives it, whose builders for those places only its
@@ -597,7 +597,7 @@ enum MockTreeNamesFromWorld {
 			))
 		}
 		// A public mock takes a builder for each builder its calls pass up to a leaf that receives it, which only its tree
-		// shapes (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)` shapes
+		// shapes (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)` shapes
 		// its own hole sites, those inside its calls' fills included, the places `fillPlaces` names), so such a root keeps its
 		// tree. A call that fills some builders and passes the others up is named as both kinds of call are.
 		guard instantiable.generateMock != .public || passedUpBuilderFamilies.isEmpty else { return .refused(.callOrPlace) }
@@ -1603,14 +1603,21 @@ extension MockTreeNamesFromWorld {
 	}
 
 	static func builtInstantiables(ofWorld world: TypeFactsGraph) -> [Instantiable] {
+		builtInstantiables(ofTree: world.tree(ofRoot: 0), of: world)
+	}
+
+	/// The declaration of each type the root of `tree`, one of the trees of `world`, builds, as
+	/// `builtInstantiables(ofWorld:)` lists those of a world's one root.
+	static func builtInstantiables(ofTree tree: TypeFactsTree, of world: TypeFactsGraph) -> [Instantiable] {
+		let root = tree.declarations[0]
 		var instantiables = [Instantiable]()
-		var isVisited = [Bool](repeating: false, count: world.declarationCount)
-		isVisited[0] = true
+		var isVisited = TypeFactsTreeColumn(repeating: false, for: tree.declarations)
+		isVisited[Int(root)] = true
 		func builtChildren(of declaration: DeclarationID) -> [DeclarationID] {
 			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map(\.declaration)
 		}
 		// Each child before the next, so the last pushed is visited first.
-		var pending = Array(builtChildren(of: 0).reversed())
+		var pending = Array(builtChildren(of: root).reversed())
 		while let declaration = pending.popLast() {
 			guard !isVisited[Int(declaration)] else { continue }
 			isVisited[Int(declaration)] = true
@@ -1633,7 +1640,7 @@ extension MockTreeNamesFromWorld {
 	/// before its children, depth first in generation order, as `builtInstantiables(ofWorld:)` meets them), every type's
 	/// dependencies in declaration order, beneath no type that declares the label itself; `nil` where none does. A public
 	/// mock's finding of a hole bound apart names it (`PublicMockFinding.holeSiteBoundApart(_:receive:of:)`).
-	static func firstReceive(ofLabelOf holeProperty: Property, inWorld world: TypeFactsGraph) -> Receive? {
+	static func firstReceive(ofLabelOf holeProperty: Property, inTree tree: TypeFactsTree, of world: TypeFactsGraph) -> Receive? {
 		let declaredProperties: Set<Property> = [holeProperty, holeProperty.asValidatedForDependencyCycles]
 		/// The property a dependency receives from the types above it: the fulfilling property of an alias, the declared
 		/// property of a receive, and `nil` for a property the type declares.
@@ -1650,10 +1657,11 @@ extension MockTreeNamesFromWorld {
 		func builtChildren(of declaration: DeclarationID) -> [DeclarationID] {
 			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map(\.declaration)
 		}
-		var isVisited = [Bool](repeating: false, count: world.declarationCount)
-		isVisited[0] = true
+		let root = tree.declarations[0]
+		var isVisited = TypeFactsTreeColumn(repeating: false, for: tree.declarations)
+		isVisited[Int(root)] = true
 		// Each child before the next, so the last pushed is visited first.
-		var pending = Array(builtChildren(of: 0).reversed())
+		var pending = Array(builtChildren(of: root).reversed())
 		while let declaration = pending.popLast() {
 			guard !isVisited[Int(declaration)] else { continue }
 			isVisited[Int(declaration)] = true

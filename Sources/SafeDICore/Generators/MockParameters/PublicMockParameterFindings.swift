@@ -24,7 +24,7 @@ extension PublicMockParameterFacts {
 	typealias OmittedParameter = PublicMockFinding.OmittedRequiredParameter
 
 	/// Each required parameter of the public mock of `instantiable`, the root at `index` of the facts' roots, that no `public`
-	/// tier can take, `parameters` the mock's: each with no receivers.
+	/// tier can take, `parameters` the mock's: each with no receivers but a builder, which names the type that holds its place.
 	func omittedRequiredParameters(ofRoot index: Int, instantiable: Instantiable, parameters: MockRootParameters) -> [OmittedParameter] {
 		let ownModules: Set<String?> = [context.moduleName, instantiable.moduleName]
 		let receiverModulesByLabel = receiverModulesByLabel(ofRoot: index)
@@ -45,7 +45,7 @@ extension PublicMockParameterFacts {
 		for uncovered in parameters.flatUncoveredParameters {
 			check(uncovered.property, kind: .instantiated, admitting: receiverModulesByLabel[uncovered.property.label, default: []])
 		}
-		return omittedParameters
+		return omittedParameters + ScopeGenerator.omittedBuilders(of: parameters.mockBuilders)
 	}
 
 	/// What the types around `instantiable` keep its public mock from being generated for.

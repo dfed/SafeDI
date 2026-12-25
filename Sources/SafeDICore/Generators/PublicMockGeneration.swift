@@ -410,9 +410,6 @@ struct PublicMockPlan: Sendable {
 	var builders = [SeamSignature.Builder]()
 	/// Every enum the builders reach: the mock's own, then those their cases hold.
 	var scopeEnums = [SeamSignature.ScopeEnum]()
-	/// The mock's place graph, while the tests observe it, and each of `holes`' case in it: -1 for a place a call passes up.
-	var places = SeamSignature.Places(levels: [], cases: [])
-	var caseIndexByHole = [Int]()
 
 	/// The parameters the tier at `tier` takes, under that tier's names.
 	func parameters(ofTier tier: AccessLevel) -> [PublicMockParameter] {
@@ -1130,7 +1127,7 @@ struct PublicMockFinding: Hashable, Sendable {
 
 	/// `holeDependency`, a hole of `instantiable` the mock builds with a builder `mock()` takes, shares its label with
 	/// `receive`, which the mock binds beside it, so the mock cannot hand the builders `mock()` is passed the right value of
-	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	/// the label (`DependencyTreeGenerator.publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`).
 	/// Reported at the hole's declaration, with a note at the receive. The one remedy renames the hole, which is local to
 	/// `instantiable`: renaming the receive would mean renaming the declaration that production hands it too.
 	static func holeSiteBoundApart(_ holeDependency: Dependency, receive: MockTreeNamesFromWorld.Receive, of instantiable: Instantiable) -> PublicMockFinding {
@@ -1300,14 +1297,21 @@ extension ScopeGenerator {
 		for uncovered in parameters.flatUncoveredParameters {
 			check(uncovered.property, kind: .instantiated)
 		}
-		// A builder is as visible as the places it builds, proven as a seam's builder is, and reported once per declaration
-		// of a place's property, however many places build it.
+		omittedParameters += omittedBuilders(of: parameters.mockBuilders)
+		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
+	}
+
+	/// The builders among `builders` that no `public` tier of a public mock can take: a builder is as visible as the places
+	/// it builds, proven as a seam's builder is, and reported once per declaration of a place's property, however many places
+	/// build it.
+	static func omittedBuilders(of builders: DependencyTreeGenerator.ShapedBuilders?) -> [PublicMockFinding.OmittedRequiredParameter] {
+		var omittedBuilders = [PublicMockFinding.OmittedRequiredParameter]()
 		var reportedDeclarations = Set<String>()
-		for hole in parameters.mockBuilders?.holes ?? [] where hole.tierAccess < .public {
+		for hole in builders?.holes ?? [] where hole.tierAccess < .public {
 			guard let cause = hole.accessCause,
 			      reportedDeclarations.insert("\(hole.ownerType.asSource) \(hole.property.asSource)").inserted
 			else { continue }
-			omittedParameters.append(PublicMockFinding.OmittedRequiredParameter(
+			omittedBuilders.append(PublicMockFinding.OmittedRequiredParameter(
 				property: hole.property,
 				kind: .builder(hole),
 				level: hole.tierAccess,
@@ -1315,7 +1319,7 @@ extension ScopeGenerator {
 				receivers: [(declaringType: hole.ownerType, dependency: Dependency(property: hole.property, source: .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: hole.erasedToConcreteExistential), declarationLocation: hole.declarationLocation))],
 			))
 		}
-		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
+		return omittedBuilders
 	}
 
 	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
@@ -1400,8 +1404,6 @@ extension StoredPublicMockPlan {
 			holes: ownPlan.plan.holes,
 			builders: ownPlan.plan.builders,
 			scopeEnums: ownPlan.plan.scopeEnums,
-			places: ownPlan.plan.places,
-			caseIndexByHole: ownPlan.plan.caseIndexByHole,
 			receivers: receivers,
 			typesDeclaredEscaping: ownPlan.typesDeclaredEscaping.filter(parameterTypes.contains).sorted(),
 		)

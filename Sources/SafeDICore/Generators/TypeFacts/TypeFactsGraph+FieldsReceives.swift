@@ -40,6 +40,23 @@ extension TypeFactsGraph {
 		let mockRootPins: TypeFactsMockRootPins?
 	}
 
+	/// Every child's property, and the fulfilling property of each alias, compared by the folds.
+	static func childProperties(of nodes: [TypeFactsDeclaration], ids: inout TypeFactsWorldIDs) -> [(instance: Int32, aliasFulfilling: Int32)] {
+		let interner = ids.interner
+		return nodes.map { node in
+			// A leaf's property has no ID of the run's, so the world reads its instance by value.
+			let instance: Int32 = if let propertyID = node.propertyID {
+				interner.instanceProperty(of: propertyID).map { ids.id(of: $0) } ?? -1
+			} else if let property = node.property {
+				(node.key.leaf == .alias ? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding : property.asLazilyInstantiatedInstanceProperty).map { ids.id(of: $0) } ?? -1
+			} else {
+				-1
+			}
+			let aliasFulfilling = node.isOnlyIfAvailableAlias ? node.aliasFulfillingProperty.map { ids.id(of: $0) } ?? -1 : -1
+			return (instance, aliasFulfilling)
+		}
+	}
+
 	/// The receives of each node of a world and what they fold to: each node’s own receives and declarations, the rows of
 	/// what each subtree receives from above it, with fills and aliases, and what orders each scope’s children.
 	static func receiveColumns(
@@ -60,7 +77,6 @@ extension TypeFactsGraph {
 		let fillHoles = walk.fillHoles
 		let fillsOfCalls = walk.fillsOfCalls
 		let frontiers = walk.frontiers
-		let interner = ids.interner
 		// What each record of the world gives its facts, made once per record (`TypeFactsRecordFacts`).
 		func recordFacts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
 			recordFactsByRecord.facts(of: scope)
@@ -176,19 +192,7 @@ extension TypeFactsGraph {
 			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
 			return seamCall.requiredThroughAliasProperties.sorted().map { ids.id(of: $0) }
 		}
-		// Every child's property, and the fulfilling property of each alias, compared by the folds.
-		let childProperties = nodes.map { node -> (instance: Int32, aliasFulfilling: Int32) in
-			// A leaf's property has no ID of the run's, so the world reads its instance by value.
-			let instance: Int32 = if let propertyID = node.propertyID {
-				interner.instanceProperty(of: propertyID).map { ids.id(of: $0) } ?? -1
-			} else if let property = node.property {
-				(node.key.leaf == .alias ? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding : property.asLazilyInstantiatedInstanceProperty).map { ids.id(of: $0) } ?? -1
-			} else {
-				-1
-			}
-			let aliasFulfilling = node.isOnlyIfAvailableAlias ? node.aliasFulfillingProperty.map { ids.id(of: $0) } ?? -1 : -1
-			return (instance, aliasFulfilling)
-		}
+		let childProperties = Self.childProperties(of: nodes, ids: &ids)
 		// The forms a property provides and those a receive only if available of it reads are compared only where a receive
 		// only if available, an alias, a fill or a call another tree answers can read them; a production world with none of
 		// these, an ordinary module's, interns no form of its properties.
