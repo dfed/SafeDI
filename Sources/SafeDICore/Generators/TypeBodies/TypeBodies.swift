@@ -690,8 +690,15 @@ struct TypeBodies: Sendable {
 				libraries[library]?.read(builtTypeOf: builder)
 				let spot = Int32(body.items.count)
 				body.items.append(TypeBody.Item(property: Self.memberProperty(label: builder.label, forming: builder.enumKey), kind: .place(use: Int32(body.levelUses.count)), dependency: spot, loop: -1))
-				let forwarded = builder.enumKey.isSendable ? body.forwarded.map { $0.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping) } : []
-				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded), of: library), callsWithForwarded: !forwarded.isEmpty, spot: spot))
+				let structOfForwarded = builder.enumKey.isSendable ? libraries[library]?.carrierValues.run(ofValuesForwardedTo: body.scope.instantiable.concreteInstantiable) : nil
+				let forwarded: [TypeDescription] = if let structOfForwarded {
+					[structOfForwarded.structType(qualifiedBy: nil)]
+				} else if builder.enumKey.isSendable {
+					body.forwarded.map { $0.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping) }
+				} else {
+					[]
+				}
+				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded), of: library), callsWithForwarded: !forwarded.isEmpty, structOfForwarded: structOfForwarded, spot: spot))
 				continue
 			}
 			let level = self.index(ofLevel: LibraryLevel(key: builder.enumKey, takesPlaceBuilder: false), inCall: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, library: body.library, pending: &pending)
@@ -2517,12 +2524,15 @@ struct TypeBodies: Sendable {
 		return true
 	}
 
-	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for the values
-	/// never says so itself.
+	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for a level's
+	/// values never says so itself; the struct of what a library type is forwarded does, where all of its fields are `public`.
 	private func takesOnlySendableValues(_ member: TypeBody.LevelStep) -> Bool {
 		let fields = member.scopeEnum.cases[member.position].values?.fields ?? []
 		let takesStruct = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) == nil ? ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) == nil : !member.scopeEnum.takesValuesPositionally
-		return fields.isEmpty || !takesStruct && fields.allSatisfy(isKnownToBeSendable)
+		let mayTakeStructNotSendable = member.scopeEnum.key.isSendable && SeamCarrierValues.takesForwardedValuesInStruct(fields)
+			? !fields.allSatisfy { AccessLevel.normalized($0.access) == .public }
+			: takesStruct
+		return fields.isEmpty || !mayTakeStructNotSendable && fields.allSatisfy(isKnownToBeSendable)
 	}
 
 	/// Whether SafeDI knows that what a member is handed for `field` is `Sendable`: a `Sendable` wrapper, or a type whose own
