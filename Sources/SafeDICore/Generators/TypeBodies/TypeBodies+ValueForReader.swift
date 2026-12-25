@@ -115,7 +115,7 @@ extension TypeBodies {
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
 			}
 		}
-		return (0 ... 5).flatMap { sought in bindings.filter { rank($0) == sought } }
+		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	private func origin(of binding: Binding, in body: TypeBody) -> TypeBody.ValueOrigin {
