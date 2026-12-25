@@ -47,6 +47,9 @@ import Foundation
 /// - A read that is required: the graph is refused, since the place still being built can't give it.
 /// - A place that is a builder, read by its own type beneath a root that declares the label: a documented error.
 /// - `Root` without the labels: the read finds nothing with the fault too.
+/// - `spare` read as required: `spare` is there to be the place’s neighbour, and nothing is being built when it is read.
+/// - A mock: `mock()` takes a library type’s places as parameters, which are made before any type is.
+/// - Other spellings of the received type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

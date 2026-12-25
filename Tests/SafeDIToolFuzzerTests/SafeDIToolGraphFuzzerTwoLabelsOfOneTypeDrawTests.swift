@@ -34,6 +34,9 @@ import Testing
 ///   seed is refused.
 /// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass unless
 ///   `knownIssues` lists it, so none is named apart.
+///
+/// Where the two labels change places in the calls that hand their values to a fill, seeds 1, 2, 3, 6, 9, 10, 15 and 17 read
+/// each other's value. In most other seeds the two differ in form, so the same mistake doesn't compile.
 struct SafeDIToolGraphFuzzerTwoLabelsOfOneTypeDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

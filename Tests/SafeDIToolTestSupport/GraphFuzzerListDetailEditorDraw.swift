@@ -44,6 +44,10 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - A library between: `GraphFuzzerPlaceBeingBuiltDraw` draws it.
 /// - A public mock of the list: `GraphFuzzerMockValueInTwoFormsDraw` draws public mocks with loops.
+/// - An internal mock of the list: `mock()` takes the formatter’s place as a parameter, and `GraphFuzzerMockOnlyFakeDraw` and
+///   the base corpus draw mocks.
+/// - A renamed receive: `GraphFuzzerSeveralFormsInLoopDraw` draws receives renamed in a loop.
+/// - Other spellings of the received types: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

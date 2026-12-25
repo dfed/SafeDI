@@ -288,7 +288,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			openDefects(.crossModuleFills, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
 				91,
 			]),
-			openDefects(.crossModuleFills, .currentRejects, reason: generatorTrapsReason, seeds: [
+			openDefects(.crossModuleFills, .currentTraps, reason: generatorTrapsReason, seeds: [
 				254,
 			]),
 			exemptions(.crossModuleFills, .valuesDiffer, reason: laterRoundReadsFirstRoundsValueReason, seeds: [
@@ -493,7 +493,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				1_303, 1_323, 1_340, 1_341, 1_342, 1_356, 1_358, 1_362, 1_388, 1_406, 1_407, 1_410, 1_413, 1_418,
 				1_420, 1_429, 1_431, 1_442, 1_443, 1_447, 1_450, 1_462, 1_467, 1_469, 1_474, 1_481, 1_491,
 			]),
-			openDefects(.crossModuleReceived, .currentRejects, reason: generatorTrapsReason, seeds: [
+			openDefects(.crossModuleReceived, .currentTraps, reason: generatorTrapsReason, seeds: [
 				149, 225, 287, 484, 487, 609, 632, 666, 941, 1_010, 1_025, 1_134, 1_170, 1_196, 1_310, 1_311, 1_402,
 				1_454,
 			]),
@@ -573,8 +573,8 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// does not compile. Only a module that sets `generatePlainDependencyTreeInitializers` has such an initializer.
 	static let plainInitializerParameterIsGoneReason = "a library type’s plain initializer no longer takes a builder that 2.4.6’s requires"
 	static let generatedValueIsUnusedReason = "the generated code binds a value it never uses"
-	/// The tool stops with a fatal error while it generates the graph, so release acceptance lists the seed in
-	/// `GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree` and does not run it.
+	/// The tool stops with a fatal error while it generates the graph, so release acceptance runs it over the graph in a
+	/// process of its own (`GraphFuzzerReleaseAcceptanceCorpus.seedsTrappingThisTree`).
 	static let generatorTrapsReason = "this tree’s generator traps on the graph"
 	/// A root’s initializer reads a value inside the function that builds that value, before it is assigned, and the
 	/// probe crashes.
@@ -831,6 +831,18 @@ struct SafeDIToolReleaseAcceptanceTests {
 	}
 
 	@Test
+	func classify_reportsCurrentTraps_whenOnlyCurrentToolCrashes() {
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: .trappedRun, probes: Self.noProbes)
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentTraps, details: "The tool crashed: signal 4 ended its process.")))
+	}
+
+	@Test
+	func classify_reportsOlderReleaseRejects_whenBothToolsCrash() {
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .trappedRun, current: .trappedRun, probes: Self.noProbes)
+		#expect(classification == .decided(GraphFuzzerReleaseVerdict(verdictClass: .olderReleaseRejects, rejection: .toolError, details: "The tool crashed: signal 4 ended its process.")))
+	}
+
+	@Test
 	func classify_reportsCurrentDoesNotCompile_whenOnlyCurrentGeneratedCodeFailsToCompile() {
 		let current = GraphFuzzerReleaseRun.compiledRun(exitCode: 1, stderr: "/scratch/Generated/S0_Root0+SafeDI.swift:9:4: error: cannot find 'tBuilder' in scope")
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(), current: current, probes: Self.noProbes)
@@ -959,6 +971,41 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let warning = "/scratch/Generated/S0_Root0+SafeDI.swift:12:7: warning: variable 't3' was never mutated"
 		let classification = GraphFuzzerReleaseAcceptance.classify(older: .compiledRun(stderr: warning), current: .compiledRun(stderr: warning.replacingOccurrences(of: ":12:", with: ":14:")), probes: Self.noProbes)
 		#expect(classification == .comparesValues(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, annotations: [.sharedGeneratedWarning]), probes: []))
+	}
+
+	// MARK: Graphs that trap
+
+	/// Each listed graph crashes this tree's tool, so an entry whose trap is fixed fails here before a run of its corpus. A
+	/// crash is seen as one and is no refusal.
+	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases.filter { !$0.seedsTrappingThisTree.isEmpty })
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func run_reportsATrap_forEveryGraphListedAsTrapping(corpus: GraphFuzzerReleaseAcceptanceCorpus) async throws {
+		let seeds = corpus.seedsTrappingThisTree.sorted()
+		let runs = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await GraphFuzzerReleaseAcceptance.run(.currentTreeInItsOwnProcess(), over: corpus.fixture(forSeed: seed), filesToDelete: &filesToDelete)
+		}
+		for (seed, run) in zip(seeds, runs) {
+			#expect(run.isTrapped, "Seed \(seed) no longer traps: \(run)")
+		}
+	}
+
+	/// The planted fault: a graph listed as trapping that this tree builds. Its values are compared all the same, and the
+	/// problem the long run fails with names it.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func verdicts_haveATrapListProblem_whenAListedGraphDoesNotTrap() async throws {
+		let verdicts = try await GraphFuzzerReleaseAcceptance.verdicts(forSeeds: [0, 1], older: .currentTree, trappingSeeds: [1])
+		#expect(verdicts.map(\.verdict.verdictClass) == [.valuesAgree, .valuesAgree])
+		#expect(verdicts.map { $0.verdict.trapListProblem(ofSeed: $0.seed) } == [
+			nil,
+			"Seed 1 is listed as trapping this tree’s generator (`seedsTrappingThisTree`), but its tool ends without a crash. Remove it from the list.",
+		])
 	}
 
 	// MARK: Values
@@ -1116,6 +1163,10 @@ struct SafeDIToolReleaseAcceptanceTests {
 			// The corpus accepts the compiler's message about these graphs only while the older release refuses them.
 			if let problem = lazyCaptures.first(where: { $0.seed == seed })?.problem(in: verdict) {
 				report.append("failure \(seed) lazy-capture \(problem)")
+				Issue.record(Comment(rawValue: problem))
+			}
+			if let problem = verdict.trapListProblem(ofSeed: seed) {
+				report.append("stale \(seed) trap \(problem)")
 				Issue.record(Comment(rawValue: problem))
 			}
 			classCounts[verdict.verdictClass, default: 0] += 1
@@ -1404,6 +1455,9 @@ struct ReleaseAcceptanceLongRunConfiguration {
 extension GraphFuzzerReleaseRun {
 	/// A run whose tool reported an error.
 	fileprivate static let rejectedRun = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: "error: Dependency cycle detected"))
+
+	/// A run whose tool crashed.
+	fileprivate static let trappedRun = GraphFuzzerReleaseRun(outcome: .trapped(description: GraphFuzzerToolTrap(signal: 4).description))
 
 	/// A run whose tool accepted the graph and whose compile reported nothing.
 	fileprivate static func cleanRun(generatedFiles: [String: String] = [:]) -> GraphFuzzerReleaseRun {

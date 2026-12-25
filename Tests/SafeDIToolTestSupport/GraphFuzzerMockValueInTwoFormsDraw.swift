@@ -41,8 +41,8 @@ import Foundation
 /// - Only if available or required: drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - A second public mock of the module, which reaches the same types from `Loader`: drawn.
-/// - Whether `Home` is called in its own module's place or from the app's root: the probes stand in a module of their own,
-///   and `App`, above `Feature`, is generated beside it.
+/// - A module above the public mocks: in every graph. `App` is generated beside `Feature`, and the probes, in a module of
+///   their own, call `Home`’s mock.
 /// - Integrations: both are drawn.
 /// - A type under two parents: `Page`, which `Home` and, in a loop, `Section` and `Loader` build.
 ///
@@ -50,6 +50,9 @@ import Foundation
 /// - A value in one form alone: the public mock corpus draws it.
 /// - A builder that forwards a value or an erased one: each changes the arguments of a builder, not the forms of `Extra`'s.
 /// - Production: a root whose tree needs `Extra` is refused, and one only if available reads `nil`.
+/// - Other spellings of `Extra`’s type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - `Home`’s mock called by generated code of the app: `Root` holds nothing, so the probes alone call it. The public mock
+///   corpus draws calls of one module’s mock from another’s.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

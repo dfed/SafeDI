@@ -46,6 +46,8 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - Two builders of one type: the root's two builders of one type are drawn by the cross-module matrix.
 /// - A library between: `GraphFuzzerPlaceBeingBuiltDraw` draws it.
+/// - A mock: `mock()` takes both places as parameters named after their labels.
+/// - Other spellings of the received type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

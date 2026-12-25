@@ -59,6 +59,9 @@
 ///   outside a loop.
 /// - A builder that erases its type, one that forwards a value, and a forwarded `x`: the draw is about the forms of `x`,
 ///   and a forwarded value has only the form it is handed in.
+/// - A reader or a type of the loop held lazily: no draw crosses it with several forms. A holder changes when a
+///   reader is made, not which form it receives.
+/// - A rename of the optional form (`ofType: X?.self`): no draw holds it. The renamed receives here are of the other forms.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it.
 enum GraphFuzzerSeveralFormsInLoopDraw {

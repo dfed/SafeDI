@@ -19,11 +19,13 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
     open-defect <seed> <reason>      (a listed defect of this tree, not fixed yet)
     failure <seed> <class> <detail>  (an unlisted break, or values not compared)
     stale <seed> <class> <reason>    (a listed seed that no longer shows its class)
+    stale <seed> trap <reason>       (a graph listed as one that crashes this
+                                     tree's tool, which no longer does)
     failure|stale <seed> parameters <detail> (as above, of a parameter that a mock
                                      or initializer no longer takes, whatever
                                      the seed's class)
     problem <text>                   (anything wrong with the run itself)
-    classes A=<n> B=<n> C=<n> D=<n> E=<n> F=<n> X=<n>
+    classes A=<n> B=<n> C=<n> D=<n> E=<n> F=<n> T=<n> X=<n>
     rejections tool=<n> macro=<n> compile=<n>
     annotations new-source-diagnostic=<n> shared-generated-warning=<n>
     probes roots=<n> mocks=<n>
@@ -215,6 +217,7 @@ descriptions = {
     "D": "this tree's code does not compile",
     "E": "new generated warning",
     "F": "values differ",
+    "T": "this tree's tool crashes",
     "X": "values not compared",
 }
 names = list(expected_shard_counts)

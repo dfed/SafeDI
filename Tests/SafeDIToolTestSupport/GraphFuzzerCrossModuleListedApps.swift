@@ -152,9 +152,8 @@ enum GraphFuzzerCrossModuleListedSet: String, CaseIterable, Sendable {
 		}
 	}
 
-	/// The apps on which this tree's generator traps, which would end a run and its report, so release acceptance does not
-	/// run this tree over them and reads each as rejected (`GraphFuzzerCrossModuleMatrix.trappingRun`). Each is an open
-	/// defect `listedSeedsByRelease` lists; the fix that removes the trap removes its seed here.
+	/// The apps on which this tree's generator traps, judged as `GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree(of:)`
+	/// says. 2.4.6’s code for three of them doesn’t compile, so they are class A and are listed here alone.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
 		case .connect, .above, .openApp, .types, .manual, .closures, .reentry, .formMock, .landings:

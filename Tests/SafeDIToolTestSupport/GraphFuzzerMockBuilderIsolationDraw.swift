@@ -62,6 +62,8 @@ import Foundation
 /// - Production: only a mock has builders that a caller replaces.
 /// - A `Leaf` received only if available: a builder's type takes its attributes from `Leaf`, never from the receive;
 ///   `GraphFuzzerMockValueInTwoFormsDraw` draws a mock's value that is only if available.
+/// - `Leaf` by an existential, a type alias, or as a nested or generic type: `GraphFuzzerSpellingDraw` writes a property in
+///   every spelling at every place, though never beneath a main-actor mock.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

@@ -34,6 +34,10 @@ import Testing
 ///   seed is refused.
 /// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass unless
 ///   `knownIssues` lists it, so none is named apart.
+///
+/// Seeds that read a wrong value with the fault the draw is made for, in which `logger` reads `Root`'s instead of nothing: 9,
+/// 17, 24, 28, 31, 35, 37, 38, 39, 45, 46, 50, 51, 53 and 56. The smallest graph of the repair is in
+/// `SafeDIToolSeamCallAgainstOneModuleTests`, in `generate_handsFillNil_whenItReadsThePlaceStillBeingBuiltAndTheLabelIsDeclaredFurtherOutToo`.
 struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

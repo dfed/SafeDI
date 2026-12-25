@@ -54,6 +54,12 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 
 	/// This tree: its generator in the test process, compiled against its own runtime and macros.
 	static let currentTree = GraphFuzzerRelease(name: "this tree", tool: .inProcess, runtimeSource: nil)
+
+	/// This tree with its generator in a process of its own, the `SafeDITool` built beside the tests, whose crash cannot end
+	/// the tests' process.
+	static func currentTreeInItsOwnProcess() throws -> GraphFuzzerRelease {
+		try GraphFuzzerRelease(name: currentTree.name, tool: .executable(GraphFuzzerBaseComparison.builtTool()), runtimeSource: currentTree.runtimeSource)
+	}
 }
 
 /// A corpus release acceptance draws its graphs from: the base corpus, the seam corpus (`generateDependencyTree`) or the
@@ -208,8 +214,8 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 		}
 	}
 
-	/// The seeds of the corpus's listed graphs on which this tree's generator traps, which release acceptance does not run
-	/// this tree over.
+	/// The seeds of the corpus's listed graphs on which this tree's generator traps, which release acceptance gives to this
+	/// tree's built `SafeDITool` in a process of its own rather than to the generator in the test process.
 	var seedsTrappingThisTree: Set<UInt64> {
 		switch self {
 		case .base, .baseLarge, .seam, .publicMock, .loopMatrix:
@@ -271,10 +277,22 @@ enum GraphFuzzerReleaseAcceptanceCorpus: String, CaseIterable, Sendable {
 struct GraphFuzzerReleaseRun: Equatable {
 	enum Outcome: Equatable {
 		case rejected(diagnostics: String)
+		/// The tool crashed: a signal ended its process.
+		case trapped(description: String)
 		case compiled(generatedFiles: [String: String], toolWarnings: [String], compilation: GraphFuzzerReleaseCompilation)
 	}
 
 	let outcome: Outcome
+
+	/// Whether the tool crashed.
+	var isTrapped: Bool {
+		switch outcome {
+		case .trapped:
+			true
+		case .rejected, .compiled:
+			false
+		}
+	}
 }
 
 /// The compile of a graph's fixture and generated files: its exit status and what the compiler reported, the fixture's
@@ -310,7 +328,7 @@ enum GraphFuzzerReleaseDiagnosticSeverity: String {
 	case warning
 }
 
-/// Release acceptance's verdict on one graph. The classes are assigned first match in this order: A, C, D, E, then F
+/// Release acceptance's verdict on one graph. The classes are assigned first match in this order: A, T, C, D, E, then F
 /// or B from the values.
 enum GraphFuzzerReleaseAcceptanceClass: String, CaseIterable, Comparable, Sendable {
 	/// A: the older release rejects the graph – its tool, its macros, or the compile of its generated code. A graph the
@@ -326,6 +344,8 @@ enum GraphFuzzerReleaseAcceptanceClass: String, CaseIterable, Comparable, Sendab
 	case currentDrawsNewGeneratedWarning = "E"
 	/// F: a probe builds other values with this tree than with the older release.
 	case valuesDiffer = "F"
+	/// T: this tree's tool crashes on a graph the older release accepts.
+	case currentTraps = "T"
 	/// The comparator could not describe the graph's values on one path: a harness failure, never a verdict.
 	case valuesNotCompared = "X"
 
@@ -337,7 +357,7 @@ enum GraphFuzzerReleaseAcceptanceClass: String, CaseIterable, Comparable, Sendab
 	/// compiles cleanly, or builds the same values for.
 	var isBreak: Bool {
 		switch self {
-		case .currentRejects, .currentDoesNotCompile, .currentDrawsNewGeneratedWarning, .valuesDiffer:
+		case .currentRejects, .currentTraps, .currentDoesNotCompile, .currentDrawsNewGeneratedWarning, .valuesDiffer:
 			true
 		case .olderReleaseRejects, .valuesAgree, .valuesNotCompared:
 			false
@@ -399,6 +419,16 @@ struct GraphFuzzerReleaseVerdict: Equatable {
 	/// (`GraphFuzzerOfferedParameters.losses(since:)`): a break beside the class, whatever the class, since no probe can
 	/// pass a parameter that only one release offers. Empty where one release rejects the graph.
 	var lostParameters: [String] = []
+	/// Whether the corpus lists the graph as one this tree's generator traps on (`seedsTrappingThisTree`), though this
+	/// tree's tool did not crash on it.
+	var isListedAsTrappingButDoesNot = false
+
+	/// Why the list of the graphs that trap this tree's generator is out of date for the graph of `seed`, or `nil` where it
+	/// is not. It holds whatever the class is, so a listed graph the older release rejects is checked too.
+	func trapListProblem(ofSeed seed: UInt64) -> String? {
+		guard isListedAsTrappingButDoesNot else { return nil }
+		return "Seed \(seed) is listed as trapping this tree’s generator (`seedsTrappingThisTree`), but its tool ends without a crash. Remove it from the list."
+	}
 
 	/// The verdict's class, with the older release's rejection reason after a slash.
 	var classDescription: String {
@@ -465,13 +495,34 @@ enum GraphFuzzerReleaseClassification: Equatable {
 	/// the annotations and probe counts so far. Where it is already E, a new generated warning, the values decide
 	/// between E and F.
 	case comparesValues(GraphFuzzerReleaseVerdict, probes: [DifferentialValueProbe])
+
+	/// Marks the verdict, decided or not, as one of a graph listed as trapping this tree's generator that does not trap it.
+	mutating func reportsAsListedTrapThatDoesNot() {
+		switch self {
+		case var .decided(verdict):
+			verdict.isListedAsTrappingButDoesNot = true
+			self = .decided(verdict)
+		case .comparesValues(var verdict, let probes):
+			verdict.isListedAsTrappingButDoesNot = true
+			self = .comparesValues(verdict, probes: probes)
+		}
+	}
+}
+
+/// A tool's process that a signal ended.
+struct GraphFuzzerToolTrap: Error, CustomStringConvertible {
+	let signal: Int32
+
+	var description: String {
+		"The tool crashed: signal \(signal) ended its process."
+	}
 }
 
 enum GraphFuzzerReleaseAcceptance {
 	/// The number of diagnostic lines a verdict's details quote from each side.
 	private static let quotedLineCount = 3
 
-	/// Classifies a graph from what each release did with it, before values: A, C, D, E, or the probes to compare.
+	/// Classifies a graph from what each release did with it, before values: A, T, C, D, E, or the probes to compare.
 	/// - Parameters:
 	///   - older: The older release's run.
 	///   - current: This tree's run.
@@ -492,6 +543,8 @@ enum GraphFuzzerReleaseAcceptance {
 		switch older.outcome {
 		case let .rejected(diagnostics):
 			return .decided(GraphFuzzerReleaseVerdict(verdictClass: .olderReleaseRejects, rejection: .toolError, details: quoted(errorLinesOf: diagnostics)))
+		case let .trapped(description):
+			return .decided(GraphFuzzerReleaseVerdict(verdictClass: .olderReleaseRejects, rejection: .toolError, details: description))
 		case let .compiled(generatedFiles, toolWarnings, compilation):
 			guard compilation.exitCode == 0 else {
 				let fixtureErrors = compilation.messages(ofSeverity: .error, inGeneratedFiles: false)
@@ -509,6 +562,8 @@ enum GraphFuzzerReleaseAcceptance {
 		switch current.outcome {
 		case let .rejected(diagnostics):
 			return .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentRejects, details: quoted(errorLinesOf: diagnostics)))
+		case let .trapped(description):
+			return .decided(GraphFuzzerReleaseVerdict(verdictClass: .currentTraps, details: description))
 		case let .compiled(generatedFiles, toolWarnings, compilation):
 			let lostParameters = GraphFuzzerOfferedParameters(generatedFiles: generatedFiles).losses(since: GraphFuzzerOfferedParameters(generatedFiles: olderGeneratedFiles))
 			guard compilation.exitCode == 0 else {
@@ -609,15 +664,20 @@ enum GraphFuzzerReleaseAcceptance {
 		over fixture: GraphFuzzerFixture,
 		filesToDelete: inout [URL],
 	) async throws -> GraphFuzzerReleaseRun {
-		let toolOutcome: GraphFuzzerToolOutcome = switch release.tool {
-		case .inProcess:
-			try await GraphFuzzerOracle.toolOutcome(of: fixture)
-		case let .executable(toolURL):
-			if let modules = fixture.modules {
-				try await executableSplitToolOutcome(of: fixture, modules: modules, toolURL: toolURL, filesToDelete: &filesToDelete)
-			} else {
-				try await executableToolOutcome(of: fixture, toolURL: toolURL, filesToDelete: &filesToDelete)
+		let toolOutcome: GraphFuzzerToolOutcome
+		do {
+			toolOutcome = switch release.tool {
+			case .inProcess:
+				try await GraphFuzzerOracle.toolOutcome(of: fixture)
+			case let .executable(toolURL):
+				if let modules = fixture.modules {
+					try await executableSplitToolOutcome(of: fixture, modules: modules, toolURL: toolURL, filesToDelete: &filesToDelete)
+				} else {
+					try await executableToolOutcome(of: fixture, toolURL: toolURL, filesToDelete: &filesToDelete)
+				}
 			}
+		} catch let trap as GraphFuzzerToolTrap {
+			return GraphFuzzerReleaseRun(outcome: .trapped(description: trap.description))
 		}
 		switch toolOutcome {
 		case let .rejected(diagnostics):
@@ -655,7 +715,9 @@ enum GraphFuzzerReleaseAcceptance {
 	/// graphs of each batch concurrently and comparing a batch's values in one comparison, under `batchLimits`; a graph
 	/// whose probe spends those traversals is compared again on its own under `DifferentialValueLimits.isolatedFuzzerGraph`,
 	/// and, in a corpus that tells no contexts apart, a last time under `DifferentialValueLimits.loopsOfBuildersFuzzerGraph`.
-	/// The verdicts are in seed order.
+	/// A graph listed as trapping this tree's generator is given to this tree's built tool in a process of its own, which its
+	/// crash ends rather than the run. The verdicts are in seed order.
+	/// - Parameter trappingSeeds: The seeds listed as trapping this tree's generator, or `nil` for the corpus's own.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func verdicts(
 		forSeeds seeds: [UInt64],
@@ -664,6 +726,7 @@ enum GraphFuzzerReleaseAcceptance {
 		current: GraphFuzzerRelease = .currentTree,
 		batchSize: Int = 25,
 		batchLimits: DifferentialValueLimits = DifferentialValueLimits(),
+		trappingSeeds: Set<UInt64>? = nil,
 	) async throws -> [(seed: UInt64, verdict: GraphFuzzerReleaseVerdict)] {
 		await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
 		let batches = stride(from: 0, to: seeds.count, by: batchSize).map { Array(seeds[$0..<min($0 + batchSize, seeds.count)]) }
@@ -671,7 +734,7 @@ enum GraphFuzzerReleaseAcceptance {
 		try await withThrowingTaskGroup(of: [(seed: UInt64, verdict: GraphFuzzerReleaseVerdict)].self) { group in
 			for batch in batches {
 				group.addTask {
-					try await batchVerdicts(forSeeds: batch, of: corpus, older: older, current: current, limits: batchLimits.tellingContextsApart(byCalls: corpus.traversalContextLength))
+					try await batchVerdicts(forSeeds: batch, of: corpus, older: older, current: current, limits: batchLimits.tellingContextsApart(byCalls: corpus.traversalContextLength), trappingSeeds: trappingSeeds ?? corpus.seedsTrappingThisTree)
 				}
 			}
 			for try await batchVerdicts in group {
@@ -688,6 +751,7 @@ enum GraphFuzzerReleaseAcceptance {
 		older: GraphFuzzerRelease,
 		current: GraphFuzzerRelease,
 		limits: DifferentialValueLimits,
+		trappingSeeds: Set<UInt64>,
 	) async throws -> [(seed: UInt64, verdict: GraphFuzzerReleaseVerdict)] {
 		var filesToDelete = [URL]()
 		defer {
@@ -701,9 +765,12 @@ enum GraphFuzzerReleaseAcceptance {
 					var filesToDelete = [URL]()
 					let fixture = try corpus.fixture(forSeed: seed)
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
-					let trapsThisTree = current.tool == .inProcess && corpus.seedsTrappingThisTree.contains(seed)
-					let currentRun = trapsThisTree ? GraphFuzzerCrossModuleMatrix.trappingRun : try await run(current, over: fixture, filesToDelete: &filesToDelete)
-					let classification = try classify(older: olderRun, current: currentRun, comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil) { try corpus.probes(of: fixture, generatedFiles: $0) }
+					let isListedAsTrapping = current.tool == .inProcess && trappingSeeds.contains(seed)
+					let currentRun = try await run(isListedAsTrapping ? .currentTreeInItsOwnProcess() : current, over: fixture, filesToDelete: &filesToDelete)
+					var classification = try classify(older: olderRun, current: currentRun, comparesValuesPastNewGeneratedWarnings: corpus.listedSet != nil) { try corpus.probes(of: fixture, generatedFiles: $0) }
+					if isListedAsTrapping, !currentRun.isTrapped {
+						classification.reportsAsListedTrapThatDoesNot()
+					}
 					guard case let .comparesValues(_, probes) = classification,
 					      case let .compiled(olderGeneratedFiles, _, _) = olderRun.outcome,
 					      case let .compiled(currentGeneratedFiles, _, _) = currentRun.outcome
@@ -815,11 +882,11 @@ enum GraphFuzzerReleaseAcceptance {
 		] + paths)
 		let normalize = GraphFuzzerOracle.normalizer(fixtureDirectory: fixtureDirectory.path)
 		guard scan.exitCode == 0 else {
-			return .rejected(diagnostics: normalize(scan.stderr))
+			return try rejection(by: scan, normalize: normalize)
 		}
 		let generate = try await runProcess(toolURL, arguments: ["generate", inputsFile.path, "--swift-manifest", manifestFile.path])
 		guard generate.exitCode == 0 else {
-			return .rejected(diagnostics: normalize(generate.stderr))
+			return try rejection(by: generate, normalize: normalize)
 		}
 		var generatedFiles = [String: String]()
 		for fileName in try FileManager.default.contentsOfDirectory(atPath: outputDirectory.path).sorted() where fileName.hasSuffix(".swift") {
@@ -895,7 +962,7 @@ enum GraphFuzzerReleaseAcceptance {
 			}
 			let generate = try await runProcess(toolURL, arguments: arguments)
 			guard generate.exitCode == 0 else {
-				return .rejected(diagnostics: normalize(generate.stderr))
+				return try rejection(by: generate, normalize: normalize)
 			}
 			for (fileName, contents) in GraphFuzzerOracle.decomposingCombinedOutput(normalize(try String(contentsOf: combinedOutput, encoding: .utf8))) {
 				generatedFiles["\(module.name)/\(fileName)"] = contents
@@ -912,6 +979,16 @@ enum GraphFuzzerReleaseAcceptance {
 			),
 			warnings: warnings,
 		)
+	}
+
+	/// The outcome of a graph on which the tool's process, `result`, failed: what it reported, or a thrown trap where a
+	/// signal ended it, which is no answer about the graph.
+	private static func rejection(by result: SwiftCompileResult, normalize: (String) -> String) throws -> GraphFuzzerToolOutcome {
+		if let signal = result.terminatingSignal {
+			throw GraphFuzzerToolTrap(signal: signal)
+		} else {
+			.rejected(diagnostics: normalize(result.stderr))
+		}
 	}
 
 	/// Compiles `fixture` and `generatedFiles` against `runtimeSource`'s runtime and macros, the runtime the value

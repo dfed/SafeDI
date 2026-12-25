@@ -68,6 +68,7 @@ import Foundation
 /// - A public mock, and a mock of a library's type: they pass their places' values as a library does, which the production
 ///   graphs draw.
 /// - A name that starts with `__safeDI_`: the macro reserves the prefix.
+/// - Other spellings of the type of the property with the label: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

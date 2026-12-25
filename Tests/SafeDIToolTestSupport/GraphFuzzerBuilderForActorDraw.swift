@@ -50,6 +50,9 @@ import Foundation
 /// - A builder received only if available: every graph has the builder, and an actor that gets `nil` takes none.
 /// - Both integrations: they differ in how a library's types reach the app's run of the tool, which other draws of a library
 ///   draw, and not in the functions of a loop.
+/// - A builder an actor takes inside a library’s fill: no draw holds it.
+/// - A mock: its builders stay plain, since a test may keep the closure it passes, so none is handed over for good.
+/// - Other spellings of the builder’s type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

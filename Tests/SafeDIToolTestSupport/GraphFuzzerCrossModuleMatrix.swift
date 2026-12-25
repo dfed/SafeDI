@@ -217,8 +217,9 @@ enum GraphFuzzerCrossModuleMatrix {
 	}
 
 	/// The graphs of `family` on which this tree's generator traps, which would end a run and its report, so release
-	/// acceptance does not run this tree over them and reads each as rejected (`trappingRun`). Each is an open defect
-	/// `listedSeedsByRelease` lists; the fix that removes the trap removes its seed here.
+	/// acceptance gives each to this tree's built tool in a process of its own. Each that 2.4.6 accepts is an open defect of
+	/// class T that `listedSeedsByRelease` lists. The fix that removes the trap removes its seed here: until it does, the run
+	/// fails, naming the seed.
 	static func seedsTrappingThisTree(of family: GraphFuzzerCrossModuleMatrixFamily) -> Set<UInt64> {
 		switch family {
 		case .filled:
@@ -228,12 +229,6 @@ enum GraphFuzzerCrossModuleMatrix {
 			[254]
 		}
 	}
-
-	/// What release acceptance reads for a graph on which this tree's generator traps.
-	static let trappingRun = GraphFuzzerReleaseRun(outcome: .rejected(diagnostics: "error: \(trapDiagnostic)"))
-
-	/// The error `trappingRun` reports.
-	static let trapDiagnostic = "This tree’s generator traps on this graph, so release acceptance does not run it (GraphFuzzerCrossModuleMatrix.seedsTrappingThisTree)."
 
 	/// Each pair of values of two properties `graph` holds.
 	static func valuePairs(of graph: GraphFuzzerCrossModuleMatrixGraph) -> Set<String> {

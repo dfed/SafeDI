@@ -42,8 +42,12 @@ import Foundation
 /// - A type under two parents: `Fill1` where `Holder` holds it too.
 ///
 /// Cells not drawn, each with its reason:
-/// - Forms that differ between the places of one graph: each place's form decides its own code alone.
+/// - Forms that differ between the places of one graph: no draw holds them. How deep a fill stands matters to its form’s code,
+///   as known issue 19 of the suite shows, so a graph of one form says nothing about a mixed one.
 /// - A loop in which an inner fill opens an outer one again: a graph of another family, a library's loop.
+/// - Places held lazily: no draw nests them. `GraphFuzzerPlaceBeingBuiltDraw` draws one lazy place, not a fill inside one.
+/// - A place only if available that is not the innermost: no draw holds it.
+/// - A mock: `mock()` takes a library type’s places as parameters of its own, and so nests no fill.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

@@ -33,6 +33,9 @@ import Testing
 ///   seed is refused.
 /// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass unless
 ///   `knownIssues` lists it, so none is named apart.
+///
+/// Where every editor gets the item the first one got, seeds 0, 3, 4, 5, 6, 7, 8, 14 and 16 read the first item in the second
+/// round.
 struct SafeDIToolGraphFuzzerListDetailEditorDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
