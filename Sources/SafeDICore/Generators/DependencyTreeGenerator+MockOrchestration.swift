@@ -1098,18 +1098,21 @@ extension DependencyTreeGenerator {
 		// most of any root enters.
 		let enteredPlacesUses = loweredRoots.compactMap(\.lowered.lowered.moduleEnteredPlacesUse)
 		let enteredPlacesDeclarations = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].compactMap { form -> String? in
-			let uses = enteredPlacesUses.filter { $0.forms.contains(form) }
-			return uses.isEmpty ? nil : MockEnteredSlot.mockEnteredPlacesDeclaration(
-				form: form,
-				entersNearest: uses.contains(where: \.entersNearest),
-				passes: uses.contains(where: \.passes),
-				leavesOut: uses.contains(where: \.leavesOut),
-				leavesRepeatsOut: uses.contains(where: \.leavesRepeatsOut),
-				readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
-				sharesWalkKeys: uses.contains(where: \.sharesWalkKeys),
-				tellsConstructionsApart: uses.contains(where: \.tellsConstructionsApart),
-				slotCount: uses.map(\.slotCount).max() ?? 0,
-			).dropLast().joined(separator: "\n")
+			guard let use = MockEnteredPlacesUse(joining: enteredPlacesUses, form: form) else { return nil }
+			let declaration = use.takesShortForm
+				? MockEnteredSlot.mockEnteredShortPlacesDeclaration(form: form, use: use)
+				: MockEnteredSlot.mockEnteredPlacesDeclaration(
+					form: form,
+					entersNearest: use.entersNearest,
+					passes: use.passes,
+					leavesOut: use.leavesOut,
+					leavesRepeatsOut: use.leavesRepeatsOut,
+					readsFieldBeforeNearest: use.readsFieldBeforeNearest,
+					sharesWalkKeys: use.sharesWalkKeys,
+					tellsConstructionsApart: use.tellsConstructionsApart,
+					slotCount: use.slotCount,
+				)
+			return declaration.dropLast().joined(separator: "\n")
 		}
 		if let claimsObserver = MockHomeClaimsObservation.observer {
 			var claimsByType = [TypeDescription: MockHomeClaims]()
