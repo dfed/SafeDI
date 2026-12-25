@@ -323,7 +323,7 @@ struct SeamPlacesDrafts: Sendable {
 			let isSendable: Bool
 		}
 		var cases = [SeamPlacesCaseDraft]()
-		var caseIndexByKey = [CaseKey: Int]()
+		var caseIndexByKey = TableByKey<CaseKey, Int>()
 		for site in sites {
 			// A hole held in a `@Sendable` wrapper is built in the function the wrapper opens, on every route to it.
 			let isSendableHole = world.graph.nodes[Int(site.hole)].property?.propertyType.isSendable ?? false
@@ -331,7 +331,7 @@ struct SeamPlacesDrafts: Sendable {
 			for (family, isSendable) in [(SeamPlacesFamilies.plain, false), (.sendable, true)] where siteFamilies.contains(family) {
 				let key = CaseKey(declaration: world.declaration(of: site.owner.variant), edge: site.owner.edge, isSendable: isSendable)
 				guard let index = caseIndexByKey[key] else {
-					caseIndexByKey[key] = cases.count
+					caseIndexByKey.setValue(cases.count, for: key)
 					cases.append(SeamPlacesCaseDraft(owner: site.owner, isBuiltInSendableFunction: isSendable, siteOpensSendableFunction: isSendableHole, sites: [site], passedUp: nil, firstCasePresentingSamePlaces: nil, namingRoute: []))
 					continue
 				}
@@ -591,7 +591,7 @@ struct SeamPlacesDrafts: Sendable {
 			let piece: String
 		}
 		var trie = [TrieNode(parent: -1, depth: 0, piece: "")]
-		var childByPiece = [ChildKey: Int32]()
+		var childByPiece = TableByKey<ChildKey, Int32>()
 		var work = 0
 		func child(of node: Int32, piece: String) -> Int32 {
 			let key = ChildKey(node: node, piece: piece)
@@ -601,7 +601,7 @@ struct SeamPlacesDrafts: Sendable {
 			trie.append(TrieNode(parent: node, depth: trie[Int(node)].depth + 1, piece: piece))
 			let created = Int32(trie.count - 1)
 			trie[Int(node)].children.append(created)
-			childByPiece[key] = created
+			childByPiece.setValue(created, for: key)
 			work += 1 + piece.utf8.count
 			return created
 		}
