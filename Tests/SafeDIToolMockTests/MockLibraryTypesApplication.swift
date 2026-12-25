@@ -2478,7 +2478,11 @@ struct MockLibraryTypesApplication: Sendable {
 			"""#),
 		],
 		program: { _ in #"""
-		print(1)
+		final class Lamp: Light {}
+		let lamp = Lamp()
+		describe("Deck.mock, lamp from the builder", (lamp: lamp, mock: Deck.mock(beacon_LightBuilder: { lamp })))
+		describe("Bridge.mock, lamp passed", (lamp: lamp, mock: Bridge.mock(light: lamp)))
+		describe("Fair.mock", Fair.mock(), rounds: 2)
 		"""# },
 	)
 }

@@ -947,13 +947,14 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        analyticsOptionalSendableBuilder __safeDI_analyticsOptionalSendableBuilder: Screen.SafeDISendableMockScope_AnalyticsOptional.__safeDI_Builder<(any Analytics)?> = .init(__safeDI_noScope: { nil }),
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
-		            let __safeDI_analyticsOptionalSendableBuilder_childBuilder = __safeDI_analyticsOptionalSendableBuilder.childBuilder(SafeDISendableMockScope_AnalyticsOptional.childBuilder_Values())
-		            let analytics: (any Analytics)? = __safeDI_analyticsOptionalSendableBuilder_childBuilder.analytics(SafeDIMockScope_AnalyticsOptional.Child_Scope.analytics_Values())
-		            return if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		        @Sendable nonisolated func __safeDI_childBuilder(up: SafeDIMockScope_AnalyticsOptional.Child_Scope.__safeDI_Builder<(any Analytics)?>, safeDIBuilder: (((any Analytics)?) -> Child)?) -> Child {
+		            let analytics: (any Analytics)? = up.analytics(SafeDIMockScope_AnalyticsOptional.Child_Scope.analytics_Values())
+		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(up: __safeDI_analyticsOptionalSendableBuilder.childBuilder(SafeDISendableMockScope_AnalyticsOptional.childBuilder_Values()), safeDIBuilder: __safeDI_childBuilder__overrides)
+		        }
 		        return Screen(childBuilder: childBuilder)
 		    }
 		}
@@ -1134,18 +1135,16 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        trackerOptionalBuilder __safeDI_trackerOptionalBuilder: Screen.SafeDIMockScope_TrackerOptional.__safeDI_Builder<(any Tracker)?> = .init(__safeDI_noScope: { nil }),
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_analyticsOptionalBuilder_left = __safeDI_analyticsOptionalBuilder.left(SafeDIMockScope_AnalyticsOptional.left_Values())
-		        func __safeDI_left(safeDIOverrides: (((any Analytics)?) -> Left)?) -> Left {
-		            let analytics: (any Analytics)? = __safeDI_analyticsOptionalBuilder_left.analytics(SafeDIMockScope_AnalyticsOptional.Left_Scope.analytics_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Left(analytics: analytics) }
+		        func __safeDI_left(up: SafeDIMockScope_AnalyticsOptional.Left_Scope.__safeDI_Builder<(any Analytics)?>, safeDIBuilder: (((any Analytics)?) -> Left)?) -> Left {
+		            let analytics: (any Analytics)? = up.analytics(SafeDIMockScope_AnalyticsOptional.Left_Scope.analytics_Values())
+		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Left(analytics: analytics) }
 		        }
-		        let left: Left = __safeDI_left(safeDIOverrides: safeDIOverrides.left)
-		        let __safeDI_trackerOptionalBuilder_right = __safeDI_trackerOptionalBuilder.right(SafeDIMockScope_TrackerOptional.right_Values(left: left))
-		        func __safeDI_right(safeDIOverrides: (((any Tracker)?) -> Right)?) -> Right {
-		            let analytics: (any Tracker)? = __safeDI_trackerOptionalBuilder_right.analytics(SafeDIMockScope_TrackerOptional.Right_Scope.analytics_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Right(analytics: analytics) }
+		        let left: Left = __safeDI_left(up: __safeDI_analyticsOptionalBuilder.left(SafeDIMockScope_AnalyticsOptional.left_Values()), safeDIBuilder: safeDIOverrides.left)
+		        func __safeDI_right(up: SafeDIMockScope_TrackerOptional.Right_Scope.__safeDI_Builder<(any Tracker)?>, safeDIBuilder: (((any Tracker)?) -> Right)?) -> Right {
+		            let analytics: (any Tracker)? = up.analytics(SafeDIMockScope_TrackerOptional.Right_Scope.analytics_Values())
+		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Right(analytics: analytics) }
 		        }
-		        let right: Right = __safeDI_right(safeDIOverrides: safeDIOverrides.right)
+		        let right: Right = __safeDI_right(up: __safeDI_trackerOptionalBuilder.right(SafeDIMockScope_TrackerOptional.right_Values(left: left)), safeDIBuilder: safeDIOverrides.right)
 		        return Screen(left: left, right: right)
 		    }
 		}
@@ -1305,18 +1304,16 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        analyticsOptionalBuilder __safeDI_analyticsOptionalBuilder: Screen.SafeDIMockScope_AnalyticsOptional.__safeDI_Builder<(any Analytics)?> = .init(__safeDI_noScope: { nil }),
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_analyticsOptionalBuilder_middle = __safeDI_analyticsOptionalBuilder.middle(SafeDIMockScope_AnalyticsOptional.middle_Values())
-		        func __safeDI_child(__safeDI_analyticsOptionalBuilder_child: SafeDIMockScope_AnalyticsOptional.Child_Scope.__safeDI_Builder<(any Analytics)?>, safeDIOverrides: (((any Analytics)?) -> Child)?) -> Child {
-		            let analytics: (any Analytics)? = __safeDI_analyticsOptionalBuilder_child.analytics(SafeDIMockScope_AnalyticsOptional.Child_Scope.analytics_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		        func __safeDI_child(up: SafeDIMockScope_AnalyticsOptional.Child_Scope.__safeDI_Builder<(any Analytics)?>, safeDIBuilder: (((any Analytics)?) -> Child)?) -> Child {
+		            let analytics: (any Analytics)? = up.analytics(SafeDIMockScope_AnalyticsOptional.Child_Scope.analytics_Values())
+		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
-		        func __safeDI_middle(safeDIOverrides: __safeDI_Middle_MockConfiguration) -> Middle {
+		        func __safeDI_middle(up: SafeDIMockScope_AnalyticsOptional.Middle_Scope.__safeDI_Builder<(any Analytics)?>, safeDIOverrides: __safeDI_Middle_MockConfiguration) -> Middle {
 		            let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { AnalyticsClient() }
-		            let __safeDI_analyticsOptionalBuilder_child = __safeDI_analyticsOptionalBuilder_middle.child(SafeDIMockScope_AnalyticsOptional.Middle_Scope.child_Values(analytics: analytics))
-		            let child: Child = __safeDI_child(__safeDI_analyticsOptionalBuilder_child: __safeDI_analyticsOptionalBuilder_child, safeDIOverrides: safeDIOverrides.child)
+		            let child: Child = __safeDI_child(up: up.child(SafeDIMockScope_AnalyticsOptional.Middle_Scope.child_Values(analytics: analytics)), safeDIBuilder: safeDIOverrides.child)
 		            return Middle.__safeDI_init(analytics: analytics, child: child, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		        let middle: Middle = __safeDI_middle(up: __safeDI_analyticsOptionalBuilder.middle(SafeDIMockScope_AnalyticsOptional.middle_Values()), safeDIOverrides: safeDIOverrides.middle)
 		        return Screen(middle: middle)
 		    }
 		}

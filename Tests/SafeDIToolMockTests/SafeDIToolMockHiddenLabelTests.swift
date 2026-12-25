@@ -2745,12 +2745,17 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Host {
-		        func __safeDI_token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token = Instantiator<Token>(__safeDI_token)
-		        _ = Screen.__safeDI_Screen_mock_65AF11639C4ED97D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let screen = Screen.__safeDI_mock(token: token, safeDIOverrides: safeDIOverrides.screen)
+		        let token: Instantiator<Token>? = Instantiator<Token> {
+		            __safeDI_token(safeDIBuilder: safeDIOverrides.token)
+		        }
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_65AF11639C4ED97D.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(token: token, safeDIOverrides: safeDIOverrides)
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 		        return Host(screen: screen)
 		    }
 		}

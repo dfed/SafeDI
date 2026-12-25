@@ -685,11 +685,14 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -763,11 +766,15 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.pageBuilder(SafeDIMockScope_Logger.pageBuilder_Values()), serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger>) -> Page {
+			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(loggerBuilder: up_above, serviceBuilder: up)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        let __safeDI_loggerBuilder_pageBuilder = __safeDI_loggerBuilder.pageBuilder(SafeDIMockScope_Logger.pageBuilder_Values())
+			        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder, up_above: __safeDI_loggerBuilder_pageBuilder)
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -844,11 +851,14 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeBuilder __safeDI_storeBuilder: Book.SafeDIMockScope_Store.__safeDI_Builder<any Store>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+			        }
 			        let store: any Store = __safeDI_storeBuilder.store(SafeDIMockScope_Store.store_Values(pageBuilder: pageBuilder))
 			        return Book(pageBuilder: pageBuilder, store: store)
 			    }
@@ -904,11 +914,14 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -963,11 +976,14 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -1022,11 +1038,14 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
+			        let pageBuilder = Instantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder)
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -1573,31 +1592,26 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_analyticsBuilder_page_serviceBuilder = __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values())
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsBuilder_book_serviceBuilder = __safeDI_page_serviceBuilder.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values())
-			                    func __safeDI_book() -> Book {
-			                        func __safeDI_serviceBuilder_Book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(up: __safeDI_analyticsBuilder_book_serviceBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
-			                    return DefaultService(analytics: analytics, book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
+			            return DefaultService(analytics: analytics, book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(up: up))
+			        }
+			        func __safeDI_serviceBuilder_3(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_serviceBuilder_(up: up.pageBuilder(values)) })
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -1701,46 +1715,35 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_analyticsBuilder_page_loggerBuilder = __safeDI_analyticsBuilder.page_loggerBuilder(SafeDIMockScope_Analytics.page_loggerBuilder_Values())
-			        let __safeDI_analyticsBuilder_page_serviceBuilder = __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values())
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsBuilder_book_loggerBuilder = __safeDI_page_serviceBuilder.book_loggerBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerBuilder_Values())
-			                    let __safeDI_analyticsBuilder_book_serviceBuilder = __safeDI_page_serviceBuilder.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values())
-			                    func __safeDI_book() -> Book {
-			                        func __safeDI_loggerBuilder_Book(up: Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-			                            .init(pageBuilder: { values in __safeDI_loggerBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        func __safeDI_serviceBuilder_Book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        return Book.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_Book(up: __safeDI_analyticsBuilder_book_loggerBuilder), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(up: __safeDI_analyticsBuilder_book_serviceBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    return DefaultService(book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_loggerBuilder_Page_logger(_ scope: Page.SafeDIMockScope_Logger.logger_Values, __safeDI_page_loggerBuilder: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> any Logger {
-			                func __safeDI_logger() -> DefaultLogger {
-			                    let analytics: any Analytics = __safeDI_page_loggerBuilder.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
-			                    return DefaultLogger(analytics: analytics)
-			                }
-			                let logger: any Logger = __safeDI_logger()
-			                return logger
-			            }
-			            func __safeDI_loggerBuilder_Page(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-			                .init(logger: { scope in __safeDI_loggerBuilder_Page_logger(scope, __safeDI_page_loggerBuilder: up.logger(scope)) })
-			            }
-			            func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_Page(up: __safeDI_analyticsBuilder_page_loggerBuilder), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_loggerBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerBuilder_Values()), up_above: up.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_BB5F55D5B8AAE3B1.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_(up: up), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(up: up_above))
+			        }
+			        func __safeDI_serviceBuilder_3(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_serviceBuilder_(up: up.pageBuilder(values)) })
+			        }
+			        func __safeDI_loggerBuilder_(up: Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+			            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+			        }
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+			            .init(logger: { values in __safeDI_logger(up: up.logger(values)) })
+			        }
+			        func __safeDI_logger(up: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
+			            return DefaultLogger(analytics: analytics)
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_pageBuilder(up: up_above), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values()), up_above: __safeDI_analyticsBuilder.page_loggerBuilder(SafeDIMockScope_Analytics.page_loggerBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -1841,43 +1844,32 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeBuilder __safeDI_storeBuilder: (() -> any Store)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_analyticsBuilder_page_serviceBuilder = __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values())
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsBuilder_book_serviceBuilder = __safeDI_page_serviceBuilder.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values())
-			                    let __safeDI_analyticsBuilder_book_storeBuilder = __safeDI_page_serviceBuilder.book_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_storeBuilder_Values())
-			                    func __safeDI_book() -> Book {
-			                        func __safeDI_storeBuilder_Book_store(_ scope: Book.SafeDIMockScope_Store.store_Values, __safeDI_book_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                let analytics: any Analytics = __safeDI_book_storeBuilder.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values())
-			                                return DefaultStore(analytics: analytics)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        func __safeDI_serviceBuilder_Book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        func __safeDI_storeBuilder_Book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Book_store(scope, __safeDI_book_storeBuilder: up.store(scope)) })
-			                        }
-			                        _ = Book.__safeDI_Book_mock_07F50A152F8D05E1.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
-			                        return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(up: __safeDI_analyticsBuilder_book_serviceBuilder), storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Book(up: __safeDI_analyticsBuilder_book_storeBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    return DefaultService(book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_storeBuilder_Values()), up_above: up.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_07F50A152F8D05E1.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(up: up_above), storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_(up: up))
+			        }
+			        func __safeDI_serviceBuilder_3(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_serviceBuilder_(up: up.pageBuilder(values)) })
+			        }
+			        func __safeDI_storeBuilder_(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store(up: up.store(values)) })
+			        }
+			        func __safeDI_store(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values())
+			            return DefaultStore(analytics: analytics)
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -1979,47 +1971,37 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeBuilder __safeDI_storeBuilder: (() -> any Store)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_analyticsBuilder_page_serviceBuilder = __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values())
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
-			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                let __safeDI_analyticsBuilder_book_serviceBuilder = __safeDI_chapter_storeBuilder.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceBuilder_Values())
-			                                func __safeDI_book() -> Book {
-			                                    func __safeDI_serviceBuilder_Book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                                        .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                                    }
-			                                    return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(up: __safeDI_analyticsBuilder_book_serviceBuilder))
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                let analytics: any Analytics = __safeDI_chapter_storeBuilder.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
-			                                return DefaultStore(analytics: analytics, book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
-			                        }
-			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsBuilder_chapter_storeBuilder))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    return DefaultService(chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(up: up.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            return DefaultService(chapter: chapter)
+			        }
+			        func __safeDI_chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_(up: up))
+			        }
+			        func __safeDI_storeBuilder_(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store(up: up.store(values)) })
+			        }
+			        func __safeDI_store(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book(up: up.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
+			            return DefaultStore(analytics: analytics, book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(up: up))
+			        }
+			        func __safeDI_serviceBuilder_3(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_serviceBuilder_(up: up.pageBuilder(values)) })
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -2121,47 +2103,37 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeBuilder __safeDI_storeBuilder: (() -> any Store)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_analyticsBuilder_page_serviceBuilder = __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values())
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
-			                    func __safeDI_chapter() -> Chapter {
-			                        func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                let __safeDI_analyticsBuilder_book_serviceBuilder = __safeDI_chapter_storeBuilder.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceBuilder_Values())
-			                                func __safeDI_book() -> Book {
-			                                    func __safeDI_serviceBuilder_Book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                                        .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                                    }
-			                                    return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(up: __safeDI_analyticsBuilder_book_serviceBuilder))
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                return DefaultStore(book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
-			                        }
-			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsBuilder_chapter_storeBuilder))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
-			                    return DefaultService(analytics: analytics, chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(up: up.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
+			            return DefaultService(analytics: analytics, chapter: chapter)
+			        }
+			        func __safeDI_chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_(up: up))
+			        }
+			        func __safeDI_storeBuilder_(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store(up: up.store(values)) })
+			        }
+			        func __safeDI_store(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book(up: up.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceBuilder_Values()))
+			            return DefaultStore(book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_00BE9B499BC3E7F2.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(up: up))
+			        }
+			        func __safeDI_serviceBuilder_3(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_serviceBuilder_(up: up.pageBuilder(values)) })
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -2244,28 +2216,26 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let __safeDI_analyticsBuilder_page_serviceBuilder = __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values())
-			        func __safeDI_page() -> Page {
-			            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsBuilder_pageBuilder_serviceBuilder = __safeDI_page_serviceBuilder.pageBuilder_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values())
-			                    func __safeDI_pageBuilder() -> Page {
-			                        Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_pageBuilder_serviceBuilder))
-			                    }
-			                    let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
-			                    return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let up_pageBuilder_serviceBuilder = up.pageBuilder_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values())
+			            let pageBuilder = Instantiator<Page> {
+			                __safeDI_pageBuilder(up: up_pageBuilder_serviceBuilder)
+			            }
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
+			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -2327,11 +2297,13 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceSendableBuilder __safeDI_serviceSendableBuilder: Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -2405,11 +2377,13 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceSendableBuilder __safeDI_serviceSendableBuilder: Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(loggerBuilder: __safeDI_loggerSendableBuilder.pageBuilder(SafeDISendableMockScope_Logger.pageBuilder_Values()), serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger>) -> Page {
+			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(loggerBuilder: up_above, serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()), up_above: __safeDI_loggerSendableBuilder.pageBuilder(SafeDISendableMockScope_Logger.pageBuilder_Values()))
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -2486,11 +2460,13 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeBuilder __safeDI_storeBuilder: Book.SafeDIMockScope_Store.__safeDI_Builder<any Store>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        }
 			        let store: any Store = __safeDI_storeBuilder.store(SafeDIMockScope_Store.store_Values(pageBuilder: pageBuilder))
 			        return Book(pageBuilder: pageBuilder, store: store)
 			    }
@@ -3153,31 +3129,38 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceSendableBuilder __safeDI_serviceSendableBuilder: (@Sendable () -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
-			                    func __safeDI_book() -> Book {
-			                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
-			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
-			                    return DefaultService(analytics: analytics, book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
+			            return DefaultService(analytics: analytics, book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+			        }
+			        @Sendable nonisolated func __safeDI_serviceSendableBuilder_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service_(up: up.service(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book_(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
+			            return DefaultService(analytics: analytics, book: book)
+			        }
+			        @Sendable nonisolated func __safeDI_book_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -3287,46 +3270,53 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceSendableBuilder __safeDI_serviceSendableBuilder: (@Sendable () -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_loggerBuilder = __safeDI_analyticsSendableBuilder.page_loggerBuilder(SafeDISendableMockScope_Analytics.page_loggerBuilder_Values())
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder = __safeDI_page_serviceBuilder.book_loggerSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values())
-			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
-			                    func __safeDI_book() -> Book {
-			                        @Sendable nonisolated func __safeDI_loggerSendableBuilder_Book(up: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<any Logger> {
-			                            .init(pageBuilder: { values in __safeDI_loggerBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
-			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        return Book.__safeDI_mock(loggerSendableBuilder: __safeDI_loggerSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder), serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    return DefaultService(book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @Sendable nonisolated func __safeDI_loggerBuilder_Page_logger(_ scope: Page.SafeDIMockScope_Logger.logger_Values, __safeDI_page_loggerBuilder: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> any Logger {
-			                func __safeDI_logger() -> DefaultLogger {
-			                    let analytics: any Analytics = __safeDI_page_loggerBuilder.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
-			                    return DefaultLogger(analytics: analytics)
-			                }
-			                let logger: any Logger = __safeDI_logger()
-			                return logger
-			            }
-			            @Sendable nonisolated func __safeDI_loggerBuilder_Page(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-			                .init(logger: { scope in __safeDI_loggerBuilder_Page_logger(scope, __safeDI_page_loggerBuilder: up.logger(scope)) })
-			            }
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_loggerBuilder), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()), up_above: up.book_loggerSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_6C2F648D40CDEBB9.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(loggerSendableBuilder: __safeDI_loggerSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerSendableBuilder_(up: up_above), serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+			        }
+			        @Sendable nonisolated func __safeDI_serviceSendableBuilder_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service_(up: up.service(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book_(up: up.book_loggerSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values()), up_above: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        @Sendable nonisolated func __safeDI_book_(up: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_6C2F648D40CDEBB9.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(loggerSendableBuilder: __safeDI_loggerSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerSendableBuilder_(up: up), serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up_above))
+			        }
+			        @Sendable nonisolated func __safeDI_loggerSendableBuilder_(up: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<any Logger> {
+			            .init(pageBuilder: { values in __safeDI_pageBuilder_(up: up.pageBuilder(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_pageBuilder_(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+			            .init(logger: { values in __safeDI_logger(up: up.logger(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_logger(up: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
+			            return DefaultLogger(analytics: analytics)
+			        }
+			        func __safeDI_loggerBuilder_(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+			            .init(logger: { values in __safeDI_logger_(up: up.logger(values)) })
+			        }
+			        func __safeDI_logger_(up: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
+			            return DefaultLogger(analytics: analytics)
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_(up: up_above), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values()), up_above: __safeDI_analyticsSendableBuilder.page_loggerBuilder(SafeDISendableMockScope_Analytics.page_loggerBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -3431,43 +3421,50 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeSendableBuilder __safeDI_storeSendableBuilder: (@Sendable () -> any Store)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
-			                    let __safeDI_analyticsSendableBuilder_book_storeBuilder = __safeDI_page_serviceBuilder.book_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_storeBuilder_Values())
-			                    func __safeDI_book() -> Book {
-			                        @Sendable nonisolated func __safeDI_storeBuilder_Book_store(_ scope: Book.SafeDIMockScope_Store.store_Values, __safeDI_book_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                let analytics: any Analytics = __safeDI_book_storeBuilder.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values())
-			                                return DefaultStore(analytics: analytics)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
-			                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                        }
-			                        @Sendable nonisolated func __safeDI_storeBuilder_Book(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Book_store(scope, __safeDI_book_storeBuilder: up.store(scope)) })
-			                        }
-			                        _ = Book.__safeDI_Book_mock_2B1CDD7A4DD23EFB.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
-			                        return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder), storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_storeBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    return DefaultService(book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()), up_above: up.book_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_storeBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_2B1CDD7A4DD23EFB.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up), storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_(up: up_above))
+			        }
+			        @Sendable nonisolated func __safeDI_serviceSendableBuilder_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service_(up: up.service(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book_(up: up.book_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_storeBuilder_Values()), up_above: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        @Sendable nonisolated func __safeDI_book_(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_2B1CDD7A4DD23EFB.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up_above), storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder(up: up))
+			        }
+			        @Sendable nonisolated func __safeDI_storeBuilder(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store(up: up.store(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_store(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values())
+			            return DefaultStore(analytics: analytics)
+			        }
+			        func __safeDI_storeBuilder_(up: Book.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store_(up: up.store(values)) })
+			        }
+			        func __safeDI_store_(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values())
+			            return DefaultStore(analytics: analytics)
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -3573,47 +3570,60 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeSendableBuilder __safeDI_storeSendableBuilder: (@Sendable () -> any Store)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
-			                    func __safeDI_chapter() -> Chapter {
-			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
-			                                func __safeDI_book() -> Book {
-			                                    @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
-			                                        .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                                    }
-			                                    return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                let analytics: any Analytics = __safeDI_chapter_storeBuilder.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
-			                                return DefaultStore(analytics: analytics, book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
-			                        }
-			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    return DefaultService(chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(up: up.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            return DefaultService(chapter: chapter)
+			        }
+			        func __safeDI_chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder(up: up))
+			        }
+			        func __safeDI_storeBuilder(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store(up: up.store(values)) })
+			        }
+			        func __safeDI_store(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
+			            return DefaultStore(analytics: analytics, book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+			        }
+			        @Sendable nonisolated func __safeDI_serviceSendableBuilder_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service_(up: up.service(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter_(up: up.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            return DefaultService(chapter: chapter)
+			        }
+			        @Sendable nonisolated func __safeDI_chapter_(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_(up: up))
+			        }
+			        @Sendable nonisolated func __safeDI_storeBuilder_(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store_(up: up.store(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_store_(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book_(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
+			            return DefaultStore(analytics: analytics, book: book)
+			        }
+			        @Sendable nonisolated func __safeDI_book_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -3719,47 +3729,60 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        storeSendableBuilder __safeDI_storeSendableBuilder: (@Sendable () -> any Store)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
-			                    func __safeDI_chapter() -> Chapter {
-			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter_store(_ scope: Chapter.SafeDIMockScope_Store.store_Values, __safeDI_chapter_storeBuilder: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            func __safeDI_store() -> DefaultStore {
-			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
-			                                func __safeDI_book() -> Book {
-			                                    @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
-			                                        .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-			                                    }
-			                                    return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                return DefaultStore(book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        @Sendable nonisolated func __safeDI_storeBuilder_Chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
-			                            .init(store: { scope in __safeDI_storeBuilder_Chapter_store(scope, __safeDI_chapter_storeBuilder: up.store(scope)) })
-			                        }
-			                        _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
-			                    return DefaultService(analytics: analytics, chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values)) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(up: up.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
+			            return DefaultService(analytics: analytics, chapter: chapter)
+			        }
+			        func __safeDI_chapter(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder(up: up))
+			        }
+			        func __safeDI_storeBuilder(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store(up: up.store(values)) })
+			        }
+			        func __safeDI_store(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultStore(book: book)
+			        }
+			        func __safeDI_book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+			        }
+			        @Sendable nonisolated func __safeDI_serviceSendableBuilder_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service_(up: up.service(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter_(up: up.chapter_storeBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
+			            return DefaultService(analytics: analytics, chapter: chapter)
+			        }
+			        @Sendable nonisolated func __safeDI_chapter_(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_mock_759F0D6BCCE8B912.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
+			            return Chapter.__safeDI_mock(storeBuilder: __safeDI_storeSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_(up: up))
+			        }
+			        @Sendable nonisolated func __safeDI_storeBuilder_(up: Chapter.SafeDIMockScope_Store.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+			            .init(store: { values in __safeDI_store_(up: up.store(values)) })
+			        }
+			        @Sendable nonisolated func __safeDI_store_(up: SafeDIMockScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book_(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultStore(book: book)
+			        }
+			        @Sendable nonisolated func __safeDI_book_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_mock_B9084D3C3DCDE1EE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -3867,29 +3890,35 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 			        serviceSendableBuilder __safeDI_serviceSendableBuilder: (@Sendable () -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder_Sendable = __safeDI_analyticsSendableBuilder.page_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.page_serviceBuilder_Sendable_Values())
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                func __safeDI_service() -> DefaultService {
-			                    @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			                        let __safeDI_analyticsSendableBuilder_pageBuilder_serviceBuilder = __safeDI_analyticsSendableBuilder_page_serviceBuilder_Sendable.pageBuilder_serviceBuilder(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values())
-			                        return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_pageBuilder_serviceBuilder))
-			                    }
-			                    let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
-			                    return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-			            }
-			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service(up: up.service(values), up_above: up_above) })
 			        }
-			        let page: Page = __safeDI_page()
+			        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let pageBuilder = SendableInstantiator<Page> {
+			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			            }
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
+			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(up: up, up_above: up_above))
+			        }
+			        @Sendable nonisolated func __safeDI_serviceBuilder_3(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { values in __safeDI_service_(up: up.service(values), up_above: up_above) })
+			        }
+			        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let pageBuilder = SendableInstantiator<Page> {
+			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			            }
+			            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
+			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
+			        }
+			        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up, up_above: up_above))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values()), up_above: __safeDI_analyticsSendableBuilder.page_serviceBuilder_Sendable(SafeDISendableMockScope_Analytics.page_serviceBuilder_Sendable_Values()))
 			        return Screen(page: page)
 			    }
 			}
@@ -4033,11 +4062,15 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Book.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.pageBuilder(SafeDIMockScope_Logger.pageBuilder_Values()), serviceBuilder: __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values()))
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger>) -> Page {
+		            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(loggerBuilder: up_above, serviceBuilder: up)
 		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+		        let __safeDI_loggerBuilder_pageBuilder = __safeDI_loggerBuilder.pageBuilder(SafeDIMockScope_Logger.pageBuilder_Values())
+		        let __safeDI_serviceBuilder_pageBuilder = __safeDI_serviceBuilder.pageBuilder(SafeDIMockScope_Service.pageBuilder_Values())
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceBuilder_pageBuilder, up_above: __safeDI_loggerBuilder_pageBuilder)
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -4140,46 +4173,35 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_analyticsBuilder_page_loggerBuilder = __safeDI_analyticsBuilder.page_loggerBuilder(SafeDIMockScope_Analytics.page_loggerBuilder_Values())
-		        let __safeDI_analyticsBuilder_page_serviceBuilder = __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values())
-		        func __safeDI_page() -> Page {
-		            func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    let __safeDI_analyticsBuilder_book_loggerBuilder = __safeDI_page_serviceBuilder.book_loggerBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerBuilder_Values())
-		                    let __safeDI_analyticsBuilder_book_serviceBuilder = __safeDI_page_serviceBuilder.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values())
-		                    func __safeDI_book() -> Book {
-		                        func __safeDI_loggerBuilder_Book(up: Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-		                            .init(pageBuilder: { values in __safeDI_loggerBuilder_Page(up: up.pageBuilder(values)) })
-		                        }
-		                        func __safeDI_serviceBuilder_Book(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-		                        }
-		                        return Book.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_Book(up: __safeDI_analyticsBuilder_book_loggerBuilder), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Book(up: __safeDI_analyticsBuilder_book_serviceBuilder))
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_loggerBuilder_Page_logger(_ scope: Page.SafeDIMockScope_Logger.logger_Values, __safeDI_page_loggerBuilder: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> any Logger {
-		                func __safeDI_logger() -> DefaultLogger {
-		                    let analytics: any Analytics = __safeDI_page_loggerBuilder.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
-		                    return DefaultLogger(analytics: analytics)
-		                }
-		                let logger: any Logger = __safeDI_logger()
-		                return logger
-		            }
-		            func __safeDI_loggerBuilder_Page(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-		                .init(logger: { scope in __safeDI_loggerBuilder_Page_logger(scope, __safeDI_page_loggerBuilder: up.logger(scope)) })
-		            }
-		            func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-		            }
-		            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_Page(up: __safeDI_analyticsBuilder_page_loggerBuilder), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsBuilder_page_serviceBuilder))
+		        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { values in __safeDI_service(up: up.service(values)) })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+		            let book: Book = __safeDI_book(up: up.book_loggerBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerBuilder_Values()), up_above: up.book_serviceBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceBuilder_Values()))
+		            return DefaultService(book: book)
+		        }
+		        func __safeDI_book(up: Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+		            _ = Book.__safeDI_Book_mock_BB5F55D5B8AAE3B1.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_(up: up), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_3(up: up_above))
+		        }
+		        func __safeDI_serviceBuilder_3(up: Book.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { values in __safeDI_serviceBuilder_(up: up.pageBuilder(values)) })
+		        }
+		        func __safeDI_loggerBuilder_(up: Book.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+		            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+		        }
+		        func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+		            .init(logger: { values in __safeDI_logger(up: up.logger(values)) })
+		        }
+		        func __safeDI_logger(up: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+		            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
+		            return DefaultLogger(analytics: analytics)
+		        }
+		        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+		            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_pageBuilder(up: up_above), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+		        }
+		        let page: Page = __safeDI_page(up: __safeDI_analyticsBuilder.page_serviceBuilder(SafeDIMockScope_Analytics.page_serviceBuilder_Values()), up_above: __safeDI_analyticsBuilder.page_loggerBuilder(SafeDIMockScope_Analytics.page_loggerBuilder_Values()))
 		        return Screen(page: page)
 		    }
 		}
@@ -4420,11 +4442,13 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Book {
-		        _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(loggerBuilder: __safeDI_loggerSendableBuilder.pageBuilder(SafeDISendableMockScope_Logger.pageBuilder_Values()), serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger>) -> Page {
+		            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(loggerBuilder: up_above, serviceBuilder: up)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()), up_above: __safeDI_loggerSendableBuilder.pageBuilder(SafeDISendableMockScope_Logger.pageBuilder_Values()))
+		        }
 		        return Book(pageBuilder: pageBuilder)
 		    }
 		}
@@ -4533,46 +4557,53 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 		        serviceSendableBuilder __safeDI_serviceSendableBuilder: (@Sendable () -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_page() -> Page {
-		            let __safeDI_analyticsSendableBuilder_page_loggerBuilder = __safeDI_analyticsSendableBuilder.page_loggerBuilder(SafeDISendableMockScope_Analytics.page_loggerBuilder_Values())
-		            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values())
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(_ scope: Page.SafeDIMockScope_Service.service_Values, __safeDI_page_serviceBuilder: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    let __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder = __safeDI_page_serviceBuilder.book_loggerSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values())
-		                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
-		                    func __safeDI_book() -> Book {
-		                        @Sendable nonisolated func __safeDI_loggerSendableBuilder_Book(up: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<any Logger> {
-		                            .init(pageBuilder: { values in __safeDI_loggerBuilder_Page(up: up.pageBuilder(values)) })
-		                        }
-		                        @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
-		                            .init(pageBuilder: { values in __safeDI_serviceBuilder_Page(up: up.pageBuilder(values)) })
-		                        }
-		                        return Book.__safeDI_mock(loggerSendableBuilder: __safeDI_loggerSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder), serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-		                    }
-		                    let book: Book = __safeDI_book()
-		                    return DefaultService(book: book)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            @Sendable nonisolated func __safeDI_loggerBuilder_Page_logger(_ scope: Page.SafeDIMockScope_Logger.logger_Values, __safeDI_page_loggerBuilder: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> any Logger {
-		                func __safeDI_logger() -> DefaultLogger {
-		                    let analytics: any Analytics = __safeDI_page_loggerBuilder.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
-		                    return DefaultLogger(analytics: analytics)
-		                }
-		                let logger: any Logger = __safeDI_logger()
-		                return logger
-		            }
-		            @Sendable nonisolated func __safeDI_loggerBuilder_Page(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
-		                .init(logger: { scope in __safeDI_loggerBuilder_Page_logger(scope, __safeDI_page_loggerBuilder: up.logger(scope)) })
-		            }
-		            @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Page_service(scope, __safeDI_page_serviceBuilder: up.service(scope)) })
-		            }
-		            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-		            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_loggerBuilder), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+		        func __safeDI_serviceBuilder_(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { values in __safeDI_service(up: up.service(values)) })
 		        }
-		        let page: Page = __safeDI_page()
+		        func __safeDI_service(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+		            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()), up_above: up.book_loggerSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values()))
+		            return DefaultService(book: book)
+		        }
+		        func __safeDI_book(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+		            _ = Book.__safeDI_Book_mock_6C2F648D40CDEBB9.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(loggerSendableBuilder: __safeDI_loggerSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerSendableBuilder_(up: up_above), serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up))
+		        }
+		        @Sendable nonisolated func __safeDI_serviceSendableBuilder_(up: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(pageBuilder: { values in __safeDI_pageBuilder(up: up.pageBuilder(values)) })
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { values in __safeDI_service_(up: up.service(values)) })
+		        }
+		        @Sendable nonisolated func __safeDI_service_(up: SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+		            let book: Book = __safeDI_book_(up: up.book_loggerSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values()), up_above: up.book_serviceSendableBuilder(SafeDIMockScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+		            return DefaultService(book: book)
+		        }
+		        @Sendable nonisolated func __safeDI_book_(up: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.SafeDISendableMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+		            _ = Book.__safeDI_Book_mock_6C2F648D40CDEBB9.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+		            return Book.__safeDI_mock(loggerSendableBuilder: __safeDI_loggerSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerSendableBuilder_(up: up), serviceSendableBuilder: __safeDI_serviceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceSendableBuilder_(up: up_above))
+		        }
+		        @Sendable nonisolated func __safeDI_loggerSendableBuilder_(up: Book.SafeDISendableMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.SafeDISendableMockScope_Logger.__safeDI_Builder<any Logger> {
+		            .init(pageBuilder: { values in __safeDI_pageBuilder_(up: up.pageBuilder(values)) })
+		        }
+		        @Sendable nonisolated func __safeDI_pageBuilder_(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+		            .init(logger: { values in __safeDI_logger(up: up.logger(values)) })
+		        }
+		        @Sendable nonisolated func __safeDI_logger(up: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+		            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
+		            return DefaultLogger(analytics: analytics)
+		        }
+		        func __safeDI_loggerBuilder_(up: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger> {
+		            .init(logger: { values in __safeDI_logger_(up: up.logger(values)) })
+		        }
+		        func __safeDI_logger_(up: SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+		            let analytics: any Analytics = up.analytics(SafeDIMockScope_Analytics.DefaultLogger_Scope.analytics_Values())
+		            return DefaultLogger(analytics: analytics)
+		        }
+		        func __safeDI_page(up: Page.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<SafeDIMockScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+		            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+		            return Page.__safeDI_mock(loggerBuilder: __safeDI_loggerBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_loggerBuilder_(up: up_above), serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+		        }
+		        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableMockScope_Analytics.page_serviceBuilder_Values()), up_above: __safeDI_analyticsSendableBuilder.page_loggerBuilder(SafeDISendableMockScope_Analytics.page_loggerBuilder_Values()))
 		        return Screen(page: page)
 		    }
 		}

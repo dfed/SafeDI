@@ -199,26 +199,21 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 		        widgetBuilder __safeDI_widgetBuilder: (() -> any Widget)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Inner {
-		        let __safeDI_gadgetBuilder_deeper_widgetBuilder = __safeDI_gadgetBuilder.deeper_widgetBuilder(SafeDIMockScope_Gadget.deeper_widgetBuilder_Values())
-		        func __safeDI_deeper() -> Deeper {
-		            func __safeDI_widgetBuilder_Deeper_Screen_Scope_widget(_ scope: Deeper.SafeDIMockScope_Widget.Screen_Scope.widget_Values, __safeDI_deeper_widgetBuilder: SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> any Widget {
-		                func __safeDI_widget() -> DefaultWidget {
-		                    let gadget: any Gadget = __safeDI_deeper_widgetBuilder.gadget(SafeDIMockScope_Gadget.DefaultWidget_Scope.gadget_Values())
-		                    return DefaultWidget(gadget: gadget)
-		                }
-		                let widget: any Widget = __safeDI_widget()
-		                return widget
-		            }
-		            func __safeDI_widgetBuilder_Deeper(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
-		                .init(screenBuilder: { values in __safeDI_widgetBuilder_Deeper_Screen_Scope(up: up.screenBuilder(values)) })
-		            }
-		            func __safeDI_widgetBuilder_Deeper_Screen_Scope(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<any Widget> {
-		                .init(widget: { scope in __safeDI_widgetBuilder_Deeper_Screen_Scope_widget(scope, __safeDI_deeper_widgetBuilder: up.widget(scope)) })
-		            }
-		            _ = Deeper.__safeDI_Deeper_mock_B7E2C56CDBAB0D93.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Deeper.__safeDI_mock(widgetBuilder: __safeDI_widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_Deeper(up: __safeDI_gadgetBuilder_deeper_widgetBuilder), safeDIOverrides: safeDIOverrides.deeper)
+		        func __safeDI_widgetBuilder_(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<any Widget> {
+		            .init(screenBuilder: { values in __safeDI_screenBuilder(up: up.screenBuilder(values)) })
 		        }
-		        let deeper: Deeper = __safeDI_deeper()
+		        func __safeDI_screenBuilder(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<any Widget> {
+		            .init(widget: { values in __safeDI_widget(up: up.widget(values)) })
+		        }
+		        func __safeDI_widget(up: SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>) -> DefaultWidget {
+		            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.DefaultWidget_Scope.gadget_Values())
+		            return DefaultWidget(gadget: gadget)
+		        }
+		        func __safeDI_deeper(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>>, safeDIOverrides: Deeper.SafeDIOverrides) -> Deeper {
+		            _ = Deeper.__safeDI_Deeper_mock_B7E2C56CDBAB0D93.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Deeper.__safeDI_mock(widgetBuilder: __safeDI_widgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_widgetBuilder_(up: up), safeDIOverrides: safeDIOverrides)
+		        }
+		        let deeper: Deeper = __safeDI_deeper(up: __safeDI_gadgetBuilder.deeper_widgetBuilder(SafeDIMockScope_Gadget.deeper_widgetBuilder_Values()), safeDIOverrides: safeDIOverrides.deeper)
 		        return Inner(deeper: deeper)
 		    }
 		}
@@ -312,32 +307,27 @@ struct SafeDIToolPublicMockInnerRouteReadTests: ~Copyable {
 		        gadgetBuilder __safeDI_gadgetBuilder: (() -> any Gadget)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Outer {
-		        let __safeDI_thingBuilder_inner_gadgetBuilder = __safeDI_thingBuilder.inner_gadgetBuilder(SafeDIMockScope_Thing.inner_gadgetBuilder_Values())
-		        func __safeDI_inner() -> Inner {
-		            func __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope_gadget(_ scope: Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.gadget_Values, __safeDI_inner_gadgetBuilder: SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>) -> any Gadget {
-		                func __safeDI_gadget() -> DefaultGadget {
-		                    let thing: any Thing = __safeDI_inner_gadgetBuilder.thing(SafeDIMockScope_Thing.DefaultGadget_Scope.thing_Values())
-		                    return DefaultGadget(thing: thing)
-		                }
-		                let gadget: any Gadget = __safeDI_gadget()
-		                return gadget
-		            }
-		            func __safeDI_gadgetBuilder_Inner(up: Inner.SafeDIMockScope_Gadget.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
-		                .init(deeper_widgetBuilder: { values in __safeDI_gadgetBuilder_Inner_Deeper(up: up.deeper_widgetBuilder(values)) })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_Deeper(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
-		                .init(screenBuilder: { values in __safeDI_gadgetBuilder_Inner_Deeper_Screen_Scope(up: up.screenBuilder(values)) })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_Deeper_Screen_Scope(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
-		                .init(widget: { values in __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope(up: up.widget(values)) })
-		            }
-		            func __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope(up: Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget> {
-		                .init(gadget: { scope in __safeDI_gadgetBuilder_Inner_DefaultWidget_Scope_gadget(scope, __safeDI_inner_gadgetBuilder: up.gadget(scope)) })
-		            }
-		            _ = Inner.__safeDI_Inner_mock_AFEDDAFF5380CF79.self // If this line does not compile, compile the code SafeDI generates for module Inside into Inside: under Bazel, add Inside’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Inner.__safeDI_mock(gadgetBuilder: __safeDI_gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_Inner(up: __safeDI_thingBuilder_inner_gadgetBuilder), safeDIOverrides: safeDIOverrides.inner)
+		        func __safeDI_gadgetBuilder_(up: Inner.SafeDIMockScope_Gadget.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget> {
+		            .init(deeper_widgetBuilder: { values in __safeDI_deeper_widgetBuilder(up: up.deeper_widgetBuilder(values)) })
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        func __safeDI_deeper_widgetBuilder(up: Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(screenBuilder: { values in __safeDI_screenBuilder(up: up.screenBuilder(values)) })
+		        }
+		        func __safeDI_screenBuilder(up: Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>>) -> Deeper.SafeDIMockScope_Widget.Screen_Scope.__safeDI_Builder<Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget>> {
+		            .init(widget: { values in __safeDI_widget(up: up.widget(values)) })
+		        }
+		        func __safeDI_widget(up: Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>) -> Inner.SafeDIMockScope_Gadget.DefaultWidget_Scope.__safeDI_Builder<any Gadget> {
+		            .init(gadget: { values in __safeDI_gadget(up: up.gadget(values)) })
+		        }
+		        func __safeDI_gadget(up: SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>) -> DefaultGadget {
+		            let thing: any Thing = up.thing(SafeDIMockScope_Thing.DefaultGadget_Scope.thing_Values())
+		            return DefaultGadget(thing: thing)
+		        }
+		        func __safeDI_inner(up: Inner.SafeDIMockScope_Gadget.__safeDI_Builder<SafeDIMockScope_Thing.DefaultGadget_Scope.__safeDI_Builder<any Thing>>, safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+		            _ = Inner.__safeDI_Inner_mock_AFEDDAFF5380CF79.self // If this line does not compile, compile the code SafeDI generates for module Inside into Inside: under Bazel, add Inside’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner.__safeDI_mock(gadgetBuilder: __safeDI_gadgetBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_gadgetBuilder_(up: up), safeDIOverrides: safeDIOverrides)
+		        }
+		        let inner: Inner = __safeDI_inner(up: __safeDI_thingBuilder.inner_gadgetBuilder(SafeDIMockScope_Thing.inner_gadgetBuilder_Values()), safeDIOverrides: safeDIOverrides.inner)
 		        return Outer(inner: inner)
 		    }
 		}

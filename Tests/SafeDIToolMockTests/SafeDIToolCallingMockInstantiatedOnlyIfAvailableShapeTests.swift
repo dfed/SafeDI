@@ -615,8 +615,11 @@ struct SafeDIToolCallingMockInstantiatedOnlyIfAvailableShapeTests: ~Copyable {
 		        analyticsOptionalBuilder __safeDI_analyticsOptionalBuilder: Panel.SafeDIMockScope_AnalyticsOptional.__safeDI_Builder<(any Analytics)?> = .init(__safeDI_noScope: { nil }),
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
-		        _ = Screen.__safeDI_Screen_mock_6C25C81712F913A1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let screen = Screen.__safeDI_mock(analyticsOptionalBuilder: __safeDI_analyticsOptionalBuilder.screen(SafeDIMockScope_AnalyticsOptional.screen_Values()))
+		        func __safeDI_screen(up: Screen.SafeDIMockScope_AnalyticsOptional.__safeDI_Builder<(any Analytics)?>) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_6C25C81712F913A1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(analyticsOptionalBuilder: up)
+		        }
+		        let screen: Screen = __safeDI_screen(up: __safeDI_analyticsOptionalBuilder.screen(SafeDIMockScope_AnalyticsOptional.screen_Values()))
 		        return Panel(screen: screen)
 		    }
 		}

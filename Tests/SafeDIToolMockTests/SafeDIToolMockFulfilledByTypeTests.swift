@@ -1684,18 +1684,14 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		        appFilter_FilterProtocolBuilder: (() -> any FilterProtocol)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> App {
-		        func __safeDI_root() -> Root {
-		            func __safeDI_appFilter_FilterProtocolBuilder_Root_filter() -> any FilterProtocol {
-		                let filter: any FilterProtocol = AppFilter()
-		                return filter
-		            }
-		            func __safeDI_appFilter_FilterProtocolBuilder_Root() -> Root.SafeDIMockScope_AppFilter_FilterProtocol.__safeDI_Builder<any FilterProtocol> {
-		                .init(filter: { _ in __safeDI_appFilter_FilterProtocolBuilder_Root_filter() })
-		            }
-		            _ = Root.__safeDI_Root_mock_B14A32056046B596.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = safeDIOverrides.root { safeDIBuilder({ if let appFilter_FilterProtocolBuilder { appFilter_FilterProtocolBuilder() } else { __safeDI_appFilter_FilterProtocolBuilder_Root_filter() } }) } else { Root.__safeDI_mock(appFilter_FilterProtocolBuilder: appFilter_FilterProtocolBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_appFilter_FilterProtocolBuilder_Root()) }
+		        func __safeDI_appFilter_FilterProtocolBuilder() -> Root.SafeDIMockScope_AppFilter_FilterProtocol.__safeDI_Builder<any FilterProtocol> {
+		            .init(filter: { _ in AppFilter() })
 		        }
-		        let root: Root = __safeDI_root()
+		        func __safeDI_root(safeDIBuilder: ((@escaping () -> any FilterProtocol) -> Root)?) -> Root {
+		            _ = Root.__safeDI_Root_mock_B14A32056046B596.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let appFilter_FilterProtocolBuilder { appFilter_FilterProtocolBuilder() } else { AppFilter() } }) } else { Root.__safeDI_mock(appFilter_FilterProtocolBuilder: appFilter_FilterProtocolBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_appFilter_FilterProtocolBuilder()) }
+		        }
+		        let root: Root = __safeDI_root(safeDIBuilder: safeDIOverrides.root)
 		        return App(root: root)
 		    }
 		}

@@ -58,7 +58,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 	/// 1, 10 and 100 mocks of a module each hand the public mock of `Shelf` a fill of the same eight types. The call, its
 	/// level and the eight types are bound once for the module, so each mock adds five steps: two
 	/// bind its own type, and three put it in the order of the module’s types, two for it and one for its child.
-	/// `Shelf`’s own module takes one more, for the order of what it hands over.
+	/// `Shelf`’s own module takes nine more, for its own public mock, however many mocks call it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_bindsCallAndItsFillOnce_whenManyMocksCallSamePublicMock() async throws {
@@ -72,7 +72,7 @@ struct SafeDIToolMockCallsPublicMockGrowthTests: ~Copyable {
 			}
 			bindings.append(workTotals.recorded.filter { $0.step == .bindingTypeBodies }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(bindings == [41, 86, 536])
+		#expect(bindings == [49, 94, 544])
 	}
 
 	/// `Home` builds the public mocks of 2, 4 and 8 modules inline, each over the same chain of eight types with a place at

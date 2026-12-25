@@ -204,14 +204,15 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		        db: Db? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let db = if let db { db } else if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() }
-		        let __safeDI_k__safeDIBuilder = safeDIOverrides.k
-		        @Sendable nonisolated func __safeDI_k() -> K {
-		            let __safeDI_apiSendableBuilder_k = __safeDI_apiSendableBuilder.k(SafeDISendableMockScope_Api.k_Values())
-		            let api: any Api = __safeDI_apiSendableBuilder_k.api(SafeDIMockScope_Api.K_Scope.api_Values())
-		            return if let safeDIBuilder = __safeDI_k__safeDIBuilder { safeDIBuilder(api) } else { K(api: api) }
+		        let db = if let db { db } else { if let safeDIBuilder = safeDIOverrides.db { safeDIBuilder() } else { Db() } }
+		        @Sendable nonisolated func __safeDI_k(up: SafeDIMockScope_Api.K_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> K)?) -> K {
+		            let api: any Api = up.api(SafeDIMockScope_Api.K_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { K(api: api) }
 		        }
-		        let k = SendableInstantiator<K>(__safeDI_k)
+		        let __safeDI_k__overrides = safeDIOverrides.k
+		        let k = SendableInstantiator<K> {
+		            __safeDI_k(up: __safeDI_apiSendableBuilder.k(SafeDISendableMockScope_Api.k_Values()), safeDIBuilder: __safeDI_k__overrides)
+		        }
 		        return F(db: db, k: k)
 		    }
 		}

@@ -231,25 +231,22 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Office.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Office {
-		        let __safeDI_serviceBuilder_desk = __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values())
-		        func __safeDI_token(safeDIOverrides: (() -> Token)?) -> Token {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        func __safeDI_model(__safeDI_serviceBuilder_model: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIOverrides: ((any Service) -> Model)?) -> Model {
-		            let service: any Service = __safeDI_serviceBuilder_model.service(SafeDIMockScope_Service.Model_Scope.service_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Model(service: service) }
+		        func __safeDI_model(up: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIBuilder: ((any Service) -> Model)?) -> Model {
+		            let service: any Service = up.service(SafeDIMockScope_Service.Model_Scope.service_Values())
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Model(service: service) }
 		        }
-		        func __safeDI_desk(safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
+		        func __safeDI_desk(up: SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
 		            let token = LazilyInstantiated<Token> {
-		                __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		                __safeDI_token(safeDIBuilder: safeDIOverrides.token)
 		            }
-		            let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder_desk.model(SafeDIMockScope_Service.Desk_Scope.model_Values(token: token))
-		            let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		            let model: Model = __safeDI_model(up: up.model(SafeDIMockScope_Service.Desk_Scope.model_Values(token: token)), safeDIBuilder: safeDIOverrides.model)
 		            return Desk.__safeDI_init(token: token, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let desk: Desk = __safeDI_desk(safeDIOverrides: safeDIOverrides.desk)
-		        let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk))
-		        let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		        let desk: Desk = __safeDI_desk(up: __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values()), safeDIOverrides: safeDIOverrides.desk)
+		        let model: Model = __safeDI_model(up: __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk)), safeDIBuilder: safeDIOverrides.model)
 		        return Office(desk: desk, model: model)
 		    }
 		}
@@ -603,25 +600,22 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Office.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Office {
-		        let __safeDI_serviceBuilder_desk = __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values())
-		        func __safeDI_passUp(safeDIOverrides: (() -> Token)?) -> Token {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        func __safeDI_passUp(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        func __safeDI_model(__safeDI_serviceBuilder_model: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIOverrides: ((any Service) -> Model)?) -> Model {
-		            let service: any Service = __safeDI_serviceBuilder_model.service(SafeDIMockScope_Service.Model_Scope.service_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Model(service: service) }
+		        func __safeDI_model(up: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIBuilder: ((any Service) -> Model)?) -> Model {
+		            let service: any Service = up.service(SafeDIMockScope_Service.Model_Scope.service_Values())
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Model(service: service) }
 		        }
-		        func __safeDI_desk(safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
+		        func __safeDI_desk(up: SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
 		            let passUp = LazilyInstantiated<Token> {
-		                __safeDI_passUp(safeDIOverrides: safeDIOverrides.passUp)
+		                __safeDI_passUp(safeDIBuilder: safeDIOverrides.passUp)
 		            }
-		            let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder_desk.model(SafeDIMockScope_Service.Desk_Scope.model_Values(passUp: passUp))
-		            let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		            let model: Model = __safeDI_model(up: up.model(SafeDIMockScope_Service.Desk_Scope.model_Values(passUp: passUp)), safeDIBuilder: safeDIOverrides.model)
 		            return Desk.__safeDI_init(passUp: passUp, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let desk: Desk = __safeDI_desk(safeDIOverrides: safeDIOverrides.desk)
-		        let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk))
-		        let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		        let desk: Desk = __safeDI_desk(up: __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values()), safeDIOverrides: safeDIOverrides.desk)
+		        let model: Model = __safeDI_model(up: __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk)), safeDIBuilder: safeDIOverrides.model)
 		        return Office(desk: desk, model: model)
 		    }
 		}
@@ -1103,14 +1097,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        log: Log? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let log = if let log { log } else if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        let log = if let log { log } else { if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() } }
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(log) } else { Z(log: log) }
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z))
-		        func __safeDI_a(safeDIOverrides: ((any Api) -> A)?) -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { A(api: api) }
+		        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> A)?) -> A {
+		            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { A(api: api) }
 		        }
-		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z)), safeDIBuilder: safeDIOverrides.a)
 		        return F(a: a, z: z)
 		    }
 		}
@@ -1420,14 +1413,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        log: Log? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let log = if let log { log } else if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        let log = if let log { log } else { if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() } }
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(log) } else { Z(log: log) }
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z))
-		        func __safeDI_a(safeDIOverrides: ((any Api) -> A)?) -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { A(api: api) }
+		        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> A)?) -> A {
+		            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { A(api: api) }
 		        }
-		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z)), safeDIBuilder: safeDIOverrides.a)
 		        return F(a: a, z: z)
 		    }
 		}
@@ -1733,14 +1725,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        log: Log? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let log = if let log { log } else if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        let log = if let log { log } else { if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() } }
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(log) } else { Z(log: log) }
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z))
-		        func __safeDI_a(safeDIOverrides: ((any Api) -> A)?) -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { A(api: api) }
+		        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> A)?) -> A {
+		            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { A(api: api) }
 		        }
-		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z)), safeDIBuilder: safeDIOverrides.a)
 		        return F(a: a, z: z)
 		    }
 		}
