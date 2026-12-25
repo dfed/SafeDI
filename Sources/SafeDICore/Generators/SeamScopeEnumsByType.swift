@@ -952,7 +952,10 @@ extension DependencyTreeGenerator {
 				guard !child.reboundProperties.isEmpty else { continue }
 				var properties = propertiesByType[type, default: []]
 				for property in child.reboundProperties where !properties.contains(where: { $0.label == property.label }) {
-					properties.append(child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
+					let isReceivedOnlyIfAvailable = child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty)
+					// A public mock can rebind what `mock()` takes, which is optional already: a second optional would let no fill
+					// read the field, and its caller's check would not know the property by it.
+					properties.append(isReceivedOnlyIfAvailable && !property.typeDescription.isOptional ? property.asOptionalProperty : property)
 				}
 				propertiesByType[type] = properties
 			}

@@ -241,7 +241,8 @@ struct SeamPlaceWays {
 			let aboveOnFirstWay: Set<ScopeGenerator.BuiltDeclaration>
 		}
 
-		private var ways: SeamPlaceWays
+		/// The ways, with what the walks so far found of the public mocks they lead through.
+		private(set) var ways: SeamPlaceWays
 		private var declarationsByFilledPlace = [FilledPlace: [ScopeGenerator.BuiltDeclaration]]()
 		/// The strongly connected component of each type a fill looked at so far leads to, in the graph of what each instantiates.
 		private var componentByType = [TypeDescription: Int]()

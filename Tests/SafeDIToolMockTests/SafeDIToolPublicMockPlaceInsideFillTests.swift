@@ -753,7 +753,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):24:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageSendableBuilder`) in `Lobby`’s dependency tree: `Cover`, which fills it, instantiates `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> lobbyBuilder -> Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> lobbyBuilder, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `Lobby` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Cover` builds `Lobby` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`, or declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Hall"]!["Hall.swift"]):12:5: note: `Lobby` instantiates `lobbyBuilder: SendableInstantiator<Lobby>` here.
+			\(fixtures["Hall"]!["Hall.swift"]):12:5: note: `Lobby`’s mock builds `lobbyBuilder: SendableInstantiator<Lobby>`, which `Lobby` receives here.
 			\(fixtures["Library"]!["Library.swift"]):29:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `near: AnyShelf`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> near -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> near, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `near` on `Room` another label, so the cycle closes at `pageBuilder` itself.
 			\(fixtures["Library"]!["Library.swift"]):29:5: note: `Room` instantiates `near: AnyShelf` here.
 			\(fixtures["Library"]!["Library.swift"]):30:5: error: SafeDI cannot fill the builder for `Rack`’s `pageBuilder: ErasedInstantiator<(), any Page>` (`pageBuilder` of `cover_PageBuilder`) in `Lobby`’s dependency tree: `Room`, beneath `Cover`, which fills it, instantiates `far: LazilyInstantiated<AnyShelf>`, which `Lobby`’s tree is building where it builds `pageBuilder` (Lobby -> roomBuilder -> Room -> far -> Rack -> pageBuilder -> Cover -> deskBuilder -> Desk -> roomBuilder -> Room -> far, and other ways to the same place). Code generated outside module `Hall` cannot refer to the function `Lobby`’s initializer builds `AnyShelf` with, and building it again would hand it other values than `Lobby`’s tree holds. Instantiate `Lobby` where `Room` builds `AnyShelf` (`@Instantiated let lobbyBuilder: Instantiator<Lobby>`), so the cycle re-enters through the initializer SafeDI generates for `Lobby`; declare an @Instantiable type that fulfills `Cover` in module `Hall` or a module it lists among its SafeDI dependencies; or give `far` on `Room` another label, so the cycle closes at `pageBuilder` itself.
@@ -908,7 +908,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> shelfBuilder -> Shelf -> vaultBuilder -> Vault -> mixerBuilder -> Mixer -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
-			\(fixtures["Library"]!["Library.swift"]):28:5: note: `Vault`’s mock builds `shelfBuilder: Instantiator<Shelf>` for `Guide`, which receives it here.
+			\(fixtures["Library"]!["Library.swift"]):28:5: note: `Vault`’s mock builds `shelfBuilder: Instantiator<Shelf>`, which `Guide` receives here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -976,7 +976,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: false))
 		}
 		// What `Keeper` instantiates, read to find that it closes no cycle.
-		#expect(stepsFound == [-1])
+		#expect(stepsFound == [1, 1, 1])
 	}
 
 	/// Each `Root` reports the cycle that `Keeper` closes in the tree of `Vault`, whose way is searched for once.
@@ -998,7 +998,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [-1])
+		#expect(stepsFound == [27, 27, 27])
 	}
 
 	/// `Desk`’s hand-written mock takes none of its lamps, and building one shows that the lamp before it is received, so the
@@ -1042,7 +1042,64 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: false))
 		}
-		#expect(stepsFound == [-1])
+		#expect(stepsFound == [7, 7, 7])
+	}
+
+	/// `Outer`’s mock takes `editorBuilder` as an optional parameter, and the loop beneath rebinds that parameter for `Editor`,
+	/// whose place `keeper` hands it on. `Keeper` requires it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillError_whenFillRequiresValueThatPublicMocksLoopRebindsFromItsOptionalParameter() async {
+		let modules = Self.modules(
+			feature: [
+				"public protocol Keeping {}",
+				Self.publicMockType(named: "Page", declarations: ["@Received public let editorBuilder: Instantiator<Editor>"]),
+				seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>", "@Instantiated public let keeper: any Keeping"]),
+			],
+			middle: [Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>"])],
+			app: [
+				Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Received public let editorBuilder: Instantiator<Editor>"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			TODO \(fixtures["App"]!["Keeper.swift"])
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The same graph with a `Keeper` that receives `editorBuilder` only if available: the place hands it on as one optional.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillOneOptional_whenPublicMocksLoopRebindsItsOptionalParameter() async throws {
+		try await expectPlaceInsideFill(
+			feature: [
+				"public protocol Keeping {}",
+				Self.publicMockType(named: "Page", declarations: ["@Received public let editorBuilder: Instantiator<Editor>"]),
+				seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>", "@Instantiated public let keeper: any Keeping"]),
+			],
+			middle: [Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let pageBuilder: Instantiator<Page>"])],
+			app: [
+				Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Received(onlyIfAvailable: true) public let editorBuilder: Instantiator<Editor>?"]),
+				Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+			],
+			probes: [
+				Self.probe(".outer.pageBuilder.instantiate().editorBuilder.instantiate().keeper"),
+				DifferentialValueProbe(
+					name: "Keeper receives editorBuilder",
+					expression: "(Root.mock().outer.pageBuilder.instantiate().editorBuilder.instantiate().keeper as! Keeper).editorBuilder != nil",
+				),
+			],
+			expectedMiddle: """
+			TODO
+			""",
+			expectedApp: """
+			TODO
+			""",
+		)
 	}
 
 	/// `Vault`’s public mock takes a plain and a `@Sendable` builder for `keeper`, which both lead to the place by its shortest

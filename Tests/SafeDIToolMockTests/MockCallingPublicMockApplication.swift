@@ -2486,7 +2486,7 @@ extension MockLibraryTypesApplication {
 	)
 
 	/// As above, but each `Zinc` holds a `Drift`, which reads the place too: the later `Zinc`s are built inside `@Sendable`
-	/// functions, so theirs reads the `@Sendable` builder, and the first `Dune` and `Drift` the plain one.
+	/// functions, so their `Drift` and `Dune` read the `@Sendable` builder, and the first ones the plain one.
 	static let laterRoundOfMockedTypeReadsPlaceToo = Self(
 		modules: [
 			moduleWhoseTypesReadRipple,

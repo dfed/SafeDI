@@ -1423,7 +1423,6 @@ extension DependencyTreeGenerator {
 		// Each kind of mock fills the same places and takes a builder for what a fill instantiates that nothing fulfills: a
 		// public mock through a hole of its own tree, an internal mock as a seam's internal mock does
 		// (`ScopeGenerator.seamMockBuilders`).
-		var placeWays: SeamPlaceWays?
 		if !publicMockCalls.isEmpty {
 			typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, declarationsOnOtherWays: &declarationsOnOtherWays)
 			let fills = holesFilled(byCallsOf: publicMockCalls, in: typeDescriptionToScopeMap)
@@ -1440,8 +1439,7 @@ extension DependencyTreeGenerator {
 					publicMockCalls[calledType]?.filledHoles = holes
 					publicMockCalls[calledType]?.filledPlaceFieldRuns = PublicMockCall.FilledPlaceFieldRuns(of: holes, interningIn: internerSpace)
 				}
-				placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, publicMockCalls: publicMockCalls)
-				declarationsOnOtherWays = placeWays?.declarationsOnOtherWays()
+				declarationsOnOtherWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, publicMockCalls: publicMockCalls).declarationsOnOtherWays()
 				typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, declarationsOnOtherWays: &declarationsOnOtherWays)
 			}
 		}
@@ -1533,7 +1531,7 @@ extension DependencyTreeGenerator {
 			receivedCycleFacts: receivedCycleFacts,
 			publicMockReceivedCycleFacts: publicMockTypeDescriptionToScopeMap.map(Self.receivedCycleFacts(of:)),
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
-			placeWays: placeWays,
+			placeWays: declarationsOnOtherWays?.ways,
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
 		)
 	}

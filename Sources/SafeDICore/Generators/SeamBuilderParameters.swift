@@ -2832,7 +2832,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					let declaringType = "`\(closedOn.declared.declaringType?.asSource ?? "")`"
 					let property = "`\(closedOn.declared.property.asSource)`"
 					return if let receiver = closedOn.receiver {
-						SourceDiagnostic(severity: .note, location: receiver.declarationLocation, message: "\(declaringType)’s mock builds \(property) for `\(receiver.type.asSource)`, which receives it here\(more).")
+						SourceDiagnostic(severity: .note, location: receiver.declarationLocation, message: "\(declaringType)’s mock builds \(property), which `\(receiver.type.asSource)` receives here\(more).")
 					} else {
 						SourceDiagnostic(severity: .note, location: closedOn.declared.declarationLocation, message: "\(declaringType) instantiates \(property) here\(more).")
 					}
