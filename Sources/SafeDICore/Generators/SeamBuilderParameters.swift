@@ -656,7 +656,7 @@ extension DependencyTreeGenerator {
 			labelsReadElsewhere.formUnion(context.hidden.calledCopyDeclarations.keys)
 			for label in context.hidden.pathDeclarations.keys.sorted() where !labelsReadElsewhere.contains(label) {
 				for hiding in context.hidden.pathDeclarations[label] ?? [] {
-					reenteringCallDeclarations.append(hiding.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
+					reenteringCallDeclarations += hiding.reenteringCallDeclarations(reentering: hole, fillingModule: fillingModule)
 				}
 			}
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
@@ -1067,11 +1067,13 @@ extension DependencyTreeGenerator {
 		}
 
 		private mutating func recordMerging(_ finding: DependencyTreeGeneratorError.FillFinding) {
-			if let findings = findingsByKey[finding.key] {
-				findingsByKey[finding.key] = DependencyTreeGeneratorError.FillFinding.adding(finding, to: findings)
+			// Read once: a key prints the whole finding.
+			let key = finding.key
+			if let findings = findingsByKey[key] {
+				findingsByKey[key] = DependencyTreeGeneratorError.FillFinding.adding(finding, to: findings)
 			} else {
-				keys.append(finding.key)
-				findingsByKey[finding.key] = [finding]
+				keys.append(key)
+				findingsByKey[key] = [finding]
 			}
 		}
 
@@ -1215,11 +1217,11 @@ extension DependencyTreeGenerator {
 	/// its fill binds of it, and the tree's reads of it. Two places of one case with equal keys are judged alike but for the
 	/// place a finding names, so one judgement serves both. Each fact is kept whole, its locations included, since a finding
 	/// names them; a declaration on a path to a call that passes the fill on keeps only what a finding reads of it
-	/// (`DeclarationOnPathToReenteringCall.reenteringCallDeclaration(reentering:fillingModule:)`).
+	/// (`DeclarationOnPathToReenteringCall.reenteringCallDeclarations(reentering:fillingModule:)`).
 	private struct LabelJudgementKey: Hashable {
 		struct PathDeclaration: Hashable {
 			let declaration: SeamSignature.Hole.UncarriedDeclaration
-			let pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
+			let pathPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]
 			let callingType: TypeDescription
 			let callProperty: Property
 			let calledSeam: TypeDescription
@@ -1274,7 +1276,7 @@ extension DependencyTreeGenerator {
 				DeclarationHiddenByField(property: $0.property, declaringType: $0.declaringType, declarationLocation: $0.declarationLocation, calledSeam: $0.calledSeam, receivingSeam: $0.receivingSeam)
 			}
 			pathDeclarations = entry.hidden.pathDeclarations[label]?.map {
-				PathDeclaration(declaration: $0.declaration, pathPlace: .init($0.pathHole), callingType: $0.callingType, callProperty: $0.callProperty, calledSeam: $0.calledSeam)
+				PathDeclaration(declaration: $0.declaration, pathPlaces: $0.pathHoles.map { .init($0) }, callingType: $0.callingType, callProperty: $0.callProperty, calledSeam: $0.calledSeam)
 			}
 			calledCopyDeclarations = entry.hidden.calledCopyDeclarations[label]
 			fieldsOfReenteringPlaces = entry.hidden.fieldsOfReenteringPlaces[label]
@@ -1624,7 +1626,7 @@ extension DependencyTreeGenerator {
 				findings.append(.init(hole: hole, kind: .declarationBoundOnPathToReenteringCall(
 					reader: reader,
 					readsOnlyIfAvailable: onlyIfAvailable,
-					hidings: hidings.map { $0.reenteringCallDeclaration(reentering: hole, fillingModule: callerModule) },
+					hidings: hidings.flatMap { $0.reenteringCallDeclarations(reentering: hole, fillingModule: callerModule) },
 					reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
 					fillingModule: callerModule,
 					seamModule: seamModule,
@@ -1764,28 +1766,30 @@ extension DependencyTreeGenerator {
 	/// with that call.
 	struct DeclarationOnPathToReenteringCall {
 		let declaration: SeamSignature.Hole.UncarriedDeclaration
-		/// The hole of the fill whose tree holds the path.
-		let pathHole: SeamSignature.Hole
+		/// The holes of the fills whose trees hold a path to the declaration, in one order for all places judged with them.
+		let pathHoles: [SeamSignature.Hole]
 		/// The type whose scope makes the call.
 		let callingType: TypeDescription
 		let callProperty: Property
 		let calledSeam: TypeDescription
 
 		/// The declaration as a fill of a place inside the fill of `hole`, the place built again, cannot read it, where
-		/// `fillingModule` fills `hole`.
-		func reenteringCallDeclaration(reentering hole: SeamSignature.Hole, fillingModule: ModuleIdentity) -> SeamSignature.Hole.ReenteringCallDeclaration {
-			SeamSignature.Hole.ReenteringCallDeclaration(
-				property: declaration.property,
-				declaringType: declaration.declaringType,
-				declarationLocation: declaration.declarationLocation,
-				pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole),
-				callingType: callingType,
-				callProperty: callProperty,
-				calledSeam: calledSeam,
-				reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
-				reenteredSeamModule: hole.scopeSeamModule,
-				fillingModule: fillingModule,
-			)
+		/// `fillingModule` fills `hole`, once for each of `pathHoles`.
+		func reenteringCallDeclarations(reentering hole: SeamSignature.Hole, fillingModule: ModuleIdentity) -> [SeamSignature.Hole.ReenteringCallDeclaration] {
+			pathHoles.map { pathHole in
+				SeamSignature.Hole.ReenteringCallDeclaration(
+					property: declaration.property,
+					declaringType: declaration.declaringType,
+					declarationLocation: declaration.declarationLocation,
+					pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole),
+					callingType: callingType,
+					callProperty: callProperty,
+					calledSeam: calledSeam,
+					reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
+					reenteredSeamModule: hole.scopeSeamModule,
+					fillingModule: fillingModule,
+				)
+			}
 		}
 	}
 
@@ -2475,20 +2479,19 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// declaration, in the order of the declaring type, then the call, then the places: which path a walk meets first
 				// follows the order of the files that declare the fills' places, so none is picked.
 				struct Clause {
+					let order: [String]
 					let declaration: SeamSignature.Hole.ReenteringCallDeclaration
 					var places: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]
-
-					var order: [String] {
-						[declaration.declaringType.asSource, declaration.property.asSource, declaration.callingType.asSource, declaration.calledSeam.asSource, declaration.callProperty.asSource]
-					}
 				}
 				var clauses = [Clause]()
+				var clauseIndexByOrder = [[String]: Int]()
 				for hiding in hidings {
-					let clause = Clause(declaration: hiding, places: [hiding.pathPlace])
-					if let index = clauses.firstIndex(where: { $0.order == clause.order }) {
-						clauses[index].places += clause.places
+					let order = [hiding.declaringType.asSource, hiding.property.asSource, hiding.callingType.asSource, hiding.calledSeam.asSource, hiding.callProperty.asSource]
+					if let index = clauseIndexByOrder[order] {
+						clauses[index].places.append(hiding.pathPlace)
 					} else {
-						clauses.append(clause)
+						clauseIndexByOrder[order] = clauses.count
+						clauses.append(Clause(order: order, declaration: hiding, places: [hiding.pathPlace]))
 					}
 				}
 				clauses.sort { $0.order.lexicographicallyPrecedes($1.order) }
@@ -2502,9 +2505,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// A declaration two calls hide from is noted once. Each note is a diagnostic of its own, so the notes follow where
 				// the declarations are, not the names the clauses are ordered by.
 				var notes = [SourceDiagnostic]()
+				var notesMade = Set<SourceDiagnostic>()
 				for clause in clauses {
 					let note = SourceDiagnostic(severity: .note, location: clause.declaration.declarationLocation, message: "`\(clause.declaration.declaringType.asSource)` declares `\(clause.declaration.property.asSource)` here.")
-					if !notes.contains(note) {
+					if notesMade.insert(note).inserted {
 						notes.append(note)
 					}
 				}

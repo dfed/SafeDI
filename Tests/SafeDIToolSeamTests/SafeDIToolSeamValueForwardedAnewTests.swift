@@ -431,6 +431,61 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		}
 	}
 
+	/// `LeftDesk` and `RightDesk` both build `Hub`, which builds `Door` and `Gate`. The error names each of the four, `Gate`
+	/// beneath one of the types that declare the label alone.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnPathForEachDeclarationAndEachCall_whenTwoTypesDeclareTheLabelAboveTwoLibraryCalls(isReversed: Bool) async {
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration]),
+				Self.doorOf("Room"),
+				Self.type("Gate", isSeam: true, ["@Instantiated public let roomBuilder: Instantiator<Room>"]),
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let left: LeftDesk", "@Instantiated public let right: RightDesk"]),
+				Self.type("LeftDesk", ["@Instantiated public let pass: Pass", "@Instantiated public let hub: Hub"], isReversed: isReversed),
+				Self.type("RightDesk", ["@Instantiated public let pass: Pass", "@Instantiated public let hub: Hub"], isReversed: isReversed),
+				Self.type("Hub", ["@Instantiated public let door: Door", "@Instantiated public let gate: Gate"]),
+				Loop.root,
+			], importing: ["Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveGuest.swift"]):11:5: error: `LiveGuest` receives `pass: Pass`, which `LeftDesk` declares on the path from the builder for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) to the call by which `Hub` instantiates `Door` (`door`), which instantiates `Room` again, `LeftDesk` declares on the path from the builder for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) to the call by which `Hub` instantiates `Gate` (`gate`), which instantiates `Room` again, and `RightDesk` declares on the path from the builder for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) to the call by which `Hub` instantiates `Door` (`door`), which instantiates `Room` again, but those calls pass the builder on as module `App` fills it, which cannot hand it `LeftDesk`’s and `RightDesk`’s values. Declare `@Received let pass: Pass` on `Room`, with `pass` declared on every route to `Room`, so SafeDI hands it to the builder; receive it only if available on `Room` and `LiveGuest`, with `@Received(onlyIfAvailable: true) let pass: Pass?`; or declare an @Instantiable type that fulfills `Guest` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LeftDesk.swift"]):\(isReversed ? 11 : 10):5: note: `LeftDesk` declares `pass: Pass` here.
+			\(fixtures["App"]!["RightDesk.swift"]):\(isReversed ? 11 : 10):5: note: `RightDesk` declares `pass: Pass` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// `LiveGuest` and `LiveHost` fill a place of `Room` each, and the way from either leads through `Desk`.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnPathFromEachPlace_whenTwoTypesFillAPlaceEach(isReversed: Bool) async {
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				"public protocol Host: AnyObject, Sendable {}",
+				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration, "@Instantiated public let host: SendableLazilyInstantiated<any Host>"], isReversed: isReversed),
+				Self.doorOf("Room"),
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let desk: Desk"]),
+				Self.fill("LiveHost", of: "Host", ["@Instantiated public let desk: Desk"]),
+				Self.type("Desk", ["@Instantiated public let pass: Pass", "@Instantiated public let door: Door"]),
+				Loop.root,
+			], importing: ["Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveGuest.swift"]):10:5: error: `LiveGuest` receives `pass: Pass`, which `Desk` declares on the paths from the builders for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) and `Room`’s `host: SendableLazilyInstantiated<any Host>` (`host` of `hostSendableBuilder`) to the call by which `Desk` instantiates `Door` (`door`), which instantiates `Room` again, but that call passes the builder on as module `App` fills it, which cannot hand it `Desk`’s values. Declare `@Received let pass: Pass` on `Room`, with `pass` declared on every route to `Room`, so SafeDI hands it to the builder; receive it only if available on `Room` and `LiveGuest`, with `@Received(onlyIfAvailable: true) let pass: Pass?`; or declare an @Instantiable type that fulfills `Guest` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Desk.swift"]):10:5: note: `Desk` declares `pass: Pass` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// `Frame`, a library type beneath the app's fill, makes a `pass` around its own place `panel`, whose fill builds `Door`.
 	/// It hands the value to the fill of a constant and none to that of a `Sendable` form.
 	@Test(arguments: ["any Panel", "SendableLazilyInstantiated<any Panel>"], [false, true])
@@ -512,7 +567,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [185, 315, 575])
+		#expect(steps == [205, 355, 655])
 	}
 
 	/// `Room` reaches one place through each of its shelves, and the app fills it with one type, so what looking for the
@@ -549,7 +604,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			addedByForwarding.append(steps[1] - steps[0])
 		}
-		#expect(addedByForwarding == [2, 29, 119].map { 3 * typesInFill + $0 })
+		#expect(addedByForwarding == [4, 31, 121].map { 4 * typesInFill + $0 })
 	}
 
 	/// Which of the two types that build `Between` declare the label.
@@ -597,8 +652,8 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			addedByMoreTypes.append([ofPlaces[1] - ofPlaces[0], ofPlaces[2] - ofPlaces[1]])
 		}
 		let addedByOneType = switch declared {
-		case .nowhere: 3
-		case .besideEveryCall: 6
+		case .nowhere: 4
+		case .besideEveryCall: 11
 		}
 		#expect(addedByMoreTypes == Array(repeating: [5 * addedByOneType, 10 * addedByOneType], count: 3))
 	}
@@ -627,8 +682,8 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			addedByMoreTypes.append([steps[1] - steps[0], steps[2] - steps[1]])
 		}
 		let addedByOneType = switch chain {
-		case .aboveTheDeclarations: 66
-		case .beneathTheDeclarations: 60
+		case .aboveTheDeclarations: 78
+		case .beneathTheDeclarations: 72
 		}
 		#expect(addedByMoreTypes == Array(repeating: [5 * addedByOneType, 10 * addedByOneType], count: 6))
 	}
@@ -658,12 +713,72 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			stepsByDesks.append(steps)
 		}
 		let expected = switch (chain, ways) {
-		case (.beneathTheDeclarations, .shareEndOfAChain): [[2_328, 3_528, 5_928], [3_108, 4_308, 6_708], [4_668, 5_868, 8_268]]
-		case (.beneathTheDeclarations, .crossInLayersOfTwo): [[1_752, 2_112, 2_832], [2_802, 3_162, 3_882], [4_902, 5_262, 5_982]]
-		case (.aboveTheDeclarations, .shareEndOfAChain): [[2_520, 3_840, 6_480], [3_390, 4_710, 7_350], [5_130, 6_450, 9_090]]
-		case (.aboveTheDeclarations, .crossInLayersOfTwo): [[1_650, 2_010, 2_730], [2_670, 3_030, 3_750], [4_710, 5_070, 5_790]]
+		case (.beneathTheDeclarations, .shareEndOfAChain): [[2_658, 4_098, 6_978], [3_528, 4_968, 7_848], [5_268, 6_708, 9_588]]
+		case (.beneathTheDeclarations, .crossInLayersOfTwo): [[1_734, 2_142, 2_958], [2_754, 3_162, 3_978], [4_794, 5_202, 6_018]]
+		case (.aboveTheDeclarations, .shareEndOfAChain): [[2_802, 4_362, 7_482], [3_702, 5_262, 8_382], [5_502, 7_062, 10_182]]
+		case (.aboveTheDeclarations, .crossInLayersOfTwo): [[1_782, 2_214, 3_078], [2_862, 3_294, 4_158], [5_022, 5_454, 6_318]]
 		}
 		#expect(stepsByDesks == expected)
+	}
+
+	/// Services in a chain each have the library build `Room` again. A type that declares the label lies above the first and one
+	/// more than there are services above the last alone, so each service leads to another mix of calls than the next. One more
+	/// service, with its call and its declaration, costs the same whatever the count of the others.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForDeclarationsInWorkThatGrowsWithTheTypes_whenCallsAndDeclarationsGrowWithTheTypesBetweenThem() async throws {
+		var steps = [Int]()
+		for services in [5, 10, 20] {
+			let desks = (0...services).map { "Desk\($0)" }
+			let app = [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let top: Top"] + desks.map { "@Instantiated public let \($0.lowercased()): \($0)" }),
+				Self.type("Top", ["@Instantiated public let pass: Pass", "@Instantiated public let service0: Service0"]),
+				Loop.root,
+			] + desks.map {
+				Self.type($0, ["@Instantiated public let pass: Pass", "@Instantiated public let service\(services - 1): Service\(services - 1)"])
+			} + (0..<services).map { index in
+				Self.type("Service\(index)", ["@Instantiated public let door: Door"] + (index + 1 < services ? ["@Instantiated public let service\(index + 1): Service\(index + 1)"] : []))
+			}
+			let library = Loop.values + [Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration]), Self.doorOf("Room")]
+			let (step, isRefused) = try await stepsReadingFillTrees([Self.module("Feature", library), Self.module("App", app, importing: ["Feature"])])
+			#expect(isRefused)
+			steps.append(step)
+		}
+		#expect(steps == [2_106, 3_576, 6_516])
+	}
+
+	/// One type fills every place of `Room`'s shelves and leads through `Desk` to the library's call. An app in which `Desk`
+	/// doesn't declare the label has its calls judged once and one that is refused six times, each time as the first is but for
+	/// naming the declaration. Naming it follows the places, so one more costs the same whatever their count. What the library's
+	/// own code takes is judged once in either app, and left out.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_namesPlacesInWorkThatGrowsWithTheirCount_whenOneTypeFillsThemAboveADeclarationOfTheLabel() async throws {
+		var stepsWithoutDeclaration = [Int]()
+		var addedByDeclaration = [Int]()
+		for places in [5, 10, 20] {
+			let library = Loop.values + [
+				Self.type("Corner", [Loop.Place.lazy.declaration]),
+				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass"] + (0..<places).map { "@Instantiated public let shelf\($0): Shelf\($0)" }),
+				Self.doorOf("Room"),
+			] + (0..<places).map { Self.type("Shelf\($0)", ["@Instantiated public let corner: Corner"]) }
+			let ofLibrary = try await stepsReadingFillTrees([Self.module("Feature", library)]).steps
+			var steps = [Int]()
+			for declares in [false, true] {
+				let app = [
+					Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let desk: Desk"]),
+					Self.type("Desk", (declares ? ["@Instantiated public let pass: Pass"] : []) + ["@Instantiated public let door: Door"]),
+					Loop.root,
+				]
+				let (step, isRefused) = try await stepsReadingFillTrees([Self.module("Feature", library), Self.module("App", app, importing: ["Feature"])])
+				#expect(isRefused == declares)
+				steps.append(step - ofLibrary)
+			}
+			stepsWithoutDeclaration.append(steps[0])
+			addedByDeclaration.append(steps[1] - 6 * steps[0])
+		}
+		#expect(stepsWithoutDeclaration == [171, 346, 846])
+		#expect(addedByDeclaration == [180, 240, 360])
 	}
 
 	/// `Room` hands its place `guest` the app's `pass`, which it takes to be made at the first read, and `Annex` forwards a
