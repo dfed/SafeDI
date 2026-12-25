@@ -113,7 +113,7 @@ enum StoredPlaceGraphChecks {
 				readChildren.sort { String(describing: $0.value) < String(describing: $1.value) }
 				computedChildren.sort { String(describing: $0.value) < String(describing: $1.value) }
 			}
-			for (index, (readChild, computedChild)) in zip(readChildren, computedChildren).enumerated() {
+			for (index, (readChild, computedChild)) in zip(readChildren, computedChildren).enumerated() where !isKeptOutOfFiles(readChild.label, of: read) {
 				guard readChild.label == computedChild.label else {
 					return "\(path) is read as `\(readChild.label ?? "")`, and was computed as `\(computedChild.label ?? "")`"
 				}
@@ -123,6 +123,12 @@ enum StoredPlaceGraphChecks {
 			}
 			return nil
 		}
+	}
+
+	/// Whether the stored property of `value` labeled `label` is one that a type leaves out of every file on purpose: the
+	/// property a case of a scope enum is for, which only the module that generates the library type reads.
+	private static func isKeptOutOfFiles(_ label: String?, of value: Any) -> Bool {
+		value is SeamSignature.ScopeEnum.Case && label == "property"
 	}
 
 	/// `value` out of every optional that wraps it, or `nil` where an optional holds nothing or `value` is a source

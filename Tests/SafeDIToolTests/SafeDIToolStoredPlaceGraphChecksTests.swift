@@ -73,7 +73,10 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 		func signature(of seam: String, takingValuesPositionally: [Bool]) -> StoredSeamSignature {
 			let seamType = TypeDescription.simple(name: seam)
 			return StoredSeamSignature(seamType: seamType, signature: SeamSignature(seamType: seamType, parameters: [], tiers: [.public], scopeEnums: takingValuesPositionally.map { takesValuesPositionally in
-				var scopeEnum = SeamSignature.ScopeEnum(key: Self.key(of: seam), typeName: "Level", builderLabel: "builder", cases: [])
+				// No file holds the property a case is for, and that alone records nothing.
+				var place = SeamSignature.ScopeEnum.Case(name: "place", kind: .place(sites: []))
+				place.property = Property(label: "place", typeDescription: .simple(name: "Place"))
+				var scopeEnum = SeamSignature.ScopeEnum(key: Self.key(of: seam), typeName: "Level", builderLabel: "builder", cases: [place])
 				scopeEnum.takesValuesPositionally = takesValuesPositionally
 				return scopeEnum
 			}))
