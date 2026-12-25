@@ -430,6 +430,7 @@ struct TypeBody: Sendable {
 		/// Whether the type is wrapped in the eraser of `builtAs` where it is constructed.
 		var isErasedToBuiltAs = false
 	}
+
 	/// A library type whose own tree a root builds, as its signature describes it.
 	struct Library: Sendable {
 		init(of seamRoot: ScopeGenerator.SeamRoot, type: TypeDescription, positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], labelsOfMemos: Set<String>) {
