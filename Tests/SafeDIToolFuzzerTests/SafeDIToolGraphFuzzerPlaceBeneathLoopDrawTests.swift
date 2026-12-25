@@ -23,7 +23,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The draw of a place that ways through a library’s loop lead to (`GraphFuzzerPlaceBeneathLoopDraw`), judged by whether
-/// SafeDI accepts each app in both property orders or in neither.
+/// SafeDI accepts each app in both property orders or in neither, and by the values the accepted apps read
+/// (`GraphFuzzerTemplateOracle`).
 struct SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests: ~Copyable {
 	init() {
 		filesToDelete = [URL]()
@@ -42,6 +43,7 @@ struct SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests: ~Copyable {
 			let second = GraphFuzzerPlaceBeneathLoopDraw.draw(seed: seed)
 			#expect(first == second, "Seed \(seed)")
 			#expect(GraphFuzzerPlaceBeneathLoopDraw.modules(of: first, isReversed: false).map(\.swiftFileContentByFilePath) == GraphFuzzerPlaceBeneathLoopDraw.modules(of: second, isReversed: false).map(\.swiftFileContentByFilePath), "Seed \(seed)")
+			#expect(GraphFuzzerPlaceBeneathLoopDraw.probePaths(of: first, isReversed: false) == GraphFuzzerPlaceBeneathLoopDraw.probePaths(of: second, isReversed: false), "Seed \(seed)")
 		}
 	}
 
@@ -65,28 +67,50 @@ struct SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests: ~Copyable {
 			#expect(draws.contains { $0.avatarInAlbum == wrapper }, "avatar of album \(wrapper)")
 			#expect(draws.contains { $0.avatarInWidget == wrapper }, "avatar of widget \(wrapper)")
 		}
-		#expect(Set(draws.map { $0.ways.map(\.label) }).count > 12)
+		// Every order of the three ways.
+		#expect(Set(draws.map(\.ways)).count == 6)
+		#expect(Set(draws.map(\.albumInHome)) == [.instantiator, .sendableInstantiator])
+		#expect(Set(draws.map(\.settingsInHome)) == Set(GraphFuzzerPlaceBeneathLoopDraw.Wrapper.allCases))
+		#expect(Set(draws.map(\.widgetInHome)) == [.value, .sendableInstantiator])
 	}
 
-	/// The floor holds accepted and refused apps, so neither answer alone passes.
+	/// The floor holds accepted and refused apps, so neither answer alone passes, and which it accepts is pinned.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_acceptsBothPropertyOrdersOrNeither_inTheFloorsSeeds() async throws {
-		var acceptedSeedCount = 0
+		var acceptedSeeds = [UInt64]()
 		for seed in UInt64(0)..<Self.floorSeedCount {
 			let draw = GraphFuzzerPlaceBeneathLoopDraw.draw(seed: seed)
 			let isAccepted = try await isAccepted(GraphFuzzerPlaceBeneathLoopDraw.modules(of: draw, isReversed: false))
 			let isAcceptedReversed = try await self.isAccepted(GraphFuzzerPlaceBeneathLoopDraw.modules(of: draw, isReversed: true))
 			#expect(isAccepted == isAcceptedReversed, "Seed \(seed): \(draw)")
-			acceptedSeedCount += isAccepted ? 1 : 0
+			if isAccepted {
+				acceptedSeeds.append(seed)
+			}
 		}
-		#expect(acceptedSeedCount == 27)
+		#expect(acceptedSeeds == Self.acceptedSeeds)
+	}
+
+	/// Judges the values of every app the floor accepts, in both property orders, in one batch of the comparator.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_pass_inTheFloorsAcceptedSeeds() async throws {
+		let graphs = Self.acceptedSeeds.map(GraphFuzzerPlaceBeneathLoopDraw.draw(seed:)).flatMap { draw in
+			[false, true].map { GraphFuzzerPlaceBeneathLoopDraw.graph(of: draw, isReversed: $0) }
+		}
+		let outcomes = try await GraphFuzzerTemplateOracle.outcomes(of: graphs)
+		#expect(outcomes.count == graphs.count)
+		for (graph, outcome) in zip(graphs, outcomes) {
+			#expect(outcome == .passed, "\(graph.name) fails: \(outcome)")
+		}
 	}
 
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor judges.
 	private static let floorSeedCount: UInt64 = 80
+	/// The floor’s seeds whose app SafeDI accepts.
+	private static let acceptedSeeds: [UInt64] = [0, 1, 5, 8, 10, 13, 14, 17, 19, 21, 23, 26, 28, 31, 33, 35, 38, 50, 55, 56, 58, 59, 62, 64, 65, 67, 69]
 
 	private var filesToDelete: [URL]
 
