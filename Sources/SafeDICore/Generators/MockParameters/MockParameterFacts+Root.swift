@@ -161,7 +161,8 @@ extension MockParameterFacts {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: node)
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
 		let omittedInFills = readByFills.isEmpty ? [] : propertiesOmittedByEveryPublicMockCall(beneath: node)
-		let required = values(receives.required)
+		// What a fill requires is required, though a type beneath the root receives it only if available.
+		let required = values(receives.required).union(values(receives.requiredIncludingFills))
 		let allReceived = values(receives.received)
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
 		let offeredUnread = pins.rootLevels[node]?.offeredUnread ?? []
@@ -188,12 +189,11 @@ extension MockParameterFacts {
 		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []
 		return MockRootParameterInputs(
 			receivedProperties: received,
-			requiredReceivedProperties: required.union(readOnlyByFills.required),
+			requiredReceivedProperties: required,
 			onlyIfAvailableUnwrappedReceivedProperties: values(receives.onlyIfAvailableUnwrapped)
 				.subtracting(receivedAsNil)
 				.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
 				// What anything requires is required, though a fill reads it only if available.
-				.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
 				.subtracting(required.map(\.asUnwrappedProperty)),
 			typesDeclaredEscaping: typesDeclaredEscaping(beneath: node),
 			propertiesToDeclare: graph.nodes[node].scope.propertiesToDeclare,

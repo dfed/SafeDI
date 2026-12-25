@@ -646,6 +646,168 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// What fills the place of another module’s `Shelf` requires an optional `ink` under another name, which `Home` and `Card`
+	/// receive only if available, so `mock()` takes it without a default.
+	static let fillRequiresUnderAnotherNameWhatOthersReadOnlyIfAvailable = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Ink { public let color: String }
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(card: Card, ink: Ink?, shelf: Shelf) {
+			        self.card = card
+			        self.ink = ink
+			        self.shelf = shelf
+			    }
+			    @Instantiated let card: Card
+			    @Received(onlyIfAvailable: true) let ink: Ink?
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(ink: Ink?) {
+			        self.ink = ink
+			    }
+			    @Received(onlyIfAvailable: true) let ink: Ink?
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(color: Ink?, text: String = "tag") {
+			        self.color = color
+			        self.text = text
+			    }
+			    @Received(fulfilledByDependencyNamed: "ink", ofType: Ink?.self) let color: Ink?
+			    let text: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock, no ink", Home.mock(ink: nil), rounds: 1)
+		describe("Home.mock, ink red", Home.mock(ink: Ink(color: "red")), rounds: 1)
+		"""# },
+	)
+
+	/// What fills the place of another module’s `Shelf` receives an `ink` only if available, and `Home` does too. `Card`
+	/// beside it requires an `ink` of another type, for which `Home` gets `nil`, as in an app. The fill still gets the one
+	/// `mock()` offers.
+	static let fillReadsOnlyIfAvailableBesideOneThatRequiresAnotherForm = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Ink { public let color: String }
+			public struct Gloss { public let shine: String }
+
+			@Instantiable(generateMock: .public)
+			public final class Home: Instantiable {
+			    public init(card: Card, ink: Gloss?, shelf: Shelf) {
+			        self.card = card
+			        self.ink = ink
+			        self.shelf = shelf
+			    }
+			    @Instantiated let card: Card
+			    @Received(onlyIfAvailable: true) let ink: Gloss?
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(ink: Ink) {
+			        self.ink = ink
+			    }
+			    @Received let ink: Ink
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(ink: Gloss?, text: String = "tag") {
+			        self.ink = ink
+			        self.text = text
+			    }
+			    @Received(onlyIfAvailable: true) let ink: Gloss?
+			    let text: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock, ink red", Home.mock(ink_Ink: Ink(color: "red")), rounds: 1)
+		describe("Home.mock, ink red and gloss", Home.mock(ink_Ink: Ink(color: "red"), ink: Gloss(shine: "high")), rounds: 1)
+		"""# },
+	)
+
+	/// The actor `Home` hands its initializer what another module’s public mock builds. The override of that mock, and one
+	/// for the place it holds, count in a class that is not `Sendable`, so neither entry may ask for a `@Sendable` closure.
+	static let actorTakesWhatPublicMockBuilds = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled: Sendable {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable, Sendable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public final class Counter { public var count = 0 }
+
+			@Instantiable(generateMock: true)
+			public actor Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(text: String = "tag") {
+			        self.text = text
+			    }
+			    let text: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let counter = Counter()
+		describe("Home.mock, shelf", Home.mock(safeDIOverrides: .init(shelf: { labelBuilder in
+		    counter.count += 1
+		    return Shelf.mock(labeledBuilder: { Tag(text: "shelf \(counter.count)") })
+		})), rounds: 1)
+		"""# },
+	)
+
 	/// `Home` calls the public mock of another module’s `Shelf` and builds that of its `Crate` inline, and one type fills the
 	/// places of both. The builder that `mock()` takes for `Shelf`’s place builds those of `Crate` and of the `Lid` beneath
 	/// it too, and not that of the `Lid` that `Home` holds itself. Random apps 100611 and 200410 have this shape.

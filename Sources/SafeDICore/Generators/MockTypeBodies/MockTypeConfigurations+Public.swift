@@ -29,12 +29,11 @@ extension MockTypeConfigurations {
 			let built = module.bodies[Int(called.body)]
 			let instantiable = built.scope.instantiable
 			let property = body.items[Int(called.spot)].property
-			let requiresSendable = body.requiresSendableOverride(at: Int32(call))
 			switch built.mockConstruction.override {
 			case .closure, .configuration:
 				break
 			case .none, .overridesOfCalledMock, .closureInPlaceOfCall:
-				return built.memberOverridingCall(named: body.name(of: property), isSendable: requiresSendable).map { member in
+				return built.memberOverridingCall(named: body.name(of: property), isSendable: body.requiresSendableOverride(ofMockCalledAt: Int32(call))).map { member in
 					MockLowering.PublicConstructionRecord.ChildMember(
 						name: member.name,
 						concreteType: instantiable.concreteInstantiable,
@@ -50,7 +49,7 @@ extension MockTypeConfigurations {
 					isConfigured: built.mockConstruction.hasConfiguration,
 					builderClosureType: MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: built.usesHandWrittenMock)
 						.closureType(returning: property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource),
-					requiresSendable: requiresSendable,
+					requiresSendable: body.requiresSendableOverride(at: Int32(call)),
 					accessTypes: (instantiable.initializer?.arguments ?? []).map(\.typeDescription) + [property.typeDescription.asInstantiatedType],
 				),
 			)
