@@ -2315,7 +2315,9 @@ struct TypeBodies: Sendable {
 				if index == spot, case .alias = item.kind {
 					continue
 				}
-				if index != spot, Self.isUnprovided(item) {
+				// What nothing in the module builds hides nothing from a read made only if available. A type that needs the label
+				// from above gets the `nil` of the type that builds it, bound before it.
+				if index != spot, Self.isUnprovided(item), !isRequired || index > spot {
 					continue
 				}
 				guard let form = Self.form(of: value, givenBy: item.boundProperty) else { continue }
