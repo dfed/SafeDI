@@ -50,6 +50,9 @@ import Foundation
 /// - How many types declare the loop (`Root` alone, or a `Home` that `Root` holds too, so that one function is handed builders of
 ///   two loops): drawn for a plain builder.
 /// - Whether the loop stands beneath a type that forwards a value: drawn, with the builder that is forwarded.
+/// - Whether the actor receives the builder only if available, and whether a type outside the loop builds the actor too, where
+///   nothing provides the builder: drawn from seed `firstSeedOfBuilderOnlyIfAvailable` on, for a plain builder the actor itself
+///   takes in the loop of one type. The seeds before it draw what they drew without this axis.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - A type reached beneath two parents: drawn, as a loop whose `Screen` two types make a builder of (`LoopOwners.two`). Both
 ///   parents declare the loop's builders.
@@ -59,12 +62,13 @@ import Foundation
 /// - A plain builder that one function reads for two types it builds, of which one is an actor: Swift 6 refuses 2.4.6's code too.
 /// - A plain builder for an actor and its child both, where it holds an instance of a plain class or a forwarded builder: Swift 6
 ///   refuses 2.4.6's code too.
-/// - A type reached beneath two parents of which one alone provides the builder: SafeDI refuses it unless the actor receives the
-///   builder only if available, and for that `SafeDIToolBuilderMadeForActorTests` compares the whole text.
+/// - A type reached beneath two parents of which one alone provides the builder, where the actor requires it: SafeDI refuses it.
+/// - Loops of two types whose `screenBuilder` is a `SendableInstantiator` beside a plain `serviceBuilder`: SafeDI refuses them, as
+///   the function that builds `Screen` would capture a builder that isn't `Sendable`.
 /// - A plain builder that holds an instance of a plain class or a forwarded builder, for a child that isn't `Sendable`: Swift 6
 ///   refuses 2.4.6's code too.
-/// - An optional builder, one read only if available: `SafeDIToolBuilderMadeForActorTests` compares the whole text and compiles it,
-///   for the actor itself, for an actor in loops of two types and for a type beside the actor.
+/// - A builder read only if available in loops of two types, or by a type beside the actor: `SafeDIToolBuilderMadeForActorTests`
+///   compares the whole text and compiles it.
 /// - A builder that its owner declares `@Instantiated(onlyIfAvailable: true)`: the macro refuses it on an `Instantiator`.
 /// - An erased builder: it differs in its type's spelling alone.
 /// - The second module integration: both generate the same functions of a root. The draw's graphs run as `.moduleInfo` alone, with
@@ -74,8 +78,7 @@ import Foundation
 ///   actor itself and for one beneath it.
 /// - A mock: its functions keep plain parameters, since a test's override may keep a builder.
 /// - A type on the main actor or on another global actor: a generated function of that isolation calls its initializer.
-/// - A builder an actor takes inside a library’s fill: no draw holds it.
-/// - A mock: its builders stay plain, since a test may keep the closure it passes, so none is handed over for good.
+///   For loops of two types on the main actor, `SafeDIToolBuilderMadeForActorTests` compares the whole text.
 /// - Other spellings of the builder’s type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
@@ -83,6 +86,8 @@ import Foundation
 enum GraphFuzzerBuilderForActorDraw {
 	/// "BldActor" in ASCII.
 	static let randomSeedMask: UInt64 = 0x426C644163746F72
+	/// The first seed whose actor receives the builder only if available.
+	static let firstSeedOfBuilderOnlyIfAvailable: UInt64 = 208
 
 	/// Where the actor is beneath the builder of `Screen`.
 	enum Place: CaseIterable, Equatable {
@@ -127,6 +132,14 @@ enum GraphFuzzerBuilderForActorDraw {
 		case two
 	}
 
+	/// How the actor receives the builder.
+	enum Reading: CaseIterable, Equatable {
+		case required
+		case onlyIfAvailable
+		/// `Lobby`, which `Root` holds beside the loop, builds the actor too, and nothing provides the builder there.
+		case onlyIfAvailableAndMissingOutsideLoop
+	}
+
 	/// What the actor and the child it builds both hold.
 	enum Shared: CaseIterable, Equatable {
 		case nothing
@@ -151,6 +164,7 @@ enum GraphFuzzerBuilderForActorDraw {
 		let outside: Outside
 		let shared: Shared
 		let loopOwners: LoopOwners
+		let reading: Reading
 		let typesAreInLibrary: Bool
 		let propertiesAreReversed: Bool
 
@@ -163,9 +177,20 @@ enum GraphFuzzerBuilderForActorDraw {
 		var takenBuilderLabel: String {
 			builderIsRenamed ? "makeService" : "serviceBuilder"
 		}
+
+		/// What `Lobby` holds: the actor, or the actor that holds it.
+		var lobbysLabelAndType: (label: String, type: String) {
+			switch place {
+			case .screenItself, .heldByActor: ("screen", "Screen")
+			case .heldByScreen, .heldDeeper: ("cache", "Cache")
+			}
+		}
 	}
 
 	static func draw(seed: UInt64) -> Draw {
+		guard seed < firstSeedOfBuilderOnlyIfAvailable else {
+			return drawOfBuilderOnlyIfAvailable(seed: seed)
+		}
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
 		let form = random.element(of: Form.allCases)
 		let childSendability = form == .instantiator && random.percentChance(60) ? random.element(of: Sendability.allCases) : .nothing
@@ -196,8 +221,30 @@ enum GraphFuzzerBuilderForActorDraw {
 			outside: outside,
 			shared: shared,
 			loopOwners: loopOwners,
+			reading: .required,
 			typesAreInLibrary: typesAreInLibrary,
 			propertiesAreReversed: propertiesAreReversed,
+		)
+	}
+
+	private static func drawOfBuilderOnlyIfAvailable(seed: UInt64) -> Draw {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let place = random.element(of: Place.allCases)
+		return Draw(
+			seed: seed,
+			place: place,
+			form: .instantiator,
+			childTakesBuilder: false,
+			actorTakesBuilderToo: false,
+			builderIsRenamed: random.percentChance(30),
+			maker: place == .heldByScreen ? random.element(of: Maker.allCases) : .initializer,
+			childSendability: .nothing,
+			outside: .nothing,
+			shared: .nothing,
+			loopOwners: .one,
+			reading: random.percentChance(70) ? .onlyIfAvailableAndMissingOutsideLoop : .onlyIfAvailable,
+			typesAreInLibrary: random.percentChance(50),
+			propertiesAreReversed: random.percentChance(50),
 		)
 	}
 
@@ -222,10 +269,13 @@ enum GraphFuzzerBuilderForActorDraw {
 		case .heldByScreen, .heldDeeper: ["Cache"]
 		case .heldByActor: ["Screen", "Cache"]
 		}
+		let isRequired = draw.reading == .required
+		let receivedArguments = (draw.builderIsRenamed ? ["fulfilledByDependencyNamed: \"\(service.label)\"", "ofType: \(service.type).self"] : [])
+			+ (isRequired ? [] : ["onlyIfAvailable: true"])
 		let receivedService = Member(
-			attribute: draw.builderIsRenamed ? "@Received(fulfilledByDependencyNamed: \"\(service.label)\", ofType: \(service.type).self)" : "@Received",
+			attribute: "@Received" + (receivedArguments.isEmpty ? "" : "(\(receivedArguments.joined(separator: ", ")))"),
 			label: draw.takenBuilderLabel,
-			type: service.type,
+			type: "\(service.type)\(isRequired ? "" : "?")",
 		)
 		let settingsType = draw.shared == .behindProtocol ? "any \(prefix)SettingsProtocol" : "\(prefix)Settings"
 		let actorsMembers = (draw.shared == .nothing ? [] : [Member(attribute: "@Instantiated", label: "settings", type: settingsType)])
@@ -266,7 +316,19 @@ enum GraphFuzzerBuilderForActorDraw {
 		switch draw.outside {
 		case .nothing:
 			heldFromOutside = []
-			root = declaration(of: "Root", isRoot: true, [configuration] + homes + builders)
+			switch draw.reading {
+			case .required, .onlyIfAvailable:
+				root = declaration(of: "Root", isRoot: true, [configuration] + homes + builders)
+			case .onlyIfAvailableAndMissingOutsideLoop:
+				root = declaration(of: "Root", isRoot: true, [
+					configuration,
+					Member(attribute: "@Instantiated", label: "lobby", type: "\(prefix)Lobby"),
+					Member(attribute: "@Instantiated", label: "worker", type: "\(prefix)Worker"),
+				])
+				let held = draw.lobbysLabelAndType
+				types.append(declaration(of: "Lobby", sendability: .nothing, [Member(attribute: "@Instantiated", label: held.label, type: "\(prefix)\(held.type)")]))
+				types.append(declaration(of: "Worker", sendability: .nothing, builders))
+			}
 		case .plainInstance:
 			heldFromOutside = [Member(attribute: "@Received", label: "store", type: "\(prefix)Store")]
 			root = declaration(of: "Root", isRoot: true, [configuration, Member(attribute: "@Instantiated", label: "store", type: "\(prefix)Store")] + homes + builders)
@@ -356,16 +418,31 @@ enum GraphFuzzerBuilderForActorDraw {
 		}
 		let takers = (draw.childTakesBuilder ? [(name: "child", path: "screen\(cache).loader")] : [])
 			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [(name: "actor", path: "screen\(cache)")] : [])
-		let build = "holder.\(draw.takenBuilderLabel).instantiate()"
+		let build = "holder.\(draw.takenBuilderLabel)\(draw.reading == .required ? "" : "!").instantiate()"
 		// What holds the loop's builders.
 		let owners = switch draw.outside {
 		case .nothing, .plainInstance:
-			[(name: "root", path: "root")] + (draw.loopOwners == .two ? [(name: "home", path: "root.home")] : [])
+			switch draw.reading {
+			case .required, .onlyIfAvailable:
+				[(name: "root", path: "root")] + (draw.loopOwners == .two ? [(name: "home", path: "root.home")] : [])
+			case .onlyIfAvailableAndMissingOutsideLoop:
+				[(name: "worker", path: "root.worker")]
+			}
 		case .forwardedBuilder:
 			[(name: "worker", path: "root.workerBuilder.instantiate(root.themeBuilder)")]
 		}
 		let rounds = [(name: "first", screen: "owner.screenBuilder.instantiate()"), (name: "second", screen: "owner.serviceBuilder.instantiate().screenBuilder.instantiate()")]
-		return owners.flatMap { owner in
+		let outsideLoop = switch draw.reading {
+		case .required, .onlyIfAvailable:
+			[GraphFuzzerTemplateDraw.ProbePath]()
+		case .onlyIfAvailableAndMissingOutsideLoop:
+			[GraphFuzzerTemplateDraw.ProbePath(
+				name: "lobby, actor",
+				expression: "{ () -> String in let root = \(draw.typePrefix)Root(); return withExtendedLifetime(root) { \"\\(root.lobby.\(draw.lobbysLabelAndType.label)\(draw.place == .heldByActor ? ".cache" : "").\(draw.takenBuilderLabel) == nil)\" } }()",
+				expected: "true",
+			)]
+		}
+		return outsideLoop + owners.flatMap { owner in
 			rounds.flatMap { round in
 				takers.map { taker in
 					GraphFuzzerTemplateDraw.ProbePath(
