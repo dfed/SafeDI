@@ -108,6 +108,39 @@ struct SafeDIToolPublicMockSharedWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesSamePublicMocksOnEveryTaskCount_whenModuleHoldsManyIndependentSeams() async throws {
+		// The seams are settled first, on as many tasks as `taskCount` says, and each task numbers the types it meets in an
+		// order of its own; the public mocks of the loop share one world whose types carry those numbers.
+		let mocks = (0..<6).map { index in
+			Self.type("Member\(index)", isMocked: true, builds: ["Shared\(index % 2)"], holdsBuildersOf: ["Member\((index + 1) % 6)"])
+		}
+		let shared = (0..<2).map { Self.type("Shared\($0)", isMocked: false) }
+		let seams = (0..<20).flatMap { index in
+			[
+				seamFixtureType(named: "Leaf\(index)", declarations: ["@Instantiated let engine: Engine"]),
+				seamFixtureType(named: "Screen\(index)", isSeam: true, declarations: ["@Instantiated let leaf\(index): Leaf\(index)", "@Instantiated let shared\(index % 2): Shared\(index % 2)"]),
+			]
+		}
+		var filesByTaskCount = [Int: [String: String]]()
+		for taskCount in [1, 2, 4, 18] {
+			let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: mocks + shared + seams + [Self.engine],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: taskCount > 1,
+					moduleMembershipArguments: ["--module-name", "App"],
+				)
+			}
+			filesByTaskCount[taskCount] = try #require(output.generatedFiles)
+		}
+		for taskCount in [2, 4, 18] {
+			#expect(filesByTaskCount[taskCount] == filesByTaskCount[1], "\(taskCount) tasks generate other code than one task")
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_buildsOtherModulesType_whenMockSettledEarlierHoldsNoneOfItsProperties() async throws {
 		// `Router`’s types are read before `Window`’s: a table of the module’s properties as `Router` knows them lacks the
 		// builders `Window` receives.
@@ -348,7 +381,7 @@ struct SafeDIToolPublicMockSharedWorldTests: ~Copyable {
 		let workTotals = GenerationWorkTotals()
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await executeSafeDIToolTest(
-				swiftFileContent: ["public final class Engine {\n    public init() {}\n}"] + types,
+				swiftFileContent: [Self.engine] + types,
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				// Only the counted work is checked.
@@ -360,6 +393,9 @@ struct SafeDIToolPublicMockSharedWorldTests: ~Copyable {
 		}
 		return (total(of: .holdingBodiesPublicMocksShare), total(of: .listingTreesOfPublicMocks))
 	}
+
+	/// The type each place of these mocks is of, which nothing fulfills.
+	private static let engine = "public final class Engine {\n    public init() {}\n}"
 
 	/// `count` types with a public mock, each of which builds the next.
 	private static func chainOfMocks(count: Int) -> [String] {
