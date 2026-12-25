@@ -605,7 +605,6 @@ extension DependencyTreeGenerator {
 			work += unreadableInsideFills.count
 			let labelsBoundInsideFunctions = call.closedOnScopes.map { Set(call.pathDeclarations[$0.firstDeclarationInside...].map(\.property.label)) }
 			for hole in call.passedUpHoles {
-				work += 1 + hole.reenteringCallDeclarations.count + hole.reenteringPlaceFields.count
 				if takenSites.insert(hole.site).inserted {
 					// The seam that declares the place labels it: its own root enum's builder for the place's hole type and family,
 					// which the called seam's signature carries, since a builder of the called seam reaches the place from it. That
@@ -679,7 +678,6 @@ extension DependencyTreeGenerator {
 				additionsBySite[hole.site] = additions
 			}
 		}
-		GenerationWork.record(work, by: .presentingPassedUpPlaces)
 		var ownSiteAdditions = [[Property]: SiteAdditions]()
 		for path in ownSitePaths {
 			ownSiteAdditions[path] = additionsBySite[SeamSignature.Hole.Site(seamType: seamType, path: path)]?.first
