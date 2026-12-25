@@ -95,7 +95,7 @@ extension TypeFactsGraph {
 			pending.append(contentsOf: targets)
 		}
 		for judged in calls {
-			for case let .fill(hole, _, _) in scope(of: judged).holeArguments where hole.uncarriedDeclarations.contains(where: \.isBoundFromCallersArgument) {
+			for case let .fill(hole, _, _) in scope(of: judged).holeArguments where hole.uncarriedDeclarationsOfEveryWay.contains(where: \.isBoundFromCallersArgument) {
 				return nil
 			}
 		}

@@ -89,8 +89,8 @@ extension TypeFactsGraph {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 			let isPublicMock = nodes[source].scope.publicMockCall != nil
 			let stackStart = Int32(fillPathEntries.count)
-			for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
-				fillPathEntries.append(TypeFactsFillPathEntry(property: ids.id(of: property), concreteType: ids.id(ofType: concreteType)))
+			for declaration in hole.declarationsAboveFill {
+				fillPathEntries.append(TypeFactsFillPathEntry(property: ids.id(of: declaration.property), concreteType: ids.id(ofType: declaration.concreteType)))
 			}
 			// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 			// caller's scope as inline does, unless the place is passed up from a seam the seam calls, whose memo it reads
@@ -129,7 +129,7 @@ extension TypeFactsGraph {
 				.mockWorld
 			} else if pathEntries?.closesCycleOnItsPath(fillAt: Int(edge), hole: hole, in: graph) == true {
 				.closer
-			} else if !hole.cycleReentryDeclarations.isEmpty || !hole.reenteringCallDeclarations.isEmpty || !hole.reenteringPlaceFields.isEmpty || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
+			} else if hole.ways.contains(where: { !$0.cycleReentryDeclarations.isEmpty || !$0.reenteringCallDeclarations.isEmpty || !$0.reenteringPlaceFields.isEmpty }) || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
 				.cycleReentry
 			} else {
 				nil
@@ -189,12 +189,12 @@ private struct FillPathEntries {
 	}
 
 	/// Whether a scope of the tree of the fill at `edge` builds a property of the path the fill is built beneath for that
-	/// path's type (`Hole.fillPropertyStack`, `Hole.fillConcreteTypeStack`), by label and type, wider than cycle validation:
+	/// path's type (`Hole.declarationsAboveFill`), by label and type, wider than cycle validation:
 	/// such a scope closes a cycle on the path of the seam the fill fills.
 	mutating func closesCycleOnItsPath(fillAt edge: Int, hole: SeamSignature.Hole, in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
 		var pathEntries = [Int32]()
-		for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
-			if let id = idByEntry[Entry(label: property.label, concreteType: concreteType)] {
+		for declaration in hole.declarationsAboveFill {
+			if let id = idByEntry[Entry(label: declaration.property.label, concreteType: declaration.concreteType)] {
 				pathEntries.append(id)
 			}
 		}
