@@ -83,14 +83,14 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same eight library types of another module, four at plain places and
-	/// four beneath a thread-safe builder. The eight types are bound once for the module, so each mock adds eight steps:
-	/// three bind its own type, and five put it in the order of the module’s types, one for it and two for each of its two
-	/// children. The other module’s own run binds its eight types too.
+	/// four beneath a thread-safe builder. The library binds its own trees in the steps it takes where no mock builds its
+	/// types. The eight types are bound once for the mocks' module, so each mock adds eight steps: three bind its own type,
+	/// and five put it in the order of the module's types, one for it and two for each of its two children.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_bindsSharedTypesOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
 		var bindings = [Int]()
-		for mockCount in [1, 10, 100] {
+		for mockCount in [0, 1, 10, 100] {
 			let workTotals = GenerationWorkTotals()
 			var filesMade = [URL]()
 			defer { filesToDelete += filesMade }
@@ -100,7 +100,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			bindings.append(workTotals.recorded.filter { $0.step == .bindingTypeBodies }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(bindings == [76, 148, 868])
+		#expect(bindings == [42, 76, 148, 868])
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same four library types of another module beneath a thread-safe
@@ -133,8 +133,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps[0] > 0)
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps == [118, 182, 310])
 	}
 
 	// MARK: Private
@@ -191,6 +190,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	/// Expects each doubling of the chain to add twice what the doubling before it added: exactly, for the functions, and
 	/// to a tenth, for the text, whose numbers get longer.
 	private func expectLinear(_ sizes: [Size], sourceLocation: SourceLocation = #_sourceLocation) {
+		#expect(sizes[0].functionCount < sizes[1].functionCount, "\(sizes)", sourceLocation: sourceLocation)
 		#expect(sizes[2].functionCount - sizes[1].functionCount == 2 * (sizes[1].functionCount - sizes[0].functionCount), "\(sizes)", sourceLocation: sourceLocation)
 		#expect(10 * (sizes[2].characterCount - sizes[1].characterCount) <= 22 * (sizes[1].characterCount - sizes[0].characterCount), "\(sizes)", sourceLocation: sourceLocation)
 	}

@@ -142,6 +142,9 @@ struct PublicMockCallReceiveRows: Sendable {
 	/// function: a mock binds no override of such a value, which the function could not capture
 	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
 	let passedInsideSendableFunctions: BitRows
+	/// What each node's subtree receives of what the functions of a loop hand on to such a call
+	/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops`), or `nil` where no loop does: a mock does bind an override of it.
+	let handedOnInLoops: BitRows?
 
 	/// What only the calls in the subtree of `node` receive, by the world's property ID.
 	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
@@ -160,11 +163,9 @@ struct PublicMockCallReceiveRows: Sendable {
 	}
 
 	/// Of what `isPassedByCall` says some call passes that a mock takes a value of, what a call in the subtree of `node`
-	/// built inside a `@Sendable` function passes, in a fill or not, by the world's property ID. A value that a loop's
-	/// functions hand on to the call is none of them, since no function captures it: it counts as received by others
-	/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`).
+	/// built inside a `@Sendable` function passes, in a fill or not, by the world's property ID.
 	func passedInsideSendableFunctions(inRow node: Int, where isPassedByCall: (Int32) -> Bool) -> [Int32] {
-		passedInsideSendableFunctions.columns(inRow: node).filter { !receivedOnlyIfAvailableByOthers.contains($0, inRow: node) && isPassedByCall($0) }
+		passedInsideSendableFunctions.columns(inRow: node).filter { isPassedByCall($0) && handedOnInLoops?.contains($0, inRow: node) != true }
 	}
 }
 
@@ -190,6 +191,9 @@ struct TypeFactsReceives: Sendable {
 	/// At a mock root's level, what the root receives only at places that a declaration of the label in another form or a
 	/// pin leaves `nil`, unwrapped, in increasing ID order: the mock offers it, as 2.4.6 does, and nothing reads it.
 	var offeredUnread = [Int32]()
+	/// Those of `offeredUnread` whose label's builder in the mock builds a type that two or more types beneath the mock hold
+	/// as a value.
+	var offeredUnreadOfTypeHeldTwice = [Int32]()
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without

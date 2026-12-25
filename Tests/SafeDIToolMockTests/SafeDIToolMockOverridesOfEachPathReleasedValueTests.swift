@@ -27,6 +27,7 @@ import Testing
 /// A type that a mock builds in more than one place takes the overrides passed for the place it stands in, also where one place
 /// is inside a `@Sendable` function. Every expected value is what published SafeDI 2.4.6 gives for the same fixture. `reversed`
 /// reverses the order of the fixture's files.
+@Suite(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 struct SafeDIToolMockOverridesOfEachPathReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -293,8 +294,6 @@ struct SafeDIToolMockOverridesOfEachPathReleasedValueTests: ~Copyable {
 		let modules = [ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: files.map { "import SafeDI\n\n" + $0 })]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(DifferentialValuePath(output: output, modules: modules), probes: [DifferentialValueProbe("probe()")], filesToDelete: &filesToDelete)
-		if compileVerificationIsEnabled {
-			#expect(description == "probe probe()\nString \"\(expected)\"\n", sourceLocation: sourceLocation)
-		}
+		#expect(description == "probe probe()\nString \"\(expected)\"\n", sourceLocation: sourceLocation)
 	}
 }

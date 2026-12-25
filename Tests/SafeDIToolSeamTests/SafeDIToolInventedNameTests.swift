@@ -60,7 +60,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	@Test(arguments: InventedLabel.ofParameters, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsLibrarysTypesTheValueItsInitializerTakes_whenParameterIsNamedLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
-		try await expectChecksHold(for: Self.appWhoseLibraryTakes(label.spelling, whereNamesAreOf: label.kind, reversed: reversed), named: label.testDescription)
+		try await expectChecksHold(for: Self.appWhoseLibraryTakes(label, reversed: reversed), named: label.testDescription)
 	}
 
 	@Test(arguments: [false, true])
@@ -113,7 +113,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			labelsNamesAreInventedFor(kind).flatMap { inventedFor in
 				let spellings = (0...1).map { InventedName(kind, of: inventedFor).spelling($0) }
 				let labels = switch kind {
-				case .function, .maker, .run:
+				case .function, .maker, .nearest, .run:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
 				case .fromAbove, .handed, .level:
@@ -121,17 +121,15 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				case .values:
 					spellings + spellings.flatMap { values in ["", "Instance", "1"].map { "\(values)\($0)_\(inventedFor)".spelledAsJoinedIdentifier } }
 				}
-				// A level is named for its own spelling, which no value of its app has beside `label`.
-				return labels.filter { $0 != inventedFor || kind == .level }.map { InventedLabel(kind: kind, inventedFor: inventedFor, spelling: $0) }
+				// The app of a level holds no value labeled `inventedFor`, which is a name the code invents itself.
+				return labels.filter { kind == .level || $0 != inventedFor }.map { InventedLabel(kind: kind, inventedFor: inventedFor, spelling: $0) }
 			}
 		}
 
 		/// The labels whose parameter of a library’s generated initializer, `__safeDI_` and the label, is spelled like a name
 		/// the code invents or the one it takes instead, and the label the name is invented for.
 		static let ofParameters = [InventedName.Kind.function, .maker, .run].flatMap { kind in
-			labelsNamesAreInventedFor(kind).prefix(1).flatMap { inventedFor in
-				all.filter { $0.kind == kind && $0.inventedFor == inventedFor } + (kind == .run ? [] : [InventedLabel(kind: kind, inventedFor: inventedFor, spelling: inventedFor)])
-			}
+			all.filter { $0.kind == kind } + (kind == .run ? [] : labelsNamesAreInventedFor(kind).map { InventedLabel(kind: kind, inventedFor: $0, spelling: $0) })
 		}
 	}
 
@@ -140,6 +138,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		switch kind {
 		case .function: ["leafBuilder", "`leaf builder`"]
 		case .maker: ["firstBuilder", "`first builder`"]
+		case .nearest: ["token", "`my token`", "`default`"]
 		case .fromAbove: ["theme", "`my theme`", "`default`"]
 		case .handed: ["session", "`my session`", "`default`"]
 		case .values: ["token", "`my token`", "`default`"]
@@ -270,10 +269,11 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		)
 	}
 
-	/// An app whose library types take a value labeled `label` for their `Reader`, beside types the code of their own trees
-	/// invents names of the kind `kind` for: `Shelf`, and for a function or a maker `Rack` too, which leaves a place open. The
+	/// An app whose library types take a value labeled `inventedLabel` for their `Reader`, beside types the code of their own trees
+	/// invents names of its kind for: `Shelf`, and for a function or a maker `Rack` too, which leaves a place open. The
 	/// app builds no value under the label the names are invented for, which the types beside `Reader` declare.
-	private static func appWhoseLibraryTakes(_ label: String, whereNamesAreOf kind: InventedName.Kind, reversed: Bool) -> App {
+	private static func appWhoseLibraryTakes(_ inventedLabel: InventedLabel, reversed: Bool) -> App {
+		let (kind, label, named) = (inventedLabel.kind, inventedLabel.spelling, inventedLabel.inventedFor)
 		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, isSendable: Bool = false, _ declarations: [String]) -> String {
 			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, isSendable: isSendable, declaring: declarations, reversed: reversed)
 		}
@@ -291,13 +291,13 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			libraries = [type("Shelf", isSeam: true, [reader, beside, cover]), type("Rack", isSeam: true, [reader, beside, cover, place])]
 			typesBeside = [
 				type("First", isSendable: true, kind == .function ? [] : ["@Received public let secondBuilder: Instantiator<Second>"]),
-				type("Second", isSendable: true, ["@Received public let firstBuilder: Instantiator<First>"]),
+				type("Second", isSendable: true, ["@Received public let \(named): Instantiator<First>"]),
 				type("Leaf", isSendable: true, []),
-				type("Holder", kind == .function ? ["@Instantiated public let leafBuilder: Instantiator<Leaf>"] : ["@Instantiated public let firstBuilder: Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>"]),
-				type("Cover", kind == .function ? ["@Instantiated public let leafBuilder: SendableInstantiator<Leaf>"] : ["@Instantiated public let firstBuilder: Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>"]),
+				type("Holder", kind == .function ? ["@Instantiated public let \(named): Instantiator<Leaf>"] : ["@Instantiated public let \(named): Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>"]),
+				type("Cover", kind == .function ? ["@Instantiated public let \(named): SendableInstantiator<Leaf>"] : ["@Instantiated public let \(named): Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>"]),
 			]
 		}
-		let givesValue = label != labelsNamesAreInventedFor(kind).first
+		let givesValue = label != named
 		let names = kind == .run ? ["shelf"] : ["shelf", "rack"]
 		return App(
 			modules: [
@@ -354,6 +354,23 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				])],
 				setUp: ["let root = Root()"],
 				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).\(label).instantiate().\(named).instantiate().secondBuilder.instantiate().user === \($0).user"] },
+			)
+		case .nearest:
+			// `Vault` declares `named` only if available, and the mock binds one for `Reader` beside `Alarm`'s, which is another
+			// type's. `label` is a builder of `Vault`'s, whose function would be named like what `Shelf` reads.
+			App(
+				modules: [("App", [
+					type("Token"),
+					type("Badge"),
+					type("Reader", "@Received(onlyIfAvailable: true) public let \(named): Token?"),
+					type("Alarm", "@Received(onlyIfAvailable: true) public let \(named): Badge?"),
+					type("Bud", "@Received(onlyIfAvailable: true) public let \(named): Token?"),
+					type("Shelf", "@Received(onlyIfAvailable: true) public let \(named): Token?"),
+					type("Vault", "@Instantiated(onlyIfAvailable: true) public let \(named): Token?", "@Instantiated public let \(label): Instantiator<Bud>", "@Instantiated public let shelf: Shelf"),
+					type("Root", isRoot: true, "@Instantiated public let reader: Reader", "@Instantiated public let alarm: Alarm", "@Instantiated public let vault: Vault"),
+				])],
+				setUp: ["let vault = Root().vault"],
+				checks: ["vault.\(named) != nil", "vault.shelf.\(named) === vault.\(named)", "vault.\(label).instantiate().\(named) === vault.\(named)"],
 			)
 		case .fromAbove:
 			// The function of `Leaf` takes `theme` as `Leaf` reads it and as `Sub` does, and `Leaf` declares `label` itself.

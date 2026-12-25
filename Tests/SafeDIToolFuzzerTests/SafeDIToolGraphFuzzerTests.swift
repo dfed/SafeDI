@@ -2130,7 +2130,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(runs(seamFile: "let first = S7_Reader(token: nil, mark: nil)").nilArgumentFailure?.details.prefix { $0 != "\n" } == "`S7_Reader(token:)` is passed `nil` 1 times with the seam and 0 without it.")
 	}
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func results_findsNilPassedInPlaceOfAValue_whenInlinePassesNilAtAnotherPlaceOfTheSameFunction() async throws {
 		// In seam corpus seed 330, `HoleRouteImpl` reads `holeRouteToken` at two places: beneath `HoleRouteDesk`, which
@@ -3442,25 +3442,53 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test(arguments: [UInt64(56), 88])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func toolRuns_rejectBothBuildsWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied(seed: UInt64) async throws {
+	func toolRuns_rejectRootsModulesFillWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied(seed: UInt64) async throws {
 		// `ReenteredGadgetImpl`, which fills a place `ReenteredHost` passes up, reads `reenteredMark` only if available, which
 		// `ReenteredFirstImpl` binds before its call that builds `ReenteredSubB` again, so only that route holds it; seed
 		// 88's `ReenteredHost` also binds the label above its call of `ReenteredTop`, which lifts nothing. The build
-		// that fills the place from the roots' module and the visible build, which fills it in the seam's module, both reject
-		// the read with `declarationBoundOnPathToReenteringCall`, naming the same reader and declaring type.
+		// that fills the place from the roots' module rejects the read with `declarationBoundOnPathToReenteringCall`, naming
+		// the reader and the declaring type.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		let drawFeatures = GraphFuzzerFeature.seamDrawFeatures(of: fixture)
 		#expect(drawFeatures.contains(.reenteredFillReadsValueOfOneRoute) || drawFeatures.contains(.reenteredFillReadsValueOfOneRouteBoundAboveCall))
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
 		let prefix = fixture.typeNamePrefix
 		let finding = "`\(prefix)ReenteredGadgetImpl` receives `reenteredMark: \(prefix)ReenteredMark?`, which `\(prefix)ReenteredFirstImpl` declares between the builder for"
-		for (build, outcome) in [("hole", Optional(runs.firstOutcome)), ("visible", runs.visibleOutcome)] {
-			guard case let .rejected(diagnostics)? = outcome else {
-				Issue.record("Seed \(seed)’s \(build) build is not rejected")
-				continue
-			}
-			#expect(diagnostics.contains(finding), "Seed \(seed)’s \(build) build:\n\(diagnostics)")
+		guard case let .rejected(diagnostics) = runs.firstOutcome else {
+			Issue.record("Seed \(seed)’s build is not rejected")
+			return
 		}
+		#expect(diagnostics.contains(finding), "Seed \(seed):\n\(diagnostics)")
+	}
+
+	@Test(arguments: [UInt64(56), 88, 279, 306])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func toolRuns_acceptVisibleBuild_whenSeamsModuleFillsPlaceWithReaderOfValueOnlyOneRouteHolds(seed: UInt64) async throws {
+		// The visible build fills the place in the seam's module, whose own code hands `ReenteredGadgetImpl` the value on the
+		// route that holds it and `nil` on the other: seeds 56 and 88 read what the route to the seam built again declares,
+		// seeds 279 and 306 what only the place whose fill builds the seam again carries.
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
+		let drawFeatures = GraphFuzzerFeature.seamDrawFeatures(of: fixture)
+		#expect(!drawFeatures.isDisjoint(with: [.reenteredFillReadsValueOfOneRoute, .reenteredFillReadsValueOfOneRouteBoundAboveCall, .reenteredFillReadsPlaceField, .reenteredFillReadsPlaceFieldBoundAboveCall]))
+		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture.withoutHoles, renamings: [])
+		if case let .rejected(diagnostics) = runs.firstOutcome {
+			Issue.record("Seed \(seed)’s visible build is rejected:\n\(diagnostics)")
+		}
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value comparator compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueFailures_reportsNothing_whenVisibleBuildFillsPlaceWithReaderOfPlaceField() async throws {
+		// Seed 279 alone: the inline build of the other three seeds is rejected for an access another draw narrows, so
+		// nothing says what their values are. `value-of-one-route-read-only-if-available` in
+		// `SafeDIToolLibraryOwnTreeAgainstOneModuleTests` compares the values of the shape of seeds 56 and 88.
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 279, features: [.generateDependencyTree])
+		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(.reenteredFillReadsPlaceField))
+		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture.withoutHoles, renamings: [])
+		if case let .rejected(diagnostics)? = runs.inlineOutcome {
+			Issue.record("The inline build is rejected:\n\(diagnostics)")
+		}
+		#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]) == [:])
 	}
 
 	@Test(arguments: [
@@ -3578,17 +3606,16 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test(arguments: [UInt64(80), 279, 306])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func toolRuns_rejectBothBuildsWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied(seed: UInt64) async throws {
+	func toolRuns_rejectRootsModulesFillWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied(seed: UInt64) async throws {
 		// `ReenteredSubA` binds `reenteredTag` before `reenteredFirst`, whose fill `ReenteredFirstImpl` builds `ReenteredSubB`
 		// again – in seed 279 through `ReenteredRelay`, a seam that builds `ReenteredSubB` and passes its place up – and
 		// `ReenteredGadgetImpl`, which fills from the roots' module a place inside the fill of `reenteredSecond` that
 		// `ReenteredHost` passes up, reads it, so only the place whose fill builds the seam again carries it: only if available
 		// in seed 279, also beside `ReenteredHost`'s binding of the label above its call of `ReenteredTop` in seed 306, and
 		// required in seed 80. None declares `HoleSeam`, whose graphs draw the remedy in place of these reads. The build that
-		// fills the place from the roots' module, which reads what `ReenteredHost`'s module records on the place, and the
-		// visible build, which fills it in the seam's module, both reject the read with `fieldOfReenteringPlace`, in the same
-		// words, naming the call as written and offering the receive on `ReenteredSubB`, the seam built again: a receive on
-		// `ReenteredRelay` would not reach the place it passes up.
+		// fills the place from the roots' module, which reads what `ReenteredHost`'s module records on the place, rejects the
+		// read with `fieldOfReenteringPlace`, naming the call as written and offering the receive on `ReenteredSubB`, the seam
+		// built again: a receive on `ReenteredRelay` would not reach the place it passes up.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		let drawFeatures = GraphFuzzerFeature.seamDrawFeatures(of: fixture)
 		#expect(!drawFeatures.isDisjoint(with: [.reenteredFillReadsPlaceField, .reenteredFillReadsPlaceFieldBoundAboveCall, .reenteredFillRequiresPlaceField]))
@@ -3597,8 +3624,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(callsThroughRelay == (seed == 279))
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
 		let prefix = fixture.typeNamePrefix
-		// Each error about the reader's receive of `reenteredTag`, without its location: the reader's file is in another
-		// module in each build.
+		// Each error about the reader's receive of `reenteredTag`, without its location.
 		func findings(in diagnostics: String) -> [String] {
 			diagnostics.split(separator: "\n").compactMap { line in
 				guard line.contains("`\(prefix)ReenteredGadgetImpl` receives `reenteredTag: "), let range = line.range(of: ": error: ") else { return nil }
@@ -3608,19 +3634,14 @@ struct SafeDIToolGraphFuzzerTests {
 		let call = callsThroughRelay
 			? "that builder’s fill instantiates `\(prefix)ReenteredRelay` (`"
 			: "that builder’s fill instantiates `\(prefix)ReenteredSubB` again (`"
-		var findingsByBuild = [String: [String]]()
-		for (build, outcome) in [("hole", Optional(runs.firstOutcome)), ("visible", runs.visibleOutcome)] {
-			guard case let .rejected(diagnostics)? = outcome else {
-				Issue.record("Seed \(seed)’s \(build) build is not rejected")
-				continue
-			}
-			let buildFindings = findings(in: diagnostics)
-			findingsByBuild[build] = buildFindings
-			#expect(buildFindings.contains { $0.contains("carries from `\(prefix)ReenteredSubA`, and \(call)") }, "Seed \(seed)’s \(build) build:\n\(diagnostics)")
-			#expect(buildFindings.contains { $0.contains("inside that `\(prefix)ReenteredSubB`, but") && $0.contains("` on `\(prefix)ReenteredSubB`, so SafeDI hands it to the builder") }, "Seed \(seed)’s \(build) build:\n\(diagnostics)")
-			#expect(!buildFindings.contains { $0.contains("` on `\(prefix)ReenteredRelay`") }, "Seed \(seed)’s \(build) build:\n\(diagnostics)")
+		guard case let .rejected(diagnostics) = runs.firstOutcome else {
+			Issue.record("Seed \(seed) is not rejected")
+			return
 		}
-		#expect(findingsByBuild["hole"] == findingsByBuild["visible"])
+		let rootsModulesFindings = findings(in: diagnostics)
+		#expect(rootsModulesFindings.contains { $0.contains("carries from `\(prefix)ReenteredSubA`, and \(call)") }, "Seed \(seed):\n\(diagnostics)")
+		#expect(rootsModulesFindings.contains { $0.contains("inside that `\(prefix)ReenteredSubB`, but") && $0.contains("` on `\(prefix)ReenteredSubB`, so SafeDI hands it to the builder") }, "Seed \(seed):\n\(diagnostics)")
+		#expect(!rootsModulesFindings.contains { $0.contains("` on `\(prefix)ReenteredRelay`") }, "Seed \(seed):\n\(diagnostics)")
 	}
 
 	@Test(arguments: [UInt64(59)])
@@ -4785,7 +4806,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// `lazyCycleEnteredFieldFirstFixture` with `T4` building `T2` under a `Sendable` builder: the two builders of `T2`
 	/// are two cycles of one walk key, so each call that enters either hands the other's slot
-	/// (`sharingWalkKeyWith: <slot>`), also where the configurations drop its field (base corpus seed 3196's shape).
+	/// (`sharedWalkKey: <number>`), also where the configurations drop its field (base corpus seed 3196's shape).
 	private static var lazyCycleSharingWalkKeyFixture: GraphFuzzerFixture {
 		let prefix = mockDifferencePrefix
 		return GraphFuzzerFixture(seed: 1_000_000_011, swiftFileContent: [
@@ -5123,12 +5144,13 @@ struct SafeDIToolGraphFuzzerTests {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
 		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
 		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
-		let construction = "S190_RingCache.__safeDI_mock(ringSession: ringSession)"
-		let override = "let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { safeDIBuilder(ringSession) } else { \(construction) }\n            let ringNext1Builder = "
+		let binding = "let ringCache: S190_RingCache = __safeDI_ringCache(safeDIBuilder: "
+		let next = ")\n            let ringNext1Builder = "
+		let override = "\(binding)__safeDI_entered.configuration.ringCache\(next)"
 
 		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
 			#expect(code.contains(override))
-			return code.replacingOccurrences(of: override, with: "let ringCache = \(construction)\n            let ringNext1Builder = ")
+			return code.replacingOccurrences(of: override, with: "\(binding)nil\(next)")
 		}
 
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
@@ -5964,7 +5986,7 @@ struct SafeDIToolGraphFuzzerTests {
 	func differences_nameNeitherReason_whenTheLocalASendableClosureUsesReadsAnotherFieldThanTheDroppedOne() async throws {
 		let fileName = Self.mockFileName(of: "T7")
 		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames, editingRenamedOutcome: { files in
-			files[fileName] = Self.replacing("let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.t7Builder", with: "let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.count", in: files[fileName])
+			files[fileName] = Self.replacing("\(Self.mockDifferencePrefix)T7.SafeDIMockConfiguration() : __safeDI_entered.configuration.t7Builder", with: "\(Self.mockDifferencePrefix)T7.SafeDIMockConfiguration() : __safeDI_entered.configuration.count", in: files[fileName])
 		})
 
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
@@ -8423,7 +8445,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x435F7379543C0B50
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x0B4B3DFA330A9093
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -9670,7 +9692,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Seeds whose seam has two or more pass-throughs. They are sorted by label – kept by ruling: a parameter order
 	/// that follows label order is how mocks and initializers already work – so the oracle's label reversal
 	/// reorders them, which is expected, not a defect, as the mock's label-sorted parameters are in `knownIssues`.
-	private static let labelSortedPassThroughSeeds: [UInt64] = [604, 816, 928, 1_159]
+	private static let labelSortedPassThroughSeeds: [UInt64] = [113, 604, 816, 928, 1_159, 1_425, 1_839]
 
 	/// Seeds of the same shape whose generated mock also lists label-sorted parameters, so that it changes too.
 	private static let labelSortedPassThroughSeedsWhoseMockParametersAlsoChange: [UInt64] = [51, 371, 381, 1_742, 1_816]
@@ -10692,19 +10714,13 @@ struct SafeDIToolGraphFuzzerTests {
 		}
 		let seamFileName = try #require(files.keys.first { $0.hasSuffix("/S\(seed)_CycleSeam+SafeDI.swift") })
 		let seamFile = try #require(files[seamFileName])
-		// The type key declares `CycleB`'s function once at the seam's root, so the level above's `cycle6Tag`, which
-		// `CycleA`'s function binds and its reader holds, is not in scope at the site. The edit hands it in: the function
-		// takes it as one more parameter, `CycleA`'s function passes its own `cycle6Tag`, and the site, which calls its
-		// carrier's member with the level's values positionally, `cycle6Tag` first, reads it in place of `CycleB`'s.
+		// `CycleB`'s function stands at the seam's root, so the level above's `cycle6Tag`, which `CycleA`'s function binds
+		// and its reader holds, is not in scope at the site. The edit hands it in: the function takes it as one more
+		// parameter, `CycleA`'s function passes its own `cycle6Tag`, and the site, which calls its level's member with the
+		// level's values positionally, `cycle6Tag` first, reads it in place of `CycleB`'s.
 		let edits = [
-			(
-				"func __safeDI_cycle2BBuilder(__safeDI_s\(seed)_CycleServiceBuilder_cycle2BBuilder: __safeDI_S\(seed)_CycleServiceCarrier_S\(seed)_CycleB<any S\(seed)_CycleService>)",
-				"func __safeDI_cycle2BBuilder(__safeDI_s\(seed)_CycleServiceBuilder_cycle2BBuilder: __safeDI_S\(seed)_CycleServiceCarrier_S\(seed)_CycleB<any S\(seed)_CycleService>, levelAboveCycle6Tag: S\(seed)_CycleTag)",
-			),
-			(
-				"__safeDI_cycle2BBuilder(__safeDI_s\(seed)_CycleServiceBuilder_cycle2BBuilder: __safeDI_s\(seed)_CycleServiceBuilder_cycle2BBuilder)",
-				"__safeDI_cycle2BBuilder(__safeDI_s\(seed)_CycleServiceBuilder_cycle2BBuilder: __safeDI_s\(seed)_CycleServiceBuilder_cycle2BBuilder, levelAboveCycle6Tag: cycle6Tag)",
-			),
+			("func __safeDI_cycle2BBuilder(up: ", "func __safeDI_cycle2BBuilder(levelAboveCycle6Tag: S\(seed)_CycleTag, up: "),
+			("__safeDI_cycle2BBuilder(up: up_cycle2BBuilder, ", "__safeDI_cycle2BBuilder(levelAboveCycle6Tag: cycle6Tag, up: up_cycle2BBuilder, "),
 			(".cycle0Service(cycle6Tag, ", ".cycle0Service(levelAboveCycle6Tag, "),
 		]
 		var perturbedFile = seamFile

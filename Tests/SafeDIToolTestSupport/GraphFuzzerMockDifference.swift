@@ -120,7 +120,8 @@ struct GraphFuzzerMockDifference: Sendable {
 			rendering.readsOverridesOfPlacesLeftOut = readingOverridesOfPlacesLeftOut
 			let entered = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
 			rendering.functionsEnteredOnlyWithNewConfigurations = entered.reached.union(entered.candidates.intersection(reachedInOtherOutcome))
-			rendering.functionsHandedOnlyDroppedFields = rendering.functionsHandedOnlyDroppedFields(in: file)
+			rendering.functionsTakingOverridesInOtherFile = Rendering.functionsTakingOverrides(in: otherFile)
+			rendering.functionsHandedOnlyDroppedFields = rendering.functionsHandedOnlyDroppedFields(in: file).subtracting(rendering.functionsTakingOverridesInOtherFile)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
 		let sortsParametersAndFields = renaming.map { $0.reversesLabels || $0.changesOrderOfTypeNames } ?? false
@@ -164,8 +165,9 @@ struct GraphFuzzerMockDifference: Sendable {
 
 	/// `code` with each field of its handed configuration that a function reads into a local first
 	/// (`let __safeDI_t8Builder__overrides = __safeDI_entered.configuration.t8Builder`) read where the function uses the
-	/// local. A mock written from its types' bodies reads so what a `@Sendable` closure uses, and the outcome that lacks the
-	/// field has nothing to read.
+	/// local. A function that may be left out reads the field only where it isn’t
+	/// (`__safeDI_entered.isLeftOut ? C() : __safeDI_entered.configuration.t8Builder`). A mock written from its types' bodies
+	/// reads so what a `@Sendable` closure uses, and the outcome that lacks the field has nothing to read.
 	static func readingHandedFieldsInPlace(_ code: String) -> String {
 		var output = [String]()
 		// What the function being read has bound, by the local's name, and the line that ends the function.
@@ -179,8 +181,9 @@ struct GraphFuzzerMockDifference: Sendable {
 				readsByLocal = []
 			}
 			let words = line.trimmingCharacters(in: .whitespaces).components(separatedBy: " ")
-			if words.count == 4, words[0] == "let", words[1].hasPrefix("__safeDI_"), words[2] == "=", words[3].hasPrefix("__safeDI_entered.configuration.") {
-				readsByLocal.append((words[1], words[3]))
+			let isReadWhereNotLeftOut = words.dropFirst(3).starts(with: ["__safeDI_entered.isLeftOut", "?"]) && words.dropLast().last == ":"
+			if words.count == 4 || isReadWhereNotLeftOut, words[0] == "let", words[1].hasPrefix("__safeDI_"), words[2] == "=", words[words.count - 1].hasPrefix("__safeDI_entered.configuration.") {
+				readsByLocal.append((words[1], words[3...].joined(separator: " ")))
 			} else {
 				output.append(readsByLocal.reduce(line) { line, bound in
 					line.replacingOccurrences(of: #"\b\#(bound.local)\b"#, with: bound.read, options: .regularExpression)
@@ -318,6 +321,18 @@ struct GraphFuzzerMockDifference: Sendable {
 			fields.merge(collector.fields) { first, second in first.merging(second) { field, _ in field } }
 		}
 		return fields
+	}
+}
+
+/// The names of the functions of a file that take overrides, as `safeDIOverrides`.
+private final class FunctionsTakingOverridesCollector: SyntaxVisitor {
+	private(set) var names = Set<String>()
+
+	override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+		if node.signature.parameterClause.parameters.contains(where: { ($0.secondName ?? $0.firstName).text == mockOverridesParameterName }) {
+			names.insert(node.name.text)
+		}
+		return .visitChildren
 	}
 }
 
@@ -546,6 +561,9 @@ private struct Rendering {
 	/// `safeDIOverrides`, that every call hands a dropped field (`functionsHandedOnlyDroppedFields(in:)`): the other outcome,
 	/// with no such field, declares the function without the parameter and builds the node with no override.
 	var functionsHandedOnlyDroppedFields = Set<String>()
+	/// The functions of the other outcome's file that take a configuration as their overrides. A mock written from its
+	/// types' bodies hands such a function a new configuration where the calling type's configuration has no field for it.
+	var functionsTakingOverridesInOtherFile = Set<String>()
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
@@ -568,7 +586,7 @@ private struct Rendering {
 			// field's type.
 			let enteredPlaces = otherFileLeavesPlacesOut ? "\(entry.places).\(Self.leavingOutMemberName)" : entry.places
 			let trailingArgument = entry.entersFieldFirst ? ", \(Self.ownFieldLeftOutArgumentLabel): true" : entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""
-			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument)\(Self.slotsSharingWalkKeyText(of: call, handingFieldOf: entry.field.type)))\(call.trailingTrivia)"
+			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument)\(Self.sharedWalkKeyText(of: call, handingFieldOf: entry.field.type)))\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
 		} else if let expression = node.as(IfExprSyntax.self), !droppedFields.isEmpty, let rest = Self.restOfLeftOutAlternative(expression) {
@@ -745,6 +763,9 @@ private struct Rendering {
 			if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsHandedOnlyDroppedFields.contains(function), argument.label?.text == mockOverridesParameterName {
 				// The dropped field the function is handed, which the other outcome lacks.
 				nil
+			} else if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsTakingOverridesInOtherFile.contains(function), let label = argument.label?.text, label == mockOverridesParameterName, let field = droppedFieldOfOverrides(readBy: argument.expression) {
+				// The other outcome's configuration has no such field, so it hands the function a new configuration.
+				Place(text: "\(label): \(field.type)()", sortedAs: nil)
 			} else if let label = argument.label?.text, let read = argument.expression.as(MemberAccessExprSyntax.self), read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName, let function = Self.nameOfFunction(around: Syntax(list)), functionsHandedOnlyDroppedFields.contains(function) {
 				// A field of the dropped configuration the function is handed: the other outcome builds the node with no
 				// override, so its builder is `nil` and any other field's parameter keeps its default.
@@ -882,10 +903,10 @@ private struct Rendering {
 	/// edge is one the configurations leave out. A place entered by a function that reads its field first
 	/// (`__safeDI_entered.enteringFieldFirst(<slot>, <read>)`) is entered alike in the other outcome, which says its own
 	/// field is left out (`__safeDI_entered[.leavingOut].enteringFieldFirst(<slot>, C(), ownFieldLeftOut: true)`). Both
-	/// outcomes hand such a call the same slots sharing its walk key (`sharingWalkKeyWith: <slot>, …`), which the
-	/// configurations' fields do not decide, so they are read past and kept (`argumentsBeforeSlotsSharingWalkKey(of:)`).
+	/// outcomes hand such a call the same number of the walk key its slot shares (`sharedWalkKey: <number>`), which the
+	/// configurations' fields do not decide, so they are read past and kept (`argumentsBeforeSharedWalkKey(of:)`).
 	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (places: String, slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool, entersFieldFirst: Bool)? {
-		let arguments = Self.argumentsBeforeSlotsSharingWalkKey(of: call)
+		let arguments = Self.argumentsBeforeSharedWalkKey(of: call)
 		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self) else { return nil }
 		let entersFieldFirst = callee.declName.baseName.text == Self.enteringFieldFirstFunctionName
 		// A call may also enter the nearest place of its type, `nearestOfType: true`, which both outcomes pass.
@@ -964,16 +985,28 @@ private struct Rendering {
 		} else if let field = droppedFieldOfHandedConfiguration(readBy: expression) {
 			// Where the places entered are never left out, the field itself.
 			return field
-		} else if let read = expression.as(MemberAccessExprSyntax.self),
-		          read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName,
-		          let owner = overridesParameterType(ofFunctionAround: Syntax(expression)),
-		          let field = fields[owner]?[read.declName.baseName.text],
-		          droppedFields.contains(field)
-		{
-			return field
 		} else {
-			return nil
+			return droppedFieldOfOverrides(readBy: expression)
 		}
+	}
+
+	/// The dropped field `expression` reads, when it is `safeDIOverrides.<label>` in a function that takes the configuration
+	/// that holds the field as its overrides, and no places entered.
+	private func droppedFieldOfOverrides(readBy expression: ExprSyntax) -> GraphFuzzerMockDifference.ConfigurationField? {
+		guard let read = expression.as(MemberAccessExprSyntax.self),
+		      read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName,
+		      let owner = overridesParameterType(ofFunctionAround: Syntax(expression)),
+		      let field = fields[owner]?[read.declName.baseName.text],
+		      droppedFields.contains(field)
+		else { return nil }
+		return field
+	}
+
+	/// The names of the functions of `file` that take overrides (`safeDIOverrides`).
+	static func functionsTakingOverrides(in file: SourceFileSyntax) -> Set<String> {
+		let collector = FunctionsTakingOverridesCollector(viewMode: .sourceAccurate)
+		collector.walk(file)
+		return collector.names
 	}
 
 	/// The type of the overrides the nearest function around `position` takes, when it takes them as `safeDIOverrides`
@@ -1345,7 +1378,7 @@ private struct Rendering {
 			      Self.isEnteredPlaces(callee.base),
 			      Self.isEnteringFunctionName(callee.declName.baseName.text),
 			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil,
-			      Self.argumentsBeforeSlotsSharingWalkKey(of: handed).count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
+			      Self.argumentsBeforeSharedWalkKey(of: handed).count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
 			else {
 				candidates.remove(name)
 				continue
@@ -1411,7 +1444,7 @@ private struct Rendering {
 	/// Whether `entering` is `__safeDI_entered.enteringFieldFirst(slot, C(), ownFieldLeftOut: true)`, which enters a place
 	/// with a new configuration, as the other outcome hands where its configuration holds no field.
 	private static func entersWithOwnFieldLeftOut(_ entering: FunctionCallExprSyntax) -> Bool {
-		let arguments = argumentsBeforeSlotsSharingWalkKey(of: entering)
+		let arguments = argumentsBeforeSharedWalkKey(of: entering)
 		guard entering.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == enteringFieldFirstFunctionName,
 		      arguments.count == 3,
 		      let last = arguments.last
@@ -1419,18 +1452,18 @@ private struct Rendering {
 		return last.label?.text == ownFieldLeftOutArgumentLabel && last.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
 	}
 
-	/// The arguments of `call` before those that `enteringFieldFirst` takes last where they apply: the slots that share its
-	/// walk key (`sharingWalkKeyWith: <slot>, …`), a configuration without overrides (`withoutOverrides: C()`) and the slots
-	/// built alike (`builtAlikeIn: <slot>, …`).
-	private static func argumentsBeforeSlotsSharingWalkKey(of call: FunctionCallExprSyntax) -> [LabeledExprSyntax] {
-		Array(call.arguments.prefix { ![sharingWalkKeyArgumentLabel, withoutOverridesArgumentLabel, builtAlikeArgumentLabel].contains($0.label?.text) })
+	/// The arguments of `call` before those that `enteringFieldFirst` takes last where they apply: the number of the walk
+	/// key its slot shares (`sharedWalkKey: <number>`), a configuration without overrides (`withoutOverrides: C()`) and the
+	/// way it builds the type (`builtAlike: <number>`).
+	private static func argumentsBeforeSharedWalkKey(of call: FunctionCallExprSyntax) -> [LabeledExprSyntax] {
+		Array(call.arguments.prefix { ![sharedWalkKeyArgumentLabel, withoutOverridesArgumentLabel, builtAlikeArgumentLabel].contains($0.label?.text) })
 	}
 
-	/// The arguments of `call` after `argumentsBeforeSlotsSharingWalkKey(of:)`, spelled with their leading comma, without the
+	/// The arguments of `call` after `argumentsBeforeSharedWalkKey(of:)`, spelled with their leading comma, without the
 	/// new configuration of `type` it hands for a repeated place no override reaches: a call whose own field is left out
 	/// hands none.
-	private static func slotsSharingWalkKeyText(of call: FunctionCallExprSyntax, handingFieldOf type: String) -> String {
-		call.arguments.dropFirst(argumentsBeforeSlotsSharingWalkKey(of: call).count)
+	private static func sharedWalkKeyText(of call: FunctionCallExprSyntax, handingFieldOf type: String) -> String {
+		call.arguments.dropFirst(argumentsBeforeSharedWalkKey(of: call).count)
 			.filter { !($0.label?.text == withoutOverridesArgumentLabel && $0.expression.trimmedDescription == "\(type)()") }
 			.map { ", \($0.label.map { "\($0.text): " } ?? "")\($0.expression.trimmedDescription)" }
 			.joined()
@@ -1670,9 +1703,9 @@ private struct Rendering {
 	private static let enteringFunctionName = "entering"
 	private static let enteringFieldFirstFunctionName = "enteringFieldFirst"
 	private static let ownFieldLeftOutArgumentLabel = "ownFieldLeftOut"
-	private static let sharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
+	private static let sharedWalkKeyArgumentLabel = "sharedWalkKey"
 	private static let withoutOverridesArgumentLabel = "withoutOverrides"
-	private static let builtAlikeArgumentLabel = "builtAlikeIn"
+	private static let builtAlikeArgumentLabel = "builtAlike"
 	private static let leavingOutMemberName = "leavingOut"
 	private static let nearestOfTypeArgumentLabel = "nearestOfType"
 	private static let isLeftOutMemberName = "isLeftOut"

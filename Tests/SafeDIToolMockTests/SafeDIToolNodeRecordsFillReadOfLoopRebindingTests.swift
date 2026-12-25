@@ -104,31 +104,25 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            live: Live.SafeDIMockConfiguration = .init(),
-		            f: ((@escaping () -> any Api) -> F)? = nil
+		            live: Live.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                live: live,
-		                f: f
+		                live: live
 		            )
 		        }
 
 		        var live: Live.SafeDIMockConfiguration { __safeDI_storage.live }
-		        var f: ((@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
-		        private final class __safeDI_Storage {
+		        private final class __safeDI_Storage: Sendable {
 		            init(
-		                live: Live.SafeDIMockConfiguration,
-		                f: ((@escaping () -> any Api) -> F)?
+		                live: Live.SafeDIMockConfiguration
 		            ) {
 		                self.live = live
-		                self.f = f
 		            }
 
 		            let live: Live.SafeDIMockConfiguration
-		            let f: ((@escaping () -> any Api) -> F)?
 		        }
 		    }
 
@@ -138,12 +132,12 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        @Sendable nonisolated func __safeDI_helperBuilder(live: SendableInstantiator<Live>, safeDIOverrides: Helper.SafeDIMockConfiguration) -> Helper {
-		            let f: F = __safeDI_f(live: live, safeDIBuilder: safeDIOverrides.f)
+		            let f: F = __safeDI_f(live: live)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(f, live) } else { Helper(f: f, live: live) }
 		        }
-		        @Sendable nonisolated func __safeDI_f(live: SendableInstantiator<Live>, safeDIBuilder: ((@escaping () -> any Api) -> F)?) -> F {
+		        @Sendable nonisolated func __safeDI_f(live: SendableInstantiator<Live>) -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let apiSendableBuilder { apiSendableBuilder() } else { __safeDI_api(live: live) } }) } else { F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live)) }
+		            return F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live))
 		        }
 		        @Sendable nonisolated func __safeDI_apiBuilder(live: SendableInstantiator<Live>) -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 		            .init(api: { _ in __safeDI_api(live: live) })
@@ -188,13 +182,13 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        }
 		        func __safeDI_f_4() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
-		        func __safeDI_f_3(safeDIBuilder: ((@escaping () -> any Api) -> F)?) -> F {
+		        func __safeDI_f_3() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_api_() } }) } else { F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_()) }
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
-		        let f: F = __safeDI_f_3(safeDIBuilder: safeDIOverrides.f)
+		        let f: F = __safeDI_f_3()
 		        return Root(live: live, f: f)
 		    }
 		}
@@ -205,16 +199,13 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Configuration for how this type is constructed within a mock tree.
 		    nonisolated struct SafeDIMockConfiguration: Sendable {
 		        init(
-		            f: (@Sendable (@escaping () -> any Api) -> F)? = nil,
 		            _ safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                f: f,
 		                safeDIBuilder: safeDIBuilder
 		            )
 		        }
 
-		        var f: (@Sendable (@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
 		        var safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)? { __safeDI_storage.safeDIBuilder }
 
@@ -222,14 +213,11 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 
 		        private final class __safeDI_Storage: Sendable {
 		            init(
-		                f: (@Sendable (@escaping () -> any Api) -> F)?,
 		                safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)?
 		            ) {
-		                self.f = f
 		                self.safeDIBuilder = safeDIBuilder
 		            }
 
-		            let f: (@Sendable (@escaping () -> any Api) -> F)?
 		            let safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)?
 		        }
 		    }
@@ -348,31 +336,25 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            live: Live.SafeDIMockConfiguration = .init(),
-		            f: ((@escaping () -> any Api) -> F)? = nil
+		            live: Live.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                live: live,
-		                f: f
+		                live: live
 		            )
 		        }
 
 		        var live: Live.SafeDIMockConfiguration { __safeDI_storage.live }
-		        var f: ((@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
-		        private final class __safeDI_Storage {
+		        private final class __safeDI_Storage: Sendable {
 		            init(
-		                live: Live.SafeDIMockConfiguration,
-		                f: ((@escaping () -> any Api) -> F)?
+		                live: Live.SafeDIMockConfiguration
 		            ) {
 		                self.live = live
-		                self.f = f
 		            }
 
 		            let live: Live.SafeDIMockConfiguration
-		            let f: ((@escaping () -> any Api) -> F)?
 		        }
 		    }
 
@@ -386,12 +368,12 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(helper, live) } else { Middle(helper: helper, live: live) }
 		        }
 		        @Sendable nonisolated func __safeDI_helper(live: SendableInstantiator<Live>, safeDIOverrides: Helper.SafeDIMockConfiguration) -> Helper {
-		            let f: F = __safeDI_f(live: live, safeDIBuilder: safeDIOverrides.f)
+		            let f: F = __safeDI_f(live: live)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(f, live) } else { Helper(f: f, live: live) }
 		        }
-		        @Sendable nonisolated func __safeDI_f(live: SendableInstantiator<Live>, safeDIBuilder: ((@escaping () -> any Api) -> F)?) -> F {
+		        @Sendable nonisolated func __safeDI_f(live: SendableInstantiator<Live>) -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let apiSendableBuilder { apiSendableBuilder() } else { __safeDI_api(live: live) } }) } else { F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live)) }
+		            return F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live))
 		        }
 		        @Sendable nonisolated func __safeDI_apiBuilder(live: SendableInstantiator<Live>) -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 		            .init(api: { _ in __safeDI_api(live: live) })
@@ -444,13 +426,13 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        }
 		        func __safeDI_f_4() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
-		        func __safeDI_f_3(safeDIBuilder: ((@escaping () -> any Api) -> F)?) -> F {
+		        func __safeDI_f_3() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_api_() } }) } else { F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_()) }
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
-		        let f: F = __safeDI_f_3(safeDIBuilder: safeDIOverrides.f)
+		        let f: F = __safeDI_f_3()
 		        return Root(live: live, f: f)
 		    }
 		}
@@ -461,16 +443,13 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Configuration for how this type is constructed within a mock tree.
 		    nonisolated struct SafeDIMockConfiguration: Sendable {
 		        init(
-		            f: (@Sendable (@escaping () -> any Api) -> F)? = nil,
 		            _ safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                f: f,
 		                safeDIBuilder: safeDIBuilder
 		            )
 		        }
 
-		        var f: (@Sendable (@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
 		        var safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)? { __safeDI_storage.safeDIBuilder }
 
@@ -478,14 +457,11 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 
 		        private final class __safeDI_Storage: Sendable {
 		            init(
-		                f: (@Sendable (@escaping () -> any Api) -> F)?,
 		                safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)?
 		            ) {
-		                self.f = f
 		                self.safeDIBuilder = safeDIBuilder
 		            }
 
-		            let f: (@Sendable (@escaping () -> any Api) -> F)?
 		            let safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>) -> Helper)?
 		        }
 		    }
@@ -629,31 +605,25 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            live: Live.SafeDIMockConfiguration = .init(),
-		            f: ((@escaping () -> any Api) -> F)? = nil
+		            live: Live.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                live: live,
-		                f: f
+		                live: live
 		            )
 		        }
 
 		        var live: Live.SafeDIMockConfiguration { __safeDI_storage.live }
-		        var f: ((@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
-		        private final class __safeDI_Storage {
+		        private final class __safeDI_Storage: Sendable {
 		            init(
-		                live: Live.SafeDIMockConfiguration,
-		                f: ((@escaping () -> any Api) -> F)?
+		                live: Live.SafeDIMockConfiguration
 		            ) {
 		                self.live = live
-		                self.f = f
 		            }
 
 		            let live: Live.SafeDIMockConfiguration
-		            let f: ((@escaping () -> any Api) -> F)?
 		        }
 		    }
 
@@ -663,12 +633,12 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        @Sendable nonisolated func __safeDI_helperBuilder(live: SendableInstantiator<Live>?, safeDIOverrides: Helper.SafeDIMockConfiguration) -> Helper {
-		            let f: F = __safeDI_f(live: live, safeDIBuilder: safeDIOverrides.f)
+		            let f: F = __safeDI_f(live: live)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(f, live) } else { Helper(f: f, live: live) }
 		        }
-		        @Sendable nonisolated func __safeDI_f(live: SendableInstantiator<Live>?, safeDIBuilder: ((@escaping () -> any Api) -> F)?) -> F {
+		        @Sendable nonisolated func __safeDI_f(live: SendableInstantiator<Live>?) -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let apiSendableBuilder { apiSendableBuilder() } else { __safeDI_api(live: live) } }) } else { F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live)) }
+		            return F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live))
 		        }
 		        @Sendable nonisolated func __safeDI_apiBuilder(live: SendableInstantiator<Live>?) -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 		            .init(api: { _ in __safeDI_api(live: live) })
@@ -713,13 +683,13 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        }
 		        func __safeDI_f_4() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
-		        func __safeDI_f_3(safeDIBuilder: ((@escaping () -> any Api) -> F)?) -> F {
+		        func __safeDI_f_3() -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_api_() } }) } else { F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_()) }
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_())
 		        }
-		        let f: F = __safeDI_f_3(safeDIBuilder: safeDIOverrides.f)
+		        let f: F = __safeDI_f_3()
 		        return Root(live: live, f: f)
 		    }
 		}
@@ -730,16 +700,13 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Configuration for how this type is constructed within a mock tree.
 		    nonisolated struct SafeDIMockConfiguration: Sendable {
 		        init(
-		            f: (@Sendable (@escaping () -> any Api) -> F)? = nil,
 		            _ safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>?) -> Helper)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                f: f,
 		                safeDIBuilder: safeDIBuilder
 		            )
 		        }
 
-		        var f: (@Sendable (@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
 		        var safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>?) -> Helper)? { __safeDI_storage.safeDIBuilder }
 
@@ -747,14 +714,11 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 
 		        private final class __safeDI_Storage: Sendable {
 		            init(
-		                f: (@Sendable (@escaping () -> any Api) -> F)?,
 		                safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>?) -> Helper)?
 		            ) {
-		                self.f = f
 		                self.safeDIBuilder = safeDIBuilder
 		            }
 
-		            let f: (@Sendable (@escaping () -> any Api) -> F)?
 		            let safeDIBuilder: (@Sendable (F, SendableInstantiator<Live>?) -> Helper)?
 		        }
 		    }
@@ -869,31 +833,25 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            live: Live.SafeDIMockConfiguration = .init(),
-		            f: ((@escaping () -> any Api) -> F)? = nil
+		            live: Live.SafeDIMockConfiguration = .init()
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                live: live,
-		                f: f
+		                live: live
 		            )
 		        }
 
 		        var live: Live.SafeDIMockConfiguration { __safeDI_storage.live }
-		        var f: ((@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                live: Live.SafeDIMockConfiguration,
-		                f: ((@escaping () -> any Api) -> F)?
+		                live: Live.SafeDIMockConfiguration
 		            ) {
 		                self.live = live
-		                self.f = f
 		            }
 
 		            let live: Live.SafeDIMockConfiguration
-		            let f: ((@escaping () -> any Api) -> F)?
 		        }
 		    }
 
@@ -902,12 +860,12 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_helperBuilder(live: Instantiator<Live>, safeDIOverrides: Helper.SafeDIMockConfiguration) -> Helper {
-		            let f: F = __safeDI_f(live: live, safeDIBuilder: safeDIOverrides.f)
+		            let f: F = __safeDI_f(live: live)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(f, live) } else { Helper(f: f, live: live) }
 		        }
-		        func __safeDI_f(live: Instantiator<Live>, safeDIBuilder: ((@escaping () -> any Api) -> F)?) -> F {
+		        func __safeDI_f(live: Instantiator<Live>) -> F {
 		            _ = F.__safeDI_F_mock_F36D0F7C91F31D49.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_api(live: live) } }) } else { F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live)) }
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(live: live))
 		        }
 		        func __safeDI_apiBuilder(live: Instantiator<Live>) -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 		            .init(api: { _ in __safeDI_api(live: live) })
@@ -938,7 +896,7 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		            }
 		        }
 		        let live = __safeDI_make_live()
-		        let f: F = __safeDI_f(live: live, safeDIBuilder: safeDIOverrides.f)
+		        let f: F = __safeDI_f(live: live)
 		        return Root(live: live, f: f)
 		    }
 		}
@@ -949,16 +907,13 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 		    /// Configuration for how this type is constructed within a mock tree.
 		    struct SafeDIMockConfiguration {
 		        init(
-		            f: ((@escaping () -> any Api) -> F)? = nil,
 		            _ safeDIBuilder: ((F, Instantiator<Live>) -> Helper)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                f: f,
 		                safeDIBuilder: safeDIBuilder
 		            )
 		        }
 
-		        var f: ((@escaping () -> any Api) -> F)? { __safeDI_storage.f }
 		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
 		        var safeDIBuilder: ((F, Instantiator<Live>) -> Helper)? { __safeDI_storage.safeDIBuilder }
 
@@ -966,14 +921,11 @@ struct SafeDIToolNodeRecordsFillReadOfLoopRebindingTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                f: ((@escaping () -> any Api) -> F)?,
 		                safeDIBuilder: ((F, Instantiator<Live>) -> Helper)?
 		            ) {
-		                self.f = f
 		                self.safeDIBuilder = safeDIBuilder
 		            }
 
-		            let f: ((@escaping () -> any Api) -> F)?
 		            let safeDIBuilder: ((F, Instantiator<Live>) -> Helper)?
 		        }
 		    }

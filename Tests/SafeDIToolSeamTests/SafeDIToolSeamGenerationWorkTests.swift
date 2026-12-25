@@ -180,6 +180,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		// Numbering, listing and sharing what public mocks build runs only in a module with a public mock that holds a place of
 		// its own, which no seam shape here has: `SafeDIToolPublicMockSharedWorldTests` counts it.
+		// Finding the ways to levels runs only where a type closes a loop at a level that no member of its own returns, which no
+		// seam shape here draws: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -254,6 +256,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCaptures,
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
+			.findingWaysToLevels,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
 			.foldingLoopReentries,
@@ -332,6 +335,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingLabelsOfBodiesWrappingMates,
 			.readingLoopReentries,
 			.readingParametersOfMatesTriedFirst,
+			.passingOptionalReads,
 			.readingParametersReceivedOnlyIfAvailable,
 			.readingMockRootBuiltNodes,
 			.readingForwardedValuesOfOverrides,
@@ -352,6 +356,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.scanningMockWorldForErased,
 			.searchingMockTreeNamesHiddenOnCycle,
 			.seedingRootReadArrivals,
+			.settlingReadsOfMock,
 			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,
@@ -596,7 +601,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Two, four and then eight copies in one module of a seam whose hole's fill reads a lazy cycle's label
 		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own mock is written from the bodies of its types, which
 		// finds where each type is built and what fills each place once per seam. The mock of a seam alone in its
-		// module has no function another mock could share, so no home is looked for there.
+		// module has no function another mock could share, so no home is looked for there. Its calls are looked at twice: once for
+		// the places and once for what the module’s shared functions are asked.
 		var countsBySeams = [[Int]]()
 		for seamCount in [2, 4, 8] {
 			let workLog = GenerationWorkLog(of: [.findingHomesOfMockTypes, .findingPlacesOfMockTypes])
@@ -613,7 +619,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				workLog.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 			})
 		}
-		#expect(countsBySeams == [[12, 28], [24, 56], [48, 112]])
+		#expect(countsBySeams == [[12, 44], [24, 88], [48, 176]])
 	}
 
 	// MARK: Private

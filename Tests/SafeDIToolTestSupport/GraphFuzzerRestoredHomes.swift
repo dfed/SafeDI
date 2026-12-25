@@ -639,27 +639,26 @@ enum GraphFuzzerRestoredHomes {
 	/// `text` with the places each `mock()` enters by number numbered in the order the `mock()` names them. A module numbers
 	/// the places of its mocks' loops once, for all of its mocks in the order of their names, so a renaming of types gives a
 	/// place another number, and only which calls name the same place says what a mock builds. A call names the place it
-	/// enters first and those that share something with it after, in the order of their numbers, so each such list is
-	/// sorted again.
+	/// enters first, and after it by a number each what the place has in common with others: a walk key and the way its type
+	/// is built. These are numbered in the order the `mock()` names them too, each kind for itself.
 	static func numberingPlacesAsFirstEntered(_ text: String) -> String {
 		transformingMockBodies(of: text) { body in
 			let code = body.joined(separator: "\n")
-			var numbers = [String: Int]()
-			for match in placeEntered.matches(in: code, range: NSRange(location: 0, length: (code as NSString).length)) {
-				let place = (code as NSString).substring(with: match.range(at: 2))
-				numbers[place] = numbers[place] ?? numbers.count
-			}
 			func numbered(_ pattern: NSRegularExpression, in text: String) -> String {
+				let named = pattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map { match in
+					(range: match.range(at: 2), number: (text as NSString).substring(with: match.range(at: 2)))
+				}
+				var numbers = [String: Int]()
+				for name in named {
+					numbers[name.number] = numbers[name.number] ?? numbers.count
+				}
 				var output = text
-				for match in pattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).reversed() {
-					let places = (text as NSString).substring(with: match.range(at: 2)).components(separatedBy: ", ")
-					let known = places.compactMap { numbers[$0] }.sorted().map(String.init)
-					let list = (known + places.filter { numbers[$0] == nil }.map { "unentered \($0)" }).joined(separator: ", ")
-					output = (output as NSString).replacingCharacters(in: match.range(at: 2), with: list)
+				for name in named.reversed() {
+					output = (output as NSString).replacingCharacters(in: name.range, with: "\(numbers[name.number] ?? 0)")
 				}
 				return output
 			}
-			return numbered(placesNamedBesideEntered, in: numbered(placeEntered, in: code)).components(separatedBy: "\n")
+			return [placeEntered, sharedWalkKeyNamed, constructionNamed].reduce(code) { numbered($1, in: $0) }.components(separatedBy: "\n")
 		}
 	}
 
@@ -898,8 +897,10 @@ enum GraphFuzzerRestoredHomes {
 
 	/// The place a call enters by its number, `.entering(3, …`.
 	private static let placeEntered = expression("(\\.entering(?:FieldFirst)?\\()([0-9]+)(?=[,)])")
-	/// The places a call names beside the one it enters, `sharingWalkKeyWith: 2, 5`.
-	private static let placesNamedBesideEntered = expression("((?:sharingWalkKeyWith|builtAlikeIn): )([0-9]+(?:, [0-9]+)*)")
+	/// The walk key that the place a call enters shares with others, `sharedWalkKey: 5`.
+	private static let sharedWalkKeyNamed = expression("(, sharedWalkKey: )([0-9]+)(?=[,)])")
+	/// The way the place's type is built, `builtAlike: 2`.
+	private static let constructionNamed = expression("(, builtAlike: )([0-9]+)(?=[,)])")
 	private static let homeHeader = expression(#"^    (?:\S+ )*static func (__safeDI_mockBuilder\w*)\((.*)\) -> \S+ \{$"#)
 	private static let extensionHeader = expression(#"^(?:\S+ )*extension (\S+) \{$"#)
 	private static let homeCall = expression(#"(?<![\w.])([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\("#)

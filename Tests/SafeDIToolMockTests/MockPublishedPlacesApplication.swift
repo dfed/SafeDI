@@ -597,6 +597,162 @@ extension MockLibraryTypesApplication {
 		print("preview:", names(studio.previewBuilder.instantiate().loader))
 		"""# },
 	)
+
+	/// As `publishedPlaceInPlainLoopBesideThreadSafeBuilder`, with a type between the mocked type and the loop, so that what
+	/// the place of the loop's type is handed beneath that type is a value of the type's own.
+	static let publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Studio: Instantiable {
+			    public init(desk: Desk) { self.desk = desk }
+			    @Instantiated public let desk: Desk
+			}
+
+			@Instantiable
+			public final class Desk: Instantiable {
+			    public init(previewBuilder: SendableInstantiator<Page>, loader: Loader) {
+			        self.previewBuilder = previewBuilder
+			        self.loader = loader
+			    }
+			    @Instantiated public let previewBuilder: SendableInstantiator<Page>
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(loader: Loader) { self.loader = loader }
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Loader: Instantiable {
+			    public init(nextBuilder: Instantiator<Page>, badge: Badge?) {
+			        self.nextBuilder = nextBuilder
+			        self.badge = badge
+			    }
+			    @Instantiated public let nextBuilder: Instantiator<Page>
+			    @Instantiated(onlyIfAvailable: true) public let badge: Badge?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ loader: Loader) -> String {
+		    var names = [String]()
+		    var loader = loader
+		    for _ in 0..<4 {
+		        names.append(loader.badge?.name ?? "nil")
+		        loader = loader.nextBuilder.instantiate().loader
+		    }
+		    return names.joined(separator: " ")
+		}
+		func show(_ title: String, _ studio: Studio) {
+		    print("\(title), loader:", names(studio.desk.loader))
+		    print("\(title), preview:", names(studio.desk.previewBuilder.instantiate().loader))
+		}
+		show("plain", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }))
+		show("thread-safe", Studio.mock(badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		show("both", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }, badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		"""# },
+	)
+
+	/// Two public mocks of another module fill each other's places in a loop, and one of the fills reads a value only if
+	/// available. The mocked type holds a type that calls one of them beside a value of its own, and calls the other itself.
+	/// - Parameter mockedTypeBuildsValue: Whether the mocked type builds the value the fill reads.
+	static func publicMocksFillingEachOtherAroundRead(mockedTypeBuildsValue: Bool) -> Self {
+		Self(
+			modules: [
+				Module(name: "Kit", dependencies: [], types: #"""
+				public protocol Glass {}
+				public protocol Handle {}
+
+				@Instantiable(generateMock: .public)
+				public final class Window: Instantiable {
+				    init(glass: any Glass) { self.glass = glass }
+				    @Instantiated public let glass: any Glass
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Door: Instantiable {
+				    init(handle: any Handle) { self.handle = handle }
+				    @Instantiated public let handle: any Handle
+				}
+				"""#),
+				Module(name: "Feature", dependencies: ["Kit"], types: """
+				import Kit
+
+				@Instantiable
+				public final class Key: Instantiable {
+				    public init(teeth: Int = 1) { self.teeth = teeth }
+				    public let teeth: Int
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class House: Instantiable {
+				    public init(room: Room, window: Window\(mockedTypeBuildsValue ? ", key: Key" : "")) {
+				        self.room = room
+				        self.window = window
+				        \(mockedTypeBuildsValue ? "self.key = key" : "")
+				    }
+				    @Instantiated public let room: Room
+				    @Instantiated public let window: Window
+				    \(mockedTypeBuildsValue ? "@Instantiated public let key: Key" : "")
+				}
+
+				@Instantiable
+				public final class Room: Instantiable {
+				    public init(key: Key, door: Door) {
+				        self.key = key
+				        self.door = door
+				    }
+				    @Instantiated public let key: Key
+				    @Instantiated public let door: Door
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Glass.self])
+				public final class Pane: Instantiable, Glass {
+				    public init(sideDoor: Door) { self.sideDoor = sideDoor }
+				    @Instantiated public let sideDoor: Door
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Handle.self])
+				public final class Lock: Instantiable, Handle {
+				    public init(key: Key?, peepholeBuilder: Instantiator<Window>) {
+				        self.key = key
+				        self.peepholeBuilder = peepholeBuilder
+				    }
+				    @Received(onlyIfAvailable: true) public let key: Key?
+				    @Instantiated public let peepholeBuilder: Instantiator<Window>
+				}
+				"""),
+			],
+			program: { _ in #"""
+			func teeth(_ door: Door) -> String {
+			    var teeth = [String]()
+			    var door = door
+			    for _ in 0..<3 {
+			        guard let lock = door.handle as? Lock else { break }
+			        teeth.append(lock.key.map { "\($0.teeth)" } ?? "nil")
+			        guard let pane = lock.peepholeBuilder.instantiate().glass as? Pane else { break }
+			        door = pane.sideDoor
+			    }
+			    return teeth.joined(separator: " ")
+			}
+			func show(_ title: String, _ house: House) {
+			    print("\(title), room:", teeth(house.room.door))
+			    print("\(title), window:", (house.window.glass as? Pane).map { teeth($0.sideDoor) } ?? "none")
+			}
+			show("nothing set", House.mock())
+			show("set", \#(mockedTypeBuildsValue ? "House.mock(safeDIOverrides: .init(key: .init(teeth: 5)))" : "House.mock(key: Key(teeth: 5))"))
+			"""# },
+		)
+	}
+
 	/// Two public mocks of another module build a type with two places. The mocked type fills one place with a type that calls
 	/// the second mock again, and publishes the other place.
 	/// - Parameter hasTwoPlacesPerCall: Whether each call has the filled place twice, in a loop of the type that holds it, and

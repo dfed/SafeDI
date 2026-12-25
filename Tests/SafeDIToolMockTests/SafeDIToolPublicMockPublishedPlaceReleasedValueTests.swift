@@ -731,6 +731,25 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A type between the mocked type and the loop changes nothing, though the place of the loop’s type is handed a value of
+	/// that type where it declares its thread-safe builder first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsBuilderHandedInAloneInEveryRound_whenTypeBeneathMockedTypeHoldsLoopBesideThreadSafeBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder,
+			order: order,
+			printed: """
+			plain, loader: plain plain plain plain
+			plain, preview: nil nil nil nil
+			thread-safe, loader: nil nil nil nil
+			thread-safe, preview: thread-safe thread-safe thread-safe thread-safe
+			both, loader: plain plain plain plain
+			both, preview: thread-safe thread-safe thread-safe thread-safe
+			""",
+		)
+	}
+
 	/// What stands beneath the loop’s thread-safe builder reads the thread-safe builder of the place, whichever property the
 	/// mocked type declares first.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
@@ -742,6 +761,39 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			printed: """
 			cover: plain thread-safe thread-safe thread-safe
 			loader: thread-safe thread-safe thread-safe thread-safe
+			""",
+		)
+	}
+
+	/// The mocked type calls one of two public mocks that fill each other’s places itself. What the fills read there is what
+	/// the mocked type builds, whichever call the module meets first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFillItsOwnValue_whenPublicMocksFillEachOthersPlaces(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publicMocksFillingEachOtherAroundRead(mockedTypeBuildsValue: true),
+			order: order,
+			printed: """
+			nothing set, room: 1 1 1
+			nothing set, window: 1 1 1
+			set, room: 1 1 1
+			set, window: 5 5 5
+			""",
+		)
+	}
+
+	/// Where the mocked type builds no such value, `mock()` takes it as a parameter.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesValueThatFillReads_whenPublicMocksFillEachOthersPlaces(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publicMocksFillingEachOtherAroundRead(mockedTypeBuildsValue: false),
+			order: order,
+			printed: """
+			nothing set, room: 1 1 1
+			nothing set, window: nil nil nil
+			set, room: 1 1 1
+			set, window: 5 5 5
 			""",
 		)
 	}

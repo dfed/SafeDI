@@ -2458,29 +2458,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -2511,11 +2494,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -2526,29 +2509,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -2579,11 +2545,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root1(screen: screen)
 		    }
 		}
@@ -4322,31 +4288,25 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            tag: (() -> Tag)? = nil,
-		            screen: ((@escaping () -> Service) -> Screen)? = nil
+		            tag: (() -> Tag)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                tag: tag,
-		                screen: screen
+		                tag: tag
 		            )
 		        }
 
 		        var tag: (() -> Tag)? { __safeDI_storage.tag }
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                tag: (() -> Tag)?,
-		                screen: ((@escaping () -> Service) -> Screen)?
+		                tag: (() -> Tag)?
 		            ) {
 		                self.tag = tag
-		                self.screen = screen
 		            }
 
 		            let tag: (() -> Tag)?
-		            let screen: ((@escaping () -> Service) -> Screen)?
 		        }
 		    }
 
@@ -4379,11 +4339,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(tag: tag, screen: screen)
 		    }
 		}
@@ -4500,31 +4460,25 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            tag: (() -> Tag)? = nil,
-		            screen: ((@escaping () -> Service) -> Screen)? = nil
+		            tag: (() -> Tag)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                tag: tag,
-		                screen: screen
+		                tag: tag
 		            )
 		        }
 
 		        var tag: (() -> Tag)? { __safeDI_storage.tag }
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                tag: (() -> Tag)?,
-		                screen: ((@escaping () -> Service) -> Screen)?
+		                tag: (() -> Tag)?
 		            ) {
 		                self.tag = tag
-		                self.screen = screen
 		            }
 
 		            let tag: (() -> Tag)?
-		            let screen: ((@escaping () -> Service) -> Screen)?
 		        }
 		    }
 
@@ -4563,11 +4517,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(tag: tag, screen: screen)
 		    }
 		}
@@ -4678,29 +4632,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -4738,11 +4675,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -4868,29 +4805,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -4929,11 +4849,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -5058,29 +4978,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -5119,11 +5022,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -5248,29 +5151,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -5309,11 +5195,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -5438,29 +5324,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -5499,11 +5368,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -5820,32 +5689,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            mark: Tag? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.mark = mark
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let mark: Tag?
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -5886,11 +5738,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag, mark: mark))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag, mark: mark) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag, mark: mark)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag, mark: mark))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -6113,29 +5965,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -6189,11 +6024,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
@@ -6204,29 +6039,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            screen: ((@escaping () -> Service) -> Screen)? = nil,
 		            tag: Tag? = nil
 		        ) {
-		            __safeDI_storage = __safeDI_Storage(
-		                screen: screen
-		            )
 		            self.tag = tag
 		        }
 
-		        var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
 		        let tag: Tag?
-
-		        private let __safeDI_storage: __safeDI_Storage
-
-		        private final class __safeDI_Storage {
-		            init(
-		                screen: ((@escaping () -> Service) -> Screen)?
-		            ) {
-		                self.screen = screen
-		            }
-
-		            let screen: ((@escaping () -> Service) -> Screen)?
-		        }
 		    }
 
 		    static func mock(
@@ -6280,11 +6098,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        func __safeDI_screen(safeDIBuilder: ((@escaping () -> Service) -> Screen)?) -> Screen {
+		        func __safeDI_screen() -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service(tag: tag) } }) } else { Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag)) }
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
-		        let screen: Screen = __safeDI_screen(safeDIBuilder: safeDIOverrides.screen)
+		        let screen: Screen = __safeDI_screen()
 		        return Root1(screen: screen)
 		    }
 		}

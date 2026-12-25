@@ -22274,22 +22274,22 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
-		        func __safeDI_entry(up: SafeDISendableMockScope_HoleProtocol.Entry_Scope.__safeDI_Builder<any HoleProtocol>, up_above: SafeDIMockScope_HoleProtocol.Entry_Scope.__safeDI_Builder<any HoleProtocol>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Entry_MockConfiguration>) -> Entry {
+		        func __safeDI_entry(up: SafeDISendableMockScope_HoleProtocol.Entry_Scope.__safeDI_Builder<any HoleProtocol>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Entry_MockConfiguration>) -> Entry {
 		            let up_loopBuilder_Sendable = up.loopBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Entry_Scope.loopBuilder_Sendable_Values())
 		            let loopBuilder = Instantiator<Loop> {
 		                __safeDI_loopBuilder(up: up_loopBuilder_Sendable, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.loopBuilder))
 		            }
 		            let up_holderBuilder_Sendable = up.holderBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Sendable_Values())
-		            let up_above_holderBuilder = up_above.holderBuilder(SafeDIMockScope_HoleProtocol.Entry_Scope.holderBuilder_Values(loopBuilder: loopBuilder))
+		            let up_holderBuilder = up.holderBuilder(SafeDISendableMockScope_HoleProtocol.Entry_Scope.holderBuilder_Values())
 		            let holderBuilder = Instantiator<Holder> {
-		                __safeDI_holderBuilder_(up: up_above_holderBuilder, up_above: up_holderBuilder_Sendable, up_above2: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.holderBuilder))
+		                __safeDI_holderBuilder_(up: up_holderBuilder, up_above: up_holderBuilder_Sendable, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.holderBuilder))
 		            }
 		            return Entry.__safeDI_init(loopBuilder: loopBuilder, holderBuilder: holderBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_holderBuilder_(up: SafeDIMockScope_HoleProtocol.Holder_Scope.__safeDI_Builder<any HoleProtocol>, up_above: SafeDISendableMockScope_HoleProtocol.Holder_Scope.__safeDI_Builder<any HoleProtocol>, up_above2: SafeDIMockScope_HoleProtocol.Entry_Scope.__safeDI_Builder<any HoleProtocol>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Holder_MockConfiguration>) -> Holder {
+		        func __safeDI_holderBuilder_(up: SafeDIMockScope_HoleProtocol.Holder_Scope.__safeDI_Builder<any HoleProtocol>, up_above: SafeDISendableMockScope_HoleProtocol.Holder_Scope.__safeDI_Builder<any HoleProtocol>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_App_Holder_MockConfiguration>) -> Holder {
 		            let up_above_entryBuilder_Sendable = up_above.entryBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Holder_Scope.entryBuilder_Sendable_Values())
 		            let entryBuilder = Instantiator<Entry> {
-		                __safeDI_entry(up: up_above_entryBuilder_Sendable, up_above: up_above2, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_App_Entry_MockConfiguration(), nearestOfType: true))
+		                __safeDI_entry(up: up_above_entryBuilder_Sendable, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_App_Entry_MockConfiguration(), nearestOfType: true))
 		            }
 		            let host: Host = __safeDI_host_(up: up.host(SafeDIMockScope_HoleProtocol.Holder_Scope.host_Values(entryBuilder: entryBuilder)), safeDIBuilder: __safeDI_entered.configuration.host)
 		            return Holder.__safeDI_init(entryBuilder: entryBuilder, host: host, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
@@ -22334,7 +22334,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            let hole: any HoleProtocol = up.hole(SafeDIMockScope_HoleProtocol.Host_Scope.hole_Values())
 		            return if let safeDIBuilder { safeDIBuilder(hole) } else { Host(hole: hole) }
 		        }
-		        let entry: Entry = __safeDI_entry(up: __safeDI_holeProtocolSendableBuilder.entry_Sendable(SafeDISendableMockScope_HoleProtocol.entry_Sendable_Values()), up_above: __safeDI_holeProtocolSendableBuilder.entry_Sendable(SafeDISendableMockScope_HoleProtocol.entry_Sendable_Values()).loopBuilder_Sendable(SafeDISendableMockScope_HoleProtocol.Entry_Scope.loopBuilder_Sendable_Values()).entryBuilder(SafeDISendableMockScope_HoleProtocol.Loop_Scope.entryBuilder_Values()), __safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.entry))
+		        let entry: Entry = __safeDI_entry(up: __safeDI_holeProtocolSendableBuilder.entry_Sendable(SafeDISendableMockScope_HoleProtocol.entry_Sendable_Values()), __safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.entry))
 		        return Root(entry: entry)
 		    }
 		}

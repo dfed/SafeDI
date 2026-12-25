@@ -75,14 +75,11 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
 		// does too.
 		#expect(verdict.broken == [
-			"holdingReadColumns": 18, // each root’s own call holds an edge to the fill of each of the public mock’s places
-			"holdingWorldFacts": 18, // the same edges, in the module’s facts
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 		])
-		#expect(verdict.debt == [
-			"settlingReadsOfRoot": 9, // each root’s body hands its call a builder for each of the public mock’s places
-		])
-		#expect(verdict.besideOutput == [:])
+		#expect(verdict.debt == [:])
+		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
+		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36]])
 		#expect(verdict.superlinearInRoots == [:])
 	}
 
@@ -104,16 +101,46 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What grows with the roots times the places of the public mock each calls, which the text of each root’s `mock()`
 		// does too.
 		#expect(verdict.broken == [
-			"holdingReadColumns": 18, // each root’s own call holds an edge to the fill of each of the public mock’s places
-			"holdingWorldFacts": 18, // the same edges, in the module’s facts
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
-			"settlingReadsOfRoot": 9, // each root’s body hands its call a builder for each of the public mock’s places
 		])
-		#expect(verdict.besideOutput == [:])
+		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
+		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36]])
 		#expect(verdict.superlinearInRoots == [:])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesReadsOfMockOncePerRootAndPlace_whenRootsAndPlacesOfCalledPublicMockDouble() async throws {
+		var interactions = [Int]()
+		for size in [3, 6] {
+			var counts = [Int]()
+			for (rootCount, placeCount) in [(size, size), (2 * size, size), (size, 2 * size), (2 * size, 2 * size)] {
+				let (work, _) = try await work(of: Self.callingPublicMock.modules(rootCount, placeCount))
+				counts.append(work[.settlingReadsOfMock, default: 0])
+			}
+			interactions.append(counts[3] - counts[1] - counts[2] + counts[0])
+		}
+		// One step for each place of each root’s call, among the roots and the places that are added.
+		#expect(interactions == [3 * 3, 6 * 6])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesReadsOfMockApartFromSharedTypes_whenTypesThatMockRootsShareDouble() async throws {
+		var workPerAddedRoot = [Int]()
+		for sharedCount in [3, 6, 12] {
+			var counts = [Int]()
+			for rootCount in [3, 6] {
+				let (work, _) = try await work(of: Self.rootsSharingChain.modules(rootCount, sharedCount))
+				counts.append(work[.settlingReadsOfMock, default: 0])
+			}
+			workPerAddedRoot.append(counts[1] - counts[0])
+		}
+		#expect(workPerAddedRoot[0] > 0)
+		#expect(workPerAddedRoot == [Int](repeating: workPerAddedRoot[0], count: 3))
 	}
 
 	@Test
@@ -373,6 +400,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
 		.buildingTypeFactsGraphs: Unit(of: .world, asserting: .noInteraction),
+		.passingOptionalReads: Unit(of: .world, asserting: .noInteraction),
 		.walkingMockWorldsForRows: Unit(of: .world, asserting: .noInteraction),
 		.namingMockRoots: Unit(of: .world, asserting: .noInteraction),
 		.namingMockRootsLeftOutOfRows: Unit(of: .world, asserting: .flatInRoots),
@@ -436,6 +464,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
+		.findingWaysToLevels: Unit(of: .world, asserting: .noInteraction),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Each public mock with places of its own is walked and listed once, for what it writes, and what two build alike is
 		// held once.
@@ -457,6 +486,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each mock reads what its own `mock()` takes.
 		.readingForwardedValuesOfOverrides: Unit(of: .world, asserting: .boundedByOutput),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
+		// Each mock hands its own calls what its own `mock()` takes.
+		.settlingReadsOfMock: Unit(of: .world, asserting: .boundedByOutput),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		// The module declaration IDs no freeze gives (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root and its own

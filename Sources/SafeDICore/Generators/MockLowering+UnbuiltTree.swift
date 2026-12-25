@@ -112,24 +112,11 @@ struct UnbuiltMockRoot: Sendable {
 	/// This root with no override of `dropped`, properties its tree instantiates only if available that nothing fulfills,
 	/// its signature lowered again without them, so that every type that declares one binds it to `nil`.
 	func droppingOverrides(of dropped: Set<Property>, of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
+		guard !dropped.isEmpty else { return self }
 		var names = treeNames.names
 		names.unavailableDependencyProperties.removeAll { dropped.contains($0) }
 		names.unavailableDependencyPropertiesUncertainVisitsName = []
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = []
-		var root = self
-		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
-		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)
-		return root
-	}
-
-	/// This root as the types' bodies build it (`MockTypeBodies`): with an override of each property a type built inside no
-	/// `Sendable` wrapper instantiates only if available and nothing fulfills, whichever order the types declare in.
-	func offeringOverridesOutsideSendableWrappers(of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
-		var names = treeNames.names
-		guard !names.unavailableDependencyPropertiesOutsideSendableWrappers.isEmpty else { return self }
-		// `mock()` sorts its overrides, so the order of these is no matter.
-		names.unavailableDependencyProperties += names.unavailableDependencyPropertiesOutsideSendableWrappers.sorted { $0.precedesInMockOrder($1) }
-		names.unavailableDependencyPropertiesOutsideSendableWrappers = []
 		var root = self
 		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
 		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)
@@ -362,15 +349,16 @@ struct UnbuiltMockRoot: Sendable {
 		GenerationWork.record(1, by: .namingMockRoots)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader, answersPublicMockRoot: answersPublicMockRoot) else { return nil }
 		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived, surfacedByPublicMockCalls: surfacedByPublicMockCalls, leavesOutReceivesBoundNowhere: true)
+		let inputs = rootInputs.inputs.readingUnbuiltDependencies(of: names.names)
 		return UnbuiltMockRoot(
 			worldRoot: worldRoot,
 			namedFrom: graph,
 			treeNames: names,
-			inputs: rootInputs.inputs,
+			inputs: inputs,
 			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
 			loopsOfChildren: rootInputs.loopsOfChildren,
 			inlinePositionsOfChildren: rootInputs.inlinePositionsOfChildren,
-			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: rootInputs.inputs),
+			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
 			loopMembersBoundNowhere: loopMembersBoundNowhere(of: instantiable, inWorld: world),
 			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,

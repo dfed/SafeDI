@@ -54,6 +54,14 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheCallersValue_whenFillOpensSecondLibraryThatNeedsTheSamePlaces(reversed: Bool) async throws {
+		// `House` fills `Lamp`’s `cover` with a `Lid` that opens `Desk`, whose own `cover` is a `Lid` again. Each `Socket` on the
+		// way takes the `shade` that `House`’s caller builds.
+		try await expectSameValuesAsOneModule(Self.app("fill-opens-second-library-that-builds-the-place-again"), reversed: reversed)
+	}
+
 	@Test(arguments: loopsWithOpenValue, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundTheOpenValue_whenFillInModulesLoopReadsIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {
@@ -194,6 +202,37 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		// `Beacon`’s initializer takes its signal as a closure, which captures the lazy wrapper. Swift lets a function hand an
 		// actor a closure that captures what the function takes only where that is `Sendable`.
 		try await expectSameValuesAsOneModule(Self.app(app), reversed: reversed)
+	}
+
+	@Test(arguments: ["library-fills-builder-of-library-with-fill-that-leaves-place-open", "library-fills-builder-taking-value-with-fill-that-leaves-place-open"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_callsTheBuilderThatHoldsTheFillsLevel_whenLibraryBuildsLibraryThatBuildsThePlaceThroughBuilder(app: String, reversed: Bool) async throws {
+		// `Coast` fills the `lamp` of the `LongPier` that `Harbor`’s `pierBuilder` builds. `BrassLamp`’s `buoy` stays open, so what
+		// `Coast` is handed for it is held behind `pierBuilder` as well: a builder, which has to be called for the level.
+		try await expectSameValuesAsOneModule(Self.app(app), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheLevelOfEachLibraryItCalls_whenLibrarysOwnFillLeavesPlaceOpen(reversed: Bool) async throws {
+		// `Coast` declares no place of `BrassLamp`’s and only leaves its `buoy` open, one library further in than the `Harbor` it
+		// builds. The empty level it hands on holds `BrassLamp`’s.
+		try await expectSameValuesAsOneModule(Self.app("library-fills-two-places-with-fill-that-leaves-place-open"), reversed: reversed)
+	}
+
+	@Test(arguments: ["actor-that-leaves-place-open-in-fill-of-library", "actor-whose-fill-leaves-place-open"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesEmptyLevelWhereActorTakesIt_whenNothingHandsLibrarysOwnTreeTheLevel(app: String, reversed: Bool) async throws {
+		// Swift lets no function give an actor’s initializer a level that is not `Sendable` and that a closure captured.
+		try await expectSameValuesAsOneModule(Self.app(app), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsLibraryAgainBehindSendableBuilder_whenOnlyPlaceItsFillLeavesOpenIsBuiltIfAvailable(reversed: Bool) async throws {
+		// Nothing hands `Coast` a level for `BrassLamp`’s `buoy`, so there is none that `harborBuilder`’s `@Sendable` function would
+		// have to capture.
+		try await expectSameValuesAsOneModule(Self.app("library-built-again-behind-sendable-builder-above-fill-that-leaves-place-open"), reversed: reversed)
 	}
 
 	@Test

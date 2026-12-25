@@ -311,18 +311,18 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 		        p1Builder: @escaping () -> any P1,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_s() -> S0 {
-		            func __safeDI_p0Builder_S0_p() -> any P0 {
-		                let p: any P0 = S1.__safeDI_mock(p1Builder: .init(__safeDI_noScope: p1Builder))
-		                return p
-		            }
-		            func __safeDI_p0Builder_S0() -> S0.SafeDIMockScope_P0.__safeDI_Builder<any P0> {
-		                .init(p: { _ in __safeDI_p0Builder_S0_p() })
-		            }
-		            _ = S0.__safeDI_S0_mock_A1594E767333DFEF.self // If this line does not compile, compile the code SafeDI generates for module M0 into M0: under Bazel, add M0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = safeDIOverrides.s { safeDIBuilder({ if let p0Builder { p0Builder() } else { __safeDI_p0Builder_S0_p() } }) } else { S0.__safeDI_mock(p0Builder: p0Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_p0Builder_S0()) }
+		        func __safeDI_p0Builder() -> S0.SafeDIMockScope_P0.__safeDI_Builder<any P0> {
+		            .init(p: { _ in __safeDI_p() })
 		        }
-		        let s: S0 = __safeDI_s()
+		        func __safeDI_p() -> S1 {
+		            _ = S1.__safeDI_S1_mock_F7415BD0152C5277.self // If this line does not compile, compile the code SafeDI generates for module M1 into M1: under Bazel, add M1’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return S1.__safeDI_mock(p1Builder: .init(__safeDI_noScope: p1Builder))
+		        }
+		        func __safeDI_s(safeDIBuilder: ((@escaping () -> any P0) -> S0)?) -> S0 {
+		            _ = S0.__safeDI_S0_mock_A1594E767333DFEF.self // If this line does not compile, compile the code SafeDI generates for module M0 into M0: under Bazel, add M0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let p0Builder { p0Builder() } else { __safeDI_p() } }) } else { S0.__safeDI_mock(p0Builder: p0Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_p0Builder()) }
+		        }
+		        let s: S0 = __safeDI_s(safeDIBuilder: safeDIOverrides.s)
 		        return Screen(s: s)
 		    }
 		}

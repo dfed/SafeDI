@@ -409,6 +409,81 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A type that fills a public mock’s place calls that mock again, beneath a loop of thread-safe builders. A walk of the
+	/// mock code this one replaced never ended on this app, but only with `Plug`, whose initializer isn’t public.
+	static let fillCallsPublicMockAgainBeneathThreadSafeLoop = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Tint {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    public init(shade: Shade) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: Shade
+			}
+
+			@Instantiable
+			public final class Shade: Instantiable {
+			    public init(tint: any Tint) {
+			        self.tint = tint
+			    }
+			    @Instantiated let tint: any Tint
+			}
+
+			@Instantiable
+			public final class Plug: Instantiable {
+			    init() {}
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: .public)
+			public final class House: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>, name: String = "house") {
+			        self.roomBuilder = roomBuilder
+			        self.name = name
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(lamp: LazilyInstantiated<Lamp>, nextRoomBuilder: SendableInstantiator<Room>, color: String = "white") {
+			        self.lamp = lamp
+			        self.nextRoomBuilder = nextRoomBuilder
+			        self.color = color
+			    }
+			    @Instantiated let lamp: LazilyInstantiated<Lamp>
+			    @Instantiated let nextRoomBuilder: SendableInstantiator<Room>
+			    let color: String
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Tint.self])
+			public final class Paint: Instantiable, Tint {
+			    public init(lampBuilder: Instantiator<Lamp>, ink: String = "red") {
+			        self.lampBuilder = lampBuilder
+			        self.ink = ink
+			    }
+			    @Instantiated let lampBuilder: Instantiator<Lamp>
+			    let ink: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Dye: Tint {
+		    init(ink: String) { self.ink = ink }
+		    let ink: String
+		}
+		describe("House.mock", House.mock())
+		describe("House.mock, blue dye, green rooms", House.mock(tintBuilder: { Dye(ink: "blue") }, tintSendableBuilder: { Dye(ink: "blue in a thread-safe builder") }, safeDIOverrides: .init(roomBuilder: .init(color: "green"))))
+		describe("House.mock, blue dye alone", House.mock(tintBuilder: { Dye(ink: "blue") }))
+		"""# },
+	)
+
 	/// Only the fill of a public mock’s place reads a closure that nothing above it provides, under the closure’s own name.
 	/// The generator’s own random app `roots-111` has this shape.
 	static let fillReadsClosure = Self(
@@ -2587,4 +2662,442 @@ extension MockLibraryTypesApplication {
 	    @Instantiated(onlyIfAvailable: true) public let ripple: (any Rippling)?
 	}
 	"""#)
+
+	/// What fills the place of the `Lamp` that `Room` calls the public mock of builds a `Room` again and reads the name of
+	/// the `Room` it is built for.
+	static let fillBuildsCallerOfPublicMockAgain = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: any Shading
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>) {
+			        self.roomBuilder = roomBuilder
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(name: String, lamp: Lamp, color: String = "white") {
+			        self.name = name
+			        self.lamp = lamp
+			        self.color = color
+			    }
+			    @Forwarded let name: String
+			    @Instantiated let lamp: Lamp
+			    let color: String
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(roomBuilder: Instantiator<Room>, name: String?) {
+			        self.roomBuilder = roomBuilder
+			        self.name = name
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			    @Received(onlyIfAvailable: true) let name: String?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock", House.mock(), rounds: 2)
+		// A mock configuration that holds a member for the lamp too makes no function of this type.
+		let configuration: (String, ((String, Lamp, String) -> Room)?) -> Room.SafeDIMockConfiguration = Room.SafeDIMockConfiguration.init(color:_:)
+		describe("House.mock, green room", House.mock(safeDIOverrides: .init(roomBuilder: configuration("green", nil))), rounds: 2)
+		"""# },
+	)
+
+	/// What fills the place of the `Lamp` that `Room` calls the public mock of builds a `Room` again. Only another public mock
+	/// that it calls, of `Switch`, reads the name of the `Room` it is built for, so a test can put a lamp of its own in place
+	/// of the call.
+	static let onlyPublicMockReadsNameInFillThatBuildsItsCallerAgain = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: any Shading
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Switch: Instantiable {
+			    init(name: String?) {
+			        self.name = name
+			    }
+			    @Received(onlyIfAvailable: true) let name: String?
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Fixed: Shading { public init() {} }
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>) {
+			        self.roomBuilder = roomBuilder
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(name: String, lamp: Lamp) {
+			        self.name = name
+			        self.lamp = lamp
+			    }
+			    @Forwarded let name: String
+			    @Instantiated let lamp: Lamp
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(roomBuilder: Instantiator<Room>, switchBuilder: Instantiator<Switch>) {
+			        self.roomBuilder = roomBuilder
+			        self.switchBuilder = switchBuilder
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			    @Instantiated let switchBuilder: Instantiator<Switch>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock", House.mock(), rounds: 2)
+		describe("House.mock, lamp of the test", House.mock(safeDIOverrides: .init(roomBuilder: .init(lamp: { _ in Lamp.mock(shadingBuilder: { Fixed() }) }))), rounds: 2)
+		"""# },
+	)
+
+	/// `Screen` hands the public mock of `Panel` that it calls its `Sorter`, whose `Shared` holds a place that `Kit` sees nothing
+	/// for. `Header`, beneath no public mock and not handed to one, holds a `Shared` too.
+	static let siblingHandedToPublicMockSharesTypeOfPlaceWithAnotherType = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+
+			@Instantiable
+			public final class Shared: Instantiable {
+			    public init(shade: any Shading) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: any Shading
+			}
+
+			@Instantiable
+			final class Secret: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    init(secret: Secret, shared: Shared, panelBuilder: Instantiator<Panel>, sorterBuilder: Instantiator<Sorter>) {
+			        self.secret = secret
+			        self.shared = shared
+			        self.panelBuilder = panelBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Instantiated let secret: Secret
+			    @Instantiated let shared: Shared
+			    @Received let panelBuilder: Instantiator<Panel>
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+
+			@Instantiable
+			public final class Sorter: Instantiable {
+			    public init(shared: Shared, panelBuilder: Instantiator<Panel>) {
+			        self.shared = shared
+			        self.panelBuilder = panelBuilder
+			    }
+			    @Instantiated let shared: Shared
+			    @Received let panelBuilder: Instantiator<Panel>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Fixed: Shading { public init() {} }
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Header: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+			    @Instantiated let shared: Shared
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>, sorterBuilder: Instantiator<Sorter>, header: Header) {
+			        self.panelBuilder = panelBuilder
+			        self.sorterBuilder = sorterBuilder
+			        self.header = header
+			    }
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    @Instantiated let sorterBuilder: Instantiator<Sorter>
+			    @Instantiated let header: Header
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Screen.mock", Screen.mock(shadingBuilder: { Fixed() }), rounds: 1)
+		"""# },
+	)
+
+	/// `Screen` holds a `Shared` in `Header` and beneath two public mocks that it builds inline. `Kit`, which declares `Plaid`,
+	/// sees nothing for either place of `Shared`. `Brand`, which declares `Quilt`, sees `Shade` for one of them.
+	static let typeWithPlaceStandsBeneathPublicMocksOfModuleThatSeesFillAndOfOneThatDoesNot = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+			public protocol Tinted {}
+
+			@Instantiable
+			public final class Shared: Instantiable {
+			    public init(shade: any Shading, tint: any Tinted) {
+			        self.shade = shade
+			        self.tint = tint
+			    }
+			    @Instantiated let shade: any Shading
+			    @Instantiated let tint: any Tinted
+			}
+
+			@Instantiable
+			final class Secret: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Plaid: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+			    @Instantiated let shared: Shared
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Rug: Instantiable {
+			    init(secret: Secret, shade: any Shading, tint: any Tinted) {
+			        self.secret = secret
+			        self.shade = shade
+			        self.tint = tint
+			    }
+			    @Instantiated let secret: Secret
+			    @Instantiated let shade: any Shading
+			    @Instantiated let tint: any Tinted
+			}
+			"""#),
+			Module(name: "Brand", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Quilt: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+			    @Instantiated let shared: Shared
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Brand"], types: #"""
+			import Brand
+			import Kit
+
+			public struct Fixed: Shading, Tinted { public init() {} }
+
+			@Instantiable(fulfillingAdditionalTypes: [Tinted.self])
+			public final class Tint: Instantiable, Tinted {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Header: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+			    @Instantiated let shared: Shared
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(header: Header, plaid: Plaid, quilt: Quilt, rug: Rug) {
+			        self.header = header
+			        self.plaid = plaid
+			        self.quilt = quilt
+			        self.rug = rug
+			    }
+			    @Instantiated let header: Header
+			    @Instantiated let plaid: Plaid
+			    @Instantiated let quilt: Quilt
+			    @Instantiated let rug: Rug
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Screen.mock", Screen.mock(shadingBuilder: { Fixed() }, tintedBuilder: { Fixed() }), rounds: 1)
+		"""# },
+	)
+
+	/// What fills the place of the `Lamp` that `Room` calls the public mock of calls it again in a `@Sendable` function, with
+	/// the builder that the mock of `Room` takes for the lamp’s other place.
+	static let fillCallsPublicMockAgainWithBuilderOfItsOtherPlace = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+			public protocol Tinted {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(tint: any Tinted, shade: any Shading) {
+			        self.tint = tint
+			        self.shade = shade
+			    }
+			    @Instantiated let tint: any Tinted
+			    @Instantiated let shade: any Shading
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Tint: Tinted { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(room: Room) {
+			        self.room = room
+			    }
+			    @Instantiated let room: Room
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(lamp: Lamp, color: String = "white") {
+			        self.lamp = lamp
+			        self.color = color
+			    }
+			    @Instantiated let lamp: Lamp
+			    let color: String
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(lampBuilder: SendableInstantiator<Lamp>) {
+			        self.lampBuilder = lampBuilder
+			    }
+			    @Instantiated let lampBuilder: SendableInstantiator<Lamp>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		// A mock configuration that holds a member for the lamp too makes no function of this type.
+		let configuration: (String, ((Lamp, String) -> Room)?) -> Room.SafeDIMockConfiguration = Room.SafeDIMockConfiguration.init(color:_:)
+		describe("House.mock, green room", House.mock(tintedSendableBuilder: { Tint(text: "red") }, safeDIOverrides: .init(room: configuration("green", nil))), rounds: 2)
+		"""# },
+	)
+
+	/// A closure in place of the call that `Settings` makes is handed a function over a fill that leads back to the call and
+	/// reads only a builder for a place that the mock of `Menu` publishes.
+	static let fillLeadsBackToCallAndReadsPublishedPlace = Self(
+		modules: [
+			Module(name: "Feed", dependencies: [], types: #"""
+			public protocol Screening {}
+
+			@Instantiable
+			public final class Home: Instantiable {
+			    public init(feed: Feed, settingsBuilder: ErasedInstantiator<(), any Screening>, menuBuilder: ErasedInstantiator<(), any Screening>) {
+			        self.menuBuilder = menuBuilder
+			        self.settingsBuilder = settingsBuilder
+			        self.feed = feed
+			    }
+			    @Instantiated let feed: Feed
+			    @Instantiated(fulfilledByType: "Settings") let settingsBuilder: ErasedInstantiator<(), any Screening>
+			    @Instantiated(fulfilledByType: "Menu") let menuBuilder: ErasedInstantiator<(), any Screening>
+			}
+
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(homeBuilder: Instantiator<Home>, engine: Engine) {
+			        self.engine = engine
+			        self.homeBuilder = homeBuilder
+			    }
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			    @Instantiated let engine: Engine
+			}
+
+			public final class Engine: Sendable { public init() {} }
+
+			@Instantiable(generateMock: .public)
+			public struct Showcase: Instantiable {
+			    public init(playerBuilder: SendableErasedInstantiator<(), any Sendable>) {
+			        self.playerBuilder = playerBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Player") let playerBuilder: SendableErasedInstantiator<(), any Sendable>
+			}
+			"""#),
+			Module(name: "Media", dependencies: ["Feed"], types: #"""
+			import Feed
+
+			@Instantiable
+			public actor Player: Instantiable {
+			    public init(feedBuilder: SendableInstantiator<Feed>) {
+			        self.feedBuilder = feedBuilder
+			    }
+			    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Feed", "Media"], types: #"""
+			import Feed
+			import Media
+
+			@Instantiable
+			public struct Settings: Screening, Instantiable {
+			    public init(showcase: Showcase) {
+			        self.showcase = showcase
+			    }
+			    @Instantiated let showcase: Showcase
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Menu: Screening, Instantiable, Sendable {
+			    init(startBuilder: SendableInstantiator<Home>) {
+			        self.startBuilder = startBuilder
+			    }
+			    @Instantiated let startBuilder: SendableInstantiator<Home>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		struct Clip: Sendable {}
+		func shown(_ menu: Menu) -> Bool {
+		    let settings = menu.startBuilder.instantiate().settingsBuilder.instantiate() as! Settings
+		    return settings.showcase.playerBuilder.instantiate() is Clip
+		}
+		print("Menu.mock:", shown(.mock(engineSendableBuilder: { Engine() })))
+		print("Menu.mock, custom showcase:", shown(.mock(engineSendableBuilder: { Engine() }, safeDIOverrides: .init(startBuilder: .init(settingsBuilder: .init(showcase: { _ in Showcase.mock(player_SendableSendableBuilder: { Clip() }) }))))))
+		"""# },
+	)
 }

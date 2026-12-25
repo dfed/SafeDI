@@ -1900,6 +1900,1429 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compilesOverrideThatCapturesNonSendableValue_whenActorsHandWrittenMockIsAlsoCalledBeneathOtherMocks() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true, customMockName: "preview")
+				public actor Session: Instantiable {
+				    public init(client: Client) {
+				        self.client = client
+				    }
+
+				    public static func preview(client: Client) -> Session {
+				        Session(client: client)
+				    }
+
+				    @Instantiated let client: Client
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Client: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Store: Instantiable {
+				    public init(session: Session) {
+				        self.session = session
+				    }
+
+				    @Instantiated let session: Session
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				final class ClientRecorder {
+				    var clients = [Client]()
+				}
+
+				#if DEBUG
+				func sessionBuiltByOverride(recorder: ClientRecorder) -> Session {
+				    Session.mock(safeDIOverrides: .init(client: {
+				        let client = Client()
+				        recorder.clients.append(client)
+				        return client
+				    }))
+				}
+				#endif
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"SafeDIMockConfiguration.swift": generatedFileHeader,
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            store: Store.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                store: store
+			            )
+			        }
+
+			        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                store: Store.SafeDIMockConfiguration
+			            ) {
+			                self.store = store
+			            }
+
+			            let store: Store.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+			            let session: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.session)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session) } else { Store(session: session) }
+			        }
+			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+			        return Screen(store: store)
+			    }
+			}
+			#endif
+			""",
+			"Session+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Session {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            client: (() -> Client)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client
+			            )
+			        }
+
+			        var client: (() -> Client)? { __safeDI_storage.client }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                client: (() -> Client)?
+			            ) {
+			                self.client = client
+			            }
+
+			            let client: (() -> Client)?
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return Session.preview(client: client)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            client: (() -> Client)? = nil,
+			            _ safeDIBuilder: ((Client) -> Session)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var client: (() -> Client)? { __safeDI_storage.client }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Client) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                client: (() -> Client)?,
+			                safeDIBuilder: ((Client) -> Session)?
+			            ) {
+			                self.client = client
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let client: (() -> Client)?
+			            let safeDIBuilder: ((Client) -> Session)?
+			        }
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(client) } else { Session.preview(client: client) }
+			    }
+			}
+			#endif
+			""",
+			"Store+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Store {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                session: Session.SafeDIMockConfiguration
+			            ) {
+			                self.session = session
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Store {
+			        let session: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.session)
+			        return Store(session: session)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Store {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Session) -> Store)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Session) -> Store)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                session: Session.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Session) -> Store)?
+			            ) {
+			                self.session = session
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Session) -> Store)?
+			        }
+			    }
+			}
+			#endif
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compilesOverrideThatCapturesNonSendableValue_whenActorsMockIsCalledByAMocksChildThatIsAlsoBuiltFurtherBeneath() async throws {
+		// `Home` builds `Session` itself and in its child `Store`, which `Screen` builds one level further down. The mocks don’t
+		// share `Store`’s function, since `Badge` reads a `Theme` that only `Page` has, but they share `Session`’s.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: [
+				"Badge.swift": """
+				@Instantiable
+				public final class Badge: Instantiable {
+				    public init(theme: Theme?) { self.theme = theme }
+				    @Received(onlyIfAvailable: true) let theme: Theme?
+				}
+				""",
+				"Client.swift": """
+				@Instantiable
+				public final class Client: Instantiable, Sendable { public init() {} }
+				""",
+				"Footer.swift": """
+				@Instantiable
+				public final class Footer: Instantiable {
+				    public init(theme: Theme) { self.theme = theme }
+				    @Received let theme: Theme
+				}
+				""",
+				"Home.swift": """
+				@Instantiable(generateMock: true)
+				public final class Home: Instantiable {
+				    public init(session: Session, store: Store) { self.session = session; self.store = store }
+				    @Instantiated let session: Session
+				    @Instantiated let store: Store
+				}
+				""",
+				"Page.swift": """
+				@Instantiable(generateMock: true)
+				public final class Page: Instantiable {
+				    public init(theme: Theme, footer: Footer) { self.theme = theme; self.footer = footer }
+				    @Instantiated let theme: Theme
+				    @Instantiated let footer: Footer
+				}
+				""",
+				"Panel.swift": """
+				@Instantiable
+				public final class Panel: Instantiable {
+				    public init(store: Store) { self.store = store }
+				    @Instantiated let store: Store
+				}
+				""",
+				"Screen.swift": """
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(panel: Panel) { self.panel = panel }
+				    @Instantiated let panel: Panel
+				}
+				""",
+				"Session.swift": """
+				@Instantiable(generateMock: true, customMockName: "preview")
+				public actor Session: Instantiable {
+				    public init(client: Client) { self.client = client }
+				    public static func preview(client: Client) -> Session { Session(client: client) }
+				    @Instantiated let client: Client
+				}
+				""",
+				"Store.swift": """
+				@Instantiable
+				public final class Store: Instantiable {
+				    public init(session: Session, badge: Badge) { self.session = session; self.badge = badge }
+				    @Instantiated let session: Session
+				    @Instantiated let badge: Badge
+				}
+				""",
+				"Theme.swift": """
+				@Instantiable
+				public final class Theme: Instantiable, Sendable { public init() {} }
+				""",
+				"ClientRecorder.swift": """
+				final class ClientRecorder { var clients = [Client]() }
+				#if DEBUG
+				func sessionBuiltByOverride(recorder: ClientRecorder) -> Session {
+				    Session.mock(safeDIOverrides: .init(client: {
+				        let client = Client()
+				        recorder.clients.append(client)
+				        return client
+				    }))
+				}
+				#endif
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Session+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Session {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            client: (() -> Client)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                client: client
+		            )
+		        }
+
+		        var client: (() -> Client)? { __safeDI_storage.client }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                client: (() -> Client)?
+		            ) {
+		                self.client = client
+		            }
+
+		            let client: (() -> Client)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Session {
+		        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+		        return Session.preview(client: client)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Session {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            client: (() -> Client)? = nil,
+		            _ safeDIBuilder: ((Client) -> Session)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                client: client,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var client: (() -> Client)? { __safeDI_storage.client }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Client) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                client: (() -> Client)?,
+		                safeDIBuilder: ((Client) -> Session)?
+		            ) {
+		                self.client = client
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let client: (() -> Client)?
+		            let safeDIBuilder: ((Client) -> Session)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Session {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+		        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(client) } else { Session.preview(client: client) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Session+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableOverrides_whenOnlyMockThatBuildsActorWithHandWrittenMockInAChildAlsoBuildsItItself() async throws {
+		// `Screen` builds `Session` itself, so no other mock’s function calls the hand-written mock, however deep `Store` builds it.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: [
+				"Badge.swift": """
+				@Instantiable
+				public final class Badge: Instantiable {
+				    public init(theme: Theme?) { self.theme = theme }
+				    @Received(onlyIfAvailable: true) let theme: Theme?
+				}
+				""",
+				"Client.swift": """
+				@Instantiable
+				public final class Client: Instantiable, Sendable { public init() {} }
+				""",
+				"Footer.swift": """
+				@Instantiable
+				public final class Footer: Instantiable {
+				    public init(theme: Theme) { self.theme = theme }
+				    @Received let theme: Theme
+				}
+				""",
+				"Page.swift": """
+				@Instantiable(generateMock: true)
+				public final class Page: Instantiable {
+				    public init(theme: Theme, footer: Footer) { self.theme = theme; self.footer = footer }
+				    @Instantiated let theme: Theme
+				    @Instantiated let footer: Footer
+				}
+				""",
+				"Panel.swift": """
+				@Instantiable
+				public final class Panel: Instantiable {
+				    public init(store: Store) { self.store = store }
+				    @Instantiated let store: Store
+				}
+				""",
+				"Screen.swift": """
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(panel: Panel, store: Store, session: Session) {
+				        self.panel = panel
+				        self.store = store
+				        self.session = session
+				    }
+
+				    @Instantiated let panel: Panel
+				    @Instantiated let store: Store
+				    @Instantiated let session: Session
+				}
+				""",
+				"Session.swift": """
+				@Instantiable(generateMock: true, customMockName: "preview")
+				public actor Session: Instantiable {
+				    public init(client: Client) { self.client = client }
+				    public static func preview(client: Client) -> Session { Session(client: client) }
+				    @Instantiated let client: Client
+				}
+				""",
+				"Store.swift": """
+				@Instantiable
+				public final class Store: Instantiable {
+				    public init(session: Session, badge: Badge) { self.session = session; self.badge = badge }
+				    @Instantiated let session: Session
+				    @Instantiated let badge: Badge
+				}
+				""",
+				"Theme.swift": """
+				@Instantiable
+				public final class Theme: Instantiable, Sendable { public init() {} }
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Session+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Session {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            client: (@Sendable () -> Client)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                client: client
+		            )
+		        }
+
+		        var client: (@Sendable () -> Client)? { __safeDI_storage.client }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                client: (@Sendable () -> Client)?
+		            ) {
+		                self.client = client
+		            }
+
+		            let client: (@Sendable () -> Client)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Session {
+		        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+		        return Session.preview(client: client)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Session {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            client: (() -> Client)? = nil,
+		            _ safeDIBuilder: ((Client) -> Session)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                client: client,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var client: (() -> Client)? { __safeDI_storage.client }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Client) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                client: (() -> Client)?,
+		                safeDIBuilder: ((Client) -> Session)?
+		            ) {
+		                self.client = client
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let client: (() -> Client)?
+		            let safeDIBuilder: ((Client) -> Session)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Session {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+		        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(client) } else { Session.preview(client: client) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Session+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableOverrides_whenActorWithHandWrittenMockIsBuiltAsTwoPropertiesBeneathOtherMocks() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true, customMockName: "preview")
+				public actor Session: Instantiable {
+				    public init(client: Client) {
+				        self.client = client
+				    }
+
+				    public static func preview(client: Client) -> Session {
+				        Session(client: client)
+				    }
+
+				    @Instantiated let client: Client
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Client: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Store: Instantiable {
+				    public init(session: Session) {
+				        self.session = session
+				    }
+
+				    @Instantiated let session: Session
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Reader: Instantiable {
+				    public init(currentSession: Session) {
+				        self.currentSession = currentSession
+				    }
+
+				    @Instantiated let currentSession: Session
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(store: Store, reader: Reader) {
+				        self.store = store
+				        self.reader = reader
+				    }
+
+				    @Instantiated let store: Store
+				    @Instantiated let reader: Reader
+				}
+				""",
+				"""
+				#if DEBUG
+				func overridesHandedToAnotherTask(_ overrides: Session.SafeDIOverrides) async -> Session {
+				    await Task.detached { Session.mock(safeDIOverrides: overrides) }.value
+				}
+				#endif
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            store: Store.SafeDIMockConfiguration = .init(),
+			            reader: Reader.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                store: store,
+			                reader: reader
+			            )
+			        }
+
+			        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+			        var reader: Reader.SafeDIMockConfiguration { __safeDI_storage.reader }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                store: Store.SafeDIMockConfiguration,
+			                reader: Reader.SafeDIMockConfiguration
+			            ) {
+			                self.store = store
+			                self.reader = reader
+			            }
+
+			            let store: Store.SafeDIMockConfiguration
+			            let reader: Reader.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+			            let session: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.session)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session) } else { Store(session: session) }
+			        }
+			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+			        func __safeDI_reader(safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
+			            let currentSession: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.currentSession)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(currentSession) } else { Reader(currentSession: currentSession) }
+			        }
+			        let reader: Reader = __safeDI_reader(safeDIOverrides: safeDIOverrides.reader)
+			        return Screen(store: store, reader: reader)
+			    }
+			}
+			#endif
+			""",
+			"Session+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Session {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            client: (@Sendable () -> Client)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client
+			            )
+			        }
+
+			        var client: (@Sendable () -> Client)? { __safeDI_storage.client }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                client: (@Sendable () -> Client)?
+			            ) {
+			                self.client = client
+			            }
+
+			            let client: (@Sendable () -> Client)?
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return Session.preview(client: client)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            client: (() -> Client)? = nil,
+			            _ safeDIBuilder: ((Client) -> Session)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var client: (() -> Client)? { __safeDI_storage.client }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Client) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                client: (() -> Client)?,
+			                safeDIBuilder: ((Client) -> Session)?
+			            ) {
+			                self.client = client
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let client: (() -> Client)?
+			            let safeDIBuilder: ((Client) -> Session)?
+			        }
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(client) } else { Session.preview(client: client) }
+			    }
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Store {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Session) -> Store)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Session) -> Store)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                session: Session.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Session) -> Store)?
+			            ) {
+			                self.session = session
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Session) -> Store)?
+			        }
+			    }
+			}
+
+			extension Reader {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            currentSession: Session.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Session) -> Reader)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                currentSession: currentSession,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var currentSession: Session.SafeDIMockConfiguration { __safeDI_storage.currentSession }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Session) -> Reader)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                currentSession: Session.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Session) -> Reader)?
+			            ) {
+			                self.currentSession = currentSession
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let currentSession: Session.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Session) -> Reader)?
+			        }
+			    }
+			}
+			#endif
+
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableOverrides_whenActorWithHandWrittenMockIsAlsoBuiltForAnotherActorsInitializer() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true, customMockName: "preview")
+				public actor Session: Instantiable {
+				    public init(client: Client) {
+				        self.client = client
+				    }
+
+				    public static func preview(client: Client) -> Session {
+				        Session(client: client)
+				    }
+
+				    @Instantiated let client: Client
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Client: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Store: Instantiable {
+				    public init(session: Session) {
+				        self.session = session
+				    }
+
+				    @Instantiated let session: Session
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public actor Archive: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				#if DEBUG
+				func overridesHandedToAnotherTask(_ overrides: Session.SafeDIOverrides) async -> Session {
+				    await Task.detached { Session.mock(safeDIOverrides: overrides) }.value
+				}
+				#endif
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Archive+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Archive {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            store: Store.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                store: store
+			            )
+			        }
+
+			        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                store: Store.SafeDIMockConfiguration
+			            ) {
+			                self.store = store
+			            }
+
+			            let store: Store.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Archive {
+			        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+			            let session: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.session)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session) } else { Store(session: session) }
+			        }
+			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+			        return Archive(store: store)
+			    }
+			}
+			#endif
+			""",
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            store: Store.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                store: store
+			            )
+			        }
+
+			        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                store: Store.SafeDIMockConfiguration
+			            ) {
+			                self.store = store
+			            }
+
+			            let store: Store.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+			            let session: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.session)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session) } else { Store(session: session) }
+			        }
+			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+			        return Screen(store: store)
+			    }
+			}
+			#endif
+			""",
+			"Session+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Session {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            client: (@Sendable () -> Client)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client
+			            )
+			        }
+
+			        var client: (@Sendable () -> Client)? { __safeDI_storage.client }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                client: (@Sendable () -> Client)?
+			            ) {
+			                self.client = client
+			            }
+
+			            let client: (@Sendable () -> Client)?
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return Session.preview(client: client)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    nonisolated struct SafeDIMockConfiguration: Sendable {
+			        init(
+			            client: (@Sendable () -> Client)? = nil,
+			            _ safeDIBuilder: (@Sendable (Client) -> Session)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var client: (@Sendable () -> Client)? { __safeDI_storage.client }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: (@Sendable (Client) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                client: (@Sendable () -> Client)?,
+			                safeDIBuilder: (@Sendable (Client) -> Session)?
+			            ) {
+			                self.client = client
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let client: (@Sendable () -> Client)?
+			            let safeDIBuilder: (@Sendable (Client) -> Session)?
+			        }
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(client) } else { Session.preview(client: client) }
+			    }
+			}
+			#endif
+			""",
+			"Store+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Store {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                session: Session.SafeDIMockConfiguration
+			            ) {
+			                self.session = session
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Store {
+			        let session: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.session)
+			        return Store(session: session)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Store {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    nonisolated struct SafeDIMockConfiguration: Sendable {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: (@Sendable (Session) -> Store)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: (@Sendable (Session) -> Store)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                session: Session.SafeDIMockConfiguration,
+			                safeDIBuilder: (@Sendable (Session) -> Store)?
+			            ) {
+			                self.session = session
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			            let safeDIBuilder: (@Sendable (Session) -> Store)?
+			        }
+			    }
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableOverrides_whenActorsHandWrittenMockHasDefaultValuedParameter() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true, customMockName: "preview")
+				public actor Session: Instantiable {
+				    public init(client: Client) {
+				        self.client = client
+				    }
+
+				    public static func preview(client: Client, retries: Int = 1) -> Session {
+				        Session(client: client)
+				    }
+
+				    @Instantiated let client: Client
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Client: Instantiable, Sendable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Store: Instantiable {
+				    public init(session: Session) {
+				        self.session = session
+				    }
+
+				    @Instantiated let session: Session
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				#if DEBUG
+				func overridesHandedToAnotherTask(_ overrides: Session.SafeDIOverrides) async -> Session {
+				    await Task.detached { Session.mock(safeDIOverrides: overrides) }.value
+				}
+				#endif
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Screen+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Screen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            store: Store.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                store: store
+			            )
+			        }
+
+			        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                store: Store.SafeDIMockConfiguration
+			            ) {
+			                self.store = store
+			            }
+
+			            let store: Store.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Screen {
+			        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+			            let session: Session = Session.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.session)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session) } else { Store(session: session) }
+			        }
+			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+			        return Screen(store: store)
+			    }
+			}
+			#endif
+			""",
+			"Session+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Session {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            client: (@Sendable () -> Client)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client
+			            )
+			        }
+
+			        var client: (@Sendable () -> Client)? { __safeDI_storage.client }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage: Sendable {
+			            init(
+			                client: (@Sendable () -> Client)?
+			            ) {
+			                self.client = client
+			            }
+
+			            let client: (@Sendable () -> Client)?
+			        }
+			    }
+
+			    static func mock(
+			        retries: Int = 1,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return Session.preview(client: client, retries: retries)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            client: (() -> Client)? = nil,
+			            retries: Int = 1,
+			            _ safeDIBuilder: ((Client, Int) -> Session)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                client: client,
+			                retries: retries,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var client: (() -> Client)? { __safeDI_storage.client }
+			        var retries: Int { __safeDI_storage.retries }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Client, Int) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                client: (() -> Client)?,
+			                retries: Int,
+			                safeDIBuilder: ((Client, Int) -> Session)?
+			            ) {
+			                self.client = client
+			                self.retries = retries
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let client: (() -> Client)?
+			            let retries: Int
+			            let safeDIBuilder: ((Client, Int) -> Session)?
+			        }
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Session {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+			        let client = if let safeDIBuilder = safeDIOverrides.client { safeDIBuilder() } else { Client() }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(client, safeDIOverrides.retries) } else { Session.preview(client: client, retries: safeDIOverrides.retries) }
+			    }
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Store {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            session: Session.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Session) -> Store)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                session: session,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var session: Session.SafeDIMockConfiguration { __safeDI_storage.session }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Session) -> Store)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                session: Session.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Session) -> Store)?
+			            ) {
+			                self.session = session
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let session: Session.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Session) -> Store)?
+			        }
+			    }
+			}
+			#endif
+
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

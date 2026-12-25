@@ -27,11 +27,11 @@ protocol TypeCodeForm {
 	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument]
 	/// What the caller's function writes before the item `call` builds.
 	func lines(before call: TypeCodeCall) -> [String]
-	/// What the function of the body of the index `body` writes before it constructs the type.
-	func linesBeforeConstruction(ofBody body: Int) -> [String]
-	/// How `construction`, of the type of the body of the index `body`, is spelled: in place at `call`, or in the body's own
-	/// function where that is `nil`.
-	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall?) -> String
+	/// How the function of the body of the index `body` constructs the type with `construction`: the lines it writes before,
+	/// and the value it returns after them.
+	func returning(_ construction: TypeConstruction, fromFunctionOfBody body: Int) -> (linesBefore: [String], value: String)
+	/// How `construction`, of the type of the body of the index `body`, is spelled in place at `call`.
+	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall) -> String
 	/// How `value`, which `call` builds, is spelled where it is bound.
 	func bound(_ value: String, at call: TypeCodeCall) -> String
 	/// How the item at `spot` of the body of the index `body` is spelled where a builder of the root's may build it in place
@@ -45,6 +45,8 @@ protocol TypeCodeForm {
 	/// What the closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of
 	/// its one fill.
 	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody body: Int, forwardsValue: Bool) -> String
+	/// Whether a test overrides what `call` builds, as a condition the caller’s function evaluates, or `nil` where none can.
+	func isOverridden(at call: TypeCodeCall) -> String?
 	/// The names that begin as each function's name does and that what stands around the functions declares or spells: no
 	/// function, which is named for a property's label, takes one.
 	var namesAroundFunctions: Set<String> { get }
@@ -80,6 +82,10 @@ extension TypeCodeForm {
 
 	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue _: Bool) -> String {
 		"{ \(fill) }"
+	}
+
+	func isOverridden(at _: TypeCodeCall) -> String? {
+		nil
 	}
 }
 
@@ -133,11 +139,11 @@ struct ProductionTypeCodeForm: TypeCodeForm {
 		[]
 	}
 
-	func linesBeforeConstruction(ofBody _: Int) -> [String] {
-		[]
+	func returning(_ construction: TypeConstruction, fromFunctionOfBody _: Int) -> (linesBefore: [String], value: String) {
+		([], construction.expression.spelled)
 	}
 
-	func spelled(_ construction: TypeConstruction, ofBody _: Int, inPlaceAt _: TypeCodeCall?) -> String {
+	func spelled(_ construction: TypeConstruction, ofBody _: Int, inPlaceAt _: TypeCodeCall) -> String {
 		construction.expression.spelled
 	}
 }
