@@ -28,7 +28,8 @@ import Testing
 /// configurations set deep in the tree, a type built both by its hand-written mock method and by its initializer, and an
 /// optional value nobody provides. Each test compiles the fixture and its generated code with a program that prints the
 /// values it meets, and compares the print with 2.4.6's, which is written in the test, in both orders of each type's
-/// properties. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
+/// properties. Under `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled, and only the
+/// tests that also compare the generated text judge anything.
 struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -420,6 +421,38 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 		#expect(Self.configurationDeclarations(in: entered.generatedFiles ?? [:]) == (propertyOrder == .declared ? Self.cutLoopEnteredConfiguration : Self.cutLoopEnteredReversedConfiguration))
 	}
 
+	/// A loop builds `Service` with its initializer, for `erased`, and with its hand-written mock method, for `shared`. Each
+	/// place says which of the two it is, so each reads its own `name` in every round.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsConfigurationOfEachConstruction_whenLoopBuildsTypeWithInitializerAndWithHandWrittenMock() async throws {
+		try await expect(
+			generated: Self.twoConstructionsText,
+			of: Self.twoConstructionsFixture,
+			running: Self.twoConstructionsProgram,
+			printed: #"""
+			Holder.mock: stub stub/stub > stub stub/stub
+			Holder.mock, shared S and erased E: stub S/E > stub S/E
+			"""#,
+		)
+	}
+
+	/// The overrides offer the plain `leaf` that `Bough` receives only if available, which `Orchard`’s own builder `leaf` hides
+	/// from it, so `mock()` binds only `tag`, which `Bough` reads. 2.4.6 offers both as well.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsOnlyOverrideATypeReads_whenItAlsoOffersValueNothingReads() async throws {
+		try await expect(
+			generated: Self.valueNothingReadsText,
+			of: Self.valueNothingReadsFixture,
+			running: Self.valueNothingReadsProgram,
+			printed: #"""
+			Orchard.mock: leaf nil, tag nil > leaf nil, tag nil
+			Orchard.mock, leaf L and tag T: leaf nil, tag T > leaf nil, tag T
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -454,6 +487,16 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 			}
 		}
 		return declarations.sorted().joined(separator: "\n")
+	}
+
+	/// Expects `text` as the code generated for `fixture`, its files in the order of their names, and the same print as
+	/// `expectReleasedPrint(of:running:printed:)`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expect(generated text: String, of fixture: String, running program: String, printed expected: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Types.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generated = try #require(output.generatedFiles, sourceLocation: sourceLocation).sorted { $0.key < $1.key }.map { "// \($0.key)\n\($0.value)" }.joined(separator: "\n")
+		#expect(generated == text, sourceLocation: sourceLocation)
+		try await expectReleasedPrint(of: fixture, running: program, printed: expected, sourceLocation: sourceLocation)
 	}
 
 	/// Generates `fixture`'s code with this checkout's tool, compiles it with `program`, the body of a `main.swift`, runs
@@ -992,6 +1035,734 @@ struct SafeDIToolMockReleasedValueTests: ~Copyable {
 	describe("Parent.mock", Parent.mock())
 	describe("Parent.mock, own count 2", Parent.mock(safeDIOverrides: .init(counter: .init(count: 2))))
 	describe("Parent.mock, child's count 3", Parent.mock(safeDIOverrides: .init(builder_Counter: .init(count: 3))))
+	"""#
+
+	private static let twoConstructionsFixture = #"""
+	public protocol Sharing {
+	    var text: String { get }
+	}
+
+	@Instantiable(generateMock: true)
+	public final class Holder: Instantiable {
+	    public init(tickerBuilder: Instantiator<Ticker>) {
+	        self.tickerBuilder = tickerBuilder
+	    }
+	    @Instantiated let tickerBuilder: Instantiator<Ticker>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Sharing.self])
+	public final class Service: Instantiable, Sharing {
+	    public init(tickerBuilder: Instantiator<Ticker>, name: String = "service") {
+	        self.tickerBuilder = tickerBuilder
+	        self.name = name
+	    }
+	    @Instantiated let tickerBuilder: Instantiator<Ticker>
+	    let name: String
+	    public var text: String { name }
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Sharing.self], mockOnly: true)
+	extension Service {
+	    public static func mock(tickerBuilder: Instantiator<Ticker> = .init { fatalError("not handed over") }, name: String = "stub") -> Sharing {
+	        Stub(tickerBuilder: tickerBuilder, name: name)
+	    }
+	}
+
+	public struct Stub: Sharing {
+	    let tickerBuilder: Instantiator<Ticker>
+	    let name: String
+	    public var text: String { "stub \(name)" }
+	}
+
+	public struct AnySharing: Sharing {
+	    public init(_ value: any Sharing) {
+	        self.value = value
+	    }
+	    public let value: any Sharing
+	    public var text: String { value.text }
+	}
+
+	@Instantiable
+	public final class Ticker: Instantiable {
+	    public init(shared: Sharing, erased: AnySharing) {
+	        self.shared = shared
+	        self.erased = erased
+	    }
+	    @Instantiated let shared: Sharing
+	    @Instantiated(fulfilledByType: "Service", erasedToConcreteExistential: true) let erased: AnySharing
+	}
+	"""#
+
+	private static let twoConstructionsProgram = #"""
+	func text(_ round: Ticker) -> String { "\(round.shared.text)/\(round.erased.text)" }
+	func rounds(_ holder: Holder) -> String {
+	    let first = holder.tickerBuilder.instantiate()
+	    let second = (first.erased.value as! Service).tickerBuilder.instantiate()
+	    return "\(text(first)) > \(text(second))"
+	}
+	print("Holder.mock: \(rounds(Holder.mock()))")
+	print("Holder.mock, shared S and erased E: \(rounds(Holder.mock(safeDIOverrides: .init(tickerBuilder: .init(shared: .init(name: "S"), erased: .init(name: "E"))))))")
+	"""#
+
+	private static let twoConstructionsText = #"""
+	// SafeDIMockConfiguration.swift
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if DEBUG
+	extension Service {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            name: String = "stub",
+	            _ safeDIBuilder: ((Instantiator<Ticker>, String) -> Service)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                name: name,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var name: String { __safeDI_storage.name }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: ((Instantiator<Ticker>, String) -> Service)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                name: String,
+	                safeDIBuilder: ((Instantiator<Ticker>, String) -> Service)?
+	            ) {
+	                self.name = name
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let name: String
+	            let safeDIBuilder: ((Instantiator<Ticker>, String) -> Service)?
+	        }
+	    }
+	}
+
+	extension Ticker {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            shared: Service.SafeDIMockConfiguration = .init(),
+	            erased: Service.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: ((Sharing, AnySharing) -> Ticker)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                shared: shared,
+	                erased: erased,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var shared: Service.SafeDIMockConfiguration { __safeDI_storage.shared }
+	        var erased: Service.SafeDIMockConfiguration { __safeDI_storage.erased }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: ((Sharing, AnySharing) -> Ticker)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                shared: Service.SafeDIMockConfiguration,
+	                erased: Service.SafeDIMockConfiguration,
+	                safeDIBuilder: ((Sharing, AnySharing) -> Ticker)?
+	            ) {
+	                self.shared = shared
+	                self.erased = erased
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let shared: Service.SafeDIMockConfiguration
+	            let erased: Service.SafeDIMockConfiguration
+	            let safeDIBuilder: ((Sharing, AnySharing) -> Ticker)?
+	        }
+	    }
+	}
+
+	nonisolated final class __safeDI_Made<Configuration> {
+	    init(_ make: @escaping () -> Configuration) {
+	        self.make = make
+	    }
+	    var configuration: Configuration {
+	        if let kept { return kept }
+	        let made = make()
+	        kept = made
+	        return made
+	    }
+	    private var kept: Configuration?
+	    let make: () -> Configuration
+	}
+	nonisolated struct __safeDI_Configured<Configuration> {
+	    let made: __safeDI_Made<Configuration>
+	}
+	nonisolated final class __safeDI_Place {
+	    let slot: Int?
+	    let isNearestOfType: Bool
+	    let configured: Any
+	    let above: __safeDI_Place?
+	    let jump: __safeDI_Place?
+	    let nearestOfTypeAbove: __safeDI_Place?
+	    let configuredType: ObjectIdentifier
+	    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	    let depth: Int
+	    let isLeftOut: Bool
+	    let builtAlike: Int?
+	    let entered0: UInt64
+	    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?, builtAlike: Int? = nil) {
+	        self.slot = slot
+	        self.isNearestOfType = isNearestOfType
+	        self.configured = configured
+	        self.above = above
+	        self.isLeftOut = isLeftOut
+	        self.builtAlike = builtAlike
+	        let depthAbove = above?.depth ?? 0
+	        let near = above?.jump
+	        let nearDepth = near?.depth ?? 0
+	        depth = depthAbove + 1
+	        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	        nearestOfTypeAbove = nearestAbove
+	        configuredType = ObjectIdentifier(type(of: configured))
+	        if isNearestOfType, let nearestAbove {
+	            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	            nearestOfEachTypeAbove = nearestOfEachType
+	        } else {
+	            nearestOfEachTypeAbove = [:]
+	        }
+	        let word = slot.map { $0 >> 6 } ?? -1
+	        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	    }
+	    func has(_ slot: Int) -> Bool {
+	        let bit: UInt64 = 1 << UInt64(slot & 63)
+	        switch slot >> 6 {
+	        case 0: return entered0 & bit != 0
+	        default: return false
+	        }
+	    }
+	}
+	nonisolated struct __safeDI_Entered<Configuration> {
+	    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
+	        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+	    }
+	    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+	        self.made = made
+	        self.top = top
+	        self.isLeftOut = isLeftOut
+	    }
+	    let made: __safeDI_Made<Configuration>
+	    var configuration: Configuration { made.configuration }
+	    let top: __safeDI_Place?
+	    let isLeftOut: Bool
+	    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
+	    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+	        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	        if let candidate = place, candidate.configuredType != type {
+	            place = candidate.nearestOfEachTypeAbove[type]
+	        }
+	        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+	        return found.made
+	    }
+	    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	        if var place = top, place.has(slot) {
+	            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                place = next
+	            }
+	            if let found = place.configured as? __safeDI_Configured<Handed> {
+	                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	            }
+	        }
+	        if nearestOfType, let nearest = nearest(Handed.self) {
+	            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+	        }
+	        let made = __safeDI_Made(handed)
+	        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+	    }
+	    func enteringFieldFirst<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, ownFieldLeftOut: Bool = false, builtAlike: Int? = nil) -> __safeDI_Entered<Handed> {
+	        if var place = top, place.has(slot) {
+	            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                place = next
+	            }
+	            if let found = place.configured as? __safeDI_Configured<Handed> {
+	                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	            }
+	        }
+	        let leftOut = ownFieldLeftOut || self.isLeftOut
+	        if leftOut, let nearest = builtAlike == nil ? nearest(Handed.self) : nearest(Handed.self, builtAlike: builtAlike) {
+	            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top, builtAlike: builtAlike))
+	        }
+	        let made = __safeDI_Made(handed)
+	        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(made: made), isLeftOut: leftOut, above: top, builtAlike: builtAlike), isLeftOut: leftOut)
+	    }
+	    func nearest<Handed>(_: Handed.Type, builtAlike: Int?) -> __safeDI_Made<Handed>? {
+	        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	        while let candidate = place, candidate.builtAlike != builtAlike {
+	            place = candidate.nearestOfTypeAbove
+	        }
+	        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+	        return found.made
+	    }
+	}
+	#endif
+
+	// Types+SafeDIMock.swift
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if DEBUG
+	extension Holder {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            tickerBuilder: Ticker.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                tickerBuilder: tickerBuilder
+	            )
+	        }
+
+	        var tickerBuilder: Ticker.SafeDIMockConfiguration { __safeDI_storage.tickerBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                tickerBuilder: Ticker.SafeDIMockConfiguration
+	            ) {
+	                self.tickerBuilder = tickerBuilder
+	            }
+
+	            let tickerBuilder: Ticker.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Holder {
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        func __safeDI_tickerBuilder(__safeDI_entered: __safeDI_Entered<Ticker.SafeDIMockConfiguration>) -> Ticker {
+	            let shared: Sharing = __safeDI_shared(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.shared, builtAlike: 1))
+	            let erased = AnySharing(__safeDI_erased(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.erased, builtAlike: 2)))
+	            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(shared, erased) } else { Ticker(shared: shared, erased: erased) }
+	        }
+	        func __safeDI_shared(__safeDI_entered: __safeDI_Entered<Service.SafeDIMockConfiguration>) -> Sharing {
+	            let tickerBuilder = Instantiator<Ticker> {
+	                __safeDI_tickerBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Ticker.SafeDIMockConfiguration(), ownFieldLeftOut: true))
+	            }
+	            return if __safeDI_entered.isLeftOut { Service.mock(tickerBuilder: tickerBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(tickerBuilder, __safeDI_entered.configuration.name) } else { Service.mock(tickerBuilder: tickerBuilder, name: __safeDI_entered.configuration.name) }
+	        }
+	        func __safeDI_erased(__safeDI_entered: __safeDI_Entered<Service.SafeDIMockConfiguration>) -> Service {
+	            let tickerBuilder = Instantiator<Ticker> {
+	                __safeDI_tickerBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Ticker.SafeDIMockConfiguration(), ownFieldLeftOut: true))
+	            }
+	            return if __safeDI_entered.isLeftOut { Service(tickerBuilder: tickerBuilder, name: Service.SafeDIMockConfiguration().name) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(tickerBuilder, __safeDI_entered.configuration.name) } else { Service(tickerBuilder: tickerBuilder, name: __safeDI_entered.configuration.name) }
+	        }
+	        let tickerBuilder = Instantiator<Ticker> {
+	            __safeDI_tickerBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.tickerBuilder))
+	        }
+	        return Holder(tickerBuilder: tickerBuilder)
+	    }
+	}
+	#endif
+	"""#
+
+	private static let valueNothingReadsFixture = #"""
+	@Instantiable(generateMock: true)
+	public final class Orchard: Instantiable {
+	    public init(boughBuilder: Instantiator<Bough>, caneBuilder: Instantiator<Cane>, pickerBuilder: Instantiator<Picker>, mark: String = "own") {
+	        self.boughBuilder = boughBuilder
+	        self.caneBuilder = caneBuilder
+	        self.pickerBuilder = pickerBuilder
+	        self.mark = mark
+	    }
+	    @Instantiated public let boughBuilder: Instantiator<Bough>
+	    @Instantiated public let caneBuilder: Instantiator<Cane>
+	    @Instantiated public let pickerBuilder: Instantiator<Picker>
+	    let mark: String
+	}
+
+	@Instantiable
+	public final class Bough: Instantiable {
+	    public init(orchard: Orchard, leaf: Orchard?, tag: Tag?) {
+	        self.orchard = orchard
+	        self.leaf = leaf
+	        self.tag = tag
+	    }
+	    @Instantiated public let orchard: Orchard
+	    @Received(onlyIfAvailable: true) public let leaf: Orchard?
+	    @Received(onlyIfAvailable: true) public let tag: Tag?
+	}
+
+	@Instantiable
+	public final class Picker: Instantiable {
+	    public init(leaf: Instantiator<Orchard>) {
+	        self.leaf = leaf
+	    }
+	    @Received public let leaf: Instantiator<Orchard>
+	}
+
+	@Instantiable
+	public final class Cane: Instantiable {
+	    public init(orchard: Orchard) {
+	        self.orchard = orchard
+	    }
+	    @Instantiated public let orchard: Orchard
+	}
+
+	public final class Tag {
+	    public init(_ name: String) {
+	        self.name = name
+	    }
+	    public let name: String
+	}
+	"""#
+
+	private static let valueNothingReadsProgram = #"""
+	func rounds(_ orchard: Orchard) -> String {
+	    let first = orchard.boughBuilder.instantiate()
+	    let second = first.orchard.boughBuilder.instantiate()
+	    return [first, second].map { "leaf \($0.leaf?.mark ?? "nil"), tag \($0.tag?.name ?? "nil")" }.joined(separator: " > ")
+	}
+	print("Orchard.mock: \(rounds(Orchard.mock()))")
+	print("Orchard.mock, leaf L and tag T: \(rounds(Orchard.mock(safeDIOverrides: .init(leaf_Orchard: Orchard.mock(mark: "L"), tag: Tag("T")))))")
+	"""#
+
+	private static let valueNothingReadsText = #"""
+	// SafeDIMockConfiguration.swift
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if DEBUG
+	extension Cane {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            _ safeDIBuilder: ((Orchard) -> Cane)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: ((Orchard) -> Cane)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                safeDIBuilder: ((Orchard) -> Cane)?
+	            ) {
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let safeDIBuilder: ((Orchard) -> Cane)?
+	        }
+	    }
+	}
+
+	extension Bough {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            orchard: Orchard.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: ((Orchard, Orchard?, Tag?) -> Bough)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                orchard: orchard,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var orchard: Orchard.SafeDIMockConfiguration { __safeDI_storage.orchard }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: ((Orchard, Orchard?, Tag?) -> Bough)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                orchard: Orchard.SafeDIMockConfiguration,
+	                safeDIBuilder: ((Orchard, Orchard?, Tag?) -> Bough)?
+	            ) {
+	                self.orchard = orchard
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let orchard: Orchard.SafeDIMockConfiguration
+	            let safeDIBuilder: ((Orchard, Orchard?, Tag?) -> Bough)?
+	        }
+	    }
+	}
+
+	nonisolated final class __safeDI_Made<Configuration> {
+	    init(_ make: @escaping () -> Configuration) {
+	        self.make = make
+	    }
+	    var configuration: Configuration {
+	        if let kept { return kept }
+	        let made = make()
+	        kept = made
+	        return made
+	    }
+	    private var kept: Configuration?
+	    let make: () -> Configuration
+	}
+	nonisolated struct __safeDI_Configured<Configuration> {
+	    let made: __safeDI_Made<Configuration>
+	}
+	nonisolated final class __safeDI_Place {
+	    let slot: Int?
+	    let isNearestOfType: Bool
+	    let configured: Any
+	    let above: __safeDI_Place?
+	    let jump: __safeDI_Place?
+	    let nearestOfTypeAbove: __safeDI_Place?
+	    let configuredType: ObjectIdentifier
+	    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	    let depth: Int
+	    let isLeftOut: Bool
+	    let entered0: UInt64
+	    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+	        self.slot = slot
+	        self.isNearestOfType = isNearestOfType
+	        self.configured = configured
+	        self.above = above
+	        self.isLeftOut = isLeftOut
+	        let depthAbove = above?.depth ?? 0
+	        let near = above?.jump
+	        let nearDepth = near?.depth ?? 0
+	        depth = depthAbove + 1
+	        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	        nearestOfTypeAbove = nearestAbove
+	        configuredType = ObjectIdentifier(type(of: configured))
+	        if isNearestOfType, let nearestAbove {
+	            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	            nearestOfEachTypeAbove = nearestOfEachType
+	        } else {
+	            nearestOfEachTypeAbove = [:]
+	        }
+	        let word = slot.map { $0 >> 6 } ?? -1
+	        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	    }
+	    func has(_ slot: Int) -> Bool {
+	        let bit: UInt64 = 1 << UInt64(slot & 63)
+	        switch slot >> 6 {
+	        case 0: return entered0 & bit != 0
+	        default: return false
+	        }
+	    }
+	}
+	nonisolated struct __safeDI_Entered<Configuration> {
+	    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
+	        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+	    }
+	    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+	        self.made = made
+	        self.top = top
+	        self.isLeftOut = isLeftOut
+	    }
+	    let made: __safeDI_Made<Configuration>
+	    var configuration: Configuration { made.configuration }
+	    let top: __safeDI_Place?
+	    let isLeftOut: Bool
+	    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
+	    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+	        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	        if let candidate = place, candidate.configuredType != type {
+	            place = candidate.nearestOfEachTypeAbove[type]
+	        }
+	        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+	        return found.made
+	    }
+	    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	        if var place = top, place.has(slot) {
+	            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                place = next
+	            }
+	            if let found = place.configured as? __safeDI_Configured<Handed> {
+	                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+	            }
+	        }
+	        if nearestOfType, let nearest = nearest(Handed.self) {
+	            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+	        }
+	        let made = __safeDI_Made(handed)
+	        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+	    }
+	    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+	        let made = __safeDI_Made(handed)
+	        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+	    }
+	}
+	#endif
+
+	// Types+SafeDIMock.swift
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if DEBUG
+	extension Orchard {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            leaf: Orchard.SafeDIMockConfiguration = .init(),
+	            boughBuilder: Bough.SafeDIMockConfiguration = .init(),
+	            caneBuilder: Cane.SafeDIMockConfiguration = .init(),
+	            pickerBuilder: ((Instantiator<Orchard>) -> Picker)? = nil,
+	            leaf_Orchard: Orchard? = nil,
+	            tag: Tag? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                leaf: leaf,
+	                boughBuilder: boughBuilder,
+	                caneBuilder: caneBuilder,
+	                pickerBuilder: pickerBuilder
+	            )
+	            self.leaf_Orchard = leaf_Orchard
+	            self.tag = tag
+	        }
+
+	        var leaf: Orchard.SafeDIMockConfiguration { __safeDI_storage.leaf }
+	        var boughBuilder: Bough.SafeDIMockConfiguration { __safeDI_storage.boughBuilder }
+	        var caneBuilder: Cane.SafeDIMockConfiguration { __safeDI_storage.caneBuilder }
+	        var pickerBuilder: ((Instantiator<Orchard>) -> Picker)? { __safeDI_storage.pickerBuilder }
+	        let leaf_Orchard: Orchard?
+	        let tag: Tag?
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                leaf: Orchard.SafeDIMockConfiguration,
+	                boughBuilder: Bough.SafeDIMockConfiguration,
+	                caneBuilder: Cane.SafeDIMockConfiguration,
+	                pickerBuilder: ((Instantiator<Orchard>) -> Picker)?
+	            ) {
+	                self.leaf = leaf
+	                self.boughBuilder = boughBuilder
+	                self.caneBuilder = caneBuilder
+	                self.pickerBuilder = pickerBuilder
+	            }
+
+	            let leaf: Orchard.SafeDIMockConfiguration
+	            let boughBuilder: Bough.SafeDIMockConfiguration
+	            let caneBuilder: Cane.SafeDIMockConfiguration
+	            let pickerBuilder: ((Instantiator<Orchard>) -> Picker)?
+	        }
+	    }
+
+	    static func mock(
+	        mark: String = "own",
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Orchard {
+	        let tag: Tag? = safeDIOverrides.tag
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        func __safeDI_leaf(leaf: Instantiator<Orchard>, __safeDI_entered: __safeDI_Entered<Orchard.SafeDIMockConfiguration>) -> Orchard {
+	            let boughBuilder = Instantiator<Bough> {
+	                __safeDI_boughBuilder(leaf: leaf, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, Bough.SafeDIMockConfiguration()))
+	            }
+	            let caneBuilder = Instantiator<Cane> {
+	                __safeDI_caneBuilder(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.caneBuilder))
+	            }
+	            let pickerBuilder = Instantiator<Picker> {
+	                __safeDI_pickerBuilder(leaf: leaf, safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.pickerBuilder)
+	            }
+	            return if __safeDI_entered.isLeftOut { Orchard(boughBuilder: boughBuilder, caneBuilder: caneBuilder, pickerBuilder: pickerBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(boughBuilder, caneBuilder, pickerBuilder, __safeDI_entered.configuration.mark) } else { Orchard(boughBuilder: boughBuilder, caneBuilder: caneBuilder, pickerBuilder: pickerBuilder, mark: __safeDI_entered.configuration.mark) }
+	        }
+	        func __safeDI_boughBuilder(leaf: Instantiator<Orchard>, __safeDI_entered: __safeDI_Entered<Bough.SafeDIMockConfiguration>) -> Bough {
+	            let orchard: Orchard = __safeDI_leaf(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.orchard, nearestOfType: true))
+	            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(orchard, nil, tag) } else { Bough(orchard: orchard, leaf: nil, tag: tag) }
+	        }
+	        func __safeDI_caneBuilder(leaf: Instantiator<Orchard>, __safeDI_entered: __safeDI_Entered<Cane.SafeDIMockConfiguration>) -> Cane {
+	            let orchard: Orchard = __safeDI_leaf(leaf: leaf, __safeDI_entered: __safeDI_entered.leavingOut.entering(2, Orchard.SafeDIMockConfiguration(), nearestOfType: true))
+	            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(orchard) } else { Cane(orchard: orchard) }
+	        }
+	        func __safeDI_pickerBuilder(leaf: Instantiator<Orchard>, safeDIBuilder: ((Instantiator<Orchard>) -> Picker)?) -> Picker {
+	            if let safeDIBuilder { safeDIBuilder(leaf) } else { Picker(leaf: leaf) }
+	        }
+	        func __safeDI_make_leaf() -> Instantiator<Orchard> {
+	            Instantiator<Orchard> {
+	                __safeDI_leaf(leaf: __safeDI_make_leaf(), __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.leaf))
+	            }
+	        }
+	        let leaf = __safeDI_make_leaf()
+	        let boughBuilder = Instantiator<Bough> {
+	            __safeDI_boughBuilder(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.boughBuilder))
+	        }
+	        let caneBuilder = Instantiator<Cane> {
+	            __safeDI_caneBuilder(leaf: leaf, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.caneBuilder))
+	        }
+	        let pickerBuilder = Instantiator<Picker> {
+	            __safeDI_pickerBuilder(leaf: leaf, safeDIBuilder: safeDIOverrides.pickerBuilder)
+	        }
+	        return Orchard(boughBuilder: boughBuilder, caneBuilder: caneBuilder, pickerBuilder: pickerBuilder, mark: mark)
+	    }
+	}
+	#endif
+
+	#if DEBUG
+	extension Orchard {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            caneBuilder: Cane.SafeDIMockConfiguration = .init(),
+	            pickerBuilder: ((Instantiator<Orchard>) -> Picker)? = nil,
+	            mark: String = "own",
+	            _ safeDIBuilder: ((Instantiator<Bough>, Instantiator<Cane>, Instantiator<Picker>, String) -> Orchard)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                caneBuilder: caneBuilder,
+	                pickerBuilder: pickerBuilder,
+	                mark: mark,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var caneBuilder: Cane.SafeDIMockConfiguration { __safeDI_storage.caneBuilder }
+	        var pickerBuilder: ((Instantiator<Orchard>) -> Picker)? { __safeDI_storage.pickerBuilder }
+	        var mark: String { __safeDI_storage.mark }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: ((Instantiator<Bough>, Instantiator<Cane>, Instantiator<Picker>, String) -> Orchard)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                caneBuilder: Cane.SafeDIMockConfiguration,
+	                pickerBuilder: ((Instantiator<Orchard>) -> Picker)?,
+	                mark: String,
+	                safeDIBuilder: ((Instantiator<Bough>, Instantiator<Cane>, Instantiator<Picker>, String) -> Orchard)?
+	            ) {
+	                self.caneBuilder = caneBuilder
+	                self.pickerBuilder = pickerBuilder
+	                self.mark = mark
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let caneBuilder: Cane.SafeDIMockConfiguration
+	            let pickerBuilder: ((Instantiator<Orchard>) -> Picker)?
+	            let mark: String
+	            let safeDIBuilder: ((Instantiator<Bough>, Instantiator<Cane>, Instantiator<Picker>, String) -> Orchard)?
+	        }
+	    }
+	}
+	#endif
 	"""#
 
 	private static let leftOutMockMethodFixture = #"""
