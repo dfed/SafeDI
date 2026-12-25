@@ -1262,6 +1262,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			    }
 			}
 			#endif
+
 			""",
 			expectedApp: """
 			#if canImport(Feature)
@@ -1388,6 +1389,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			    }
 			}
 			#endif
+
 			""",
 		)
 	}
