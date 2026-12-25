@@ -455,6 +455,14 @@ public struct GenerationWork: Sendable {
 		/// (`FillFinding.Kind.declarationBoundOnPathToReenteringCall`): each time a declaration's clause is looked up. Counted
 		/// only by a run that reports such an error.
 		case printingLostValues
+		/// Finding the list of declarations a level of a library's places holds among those listed already
+		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each list
+		/// that hashes alike, with the declarations it is compared by. A list is compared with the one it equals, never with
+		/// the lists of other places.
+		case comparingListsOfLibraryLevels
+		/// Joining what the places of one case hand its one fill (`ScopeGenerator.caseFields(of:)`): each field of each way that
+		/// tells it anew, never each field of the place once for every way.
+		case joiningFieldsOfACase
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
 		/// the declarations on its path it hands its children.

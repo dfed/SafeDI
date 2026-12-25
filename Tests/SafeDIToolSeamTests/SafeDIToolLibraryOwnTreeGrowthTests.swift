@@ -165,6 +165,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == [])
 	}
 
+	/// A library type fills the place of each library type it builds, every fill with the labels of the others and types of
+	/// its own. A list of what a fill's level declares is compared with the list it equals, never with the other fills'.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesNoListWithThoseOfOtherFills_whenFillsDeclareTheSameLabelsInOtherTypes() async throws {
+		var comparisons = [Int]()
+		for count in [10, 20, 40] {
+			let work = try await countedWork(of: Self.fillsOfOneSetOfLabels(count: count))
+			#expect(work[.bindingTypeBodies, default: 0] > 0)
+			comparisons.append(work[.comparingListsOfLibraryLevels, default: 0])
+		}
+		#expect(comparisons == [0, 0, 0])
+	}
+
 	/// A library type fills each place of the library type it builds with a type that holds one place more, all of one
 	/// protocol, so the level of that protocol has a case for each filled place, which are put in the places’ order.
 	@Test
@@ -422,6 +436,24 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		case beside
 		case leadingToIt
 		case beneathIt
+	}
+
+	/// `count` library types of `Feature` with a place each, whose fills in `App` receive one label from them and leave a place
+	/// open. All are built by the library type `Shell` of `App`.
+	private static func fillsOfOneSetOfLabels(count: Int) -> [ModuleFixture] {
+		let screens = 0..<count
+		return LibraryApp(
+			name: "fills of one set of labels",
+			protocols: ["Detail"] + screens.map { "Place\($0)" },
+			lowerLibrary: [LibraryAppType("Api", .plain)]
+				+ screens.map { LibraryAppType("Screen\($0)", .seam, ["@Instantiated let api: Api", "@Instantiated let place: any Place\($0)"]) },
+			library: screens.map { LibraryAppType("Fill\($0)", .fulfilling("Place\($0)"), ["@Received let api: Api", "@Instantiated let detail: any Detail"]) }
+				+ [LibraryAppType("Shell", .seam, screens.map { "@Instantiated let screen\($0): Screen\($0)" })],
+			app: [
+				LibraryAppType("LiveDetail", .fulfilling("Detail")),
+				LibraryAppType("Root", .root, ["@Instantiated let shell: Shell"]),
+			],
+		).modules(reversed: false)
 	}
 
 	/// `Home` holds `placeCount` places. `Host` builds it and fills each with a type that holds a place for a `Gadget`, which

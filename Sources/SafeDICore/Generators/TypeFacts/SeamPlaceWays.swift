@@ -56,6 +56,9 @@ struct SeamPlaceWays {
 		fileprivate init(walk: Walk) {
 			self.walk = walk
 			stopsWithOneWay = walk.stopsWithOneWay()
+			stepByPropertyByStop = walk.stepsByStop.mapValues { steps in
+				Dictionary(steps.map { ($0.property, $0) }, uniquingKeysWith: { first, _ in first })
+			}
 		}
 
 		/// The types on the shortest way to the place of `hole`, the library left out and the place's owner last, the first in
@@ -87,7 +90,7 @@ struct SeamPlaceWays {
 			var steps = [Step]()
 			var stop: Stop? = walk.stops[0]
 			for declared in declaredPath {
-				guard let step = stop.flatMap({ walk.stepsByStop[$0] })?.first(where: { $0.property == declared.property }) else { return nil }
+				guard let step = stop.flatMap({ stepByPropertyByStop[$0] })?[declared.property] else { return nil }
 				steps.append(step)
 				stop = step.stop
 			}
@@ -101,6 +104,19 @@ struct SeamPlaceWays {
 
 		private let walk: Walk
 		private let stopsWithOneWay: Set<Stop>
+		/// The shortest way to the declaration asked about last, and the walk on from it (`SeamPlaceWays.steps(to:through:startingWith:)`):
+		/// the errors about one property of a fill, which come one after another, ask about one declaration and many places.
+		fileprivate var latestWaysOn: WaysOn?
+		/// The properties each stop leads on through, each stop's by property: a type can lead to every place of a library.
+		private let stepByPropertyByStop: [Stop: [Property: Step]]
+	}
+
+	/// The shortest way from `library` to a property that builds `declaration`, and where the library's tree leads on from there
+	/// without building again what that way builds: `nil` where no way leads to one that builds another type than the library.
+	fileprivate struct WaysOn {
+		let library: Stop
+		let declaration: ScopeGenerator.BuiltDeclaration
+		let ways: (toDeclaration: [Step], built: Stop, onward: Walk)?
 	}
 
 	/// A way to a place through a declaration that the place's fill builds again, which closes a cycle on it.
@@ -132,12 +148,13 @@ struct SeamPlaceWays {
 	/// The shortest way to the declaration and from it on, where one of the two can be the shortest and the other keep clear
 	/// of it. Where both have to give way it is the one the library's file tells, and so it is where `isSearched` is `false`,
 	/// if that one leads through the declaration. Work: a few walks of the library's types, whose ways are `ways`, at most a
-	/// fixed number however many owners the declaration has, and none for the file's way.
-	func closedWay(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration, among ways: LibraryWays, isSearched: Bool) -> ClosedWay? {
+	/// fixed number however many owners the declaration has, and none for the file's way. The places asked about one after
+	/// another for one declaration share the walks that `steps(to:through:startingWith:)` starts with.
+	func closedWay(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration, among ways: inout LibraryWays, isSearched: Bool) -> ClosedWay? {
 		let identity = declaration.identity
 		let listedWay = ways.steps(along: hole.declaredSitePath)
 		let isListedWayEnough = !isSearched && listedWay?.contains { $0.identity == identity } == true
-		guard let way = (isListedWayEnough ? nil : steps(to: hole, through: identity)) ?? listedWay else { return nil }
+		guard let way = (isListedWayEnough ? nil : steps(to: hole, through: identity, startingWith: &ways.latestWaysOn)) ?? listedWay else { return nil }
 		let closedOn = way.filter { $0.identity == identity }.map(\.declared)
 		let others: (declarations: [SeamSignature.Hole.DeclaredProperty], moreCount: Int) = isSearched ? declarations(leadingTo: hole, among: ways.steps(building: identity), building: identity, besides: closedOn) : ([], 0)
 		return ClosedWay(
@@ -248,6 +265,8 @@ struct SeamPlaceWays {
 		private var declarationsBuiltByLibrary = [TypeDescription: Set<ScopeGenerator.BuiltDeclaration>]()
 		/// By library and a declaration its tree builds, the places the shortest way to that declaration leads on to.
 		private var placesLedToByLibrary = [TypeDescription: [ScopeGenerator.BuiltDeclaration: Set<Place>]]()
+		/// What a search for one declaration in one library starts with, kept for the next place asked about.
+		private var latestWaysOn: WaysOn?
 
 		/// What the tree of the fill `type` builds, on the cycle `component`, that stands above the place of `hole` on some way
 		/// and isn't one of `aboveOnFirstWay`.
@@ -276,7 +295,7 @@ struct SeamPlaceWays {
 		}
 
 		/// Whether a way of `hole`'s library to its place leads through a property that builds `declaration`
-		/// (`SeamPlaceWays.steps(to:through:builtBy:)`). Most declarations a fill builds are none of the library's, and one that
+		/// (`SeamPlaceWays.steps(to:through:startingWith:)`). Most declarations a fill builds are none of the library's, and one that
 		/// is leads to most of its places by the same shortest way to it: so each declaration is looked up once for a library,
 		/// however many of its places are filled, and only a place that way doesn't lead to has the library searched for it.
 		private mutating func leads(_ declaration: ScopeGenerator.BuiltDeclaration, to hole: SeamSignature.Hole) -> Bool {
@@ -292,7 +311,7 @@ struct SeamPlaceWays {
 				placesLedTo = ways.placesOnShortestWay(through: declaration, inTreeOf: library)
 				placesLedToByLibrary[library, default: [:]][declaration] = placesLedTo
 			}
-			return placesLedTo.contains(Place(hole)) || ways.steps(to: hole, through: declaration) != nil
+			return placesLedTo.contains(Place(hole)) || ways.steps(to: hole, through: declaration, startingWith: &latestWaysOn) != nil
 		}
 
 		/// Finds the components of the types that `type` leads to and no earlier fill did. A type found before led to its whole
@@ -442,16 +461,20 @@ struct SeamPlaceWays {
 	/// The properties on a way to the place of `hole` through one that builds `declaration`, none building a declaration
 	/// another of them builds (`closedWay(to:through:among:)`), and none building the library itself: that calls its
 	/// initializer again, and the call's places have ways of their own.
-	private func steps(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration) -> [Step]? {
+	private func steps(to hole: SeamSignature.Hole, through declaration: ScopeGenerator.BuiltDeclaration, startingWith latest: inout WaysOn?) -> [Step]? {
 		let start = Stop(type: hole.scopeSeamType, seamType: hole.scopeSeamType)
 		let place = Place(hole)
 		let isPlace = { (step: Step) in step.place == place }
 		let buildsDeclaration = { (step: Step) in !step.isPlace && step.identity == declaration }
-		guard let nearest = walk(from: start, inTreeOf: start, avoiding: [declaration], until: buildsDeclaration).wayToEnd,
-		      let built = nearest.last?.stop, built != start
-		else { return nil }
-		if let onward = walk(from: built, inTreeOf: start, avoiding: Set(nearest.map(\.identity)), until: isPlace).wayToEnd {
-			return nearest + onward
+		if latest?.library != start || latest?.declaration != declaration {
+			let toDeclaration = walk(from: start, inTreeOf: start, avoiding: [declaration], until: buildsDeclaration).wayToEnd ?? []
+			latest = WaysOn(library: start, declaration: declaration, ways: toDeclaration.last?.stop.flatMap { built in
+				built == start ? nil : (toDeclaration, built, walk(from: built, inTreeOf: start, avoiding: Set(toDeclaration.map(\.identity))))
+			})
+		}
+		guard let (toDeclaration, built, onwardWalk) = latest?.ways else { return nil }
+		if let onward = onwardWalk.way(to: place.owner), let step = onwardWalk.stepsByStop[place.owner]?.first(where: isPlace) {
+			return toDeclaration + onward + [step]
 		} else if let onward = walk(from: built, inTreeOf: start, avoiding: [declaration], until: isPlace).wayToEnd,
 		          let clear = walk(from: start, inTreeOf: start, avoiding: Set(onward.map(\.identity)).union([declaration]), until: buildsDeclaration).wayToEnd
 		{
@@ -478,7 +501,7 @@ struct SeamPlaceWays {
 	}
 
 	/// The declarations of `steps`, the properties in the library's tree that build `declaration`, that a way to the place of
-	/// `hole` leads through, as `steps(to:through:)` finds one, without those of `known`: an owner that only the place's own
+	/// `hole` leads through, as `steps(to:through:startingWith:)` finds one, without those of `known`: an owner that only the place's own
 	/// loop leads to is on no such way. With `known` they are at most `ClosedWay.mostClosedOnDeclarations`, and `moreCount` is
 	/// how many are left once that many are found, or that a walk of their own would have to decide once twice as many walks
 	/// were made.
