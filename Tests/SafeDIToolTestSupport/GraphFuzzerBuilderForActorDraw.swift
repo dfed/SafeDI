@@ -35,12 +35,12 @@ import Foundation
 /// - Where the actor is (held by `Screen`, `Screen` itself, a type deeper, held by a `Screen` that is an actor too and takes no
 ///   builder): drawn.
 /// - The builder's form (plain or `Sendable`): drawn.
-/// - Whether the actor itself takes the builder, a child it builds does, or both do: drawn, both for a plain builder only in a
-///   loop that `Root` alone declares and that holds nothing else from outside.
+/// - Whether the actor itself takes the builder, a child it builds does, or both do: drawn, both for a plain builder only
+///   in a loop that holds nothing else from outside.
 /// - Whether what takes the builder receives it under another label (`fulfilledByDependencyNamed:`): drawn.
 /// - Whether a library declares every type but `Root`: drawn.
-/// - How the actor that `Screen` holds is made (directly, by a builder, by a lazy value): drawn where a `Sendable` child takes a
-///   plain builder, and where the actor or any child takes the plain builder of a loop that `Root` alone declares.
+/// - How the actor that `Screen` holds is made (directly, by a builder, by a lazy value): drawn where a plain
+///   builder is taken.
 /// - How the child that takes a plain builder is `Sendable` (not at all, by its declaration, by an extension, on the main
 ///   actor): drawn.
 /// - What `Service` holds from outside the loop beside `Configuration` (nothing, an instance of a plain class, a builder that is
@@ -61,8 +61,6 @@ import Foundation
 ///   refuses 2.4.6's code too.
 /// - A type reached beneath two parents of which one alone provides the builder: SafeDI refuses it unless the actor receives the
 ///   builder only if available, and for that `SafeDIToolBuilderMadeForActorTests` compares the whole text.
-/// - A plain builder of a loop that two types declare, for a child that isn't `Sendable`: Swift 6 refuses it, since only what is
-///   `Sendable` can take it from a function's plain parameter, and SafeDI doesn't judge what is.
 /// - A plain builder that holds an instance of a plain class or a forwarded builder, for a child that isn't `Sendable`: Swift 6
 ///   refuses 2.4.6's code too.
 /// - An optional builder, one read only if available: `SafeDIToolBuilderMadeForActorTests` compares the whole text and compiles it,
@@ -173,17 +171,16 @@ enum GraphFuzzerBuilderForActorDraw {
 		let outside = isPlainForSendableChild ? random.element(of: Outside.allCases) : .nothing
 		// What is forwarded reaches the loop of the type it is forwarded to alone.
 		let loopOwners: LoopOwners = form == .instantiator && outside != .forwardedBuilder && random.percentChance(40) ? .two : .one
-		let childTakesBuilder = isPlainForSendableChild || (random.percentChance(35) && loopOwners == .one)
+		let childTakesBuilder = isPlainForSendableChild || random.percentChance(35)
 		let actorTakesSendableBuilderToo = childTakesBuilder && form == .sendableInstantiator && random.percentChance(60)
 		let makerForSendableChild: Maker = isPlainForSendableChild && drawnPlace == .heldByScreen ? random.element(of: Maker.allCases) : .initializer
 		let shared: Shared = isPlainForSendableChild || drawnPlace == .heldByActor ? random.element(of: Shared.allCases) : .nothing
 		let typesAreInLibrary = random.percentChance(50)
 		let propertiesAreReversed = random.percentChance(50)
-		let isPlainBuilderOfOneLoop = form == .instantiator && loopOwners == .one
-		let actorTakesPlainBuilderToo = isPlainBuilderOfOneLoop && childTakesBuilder && outside == .nothing && random.percentChance(60)
+		let actorTakesPlainBuilderToo = form == .instantiator && childTakesBuilder && outside == .nothing && random.percentChance(60)
 		// More of these graphs hold the actor in `Screen`, where a builder or a lazy value may make it.
 		let place = actorTakesPlainBuilderToo && random.percentChance(60) ? .heldByScreen : drawnPlace
-		let maker = isPlainBuilderOfOneLoop && (actorTakesPlainBuilderToo || !isPlainForSendableChild) && place == .heldByScreen ? random.element(of: Maker.allCases) : makerForSendableChild
+		let maker = form == .instantiator && (actorTakesPlainBuilderToo || !isPlainForSendableChild) && place == .heldByScreen ? random.element(of: Maker.allCases) : makerForSendableChild
 		return Draw(
 			seed: seed,
 			place: place,

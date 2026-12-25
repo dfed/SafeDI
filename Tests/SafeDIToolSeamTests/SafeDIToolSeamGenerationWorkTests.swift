@@ -173,8 +173,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
 		// Binding the bodies of a module's types, answering their reads, ordering their rows, settling a root's, writing a root's
-		// loops and finding its captures run only in a module without a seam: `SafeDIToolTypeBodyWorkTests` counts them. It also
-		// counts finding the rows an actor takes, which runs only in a module that declares an actor, and no shape here does.
+		// loops and finding its captures run only in a module without a seam: `SafeDIToolTypeBodyWorkTests` counts them.
 		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
@@ -237,7 +236,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingRecordsMockRootCycleWalksReach,
 			.findingRootEnumOfAFamily,
 			.findingRootFunctions,
-			.findingRowsTakenByActors,
 			.findingSeamReceivers,
 			.findingSeamReentrySteps,
 			.findingSendableAutoclosureExtractionNodes,

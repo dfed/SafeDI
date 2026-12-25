@@ -72,13 +72,16 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 		}
 		for loopOwners in GraphFuzzerBuilderForActorDraw.LoopOwners.allCases {
 			#expect(draws.contains { $0.builderIsRenamed && $0.loopOwners == loopOwners && !$0.childTakesBuilder }, "renamed, owners \(loopOwners)")
+			#expect(draws.contains { $0.form == .instantiator && $0.actorTakesBuilderToo && $0.loopOwners == loopOwners }, "actor and child take, owners \(loopOwners)")
 		}
 		for maker in GraphFuzzerBuilderForActorDraw.Maker.allCases {
 			#expect(draws.contains { $0.form == .instantiator && !$0.childTakesBuilder && $0.maker == maker }, "actor takes, \(maker)")
 			#expect(draws.contains { $0.form == .instantiator && $0.actorTakesBuilderToo && $0.maker == maker }, "actor and child take, \(maker)")
 		}
 		for sendability in GraphFuzzerBuilderForActorDraw.Sendability.allCases {
-			#expect(draws.contains { $0.form == .instantiator && $0.childTakesBuilder && $0.childSendability == sendability }, "\(sendability)")
+			for loopOwners in GraphFuzzerBuilderForActorDraw.LoopOwners.allCases {
+				#expect(draws.contains { $0.form == .instantiator && $0.childTakesBuilder && $0.childSendability == sendability && $0.loopOwners == loopOwners }, "\(sendability), owners \(loopOwners)")
+			}
 		}
 		for outside in GraphFuzzerBuilderForActorDraw.Outside.allCases {
 			#expect(draws.contains { $0.childTakesBuilder && $0.outside == outside }, "\(outside)")
@@ -158,8 +161,9 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	/// How many seeds, from 0, the floor's batch judges.
 	private static let floorSeedCount: UInt64 = 160
 	/// Seeds of the floor whose code Swift 6 refuses ("sending 'serviceBuilder' risks causing data races", or another label) with
-	/// the `Sources` of c767ef0884, the commit before an actor's function made the builder itself.
-	private static let reFindingSeeds: [UInt64] = [3, 4, 5, 8, 9, 11, 13, 14, 16, 20, 31, 35, 39, 44, 46, 47, 51, 52, 58, 59, 71, 72, 73, 74, 76, 77, 83, 85, 86, 89, 91, 93, 98, 99, 100, 103, 104, 105, 107, 110, 111, 112, 122, 124, 132, 138, 140, 145, 146, 152, 156, 158]
+	/// the `Sources` of c767ef0884, the commit before an actor's function made the builder itself. Of these, 9, 36, 47, 57, 74, 91,
+	/// 104, 107, 123, 145, 146, 152 and 156 also failed until a function was handed what makes the builder of loops of two types.
+	private static let reFindingSeeds: [UInt64] = [3, 4, 5, 8, 9, 11, 13, 14, 16, 20, 31, 35, 36, 39, 44, 46, 47, 51, 52, 57, 58, 59, 71, 72, 73, 74, 76, 77, 83, 85, 86, 89, 91, 93, 94, 98, 99, 100, 103, 104, 105, 107, 110, 111, 112, 122, 123, 124, 132, 138, 140, 145, 146, 152, 156, 158]
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 6]
 	/// The least graphs judged.
