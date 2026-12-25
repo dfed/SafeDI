@@ -1007,7 +1007,7 @@ A seam whose tree fills a place with another module’s seam, and fills a place 
 
 Such a place whose type is narrower than the seam stays `nil`, since no initializer as visible as the seam can take a builder for it. The comment of the seam’s initializer names the place and says why. To fill it, make the type as visible as the seam.
 
-Where the module that calls the seam holds a type for such a place, but filling the place is an [error at a seam](#errors-at-a-seam), the place is `nil` too, and the call’s generated code names the place and says why. A place that is not built only if available is reported.
+Where the module that calls the seam holds a type for such a place, but filling the place is an [error at a seam](#errors-at-a-seam), the place is `nil` too, and the call’s generated code names the place and says why, giving a reason that holds for several places once. A place that is not built only if available is reported.
 
 A type stops being a hole once the seam’s module reads a declaration that fulfills it ([Which modules to list](#which-modules-to-list)). The seam then builds the type itself, and a hand-written call that passes its builder stops compiling.
 

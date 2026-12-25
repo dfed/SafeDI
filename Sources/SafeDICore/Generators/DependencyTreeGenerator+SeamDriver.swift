@@ -491,7 +491,7 @@ extension DependencyTreeGenerator {
 
 	/// Why each call of a library type hands `nil` at a case that a type of the module would fill, by the type called and the
 	/// case (`SeamCall.reasonsLeftNil`).
-	private typealias PlacesLeftNil = [TypeDescription: [String: String]]
+	private typealias PlacesLeftNil = [TypeDescription: [String: SeamCall.ReasonLeftNil]]
 
 	/// The bodies of a module's roots and library types, with what the judge of their fills found.
 	private struct JudgedSeamWorld {
@@ -513,7 +513,10 @@ extension DependencyTreeGenerator {
 		var placesLeftNil = PlacesLeftNil()
 		// The sites SafeDI 2.4.6 asked for, of each type called, found once.
 		var sitesAskedForBefore = [TypeDescription: Set<SeamSignature.Hole.Site>]()
+		var reasonCount = 0
 		for finding in judgements.lazy.compactMap(\.self).flatMap(\.findings) {
+			// The message names every place the finding holds for, so it is written once for all of them.
+			var reason: SeamCall.ReasonLeftNil?
 			for hole in [finding.hole] + finding.holesOfMergedFindings where hole.builtType.isOptional {
 				let calledType = hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType
 				guard placesLeftNil[calledType]?[hole.fillCaseKey] == nil,
@@ -522,7 +525,12 @@ extension DependencyTreeGenerator {
 				let sitesOfCalledType = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels { typeDescriptionToFulfillingInstantiableMap[$0]?.generatesDependencyTree == true }
 				sitesAskedForBefore[calledType] = sitesOfCalledType
 				guard !sitesOfCalledType.contains(hole.site) else { continue }
-				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = finding.sourceDiagnostics.prefix(1).map(\.message).joined()
+				let reasonOfFinding = reason ?? SeamCall.ReasonLeftNil(index: reasonCount, message: finding.sourceDiagnostics.prefix(1).map(\.message).joined())
+				if reason == nil {
+					reason = reasonOfFinding
+					reasonCount += 1
+				}
+				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = reasonOfFinding
 			}
 		}
 		return placesLeftNil
