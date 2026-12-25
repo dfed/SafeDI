@@ -374,6 +374,29 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsWaysToLevelsInLineWithTypes_whenItEntersEachLoopAtBothTypes() async throws {
+		// The mock closes each loop itself, at a level that only the loop's other type is handed, so it reads that level along a
+		// way from what `mock()` takes. One walk finds the ways to all levels: walked for each loop, the count quadruples as the
+		// loops double.
+		var workByLoopCount = [Int: Int]()
+		for loopCount in [2, 4, 8] {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.sharedDeclarations, Self.loopsEnteredAtBothTypes(count: loopCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .findingWaysToLevels }.map(\.elementCount).reduce(0, +)
+		}
+		#expect(workByLoopCount == [2: 6, 4: 10, 8: 18])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -441,22 +464,42 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		"""
 	}
 
+	/// The type `type`, with a public mock where `isMocked`, and its `properties`.
+	private static func declaration(of type: String, isMocked: Bool, properties: [(attribute: String, label: String, type: String)]) -> String {
+		"""
+		@Instantiable\(isMocked ? "(generateMock: .public)" : "")
+		public final class \(type): Instantiable {
+		    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+		    }
+
+		\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	/// `Root`, which has a public mock and holds, of each of `count` loops, a `Page` and an `Instantiator` of the `Loader`. A
+	/// `Page` instantiates an `Engine` no type fulfills, a place of the mock's builder, and a `SendableInstantiator` of its
+	/// `Loader`, which holds an `Instantiator` of the `Page`.
+	private static func loopsEnteredAtBothTypes(count: Int) -> String {
+		let root = declaration(
+			of: "Root",
+			isMocked: true,
+			properties: (0..<count).flatMap { [("@Instantiated", "page\($0)", "Page\($0)"), ("@Instantiated", "loader\($0)Builder", "Instantiator<Loader\($0)>")] },
+		)
+		let loops = (0..<count).flatMap { loop in
+			[
+				declaration(of: "Page\(loop)", isMocked: false, properties: [("@Instantiated", "loadedBuilder", "SendableInstantiator<Loader\(loop)>"), ("@Instantiated", "engine", "Engine")]),
+				declaration(of: "Loader\(loop)", isMocked: false, properties: [("@Instantiated", "pageBuilder", "Instantiator<Page\(loop)>")]),
+			]
+		}
+		return ([root] + loops).joined(separator: "\n\n")
+	}
+
 	/// `screenCount` screens, each of which instantiates an `Engine` no type fulfills, a place of the mock's builder, receives
 	/// `mark` and holds an `Instantiator` of the next. The first instantiates `mark` and has a public mock, or, where
 	/// `mockAboveCount` isn't `nil`, that many types do that each hold an `Instantiator` of the first screen.
 	private static func chain(screenCount: Int, mockAboveCount: Int? = nil) -> String {
-		func declaration(of type: String, isMocked: Bool, properties: [(attribute: String, label: String, type: String)]) -> String {
-			"""
-			@Instantiable\(isMocked ? "(generateMock: .public)" : "")
-			public final class \(type): Instantiable {
-			    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
-			\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
-			    }
-
-			\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
-			}
-			"""
-		}
 		let screens = (0..<screenCount).map { screen in
 			declaration(
 				of: "Screen\(screen)",

@@ -1551,12 +1551,22 @@ struct TypeBodies: Sendable {
 			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, readers: [.receiving, .receivingOutsideFills], spelledAs: spelling(ofLevel: level), in: index).0
 		}
 		var waysByLevel = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key: [TypeBody.LevelStep]]]()
+		var waysByOwnLevels = [TypeBody.Library.OwnLevels: [SeamSignature.ScopeEnum.Key: [TypeBody.LevelStep]]]()
+		/// The shortest way to `level` from what the library `library` is handed itself in the families `families`, or `nil`
+		/// where every way takes values.
+		func way(to level: TypeBody.Level, inFamilies families: [Bool], of library: TypeDescription) -> [TypeBody.LevelStep]? {
+			guard level.keys.count == 1 else { return nil }
+			let ownLevels = TypeBody.Library.OwnLevels(library: library, holeType: level.keys[0].holeType, families: families)
+			let ways = waysByOwnLevels[ownLevels] ?? libraries[library]?.ways(from: ownLevels) ?? [:]
+			waysByOwnLevels[ownLevels] = ways
+			return ways[level.keys[0]]
+		}
 		/// How the public mock's own body `body` reads the plain level `level`, which the loop of its item `item` closes on,
 		/// from its plain builders alone: by members that take no values, or made around what the item's own member returns.
 		func plainLevelUse(leadingTo level: TypeBody.Level, for item: TypeBody.Item, at spot: Int32, in body: inout TypeBody) -> TypeBody.LevelUse? {
 			guard let type = body.library, let library = libraries[type], level.keys.count == 1, !level.keys[0].isSendable else { return nil }
 			let ownKey = SeamSignature.ScopeEnum.Key(seamType: type, holeType: level.keys[0].holeType, isSendable: false, describedType: nil)
-			if let way = library.way(to: level, inFamilies: [false]), let last = way.last {
+			if let way = way(to: level, inFamilies: [false], of: type), let last = way.last {
 				return TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [ownKey]), of: type), member: last, way: way.dropLast(), spot: spot)
 			}
 			for returnedKey in library.levelsReturned(for: item.property.label, of: ownKey) {
@@ -1614,7 +1624,7 @@ struct TypeBodies: Sendable {
 					for read in firstRead..<caller.reads.count {
 						answer(read: read, in: index)
 					}
-				} else if let library = bodies[index].library, let way = libraries[library]?.way(to: level, inFamilies: !bodies[index].isRoot || level.isReturnedByClosure ? [true] : isMockRoot && !hasPlainMember ? [true, false] : [false, true]), let last = way.last,
+				} else if let library = bodies[index].library, let way = way(to: level, inFamilies: !bodies[index].isRoot || level.isReturnedByClosure ? [true] : isMockRoot && !hasPlainMember ? [true, false] : [false, true], of: library), let last = way.last,
 				          bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable
 				{
 					// Beneath a loop's first type, a way around the loop needs a level that only members further around it return.

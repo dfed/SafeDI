@@ -432,6 +432,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.bindingTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		.comparingLibraryLevels: Unit(of: .record, asserting: .flatInRoots),
 		.answeringReadsFromAbove: Unit(of: .record, asserting: .flatInRoots),
+		.findingWaysToLevels: Unit(of: .world, asserting: .noInteraction),
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
