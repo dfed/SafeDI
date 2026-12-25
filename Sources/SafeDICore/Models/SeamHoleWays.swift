@@ -219,21 +219,28 @@ extension SeamSignature.Hole {
 	}
 
 	/// Of each label another way tells differently, the facts that hold the fewest declarations, carried or not, where the
-	/// hole's own hold more. Every way after the second repeats some facts of each label it says nothing new of, and what each
-	/// way holds of labels is the largest thing a hole holds: with the hole's own repeated, a place that many siblings lead to
-	/// held each sibling's declaration once more for every one of them.
+	/// hole's own hold more, and of as many the ones that leave fewer uncarried. Every way after the second repeats some facts
+	/// of each label it says nothing new of, and what each way holds of labels is the largest thing a hole holds: with the
+	/// hole's own repeated, a place that many siblings lead to held each sibling's declaration once more for every one of them.
 	private func fewestFacts() -> [FactsOfOtherWay] {
-		var countByLabel = [String: Int]()
-		for label in fields.map(\.property.label) + uncarriedDeclarations.map(\.property.label) {
-			countByLabel[label, default: 0] += 1
+		var countsByLabel = [String: (declarations: Int, uncarried: Int)]()
+		for field in fields {
+			countsByLabel[field.property.label, default: (0, 0)].declarations += 1
+		}
+		for declaration in uncarriedDeclarations {
+			countsByLabel[declaration.property.label, default: (0, 0)].declarations += 1
+			countsByLabel[declaration.property.label, default: (0, 0)].uncarried += 1
 		}
 		var labels = [String]()
 		var factsByLabel = [String: FactsOfOtherWay]()
-		for facts in factsOfOtherWays where facts.fields.count + facts.uncarriedDeclarations.count < countByLabel[facts.label, default: 0] {
-			if factsByLabel.updateValue(facts, forKey: facts.label) == nil {
-				labels.append(facts.label)
+		for facts in factsOfOtherWays {
+			let counts = (declarations: facts.fields.count + facts.uncarriedDeclarations.count, uncarried: facts.uncarriedDeclarations.count)
+			if counts < countsByLabel[facts.label, default: (0, 0)] {
+				if factsByLabel.updateValue(facts, forKey: facts.label) == nil {
+					labels.append(facts.label)
+				}
+				countsByLabel[facts.label] = counts
 			}
-			countByLabel[facts.label] = facts.fields.count + facts.uncarriedDeclarations.count
 		}
 		return labels.compactMap { factsByLabel[$0] }
 	}

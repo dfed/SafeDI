@@ -354,6 +354,7 @@ extension DependencyTreeGenerator {
 		private let builderFunctionNames: Set<String>
 		private let unrenamedBuilderNames: Set<String>
 		private var namesBoundByEarlierBuilders = Set<String>()
+		private var lastNameByUnrenamedName = [String: String]()
 
 		init(builderLabels: [String], builderFunctionNames: Set<String>, parameters: [SeamSignature.Parameter]) {
 			self.builderFunctionNames = builderFunctionNames.union(parameters.filter(\.isDeferred).map(\.internalName))
@@ -371,13 +372,16 @@ extension DependencyTreeGenerator {
 					NamesConsultedInTurn([builderFunctionNames, namesBoundByEarlierBuilders, unrenamedBuilderNames], exceptFromTheLast: unrenamedName),
 					by: .namingSeamBuilders,
 				)
-				var name = unrenamedName
+				// The reserved names only grow, so every name before the one last bound for the same label is still reserved: a
+				// place on many ways has a builder of one label for each, which would try the names of all before it.
+				var name = lastNameByUnrenamedName[unrenamedName] ?? unrenamedName
 				while reservedNames.contains(name) {
 					name = "\(name)_".spelledAsJoinedIdentifier
 				}
 				return name
 			}()
 			namesBoundByEarlierBuilders.insert(name)
+			lastNameByUnrenamedName[unrenamedName] = name
 			return name
 		}
 	}

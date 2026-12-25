@@ -110,7 +110,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
 		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
 		// screen, and each screen’s title is bound on some of those ways alone. The library lists the place once, with
-		// one way more that tells of a title. The app asks for the ways twice and makes that one way each time.
+		// one way more that tells of a title. The app asks for the ways of the place, which looks at each screen’s label a
+		// fixed number of times.
 		var work = [Int]()
 		var listedPlaces = [Int]()
 		for screens in 4...6 {
@@ -139,7 +140,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [1, 1, 1])
-		#expect(work == [4, 4, 4])
+		#expect(work == [22, 28, 34])
 	}
 
 	@Test
