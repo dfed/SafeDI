@@ -2094,8 +2094,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 			extension Root {
 			    public init() {
-			        func __safeDI_userServiceBuilder(name: String) -> Shell.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(service: __safeDI_service(name: name))
+			        func __safeDI_userServiceBuilder() -> Shell.__safeDI_UserServiceCarrier<any UserService> {
+			            .init(service: { values_name in __safeDI_service(name: values_name) })
 			        }
 			        func __safeDI_service(name: String) -> Service.__safeDI_UserServiceCarrier<any UserService> {
 			            .init(profile: { values_analytics in __safeDI_profile(name: name) })
@@ -2104,8 +2104,8 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 			            .init(userService: { DefaultUserService(name: name) })
 			        }
 			        func __safeDI_shellBuilder(name: String) -> Shell {
-			            _ = Shell.__safeDI_Shell_5F684AA1609EA82C.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Shell(__safeDI_name: name, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder(name: name))
+			            _ = Shell.__safeDI_Shell_76B2583E7CA4DBDB.self // If this line does not compile, compile the code SafeDI generates for module Mid into Mid: under Bazel, add Mid’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Shell(__safeDI_name: name, __safeDI_userServiceBuilder: __safeDI_userServiceBuilder())
 			        }
 			        let shellBuilder = Instantiator<Shell> {
 			            __safeDI_shellBuilder(name: $0)

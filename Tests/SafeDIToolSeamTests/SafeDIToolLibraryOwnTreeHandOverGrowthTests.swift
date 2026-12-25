@@ -96,13 +96,13 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		}
 	}
 
-	/// Nothing hands the library the level of the place `Piston` leaves open, so its tree is searched for who reads one.
+	/// The library asks its caller for the place `Piston` leaves open, however long the chain that leads to it is.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheChain_whenItLeadsToFillWhosePlaceNothingHands() async throws {
+	mutating func generate_worksInProportionToTheChain_whenItLeadsToFillThatLeavesPlaceOpen() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for length in Self.lengths {
-			try await work.append(countedWork(of: Self.libraryWhosePlaceNothingHands((0..<length).map { type in
+			try await work.append(countedWork(of: Self.libraryWhoseFillLeavesPlaceOpen((0..<length).map { type in
 				Self.type("Page\(type)", ["@Instantiated let next: \(type == length - 1 ? "Car" : "Page\(type + 1)")"])
 			} + [Self.type("Garage", isLibraryType: true, ["@Instantiated let page0Builder: Instantiator<Page0>"])])))
 		}
@@ -112,12 +112,15 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheCalls_whenEachLeadsToFillWhosePlaceNothingHands() async throws {
+	mutating func generate_worksInProportionToTheLibraryTypes_whenEachLeadsToFillThatLeavesPlaceOpen() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		for calls in Self.lengths {
-			try await work.append(countedWork(of: Self.libraryWhosePlaceNothingHands((0..<calls).map { type in
-				Self.type("Page\(type)", ["@Instantiated let car: Car"])
-			} + [Self.type("Garage", isLibraryType: true, (0..<calls).map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" })])))
+		for libraryTypes in Self.lengths {
+			try await work.append(countedWork(of: Self.libraryWhoseFillLeavesPlaceOpen((0..<libraryTypes).flatMap { type in
+				[
+					Self.type("Page\(type)", ["@Instantiated let car: Car"]),
+					Self.type("Garage\(type)", isLibraryType: true, ["@Instantiated let page\(type)Builder: Instantiator<Page\(type)>"]),
+				]
+			})))
 		}
 		#expect(work.allSatisfy { $0[.answeringReadsFromAbove, default: 0] > 0 })
 		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [])
@@ -191,9 +194,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		return modules
 	}
 
-	/// `types` in a module that fills the place of a library’s `Motor`, which fills the place of `Car`, with `Piston`. What
-	/// `Piston` leaves open is built only if available, and no library of the module asks its caller for it.
-	private static func libraryWhosePlaceNothingHands(_ types: [String]) -> [ModuleFixture] {
+	/// `types` in a module that fills the place of a library’s `Motor`, which fills the place of `Car`, with `Piston`, which
+	/// leaves a place open itself.
+	private static func libraryWhoseFillLeavesPlaceOpen(_ types: [String]) -> [ModuleFixture] {
 		let imports = "import Cars\nimport Motors\n\n"
 		return [
 			ModuleFixture(name: "Cars", packageName: "Shop", swiftFileContent: [

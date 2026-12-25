@@ -3425,7 +3425,7 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	        self.screenBuilder = screenBuilder
 	    }
 
-	    @Instantiated(fulfilledByType: "Screen") let screenBuilder: ErasedInstantiator<(), any Screening>
+	    @Instantiated(fulfilledByType: "Screen") public let screenBuilder: ErasedInstantiator<(), any Screening>
 	}
 
 	@Instantiable
@@ -3434,7 +3434,7 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	        self.parserBuilder = parserBuilder
 	    }
 
-	    @Instantiated(fulfilledByType: "Parser") let parserBuilder: SendableErasedInstantiator<(), any Parsing>
+	    @Instantiated(fulfilledByType: "Parser") public let parserBuilder: SendableErasedInstantiator<(), any Parsing>
 	}
 	// module: App package: App
 	import Feature
@@ -3450,7 +3450,7 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	        self.carrierBuilder = carrierBuilder
 	    }
 
-	    @Instantiated let carrierBuilder: Instantiator<Carrier>
+	    @Instantiated public let carrierBuilder: Instantiator<Carrier>
 	}
 
 	@Instantiable(fulfillingAdditionalTypes: [Parsing.self])
@@ -3460,8 +3460,8 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	        self.leaf = leaf
 	    }
 
-	    @Instantiated let presenterBuilder: Instantiator<Presenter>
-	    @Received let leaf: Leaf
+	    @Instantiated public let presenterBuilder: Instantiator<Presenter>
+	    @Received public let leaf: Leaf
 	}
 
 	@Instantiable(isRoot: true)
@@ -3471,8 +3471,8 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	        self.library = library
 	    }
 
-	    @Instantiated let leaf: Leaf
-	    @Instantiated let library: Library
+	    @Instantiated public let leaf: Leaf
+	    @Instantiated public let library: Library
 	}
 
 	@Instantiable(fulfillingAdditionalTypes: [Screening.self])
@@ -3481,7 +3481,56 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	        self.parser = parser
 	    }
 
-	    @Instantiated let parser: Parser
+	    @Instantiated public let parser: Parser
+	}
+	"""#,
+	"fill-in-sendable-loop-reads-value-only-if-available": #"""
+	// module: Base package: shop
+	public protocol CP: Sendable {}
+	@Instantiable(generateDependencyTree: true)
+	public final class B: Instantiable, @unchecked Sendable {
+	    public init(c: LazilyInstantiated<any CP>) {
+	        self.c = c
+	    }
+	    @Instantiated public let c: LazilyInstantiated<any CP>
+	}
+	// module: Middle package: shop
+	import Base
+	public protocol AP: Sendable {}
+	public protocol XP: Sendable {}
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any CP).self])
+	public final class C: Instantiable, CP, @unchecked Sendable {
+	    public init(aBuilder: SendableErasedInstantiator<(), any AP>, x: (any XP)?, r: (any XP)?) {
+	        self.aBuilder = aBuilder
+	        self.x = x
+	        self.r = r
+	    }
+	    @Instantiated(fulfilledByType: "A") public let aBuilder: SendableErasedInstantiator<(), any AP>
+	    @Instantiated(onlyIfAvailable: true) public let x: (any XP)?
+	    @Received(onlyIfAvailable: true) public let r: (any XP)?
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any AP).self])
+	public final class A: Instantiable, AP, @unchecked Sendable {
+	    public init(b: B) {
+	        self.b = b
+	    }
+	    @Instantiated public let b: B
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(a: A, r: (any XP)?) {
+	        self.a = a
+	        self.r = r
+	    }
+	    @Instantiated public let a: A
+	    @Instantiated(onlyIfAvailable: true) public let r: (any XP)?
 	}
 	"""#,
 	"loop-value-declared-under-second-name": #"""
@@ -4098,6 +4147,84 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    }
 
 	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	}
+
+	// module: App package: app
+	import Feature
+	import Middle
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
+	public final class Detector: Instantiable, Detecting, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(mixer: Mixer) {
+	        self.mixer = mixer
+	    }
+
+	    @Instantiated public let mixer: Mixer
+	}
+	"""#,
+	"library-builds-itself-again-behind-sendable-builder-beneath-fill-with-two-places": #"""
+	// module: Feature package: app
+
+	public protocol Painting: Sendable {}
+	public protocol Detecting: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Studio: Instantiable, @unchecked Sendable {
+	    public init(deskBuilder: SendableInstantiator<Desk>, painting: LazilyInstantiated<any Painting>) {
+	        self.deskBuilder = deskBuilder
+	        self.painting = painting
+	    }
+
+	    @Instantiated public let deskBuilder: SendableInstantiator<Desk>
+	    @Instantiated public let painting: LazilyInstantiated<any Painting>
+	}
+
+	@Instantiable
+	public final class Desk: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	}
+
+	// module: Middle package: app
+	import Feature
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Mixer: Instantiable, @unchecked Sendable {
+	    public init(studioBuilder: SendableInstantiator<Studio>) {
+	        self.studioBuilder = studioBuilder
+	    }
+
+	    @Instantiated public let studioBuilder: SendableInstantiator<Studio>
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Painting).self])
+	public final class Painter: Instantiable, Painting, @unchecked Sendable {
+	    public init(studioBuilder: Instantiator<Studio>, detecting: (any Detecting)?, brush: Brush) {
+	        self.studioBuilder = studioBuilder
+	        self.detecting = detecting
+	        self.brush = brush
+	    }
+
+	    @Instantiated public let studioBuilder: Instantiator<Studio>
+	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
+	    @Instantiated public let brush: Brush
+	}
+
+	@Instantiable
+	public final class Brush: Instantiable, @unchecked Sendable {
+	    public init(detecting: (any Detecting)?) {
+	        self.detecting = detecting
+	    }
+
 	    @Instantiated(onlyIfAvailable: true) public let detecting: (any Detecting)?
 	}
 
@@ -4803,6 +4930,93 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	@Instantiable(fulfillingAdditionalTypes: [(any Detecting).self])
 	public final class Detector: Instantiable, Detecting, @unchecked Sendable {
 	    public init() {}
+	}
+	"""#,
+	"library-receives-its-own-lazy-value": #"""
+	// module: Loops package: shop
+
+	public protocol P: Sendable {}
+
+	public protocol V: Sendable {}
+
+	public protocol Gone: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class S: Instantiable, @unchecked Sendable {
+	    public init(x: LazilyInstantiated<S>?, m: M, hole: SendableLazilyInstantiated<any V>, other: ErasedInstantiator<(), any P>, gone: (any Gone)?) {
+	        self.x = x
+	        self.m = m
+	        self.hole = hole
+	        self.other = other
+	        self.gone = gone
+	    }
+
+	    @Received(onlyIfAvailable: true) public let x: LazilyInstantiated<S>?
+
+	    @Instantiated public let m: M
+
+	    @Instantiated(fulfilledByType: "Fill") public let hole: SendableLazilyInstantiated<any V>
+
+	    @Instantiated(fulfilledByType: "Fill2") public let other: ErasedInstantiator<(), any P>
+
+	    @Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?
+	}
+
+	@Instantiable
+	public final class M: Instantiable, @unchecked Sendable {
+	    public init() {
+	    }
+	}
+
+	// module: App package: shop
+	import Loops
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Top: Instantiable, @unchecked Sendable {
+	    public init(x: LazilyInstantiated<S>, mBuilder: SendableInstantiator<M>) {
+	        self.x = x
+	        self.mBuilder = mBuilder
+	    }
+
+	    @Instantiated public let x: LazilyInstantiated<S>
+
+	    @Instantiated public let mBuilder: SendableInstantiator<M>
+	}
+
+	@Instantiable
+	public final class Fill: Instantiable, V, @unchecked Sendable {
+	    public init(sBuilder: SendableInstantiator<S>) {
+	        self.sBuilder = sBuilder
+	    }
+
+	    @Instantiated public let sBuilder: SendableInstantiator<S>
+	}
+
+	@Instantiable
+	public final class Fill2: Instantiable, P, @unchecked Sendable {
+	    public init(sBuilder: Instantiator<S>) {
+	        self.sBuilder = sBuilder
+	    }
+
+	    @Instantiated public let sBuilder: Instantiator<S>
+	}
+
+	// module: Outer package: shop
+	import Loops
+	import App
+
+	@Instantiable(fulfillingAdditionalTypes: [Gone.self])
+	public final class RealGone: Instantiable, Gone, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(isRoot: true)
+	public final class TopApp: Instantiable, @unchecked Sendable {
+	    public init(topTop: Top) {
+	        self.topTop = topTop
+	    }
+
+	    @Instantiated public let topTop: Top
 	}
 	"""#,
 	"loop-entered-at-both-types-with-a-lazy-value": #"""

@@ -71,6 +71,14 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		try await expectChecksHold(for: Self.appWhoseClosureReturnsLevel(reversed: reversed), named: "level")
 	}
 
+	@Test(arguments: WideLibrary.all, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesEachRoundTheValuesItIsForwarded_whenLibraryHandsOnSomeOfItsValues(_ library: WideLibrary, reversed: Bool) async throws {
+		// The values `Screen` forwards aren't the first ones it hands its place, so structs named for how many values they hold
+		// need names apart.
+		try await expectChecksHold(for: Self.app(holding: library, reversed: reversed), named: library.testDescription)
+	}
+
 	// MARK: Private
 
 	/// Expects each of the checks of `app` to hold in the code generated for it.
@@ -136,6 +144,21 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .values: ["token", "`my token`", "`default`"]
 		case .level: ["up_tileBuilder"]
 		case .run: ["__safeDI__values10"]
+		}
+	}
+
+	/// A library type that hands its places `values` values, of which it forwards the second, the fourth and the fifth, and
+	/// builds `Screen`, itself or a library type beneath it, for the values it is forwarded.
+	struct WideLibrary: CustomTestStringConvertible {
+		let values: Int
+		let buildsItself: Bool
+
+		var testDescription: String {
+			"\(values) values, builds \(buildsItself ? "itself" : "another")"
+		}
+
+		static let all = [8, 9, 17].flatMap { values in
+			[true, false].map { WideLibrary(values: values, buildsItself: $0) }
 		}
 	}
 
@@ -214,6 +237,35 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			],
 			setUp: ["let screen = Root().outer.screen", #"let gadget = (screen.serviceBuilder.instantiate("name") as! LiveService).gadget as! LiveGadget"#],
 			checks: ["gadget.user === screen.user", "gadget.level === screen.level", "screen.user !== screen.level"],
+		)
+	}
+
+	/// An app that fills the place of `library`, and the one of the library type it builds, with a type that reads the first
+	/// value and the three forwarded ones.
+	private static func app(holding library: WideLibrary, reversed: Bool) -> App {
+		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, _ declarations: [String]) -> String {
+			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, declaring: declarations, reversed: reversed)
+		}
+		// The macro takes the forwarded properties in the order they are declared, so a reversed app builds with them reversed.
+		let forwarded = reversed ? [5, 4, 2] : [2, 4, 5]
+		let place = "@Instantiated public let place: any Place"
+		let screen = type("Screen", isSeam: true, (1...library.values).map { "@\(forwarded.contains($0) ? "Forwarded" : "Received") public let token\($0): Token" } + [place, "@Instantiated public let nextBuilder: Instantiator<\(library.buildsItself ? "Screen" : "Detail")>"])
+		let detail = type("Detail", isSeam: true, forwarded.map { "@Forwarded public let token\($0): Token" } + [place])
+		func built(by builder: String, for name: String) -> [String] {
+			["let \(name)Tokens = (\(forwarded.map { "token\($0): Token()" }.joined(separator: ", ")))", "let \(name) = \(builder).instantiate((\(forwarded.map { "token\($0): \(name)Tokens.token\($0)" }.joined(separator: ", "))))", "let \(name)Fill = \(name).place as! Fill"]
+		}
+		return App(
+			modules: [
+				("Feature", ["public protocol Place: AnyObject {}", type("Token", []), screen] + (library.buildsItself ? [] : [detail])),
+				("App", [
+					type("Fill", fulfilling: "Place", [1, 2, 4, 5].map { "@Received public let token\($0): Token" }),
+					type("Root", isRoot: true, (1...library.values).filter { !forwarded.contains($0) }.map { "@Instantiated public let token\($0): Token" } + ["@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				]),
+			],
+			setUp: ["let root = Root()"] + built(by: "root.screenBuilder", for: "first") + built(by: "first.nextBuilder", for: "second"),
+			checks: ["first", "second"].flatMap { round in
+				["\(round)Fill.token1 === root.token1"] + forwarded.map { "\(round)Fill.token\($0) === \(round)Tokens.token\($0)" }
+			},
 		)
 	}
 

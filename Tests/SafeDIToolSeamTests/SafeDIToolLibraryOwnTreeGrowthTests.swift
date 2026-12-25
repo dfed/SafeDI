@@ -175,30 +175,18 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
-	/// first. What only the caller builds can’t reach the second round, and finding that out takes the bodies of `App`’s
-	/// module the same work for each type of the loop. The checks that run before any body is made
-	/// count more than that, and are not this test’s.
+	/// first. The first round hands the second no level of the place the caller fills, so `Theater`’s own tree reads it of
+	/// another member, and finding that member takes the bodies of `App`’s module the same work for each type of the loop. The
+	/// checks that run before any body is made count more than that, and are not this test’s.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_refusesInProportionToTheLoop_whenTwoFillsEnterLoopOfLibraryTypesThatIsPlainOnOneWay() async throws {
+	mutating func generate_readsLevelInProportionToTheLoop_whenTwoFillsEnterLoopOfLibraryTypesThatIsPlainOnOneWay() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		let sizes = [4, 8, 16]
-		var files = [URL]()
-		defer { filesToDelete += files }
 		for size in sizes {
 			let modules = Self.loopOfLibraryBuildersEnteredByTwoFills(size: size)
 			let workOfLoop = try await countedWork(of: Array(modules.prefix(1)))
-			let totals = GenerationWorkTotals()
-			await GenerationWork.$observer.withValue(totals.observer) {
-				await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-					"""
-					\(fixtures["App"]!["Walker.swift"]):11:5: error: SafeDI cannot hand every `Walker` in `Theater`’s dependency tree what the caller of `Theater` builds for `glow: (any Glow)?`: the tree builds `Walker` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Glow` in module `App` or a module it lists among its SafeDI dependencies, so `Theater`’s tree builds it.
-					"""
-				}) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-				}
-			}
-			work.append(totals.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }.merging(workOfLoop, uniquingKeysWith: -))
+			try await work.append(countedWork(of: modules).merging(workOfLoop, uniquingKeysWith: -))
 		}
 		let stepsOfBodies: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .settlingReadsOfRoot, .orderingRowsOfTypeBodies]
 		#expect(work.allSatisfy { counts in stepsOfBodies.allSatisfy { counts[$0, default: 0] > 0 } })

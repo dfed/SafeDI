@@ -296,6 +296,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.joiningNamesBoundBySeam: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.namingValuesBindings: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.declaringLevelsOfHoleTypes: Unit(of: .seam, asserting: .noInteraction),
 		.reservingNamesOfACall: Unit(of: .seam, asserting: .noInteraction),
 		.layingOutTypeKeyViews: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.findingSendableCloserCallSites: Unit(of: .productionRoot, asserting: .flatInRoots),

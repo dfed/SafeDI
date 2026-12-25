@@ -198,9 +198,9 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (Int, Instantiator<Detail>) -> __safeDI_Built
-		        public let detailBuilder: Detail.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let detailBuilder: (Int) -> Detail.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(api: @escaping (Int, Instantiator<Detail>) -> __safeDI_Built, detailBuilder: Detail.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(api: @escaping (Int, Instantiator<Detail>) -> __safeDI_Built, detailBuilder: @escaping (Int) -> Detail.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.api = api
 		            self.detailBuilder = detailBuilder
 		        }
@@ -209,7 +209,7 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public init(id: Int, apiBuilder: @escaping () -> any Api) {
 		        @Sendable nonisolated func __safeDI_noScope_List_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> List.__safeDI_ApiCarrier<__safeDI_Built> {
-		            .init(api: { _, _ in __safeDI_builder() }, detailBuilder: __safeDI_noScope_Detail_SafeDICarrierScope_Api(__safeDI_builder))
+		            .init(api: { _, _ in __safeDI_builder() }, detailBuilder: { _ in __safeDI_noScope_Detail_SafeDICarrierScope_Api(__safeDI_builder) })
 		        }
 		        @Sendable nonisolated func __safeDI_noScope_Detail_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Detail.__safeDI_ApiCarrier<__safeDI_Built> {
 		            .init(api: { _ in __safeDI_builder() })
@@ -224,8 +224,9 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		            _ = Detail.__safeDI_Detail_5BF800DF64AF87BC.self // If this line does not compile, compile the code SafeDI generates for module Inner into Inner: under Bazel, add Inner’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Detail(__safeDI_id: id, __safeDI_apiBuilder: up)
 		        }
+		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(id)
 		        let detailBuilder = Instantiator<Detail> {
-		            __safeDI_detailBuilder(id: $0, up: __safeDI_apiBuilder.detailBuilder)
+		            __safeDI_detailBuilder(id: $0, up: __safeDI_apiBuilder_detailBuilder)
 		        }
 		        let api: any Api = __safeDI_apiBuilder.api(id, detailBuilder)
 		        self.init(id: id, api: api, detailBuilder: detailBuilder)
@@ -233,7 +234,7 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		}
 
 		extension List {
-		    public enum __safeDI_List_BECBEBC190875F5C {}
+		    public enum __safeDI_List_154185981063F362 {}
 		}
 		"""])
 		let description = try await DifferentialValueOracle.describe(
@@ -288,9 +289,9 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
 		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
 		        public let api: (Int, Instantiator<Node>) -> __safeDI_Built
-		        public let nextBuilder: () -> Node.__safeDI_ApiCarrier<__safeDI_Built>
+		        public let nextBuilder: (Int) -> Node.__safeDI_ApiCarrier<__safeDI_Built>
 
-		        public init(api: @escaping (Int, Instantiator<Node>) -> __safeDI_Built, nextBuilder: @escaping () -> Node.__safeDI_ApiCarrier<__safeDI_Built>) {
+		        public init(api: @escaping (Int, Instantiator<Node>) -> __safeDI_Built, nextBuilder: @escaping (Int) -> Node.__safeDI_ApiCarrier<__safeDI_Built>) {
 		            self.api = api
 		            self.nextBuilder = nextBuilder
 		        }
@@ -299,7 +300,7 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained but the builders, which can be called after this initializer returns.
 		    public convenience init(id: Int, apiBuilder: @escaping () -> any Api) {
 		        @Sendable nonisolated func __safeDI_noScope_Node_SafeDICarrierScope_Api<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Node.__safeDI_ApiCarrier<__safeDI_Built> {
-		            .init(api: { _, _ in __safeDI_builder() }, nextBuilder: { __safeDI_noScope_Node_SafeDICarrierScope_Api(__safeDI_builder) })
+		            .init(api: { _, _ in __safeDI_builder() }, nextBuilder: { _ in __safeDI_noScope_Node_SafeDICarrierScope_Api(__safeDI_builder) })
 		        }
 		        self.init(__safeDI_id: id, __safeDI_apiBuilder: __safeDI_noScope_Node_SafeDICarrierScope_Api(apiBuilder))
 		    }
@@ -308,11 +309,12 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_id id: Int, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        @inline(never) func __safeDI_nextBuilder(id: Int, up: __safeDI_ApiCarrier<any Api>) -> Node {
-		            _ = Node.__safeDI_Node_E5AA19DA80BC605E.self
+		            _ = Node.__safeDI_Node_B2D909C83D2E67D4.self
 		            return Node(__safeDI_id: id, __safeDI_apiBuilder: up)
 		        }
+		        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder(id)
 		        let nextBuilder = Instantiator<Node> {
-		            __safeDI_nextBuilder(id: $0, up: __safeDI_apiBuilder.nextBuilder())
+		            __safeDI_nextBuilder(id: $0, up: __safeDI_apiBuilder_nextBuilder)
 		        }
 		        let api: any Api = __safeDI_apiBuilder.api(id, nextBuilder)
 		        self.init(id: id, api: api, nextBuilder: nextBuilder)
@@ -320,7 +322,7 @@ struct SafeDIToolSeamPassedUpValuesTests: ~Copyable {
 		}
 
 		extension Node {
-		    public enum __safeDI_Node_E5AA19DA80BC605E {}
+		    public enum __safeDI_Node_B2D909C83D2E67D4 {}
 		}
 		"""])
 		let description = try await DifferentialValueOracle.describe(
