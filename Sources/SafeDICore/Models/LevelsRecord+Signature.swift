@@ -108,9 +108,9 @@ extension LevelsRecord {
 	/// The record with the labels of `labelsNotHanded`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), that
 	/// neither a level on a way to the place nor a library beneath says, listed at the place.
 	private func listing(_ labelsNotHanded: [String: LabelsNotHanded], besidesThoseOf librariesBeneath: LibrariesBeneath) -> Self {
-		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.replaced.isEmpty }) else { return self }
+		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
-			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: Set()) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced) },
+			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: Set()) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
 			librariesBeneath: librariesBeneath,
 		)
 		return Self(
@@ -129,7 +129,7 @@ extension LevelsRecord {
 						return Member(
 							name: member.name,
 							property: member.property,
-							kind: .place(place.listing(labelsWithheld: labels.withheld.sorted(), labelsReplaced: labels.replaced.sorted())),
+							kind: .place(place.listing(labelsWithheld: labels.withheld.sorted(), labelsReplaced: labels.replaced.sorted(), wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted())),
 							values: member.values,
 							memberValuesTypeName: member.memberValuesTypeName,
 						)
@@ -147,11 +147,13 @@ extension LevelsRecord {
 		/// Those that the place itself carries no value under on a way that withholds them.
 		private(set) var withheldWithoutField = Set<String>()
 		private(set) var replaced = Set<String>()
+		private(set) var wrappersHiddenByFields = Set<Property>()
 
 		/// Adds what every way to `hole` says.
 		mutating func add(_ hole: SeamSignature.Hole) {
 			for way in hole.ways {
-				let carried = Dictionary(way.fields.map { ($0.property.label, $0.property) }, uniquingKeysWith: { first, _ in first })
+				let carriedFields = Dictionary(way.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+				let carried = carriedFields.mapValues(\.property)
 				for declaration in way.uncarriedDeclarations {
 					if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: way) {
 						replaced.insert(declaration.property.label)
@@ -160,12 +162,23 @@ extension LevelsRecord {
 						if carried[declaration.property.label] == nil {
 							withheldWithoutField.insert(declaration.property.label)
 						}
+						if case .boundByPassingUpSeam = declaration.reason, carriedFields[declaration.property.label]?.isSeamParameter == true {
+							addHidden(declaration.property)
+						}
 					}
 				}
 				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
 				replaced.formUnion(way.reenteringCallDeclarations.map(\.property.label))
 				replaced.formUnion(way.reenteringPlaceFields.map(\.carried.field.property.label))
-				replaced.formUnion(way.declarationsHiddenByFields.map(\.property.label))
+				way.declarationsHiddenByFields.map(\.property).forEach { addHidden($0) }
+			}
+		}
+
+		/// Adds `property`, whose declaration a parameter of the library that opens the place hides, where it is a wrapper: a
+		/// receive of any other form reads the parameter, or an error says so.
+		private mutating func addHidden(_ property: Property) {
+			if property.asLazilyInstantiatedInstanceProperty != nil {
+				wrappersHiddenByFields.insert(property)
 			}
 		}
 	}
@@ -266,12 +279,13 @@ extension LevelsRecord.Place {
 			accessCause: hole.accessCause,
 			labelsWithheld: [],
 			labelsReplaced: [],
+			wrappersHiddenByFields: [],
 		)
 	}
 
 	/// The place with the labels nothing else of the record says.
-	fileprivate func listing(labelsWithheld: [String], labelsReplaced: [String]) -> Self {
-		Self(ownerType: ownerType, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, declaringModuleNames: declaringModuleNames, libraryModule: libraryModule, tierAccess: tierAccess, accessCause: accessCause, labelsWithheld: labelsWithheld, labelsReplaced: labelsReplaced)
+	fileprivate func listing(labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property]) -> Self {
+		Self(ownerType: ownerType, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, declaringModuleNames: declaringModuleNames, libraryModule: libraryModule, tierAccess: tierAccess, accessCause: accessCause, labelsWithheld: labelsWithheld, labelsReplaced: labelsReplaced, wrappersHiddenByFields: wrappersHiddenByFields)
 	}
 }
 

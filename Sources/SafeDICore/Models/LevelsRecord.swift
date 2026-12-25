@@ -117,7 +117,7 @@ public struct LevelsRecord: Codable, Sendable {
 	/// A place of the library or mock whose level it is a member of: a property whose type no declaration that module sees
 	/// fulfills. Whether its builder is `@Sendable` follows from the builder whose levels lead to it.
 	public struct Place: Codable, Sendable {
-		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, labelsWithheld: [String], labelsReplaced: [String]) {
+		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property]) {
 			self.ownerType = ownerType
 			self.property = property
 			self.instantiatedType = instantiatedType
@@ -129,6 +129,7 @@ public struct LevelsRecord: Codable, Sendable {
 			self.accessCause = accessCause
 			self.labelsWithheld = labelsWithheld
 			self.labelsReplaced = labelsReplaced
+			self.wrappersHiddenByFields = wrappersHiddenByFields
 		}
 
 		/// The type that declares the property.
@@ -153,5 +154,9 @@ public struct LevelsRecord: Codable, Sendable {
 		/// The labels of which some way to the place hands a value that is not the one a receive reads there where one module
 		/// holds the library and the fill, sorted. A fill that receives one is an error, whatever the place carries.
 		public let labelsReplaced: [String]
+		/// The `LazilyInstantiated` and `SendableLazilyInstantiated` declarations on some way to the place that a parameter of
+		/// the library that opens it hides there, in the order of their labels: the place carries the parameter's value, so a
+		/// fill that receives the declared wrapper is an error (`FillFinding.Kind.declarationHiddenByField`).
+		public let wrappersHiddenByFields: [Property]
 	}
 }

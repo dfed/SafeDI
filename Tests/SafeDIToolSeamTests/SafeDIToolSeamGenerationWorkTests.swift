@@ -503,11 +503,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// again for each place made it grow with N².
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
-			// Each place's case holds the places its type builds before it: fields of the signature itself, read once each.
-			let earlierPlacesHeld = count * (count - 1) / 2
-			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo) - earlierPlacesHeld)
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [43, 59, 91, 155])
+		#expect(steps == [26, 34, 50, 82])
 	}
 
 	@Test
@@ -515,13 +513,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsInnerRoutesNoFasterThanLevelsAndLabelsPair_whenEachLevelHoldsALabelOfItsOwn() async throws {
 		// The seams of the test above, where each of the N pages holds a label of its own, which one of the N places reads: the
 		// k pages above a label's each lead to it, so N² / 2 pairs of a level and a label are read, each a fixed number of
-		// times (4N² + 15N + 12 steps).
+		// times (2N² + 10N + 8 steps).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
-			let earlierPlacesHeld = count * (count - 1) / 2
-			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true), under: .moduleInfo) - earlierPlacesHeld)
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true), under: .moduleInfo))
 		}
-		#expect(steps == [136, 388, 1_276, 4_588])
+		#expect(steps == [80, 216, 680, 2_376])
 	}
 
 	@Test
@@ -534,7 +531,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.innerSeamsWithALabelEach(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [128, 260, 528, 1_072])
+		#expect(steps == [80, 160, 320, 640])
 	}
 
 	@Test(arguments: [true, false])
@@ -796,8 +793,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	private static let maximumWorkGrowthPerPathGrowth = 1.1
 
 	/// The steps whose walks hand each scope a copy of what is above it, so that their work grows with the paths times the
-	/// layers: 2.4.1's walks of the same trees, which the fill channel of the per-type facts removes.
-	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls]
+	/// layers: 2.4.1's walks of the same trees, which the fill channel of the per-type facts removes, and the reading of a
+	/// library's record, which spells the way to each place from the library's own type.
+	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls, .readingLevelsRecords]
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func measure(screenCount: Int, shape: Shape) async throws -> Measure {

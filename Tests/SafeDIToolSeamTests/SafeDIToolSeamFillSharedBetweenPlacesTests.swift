@@ -373,9 +373,9 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_drawsPlaceStoodForAmongFillsThatHoldNoPlace_whenFillBuiltBeforeItHoldsPlaceOfItsOwn(buildsFillAfterPlaceStoodFor: Bool) async throws {
 		// `MidSeam` calls `Home` and fills `agent` with `LiveAgent`, which holds a place of its own, `leaf`, so that fill
-		// is drawn after the fills that hold none, though the call builds it first. `Second`'s fill of `api` stands for
-		// `Third`'s, which is drawn after it and before `zed`'s, as its own fill would be, or, where `Home` has no `zed`
-		// and the call builds no fill after it, before `agent`'s.
+		// is drawn after the fills that hold none, though the call builds it first. `Home`'s own places come before those
+		// farther from it, so `zed` is drawn first where `Home` has one. `Second`'s fill of `api` stands for `Third`'s, which is
+		// drawn after it and before `agent`'s, as its own fill would be.
 		let zedDeclarations = buildsFillAfterPlaceStoodFor ? ["@Instantiated let zed: any Zed"] : []
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: SafeDIToolSeamBuilderParameterTests.modules(
@@ -410,10 +410,10 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		#expect(output.modules["App"]?.dotTree == """
 		graph SafeDI {
 		    ranksep=2
-		    MidSeam -- "home: Home"
+		    MidSeam -- "home: Home"\(buildsFillAfterPlaceStoodFor ? "\n    \"home: Home\" -- \"zed: any Zed\"" : "")
 		    "home: Home" -- "api: any Api"
 		    "home: Home" -- "api: any Api"
-		    "home: Home" -- "api: any Api"\(buildsFillAfterPlaceStoodFor ? "\n    \"home: Home\" -- \"zed: any Zed\"" : "")
+		    "home: Home" -- "api: any Api"
 		    "home: Home" -- "agent: any Agent"
 		    "api: any Api" -- "row: Row"
 		    "api: any Api" -- "row: Row"
@@ -428,9 +428,8 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	mutating func generate_drawsEveryPlaceAmongFillsThatHoldPlaces_whenFillOfCaseReachedAlongTwoPathsHoldsPlaceOfItsOwn(caseOfTwoPlacesIsFirst: Bool) async throws {
 		// `MidSeam` calls `Home`, which reaches `Panel`'s place through `First` and through `Second`: one case with two
 		// places. Its fill holds a place of its own, `leaf`, as the fill of `Home`'s own place does, so both start after
-		// the fills that hold none, in the order of the call's arguments, `agent` before `broker`. The second place of the
-		// case is drawn where its own fill would be: after the first and before `broker`'s where the case is `agent`,
-		// and last where the case is `broker`.
+		// the fills that hold none, `Home`'s own place, the nearest, first. The second place of the case is drawn where its
+		// own fill would be, after the first.
 		let placeOfPanel = caseOfTwoPlacesIsFirst ? "agent: any Agent" : "broker: any Broker"
 		let placeOfHome = caseOfTwoPlacesIsFirst ? "broker: any Broker" : "agent: any Agent"
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -458,17 +457,16 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 			writesDOTTrees: true,
 			filesToDelete: &filesToDelete,
 		)
-		let placeDrawnTwice = caseOfTwoPlacesIsFirst ? "agent: any Agent" : "broker: any Broker"
 		#expect(output.modules["App"]?.dotTree == """
 		graph SafeDI {
 		    ranksep=2
 		    MidSeam -- "home: Home"
-		    "home: Home" -- "agent: any Agent"
-		    "home: Home" -- "\(placeDrawnTwice)"
-		    "home: Home" -- "broker: any Broker"
-		    "agent: any Agent" -- "leaf: any Leaf"
-		    "\(placeDrawnTwice)" -- "leaf: any Leaf"
-		    "broker: any Broker" -- "leaf: any Leaf"
+		    "home: Home" -- "\(placeOfHome)"
+		    "home: Home" -- "\(placeOfPanel)"
+		    "home: Home" -- "\(placeOfPanel)"
+		    "\(placeOfHome)" -- "leaf: any Leaf"
+		    "\(placeOfPanel)" -- "leaf: any Leaf"
+		    "\(placeOfPanel)" -- "leaf: any Leaf"
 		}
 		""")
 	}
