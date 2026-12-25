@@ -211,7 +211,7 @@ struct SeamPlaceWays {
 		var pending = ownSteps.compactMap { $0.isPlace ? nil : $0.stop }.filter { visited.insert($0).inserted }
 		while let stop = pending.popLast() {
 			let steps = steps(from: stop, inTreeOf: library.type)
-			GenerationWork.record(steps.count, by: .findingSeamWays)
+			GenerationWork.record(steps.count, by: .findingPlaceWays)
 			for step in steps {
 				if step.isPlace {
 					if step.place == end {
