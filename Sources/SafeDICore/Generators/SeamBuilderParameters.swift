@@ -161,7 +161,7 @@ extension DependencyTreeGenerator {
 		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
 		var siteContents = [SeamSiteWalk.HoleContents]()
-		var sitesInsideFills = [UnreadableInsideFills]()
+		var sitesInsideFills = [UnreadableInsideFills.Reenterings]()
 		// What the calls inside each call's fills hide from them, folded once per call and the fills enclosing it.
 		struct CallInsideFills: Hashable {
 			let call: DeclarationID
@@ -183,7 +183,7 @@ extension DependencyTreeGenerator {
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
 				fillContexts.append(FillContext(hidden: hidings[ScopeGenerator.fillKey(of: fillHole)] ?? FillReentryHidings(), fillHole: fillHole, declaredLabels: fillAround.declaredLabels))
 			}
-			sitesInsideFills.append(unreadableInsideFills(fillContexts, fillingModule: seamModule))
+			sitesInsideFills.append(unreadableInsideFills(fillContexts, fillingModule: seamModule).reenterings)
 			// The owner is the type the last scope on the site's path builds, or the seam where the seam declares the hole itself.
 			let owner: Instantiable
 			if let ownerType = contents.typesToOwner.last?.type {
@@ -408,7 +408,7 @@ extension DependencyTreeGenerator {
 		scopeTypeName: String,
 		contents: OwnSiteContents,
 		additions: SiteAdditions,
-		insideFills: UnreadableInsideFills,
+		insideFills: UnreadableInsideFills.Reenterings,
 		seamTypeAccess: AccessLevel,
 		proof: TypeAccessProof,
 	) -> SeamSignature.Hole {
@@ -443,8 +443,8 @@ extension DependencyTreeGenerator {
 		)
 		var hole = additions.presenting(siteHole)
 		hole = hole.addingUncarriedDeclarations(contents.calledCopyDeclarations.filter { declaration in !hole.uncarriedDeclarations.contains { $0.property.label == declaration.property.label } }, isSendable: hole.isSendable)
-		hole.reenteringCallDeclarations = Self.joining([insideFills.reenteringCallDeclarations.declarations, additions.reenteringCallDeclarations])
-		hole.reenteringPlaceFields = Self.joining([insideFills.reenteringPlaceFields.declarations, additions.reenteringPlaceFields])
+		hole.reenteringCallDeclarations = Self.joining([insideFills.callDeclarations, additions.reenteringCallDeclarations])
+		hole.reenteringPlaceFields = Self.joining([insideFills.placeFields, additions.reenteringPlaceFields])
 		hole.declarationsHiddenByFields = contents.declarationsHiddenByFields
 		return hole
 	}
@@ -679,9 +679,19 @@ extension DependencyTreeGenerator {
 	}
 
 	/// What a fill of a place inside other fills cannot read (`unreadableInsideFills(_:fillingModule:)`): one per call that
-	/// passes places up, held while its places are presented, and one per place of the seam's own, held as long as the
-	/// presentation of the seam. The places that leave nothing out share its lists, which grow with what the fills hide.
+	/// passes places up, held while its places are presented, whose places that leave nothing out share its lists, which grow
+	/// with what the fills hide. A place of the seam's own keeps only its `reenterings`, as long as the presentation of the seam.
 	struct UnreadableInsideFills {
+		/// What the calls inside the fills that build a filled seam again pass on, without its first declaration by label.
+		fileprivate struct Reenterings {
+			let callDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration]
+			let placeFields: [SeamSignature.Hole.ReenteringPlaceField]
+		}
+
+		fileprivate var reenterings: Reenterings {
+			Reenterings(callDeclarations: reenteringCallDeclarations.declarations, placeFields: reenteringPlaceFields.declarations)
+		}
+
 		fileprivate let reenteringCallDeclarations: LabeledDeclarations<SeamSignature.Hole.ReenteringCallDeclaration>
 		fileprivate let reenteringPlaceFields: LabeledDeclarations<SeamSignature.Hole.ReenteringPlaceField>
 		fileprivate let calledCopyDeclarations: LabeledDeclarations<SeamSignature.Hole.UncarriedDeclaration>
@@ -733,7 +743,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The declarations of `lists`, each of which holds each once and in source order, each once and in that order: the one
-	/// list that holds any, not copied, where only one does.
+	/// list that holds any, not copied, where only one does. A list read from another module's stored signature carries no
+	/// positions, so its declarations keep the order that module stored, and joined with others come after all that have one,
+	/// by what tells two apart.
 	private static func joining<Declaration: ReenteringDeclaration>(_ lists: [[Declaration]]) -> [Declaration] {
 		let listsToJoin = lists.filter { !$0.isEmpty }
 		return if listsToJoin.count > 1 {
