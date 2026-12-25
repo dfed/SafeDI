@@ -1522,6 +1522,107 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A module’s public mock builds two siblings with the public mocks of another module, in a loop with its own builder. `Sorter`’s
+	/// mock takes overrides, and `Draft`’s takes none, so its entry is a closure in place of the call.
+	static let siblingsHandedToPublicMockHavePublicMocksOfTheirOwn = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Feeding {}
+
+			@Instantiable
+			public final class Label: Instantiable {
+			    public init(name: String = "label") { self.name = name }
+			    let name: String
+			}
+
+			@Instantiable
+			final class Secret: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Sorter: Instantiable {
+			    init(feedBuilder: ErasedInstantiator<(), any Feeding>, label: Label, secret: Secret) {
+			        self.feedBuilder = feedBuilder
+			        self.label = label
+			        self.secret = secret
+			    }
+			    @Received let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    @Instantiated let label: Label
+			    @Instantiated let secret: Secret
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Draft: Instantiable {
+			    init(feedBuilder: ErasedInstantiator<(), any Feeding>, name: String = "draft") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    let name: String
+			}
+			"""#),
+			Module(name: "Media", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable
+			final class Safe: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Feeding.self], generateMock: .public)
+			public final class Feed: Instantiable, Feeding {
+			    init(draftBuilder: Instantiator<Draft>, feedBuilder: ErasedInstantiator<(), any Feeding>, safe: Safe, sorterBuilder: Instantiator<Sorter>) {
+			        self.draftBuilder = draftBuilder
+			        self.feedBuilder = feedBuilder
+			        self.safe = safe
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Received let draftBuilder: Instantiator<Draft>
+			    @Received let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    @Instantiated let safe: Safe
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Media"], types: #"""
+			import Kit
+			import Media
+
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(draftBuilder: Instantiator<Draft>, feedBuilder: ErasedInstantiator<(), any Feeding>, sorterBuilder: Instantiator<Sorter>) {
+			        self.draftBuilder = draftBuilder
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Instantiated let draftBuilder: Instantiator<Draft>
+			    @Instantiated(fulfilledByType: "Feed") let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    @Instantiated let sorterBuilder: Instantiator<Sorter>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		func names(_ feeding: any Feeding) -> String {
+		    let feed = feeding as! Feed
+		    let next = feed.feedBuilder.instantiate() as! Feed
+		    return [feed, next].map { "\($0.draftBuilder.instantiate().name) \($0.sorterBuilder.instantiate().label.name)" }.joined(separator: ", ")
+		}
+		func names(_ screen: Screen) -> String {
+		    "\(screen.draftBuilder.instantiate().name) \(screen.sorterBuilder.instantiate().label.name); \(names(screen.feedBuilder.instantiate()))"
+		}
+		func entries(_ name: String) -> Feed.SafeDIOverrides {
+		    Feed.SafeDIOverrides(\#(order.arranged(#"draftBuilder: { Draft(feedBuilder: $0, name: name) }"#, #"sorterBuilder: .init(label: .init(name: name))"#)))
+		}
+		let draft = Instantiator<Draft> { Draft(feedBuilder: ErasedInstantiator { fatalError() }, name: "passed") }
+		let sorter = Instantiator<Sorter> { Sorter(feedBuilder: ErasedInstantiator { fatalError() }, label: Label(name: "passed"), secret: Secret()) }
+		print("Screen.mock:", names(Screen.mock()))
+		print("Screen.mock, entries of Feed:", names(Screen.mock(safeDIOverrides: .init(feedBuilder: entries("feed")))))
+		print("Screen.mock, entries of Screen:", names(Screen.mock(safeDIOverrides: .init(\#(order.arranged(#"draftBuilder: { Draft(feedBuilder: $0, name: "screen") }"#, #"sorterBuilder: .init(label: .init(name: "screen"))"#))))))
+		print("Feed.mock, entries:", names(Feed.mock(safeDIOverrides: entries("feed"))))
+		print("Feed.mock, passed, entries:", names(Feed.mock(draftBuilder: draft, sorterBuilder: sorter, safeDIOverrides: entries("feed"))))
+		"""# },
+	)
+
 	/// What fills the place of the `Lamp` that `Room` calls the public mock of calls it again in a `@Sendable` function, with
 	/// the builder that the mock of `Room` takes for the lamp’s other place.
 	static let fillCallsPublicMockAgainWithBuilderOfItsOtherPlace = Self(

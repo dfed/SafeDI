@@ -646,6 +646,25 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// As above, where the siblings are other modules’ public mocks too, so that one entry is the `SafeDIOverrides` of such a mock and
+	/// one a closure in place of its call. A builder passed to `mock()` itself comes before the entry of its name.
+	/// 2.4.6 handed on no entry of `Screen` there, and took the first of the two passed builders only in the second round.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSiblingBuilderToCalledPublicMockUnlessItsEntryIsSet_whenSiblingsArePublicMocksOfAnotherModule(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .siblingsHandedToPublicMockHavePublicMocksOfTheirOwn,
+			order: order,
+			printed: #"""
+			Screen.mock: draft label; draft label, draft label
+			Screen.mock, entries of Feed: draft label; feed feed, feed feed
+			Screen.mock, entries of Screen: screen screen; screen screen, screen screen
+			Feed.mock, entries: feed feed, feed feed
+			Feed.mock, passed, entries: passed passed, passed passed
+			"""#,
+		)
+	}
+
 	/// A builder that a test passes to a public mock comes before the entry it also sets, in every round of the loop, although an entry comes before the builder that another mock passes.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

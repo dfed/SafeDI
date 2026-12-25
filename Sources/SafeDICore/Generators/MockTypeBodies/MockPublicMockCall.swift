@@ -26,14 +26,15 @@ extension TypeBody {
 	///
 	/// A `SafeDIOverrides` isn't `Sendable`, so where a `@Sendable` function captures the member (`isSendable`), and in a
 	/// configuration whose members are closures, it is a `@Sendable` closure that makes the overrides.
-	func memberOverridingCall(named name: String, isSendable: Bool) -> MockLowering.ConfigurationRecord.ChildField? {
+	/// - Parameter tellsWhetherSet: Whether the member is `nil` where a test sets none, since the mock asks (`MockOverridesBeforePassedValues`).
+	func memberOverridingCall(named name: String, isSendable: Bool, tellsWhetherSet: Bool = false) -> MockLowering.ConfigurationRecord.ChildField? {
 		let plain: (typeSource: String, defaultValue: String)
 		let sendableTypeSource: String
 		switch mockConstruction.override {
 		case .none, .closure, .configuration:
 			return nil
 		case .overridesOfCalledMock:
-			plain = (typeOfCalledMockOverrides.asSource, ".init()")
+			plain = tellsWhetherSet ? ("\(typeOfCalledMockOverrides.asSource)?", "nil") : (typeOfCalledMockOverrides.asSource, ".init()")
 			sendableTypeSource = "(@Sendable () -> \(typeOfCalledMockOverrides.asSource))?"
 		case .closureInPlaceOfCall:
 			plain = ("(\(closureInPlaceOfCall))?", "nil")
@@ -64,7 +65,13 @@ extension MockTypeCodeForm {
 	/// The overrides handed the function that calls a public mock, out of `member`, which holds them or a closure that makes
 	/// them.
 	func overridesOfCalledMock(heldBy member: String, at call: TypeCodeCall) -> String {
-		holdsOverridesAsClosure(at: call) ? "\(member)?() ?? .init()" : member
+		if holdsOverridesAsClosure(at: call) {
+			"\(member)?() ?? .init()"
+		} else if types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller) {
+			"\(member) ?? .init()"
+		} else {
+			member
+		}
 	}
 
 	/// Whether the caller's member for `call`, a call of a public mock, is a closure that makes its overrides

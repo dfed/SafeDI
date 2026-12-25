@@ -71,7 +71,9 @@ extension MockTypeCodeForm {
 			"\(overrideOperand(at: call)).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
 		case .closure, .closureInPlaceOfCall:
 			"\(overrideOperand(at: call)) == nil"
-		case .none, .overridesOfCalledMock:
+		case .overridesOfCalledMock:
+			"\(heldMember(at: call)) == nil"
+		case .none:
 			nil
 		}
 	}
