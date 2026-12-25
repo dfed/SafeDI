@@ -22,7 +22,7 @@
 ///
 /// A property that leads to a place only through the type that declares it, further around a cycle, is built before the places
 /// beside it (`SiblingOrder.Start.afterSiblings`). `WaysToPlaces` asks for the order the library's code builds in, and
-/// `TypeFactsGraph.carrierEdges(of:edgeIsFill:builtTypes:nodeProperties:childProperties:)` for the values the library publishes
+/// `TypeFactsGraph.carrierEdges(of:forMockGeneration:edgeIsFill:builtTypes:nodeProperties:childProperties:)` for the values the library publishes
 /// with each place. Both have to answer alike, or a place hands on a value that isn't built yet, or withholds one that is.
 ///
 /// It turns the ways around, so that they lead from the places, and finds the dominators of each build once. The declarations
