@@ -21289,7 +21289,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(messages == expectedMessages)
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsOverrideOutsideFillAlone_whenCallInFillInsideSendableFunctionHasLabelOfCallOutsideIt(reversesProperties: Bool) async throws {
 		// `Root` and the fill of `Lamp`’s place call `Base`’s mock under one label and pass it no bulb, which the fill can’t
