@@ -198,12 +198,14 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// What the generated initializer of `Root` binds in its own body, in order, each without its `let`.
+	/// What the generated initializer of `Root` binds in its own body, in order, each without its `let`: the tests that
+	/// compare them ask only for that order.
 	private static func constructions(inRootOf source: String) -> [String] {
 		statements(inRootOf: source).compactMap { $0.item.as(VariableDeclSyntax.self)?.bindings.trimmedDescription }
 	}
 
-	/// The functions the generated initializer of `Root` declares, in order, each by its name and signature.
+	/// The functions the generated initializer of `Root` declares, in order, each by its name and signature: the tests that
+	/// compare them ask only which function has which name.
 	private static func functions(inRootOf source: String) -> [String] {
 		statements(inRootOf: source).compactMap { $0.item.as(FunctionDeclSyntax.self) }.map { "\($0.name.text)\($0.signature.trimmedDescription)" }
 	}

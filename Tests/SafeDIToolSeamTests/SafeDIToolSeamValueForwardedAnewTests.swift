@@ -470,6 +470,46 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		#expect(addedByForwarding == Array(repeating: 3 * typesInFill - 1, count: 3))
 	}
 
+	/// What the app declares of the label that `Room` forwards anew.
+	enum DeclaredLabel: CaseIterable {
+		case nowhere
+		/// By types beside the way to the library's calls.
+		case besideEveryCall
+	}
+
+	/// The app's type for `Guest` leads through a chain of types to one call of a `Room` of its own for each place. The app is
+	/// walked back once for each of these calls where one of its types declares the label, so one more type of the chain then costs
+	/// one step for each place more.
+	@Test(arguments: DeclaredLabel.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksEachTypeOnceBackForEachPlace_whenEachPlaceIsBuiltAgainByACallOfItsOwn(declared: DeclaredLabel) async throws {
+		// What five and ten more types add to the work that forwarding costs, for each count of places.
+		var addedByMoreTypes = [[Int]]()
+		let placeCounts = [5, 10, 20]
+		for places in placeCounts {
+			var ofPlaces = [Int]()
+			for types in [5, 10, 20] {
+				var steps = [Int]()
+				for forwards in [false, true] {
+					let work = GenerationWorkTotals()
+					_ = try await GenerationWork.$observer.withValue(work.observer) {
+						try await executeSafeDIToolMultiModuleTest(modules: Self.chain(ofTypes: types, toCallsOfPlaces: places, forwards: forwards, declared: declared), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+					}
+					steps.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
+				}
+				ofPlaces.append(steps[1] - steps[0])
+			}
+			addedByMoreTypes.append([ofPlaces[1] - ofPlaces[0], ofPlaces[2] - ofPlaces[1]])
+		}
+		#expect(addedByMoreTypes == placeCounts.map { places in
+			let addedByOneType = switch declared {
+			case .nowhere: 3
+			case .besideEveryCall: 5 + places
+			}
+			return [5 * addedByOneType, 10 * addedByOneType]
+		})
+	}
+
 	// MARK: Fixtures
 
 	/// The library's loop with the app's type in it, each of the three types with its properties in either order.
@@ -608,6 +648,37 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 	/// The library type that builds `room` again and reads nothing.
 	private static func doorOf(_ room: String) -> String {
 		type("Door", isSeam: true, ["@Instantiated public let \(room.lowercased())Builder: Instantiator<\(room)>"])
+	}
+
+	/// A library whose `Hall` builds `places` types with a place each, and an app whose types for the places share a chain of
+	/// `types` types, the last of which has the library build each of the places again.
+	private static func chain(ofTypes types: Int, toCallsOfPlaces places: Int, forwards: Bool, declared: DeclaredLabel) -> [ModuleFixture] {
+		var library = Array(Loop.values.dropFirst())
+		var app = [root((forwards ? [] : ["@Instantiated let pass: Pass"]) + ["@Instantiated let hall: Hall"])]
+		for place in 0..<places {
+			library.append("public protocol Guest\(place): AnyObject, Sendable {}")
+			library.append(type("Room\(place)", isSeam: true, ["@\(forwards ? "Forwarded" : "Received") public let pass: Pass", "@Instantiated public let guest\(place): SendableLazilyInstantiated<any Guest\(place)>"]))
+			library.append(type("Door\(place)", isSeam: true, ["@Instantiated public let room\(place)Builder: Instantiator<Room\(place)>"]))
+			app.append(fill("LiveGuest\(place)", of: "Guest\(place)", ["@Instantiated public let service0: Service0", "@Received public let pass: Pass"]))
+		}
+		library.append(type("Hall", isSeam: true, (0..<places).map { "@Instantiated public let room\($0)Builder: Instantiator<Room\($0)>" }))
+		for index in 0..<types {
+			var declarations = [String]()
+			if index + 1 < types {
+				declarations.append("@Instantiated public let service\(index + 1): Service\(index + 1)")
+			} else {
+				declarations += (0..<places).map { "@Instantiated public let door\($0): Door\($0)" }
+			}
+			switch declared {
+			case .nowhere:
+				break
+			case .besideEveryCall:
+				declarations.append("@Instantiated public let aside\(index): Aside\(index)")
+				app.append(type("Aside\(index)", ["@Instantiated public let pass: Pass"]))
+			}
+			app.append(type("Service\(index)", declarations))
+		}
+		return [module("Feature", library), module("App", app, importing: ["Feature"])]
 	}
 
 	private static let renamedPass = "@Received(fulfilledByDependencyNamed: \"pass\", ofType: Pass.self, erasedToConcreteExistential: true) public let pass: AnyPass"

@@ -368,14 +368,13 @@ struct TypeBodies: Sendable {
 				// What the places hold is the caller's.
 				called.append(Int(body.placeBuilder))
 			}
-			steps += 1 + called.count + caseFacts.fields.count + caseFacts.labelsPassingWrappers.count + caseFacts.loopParameters.count
+			steps += 1 + called.count + caseFacts.fields.count + caseFacts.labelsPassingWrappers.count
 			body.members.append(TypeBody.Member(
 				fields: caseFacts.fields.map { field in
 					field.memoType.map { Property(label: field.property.label, typeDescription: $0) } ?? field.property
 				},
 				handedWrappers: caseFacts.fields.map(\.handedWrapper),
 				labelsPassingWrappers: caseFacts.labelsPassingWrappers,
-				loopParameters: caseFacts.loopParameters,
 				place: place,
 			))
 			let property = place?.property ?? Self.memberProperty(label: enumCase.name, forming: level.key)
@@ -404,7 +403,7 @@ struct TypeBodies: Sendable {
 
 	/// The group of each level the functions of `call`, made at `declaration`, form: by the facts of the levels that lead
 	/// back to one another, and of the groups they hold (`LibraryLevelGroup`). The work grows with the levels, the cases and the
-	/// values the called library's file lists.
+	/// values the called library's file lists, and with the parameters of loops that the call adds to its groups.
 	private mutating func groupLevels(of call: SeamCall, at declaration: Int, in declarations: TypeFactsModuleDeclarations, places: CallPlaces) throws -> [LibraryLevel: Int] {
 		var levels = places.builders.map { LibraryLevel(key: $0.enumKey, takesPlaceBuilder: false) }.uniqued()
 		var indexByLevel = [LibraryLevel: Int]()
@@ -421,7 +420,7 @@ struct TypeBodies: Sendable {
 			for enumCase in places.enumsByKey[level.key]?.cases ?? [] {
 				// The first is enough, whichever a walk of the calls meets first: a place left unfilled because the module doesn't
 				// list another keeps `nil`, so only a fault of SafeDI's leads here, which the message asks to be told of.
-				guard level.takesPlaceBuilder || !isLeftUnfilled(enumCase, by: call, places: places) else {
+				guard level.takesPlaceBuilder || !isLeftUnfilled(enumCase, by: call, places: places, steps: &steps) else {
 					throw PlaceWithoutFillError(label: enumCase.name, library: declarations.graph.nodes[declaration].scope.instantiable)
 				}
 				for heldLevel in Self.levelsHeld(by: enumCase, of: level) {
@@ -447,20 +446,35 @@ struct TypeBodies: Sendable {
 		// A component comes after each one it leads to.
 		for levels in levelsByComponent where !levels.isEmpty {
 			var factsByLevel = [LibraryLevel: LibraryLevelFacts]()
+			var loopParametersByLevel = [LibraryLevel: [Set<TypeBody.LoopParameter>]]()
 			for level in levels {
-				factsByLevel[level] = facts(of: level, in: call, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, groupByLevel: groupByLevel, declarations: declarations, steps: &steps)
+				var loopParameters = [Set<TypeBody.LoopParameter>]()
+				factsByLevel[level] = facts(of: level, in: call, places: places, labelsHandedInLibrarysWrappers: labelsHandedInLibrarysWrappers, groupByLevel: groupByLevel, declarations: declarations, loopParameters: &loopParameters, steps: &steps)
+				if loopParameters.contains(where: { !$0.isEmpty }) {
+					loopParametersByLevel[level] = loopParameters
+				}
 			}
 			let group = LibraryLevelGroup(factsByLevel: factsByLevel)
 			let index = indexByGroup[group] ?? groups.count
 			if index == groups.count {
 				indexByGroup[group] = index
-				groups.append((group, CallsOfLibraryLevelGroup(widest: places.reach, narrowest: places.reach)))
+				groups.append((group, CallsOfLibraryLevelGroup(widest: places.reach, narrowest: places.reach, loopParametersByLevel: loopParametersByLevel)))
 			} else {
 				if places.reach.isWider(than: groups[index].calls.widest) {
 					groups[index].calls.widest = places.reach
 				}
 				if places.reach.isNarrower(than: groups[index].calls.narrowest) {
 					groups[index].calls.narrowest = places.reach
+				}
+				for (level, found) in loopParametersByLevel {
+					// Into the sets the group keeps, so that a call costs what it adds and not what the calls before it added. A step is
+					// an element written to a set: making new sets here would write those of the calls before again, and count them.
+					for (enumCase, parameters) in found.enumerated() {
+						for parameter in parameters {
+							steps += 1
+							groups[index].calls.loopParametersByLevel[level, default: Array(repeating: [], count: found.count)][enumCase].insert(parameter)
+						}
+					}
 				}
 			}
 			for level in levels {
@@ -475,17 +489,19 @@ struct TypeBodies: Sendable {
 	/// library `nil`, which is right only at a place the call holds and that no declaration the module reaches fulfills. Where
 	/// a type on the way to an only-if-available place is in a module this one doesn't list, SafeDI can't follow the way, so the
 	/// place stays empty and the app builds. A required place there is reported with the module to list
-	/// (`validateRootsFillEveryHole`).
-	private func isLeftUnfilled(_ enumCase: SeamSignature.ScopeEnum.Case, by call: SeamCall, places: CallPlaces) -> Bool {
+	/// (`validateRootsFillEveryHole`). The work grows with the length of the way to each place nothing fills.
+	private func isLeftUnfilled(_ enumCase: SeamSignature.ScopeEnum.Case, by call: SeamCall, places: CallPlaces, steps: inout Int) -> Bool {
 		guard !enumCase.placeSites.isEmpty, places.fill(of: enumCase) == nil else { return false }
 		let holes = enumCase.placeSites.compactMap { call.calledBuilders.holeBySite[$0] }
+		steps += holes.reduce(0) { $0 + 1 + $1.typesToOwner.count }
 		return holes.isEmpty || holes.contains { hole in
 			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { instantiables.declaration(of: $0) != nil }
 		}
 	}
 
-	/// The facts of `level` as `call` reaches it. A level it holds that has no group yet leads back to it.
-	private func facts(of level: LibraryLevel, in call: SeamCall, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, steps: inout Int) -> LibraryLevelFacts? {
+	/// The facts of `level` as `call` reaches it, and what `call` adds to the parameters of each of its cases
+	/// (`TypeBody.Member.loopParameters`). A level it holds that has no group yet leads back to it.
+	private func facts(of level: LibraryLevel, in call: SeamCall, places: CallPlaces, labelsHandedInLibrarysWrappers: Set<String>, groupByLevel: [LibraryLevel: Int], declarations: TypeFactsModuleDeclarations, loopParameters: inout [Set<TypeBody.LoopParameter>], steps: inout Int) -> LibraryLevelFacts? {
 		guard let scopeEnum = places.enumsByKey[level.key] else { return nil }
 		let calledType = places.reach.calledType
 		return LibraryLevelFacts(
@@ -509,7 +525,8 @@ struct TypeBodies: Sendable {
 				// read of the module's asks for, is no fact of the level.
 				var labelsPassingWrappers = Set<String>()
 				var labelsTakingWrappers = Set<String>()
-				var loopParameters = [TypeBody.LoopParameter]()
+				var loopParametersOfCase = Set<TypeBody.LoopParameter>()
+				var valuesLoopsTake = Set<Property>()
 				let everyPlace = labelsHandedInLibrarysWrappers.isEmpty && labelsReadAsLazyWrappers.isEmpty ? [] : places.everyPlace(of: enumCase)
 				for place in everyPlace {
 					steps += place.fields.count
@@ -523,15 +540,14 @@ struct TypeBodies: Sendable {
 						}
 						if let takingType = field.parameterTakingType, labelsReadAsLazyWrappers.contains(field.property.label) {
 							steps += place.typesToOwner.count
+							valuesLoopsTake.insert(field.property)
 							for takingType in typesNamed(takingType, onTheWayTo: place, inCallOf: calledType) {
-								let parameter = TypeBody.LoopParameter(property: field.property, takingType: takingType)
-								if !loopParameters.contains(parameter) {
-									loopParameters.append(parameter)
-								}
+								loopParametersOfCase.insert(TypeBody.LoopParameter(property: field.property, takingType: takingType))
 							}
 						}
 					}
 				}
+				loopParameters.append(loopParametersOfCase)
 				return LibraryLevelFacts.Case(
 					name: enumCase.name,
 					memberValuesTypeName: scopeEnum.takesValuesPositionally ? nil : enumCase.memberValuesTypeName,
@@ -542,7 +558,7 @@ struct TypeBodies: Sendable {
 						LibraryLevelFacts.Field(property: field.property, memoType: field.memoType, handedWrapper: Self.handedWrapper(of: field, inCallOf: calledType))
 					},
 					labelsPassingWrappers: labelsPassingWrappers.subtracting(labelsTakingWrappers),
-					loopParameters: loopParameters,
+					loopParameters: valuesLoopsTake,
 					fill: fill,
 					held: Self.levelsHeld(by: enumCase, of: level).map { held in
 						groupByLevel[held].map { .inOtherGroup($0, held) } ?? .inGroup(held)
@@ -607,6 +623,10 @@ struct TypeBodies: Sendable {
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				bodies[index].members[member].declarationsOfFields = Self.declarations(of: enumCase.values?.fields ?? [], above: places.everyPlace(of: enumCase), steps: &steps)
+			}
+			for (member, loopParameters) in (calls.loopParametersByLevel[LibraryLevel(key: key, takesPlaceBuilder: bodies[index].placeBuilder >= 0)] ?? []).enumerated() where member < bodies[index].members.count {
+				steps += loopParameters.count
+				bodies[index].members[member].loopParameters = loopParameters
 			}
 		}
 		GenerationWork.record(steps, by: .bindingTypeBodies)
@@ -1344,7 +1364,8 @@ struct TypeBodies: Sendable {
 	/// Each step goes one call up from the rows the last one ordered, so each row a call of the loop hands on is met once.
 	private mutating func orderRows(ofLoop members: [Int]) -> Int {
 		var steps = 0
-		// What a level's function hands its closure is ordered already (`orderRowsOfPlaceBuilders()`).
+		// What a level's function hands its closure is ordered already (`orderRowsOfPlaceBuilders()`). Its body makes no call, so
+		// it is always the only member of its loop.
 		let isOrderedAlready = members.contains { member in
 			if case .placeBuilder = bodies[member].kind {
 				true

@@ -28,7 +28,8 @@ import Testing
 /// where the code would invent it. The types match, so code that takes such a name twice hands on the wrong instance or
 /// does not compile.
 ///
-/// `app(_:reversed:)` has an app for each kind and no `default`, so a new kind doesn't compile without one.
+/// `app(_:reversed:)` has an app for each kind and no `default`, so a new kind doesn't compile without one. The apps of `handed` and `values`
+/// call a library, so the suite stands with the library suites, and the apps of the other kinds stay beside them.
 struct SafeDIToolInventedNameTests: ~Copyable {
 	// MARK: Initialization
 

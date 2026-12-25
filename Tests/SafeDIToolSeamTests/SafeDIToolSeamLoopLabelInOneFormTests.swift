@@ -120,6 +120,37 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// A root builds `Hub` and `Upper`, whose library keeps a type of its own above `Hub`. No loop builds that type again, so
+	/// its name, that of a type the loop takes the label into or another, doesn't decide whether the two calls share the
+	/// functions of `Hub`'s levels.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenLibraryKeepsTypeOfTheNameOfOneTheLoopBuildsAgain(isReversed: Bool) async throws {
+		var files = [String]()
+		for keptName in ["A", "Shelf"] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.featureKeepingItsLoop(isReversed: isReversed),
+				Self.module("Outer", [
+					Self.keptType(keptName, ["@Instantiated let hub: Hub"]),
+					Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(keptName)"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: ["Feature"]),
+				Self.app(
+					root: ["@Instantiated let tag: Tag", "@Instantiated let hub: Hub", "@Instantiated let upper: Upper", "@Instantiated let panel: Panel"],
+					fill: [App.Read.instance.declaration],
+					types: [
+						Self.type("Panel", ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let page: Page"]),
+						Self.type("Page", [App.Read.wrapper.declaration]),
+					],
+					isReversed: isReversed,
+					importing: ["Feature", "Outer"],
+				),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.append(file.replacing(#/_[0-9A-F]{16}(?![0-9A-Za-z])/#, with: "").replacing("Shelf", with: "A"))
+		}
+		#expect(files[0] == files[1])
+	}
+
 	/// The library keeps the types of its loop to itself, and the app declares a type of the name of one of them. The app's
 	/// run spells the library's type of that name with its module's.
 	@Test(arguments: ["A", "B", "Reader"])
@@ -161,6 +192,26 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// Each library above `Hub` keeps a type of the name of one that `Hub`'s loop hands the label, so each adds a parameter of
+	/// its own to the function that all their calls share. One more library costs the same whatever the count of the others.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_addsToTheSharedFunctionWhatEachCallAdds_whenEveryLibraryAboveKeepsTypeOfTheNameOfOneInTheLoop() async {
+		var steps = [Int]()
+		for libraries in [5, 10, 20] {
+			let names = (0..<libraries).map { "Shell\($0)" }
+			await steps.append(stepsAnsweringReads(of: [Self.featureKeepingItsLoop(isReversed: false)] + names.enumerated().map { index, name in
+				Self.module(name, [
+					Self.keptType("A", ["@Instantiated let hub: Hub"]),
+					Self.type("Upper\(index)", isSeam: true, ["@Instantiated let kept: A"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: ["Feature"])
+			} + [
+				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>"] + names.indices.map { "@Instantiated let upper\($0): Upper\($0)" }, fill: [App.Read.wrapper.declaration], importing: ["Feature"] + names),
+			], countedAs: .comparingLibraryLevels))
+		}
+		#expect(steps == [234, 474, 954])
 	}
 
 	/// The type a loop takes a label for is looked up among the types on the way to a place, once for each place.

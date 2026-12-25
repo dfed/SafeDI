@@ -186,8 +186,8 @@ struct TypeBody: Sendable {
 		/// The labels whose reads by the case's fill pass wrappers (`ReadValue.passesWrappers`), at every place of the case.
 		let labelsPassingWrappers: Set<String>
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
-		/// of the case.
-		let loopParameters: [LoopParameter]
+		/// of the case, in any call that shares the level's function.
+		var loopParameters = Set<LoopParameter>()
 		/// The place the member fills, for a member that calls a fill: the case's first place (`SeamSignature.CasePlace.hole`).
 		let place: SeamSignature.Hole?
 	}

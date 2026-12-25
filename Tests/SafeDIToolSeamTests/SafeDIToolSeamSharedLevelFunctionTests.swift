@@ -137,6 +137,101 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		#expect(files[0] == files[1])
 	}
 
+	@Test
+	mutating func generate_declaresLevelFunctionsOnceForTheModule_whenAppDeclaresTypeOfTheNameOfOneTheLibraryKeeps() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.homesOpeningEachOther + [
+			Self.libraryKeepingDesk(named: "Desk", first: "Alpha", second: "Beta"),
+			Self.module("App", [
+				Self.type("Desk"),
+				Self.root("Root", ["@Instantiated let desk: Desk", "@Instantiated let outer: Outer"]),
+			] + Self.fillsOpeningHomes(first: "Alpha", second: "Beta"), importing: ["Lib0", "Lib1", "Lib2", "Lib3"]),
+		], integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Lib0)
+		import Lib0
+		#endif
+		#if canImport(Lib1)
+		import Lib1
+		#endif
+		#if canImport(Lib2)
+		import Lib2
+		#endif
+		#if canImport(Lib3)
+		import Lib3
+		#endif
+
+		nonisolated func __safeDI_level_G_04A34E7FE46507C5<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Y?) -> __safeDI_Built) -> G.__safeDI_PlaceOfGCarrier<__safeDI_Built> {
+		    .init(placeOfG: { values_y in __safeDI_placeBuilder(values_y) })
+		}
+
+		nonisolated func __safeDI_level_F_D658152139B57C42<__safeDI_Built>(__safeDI_placeBuilder: @escaping (Y?, X?) -> __safeDI_Built) -> F.SafeDIScope_PlaceOfF.__safeDI_Builder<__safeDI_Built> {
+		    .init(g_placeOfGBuilder: { values in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { [values_x = values.x] y in __safeDI_level_F_2E4926717161BBF0(__safeDI_placeBuilder: { __safeDI_placeBuilder(y, values_x) }) }) })
+		}
+
+		nonisolated func __safeDI_level_F_2E4926717161BBF0<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> F.SafeDIScope_PlaceOfF.PartOfG_Scope.__safeDI_Builder<__safeDI_Built> {
+		    .init(placeOfF: { _ in __safeDI_placeBuilder() })
+		}
+
+		extension Root {
+		    public convenience init() {
+		        let desk = Desk()
+		        func __safeDI_placeAlphaBuilder() -> Outer.__safeDI_PlaceAlphaCarrier<any PlaceAlpha> {
+		            .init(desk: __safeDI_desk())
+		        }
+		        func __safeDI_desk() -> Outer.__safeDI_PlaceAlphaCarrier_Desk<any PlaceAlpha> {
+		            .init(first: { __safeDI_first() })
+		        }
+		        func __safeDI_first() -> FirstFill {
+		            let homeA: HomeA = __safeDI_homeA()
+		            return FirstFill(homeA: homeA)
+		        }
+		        func __safeDI_homeA() -> HomeA {
+		            _ = HomeA.__safeDI_HomeA_B257AE98A92BF2AD.self // If this line does not compile, add the SafeDI plugin to the target that declares HomeA.
+		            return HomeA(__safeDI_placeOfHomeBuilder: __safeDI_placeOfHomeBuilder())
+		        }
+		        func __safeDI_placeOfHomeBuilder() -> HomeA.SafeDIScope_PlaceOfHome.__safeDI_Builder<any PlaceOfHome> {
+		            .init(g_placeOfGBuilder: { _ in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { y in __safeDI_g_placeOfGBuilder(y: y) }) }, f_placeOfFBuilder: { values in __safeDI_level_F_D658152139B57C42(__safeDI_placeBuilder: { y, x in __safeDI_placeOfF(x: x, y: y) }) })
+		        }
+		        func __safeDI_g_placeOfGBuilder(y: Y?) -> HomeA.SafeDIScope_PlaceOfHome.PartOfG_Scope.__safeDI_Builder<any PlaceOfHome> {
+		            .init(placeOfF: { _ in __safeDI_placeOfF(x: nil, y: y) })
+		        }
+		        func __safeDI_placeOfF(x: X?, y: Y?) -> HomeA.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
+		            .init(placeOfHome: { _ in Fill(x: x, y: y) })
+		        }
+		        func __safeDI_placeBetaBuilder() -> Outer.__safeDI_PlaceBetaCarrier<any PlaceBeta> {
+		            .init(desk: __safeDI_desk_())
+		        }
+		        func __safeDI_desk_() -> Outer.__safeDI_PlaceBetaCarrier_Desk<any PlaceBeta> {
+		            .init(second: { values_first in __safeDI_second() })
+		        }
+		        func __safeDI_second() -> SecondFill {
+		            let homeB: HomeB = __safeDI_homeB()
+		            return SecondFill(homeB: homeB)
+		        }
+		        func __safeDI_homeB() -> HomeB {
+		            _ = HomeB.__safeDI_HomeB_2E6E783FA24CFF81.self // If this line does not compile, add the SafeDI plugin to the target that declares HomeB.
+		            return HomeB(__safeDI_placeOfHomeBuilder: __safeDI_placeOfHomeBuilder_())
+		        }
+		        func __safeDI_placeOfHomeBuilder_() -> HomeB.SafeDIScope_PlaceOfHome.__safeDI_Builder<any PlaceOfHome> {
+		            .init(f_placeOfFBuilder: { _ in __safeDI_level_F_D658152139B57C42(__safeDI_placeBuilder: { y, x in __safeDI_f_placeOfFBuilder(x: x, y: y) }) }, g_placeOfGBuilder: { values in __safeDI_level_G_04A34E7FE46507C5(__safeDI_placeBuilder: { y in __safeDI_g_placeOfGBuilder_(y: y) }) })
+		        }
+		        func __safeDI_f_placeOfFBuilder(x: X?, y: Y?) -> HomeB.SafeDIScope_PlaceOfHome.PartOfF_Scope.__safeDI_Builder<any PlaceOfHome> {
+		            .init(placeOfHome: { _ in Fill(x: x, y: y) })
+		        }
+		        func __safeDI_g_placeOfGBuilder_(y: Y?) -> HomeB.SafeDIScope_PlaceOfHome.PartOfG_Scope.__safeDI_Builder<any PlaceOfHome> {
+		            .init(placeOfF: { _ in __safeDI_f_placeOfFBuilder(x: nil, y: y) })
+		        }
+		        func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_87CF80EDDCB3BEA3.self // If this line does not compile, add the SafeDI plugin to the target that declares Outer.
+		            return Outer(__safeDI_placeAlphaBuilder: __safeDI_placeAlphaBuilder(), __safeDI_placeBetaBuilder: __safeDI_placeBetaBuilder())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(desk: desk, outer: outer)
+		    }
+		}
+		"""])
+	}
+
 	/// Two libraries each keep a type of one name, and the way to the places leads through both.
 	@Test(arguments: [("Alpha", "Beta"), ("Beta", "Alpha")])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

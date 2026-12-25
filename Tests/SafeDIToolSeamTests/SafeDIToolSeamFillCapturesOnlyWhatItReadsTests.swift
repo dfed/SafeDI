@@ -184,7 +184,8 @@ struct SafeDIToolSeamFillCapturesOnlyWhatItReadsTests: ~Copyable {
 		)
 	}
 
-	/// The carriers and builder structs the app’s root forms, in order.
+	/// The carriers and builder structs the app’s root forms, in order. Only these lines are compared, since only they hold the
+	/// capture lists the tests are about.
 	private mutating func levelMembers(in modules: [ModuleFixture]) async throws -> [String] {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		return try #require(output.modules["App"]?.generatedFiles["App.swift"])

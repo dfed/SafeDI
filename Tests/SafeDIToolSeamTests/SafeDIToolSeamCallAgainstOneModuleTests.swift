@@ -640,8 +640,8 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 
 	/// `Holder` declares ten values at its place, so the place's closure takes a struct of them under the name `values`, and
 	/// a builder in the place captures what it reads of the struct under `values_token` or, from the values before the
-	/// last run, `values1_first`. The instance of a lazy value would stand under
-	/// `valuesInstance_…`. `Screen`, above it, declares a value under each of those names.
+	/// last run, `values1_first`. No code is written under
+	/// `valuesInstance_…`, a name that only begins like those. `Screen`, above it, declares a value under each of the names.
 	private static let labelsBesideNineValues: [LibraryApp] = ["values", "values_token", "values1_first", "valuesInstance_token", "`values_my token`", "`values1_my first`"].flatMap { label in
 		["(fulfilledByType: \"Fill\") let place: any Place", "(fulfilledByType: \"Fill\") let placeBuilder: ErasedInstantiator<(), any Place>"].map { place in
 			LibraryApp(
