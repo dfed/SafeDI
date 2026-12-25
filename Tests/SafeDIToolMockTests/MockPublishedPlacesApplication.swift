@@ -432,4 +432,169 @@ extension MockLibraryTypesApplication {
 			"""# },
 		)
 	}
+
+	/// A loop of a plain value and a plain builder holds a place. The mocked type holds a type of the loop, and beside it a
+	/// thread-safe builder of the other type.
+	static let publishedPlaceInPlainLoopBesideThreadSafeBuilder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Studio: Instantiable {
+			    public init(previewBuilder: SendableInstantiator<Page>, loader: Loader) {
+			        self.previewBuilder = previewBuilder
+			        self.loader = loader
+			    }
+			    @Instantiated public let previewBuilder: SendableInstantiator<Page>
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(loader: Loader) { self.loader = loader }
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Loader: Instantiable {
+			    public init(nextBuilder: Instantiator<Page>, badge: Badge?) {
+			        self.nextBuilder = nextBuilder
+			        self.badge = badge
+			    }
+			    @Instantiated public let nextBuilder: Instantiator<Page>
+			    @Instantiated(onlyIfAvailable: true) public let badge: Badge?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ loader: Loader) -> String {
+		    var names = [String]()
+		    var loader = loader
+		    for _ in 0..<4 {
+		        names.append(loader.badge?.name ?? "nil")
+		        loader = loader.nextBuilder.instantiate().loader
+		    }
+		    return names.joined(separator: " ")
+		}
+		func show(_ title: String, _ studio: Studio) {
+		    print("\(title), loader:", names(studio.loader))
+		    print("\(title), preview:", names(studio.previewBuilder.instantiate().loader))
+		}
+		show("plain", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }))
+		show("thread-safe", Studio.mock(badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		show("both", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }, badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		"""# },
+	)
+
+	/// A loop of a thread-safe builder and a plain one holds a place, and the mocked type enters it by a value and by a plain
+	/// builder that only the loop’s thread-safe functions build beneath.
+	static let publishedPlaceInLoopClosedByThreadSafeBuilder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Studio: Instantiable {
+			    public init(cover: Page, loaderBuilder: Instantiator<Loader>) {
+			        self.cover = cover
+			        self.loaderBuilder = loaderBuilder
+			    }
+			    @Instantiated public let cover: Page
+			    @Instantiated public let loaderBuilder: Instantiator<Loader>
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(loadedBuilder: SendableInstantiator<Loader>, badge: Badge) {
+			        self.loadedBuilder = loadedBuilder
+			        self.badge = badge
+			    }
+			    @Instantiated public let loadedBuilder: SendableInstantiator<Loader>
+			    @Instantiated public let badge: Badge
+			}
+
+			@Instantiable
+			public final class Loader: Instantiable {
+			    public init(pageBuilder: Instantiator<Page>) { self.pageBuilder = pageBuilder }
+			    @Instantiated public let pageBuilder: Instantiator<Page>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ page: Page) -> String {
+		    var names = [String]()
+		    var page = page
+		    for _ in 0..<4 {
+		        names.append(page.badge.name)
+		        page = page.loadedBuilder.instantiate().pageBuilder.instantiate()
+		    }
+		    return names.joined(separator: " ")
+		}
+		let studio = Studio.mock(badgeBuilder: { Badge(name: "plain") }, badgeSendableBuilder: { Badge(name: "thread-safe") })
+		print("cover:", names(studio.cover))
+		print("loader:", names(studio.loaderBuilder.instantiate().pageBuilder.instantiate()))
+		"""# },
+	)
+
+	/// A type holds a place and leads back to itself by a plain builder and by a thread-safe one. The mocked type builds it
+	/// lazily, outside the loop.
+	static let publishedPlaceInLoopWithPlainAndThreadSafeWay = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Studio: Instantiable {
+			    public init(previewBuilder: Instantiator<Page>, archive: LazilyInstantiated<Loader>) {
+			        self.previewBuilder = previewBuilder
+			        self.archive = archive
+			    }
+			    @Instantiated public let previewBuilder: Instantiator<Page>
+			    @Instantiated public let archive: LazilyInstantiated<Loader>
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(loader: Loader) { self.loader = loader }
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Loader: Instantiable {
+			    public init(nextBuilder: Instantiator<Page>, badge: Badge, pageBuilder: SendableInstantiator<Page>) {
+			        self.nextBuilder = nextBuilder
+			        self.badge = badge
+			        self.pageBuilder = pageBuilder
+			    }
+			    @Instantiated public let nextBuilder: Instantiator<Page>
+			    @Instantiated public let badge: Badge
+			    @Instantiated public let pageBuilder: SendableInstantiator<Page>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ loader: Loader) -> String {
+		    var names = [String]()
+		    var loader = loader
+		    for _ in 0..<4 {
+		        names.append(loader.badge.name)
+		        loader = loader.nextBuilder.instantiate().loader
+		    }
+		    return names.joined(separator: " ")
+		}
+		let studio = Studio.mock(badgeBuilder: { Badge(name: "plain") }, badgeSendableBuilder: { Badge(name: "thread-safe") })
+		print("archive:", names(studio.archive.instance))
+		print("preview:", names(studio.previewBuilder.instantiate().loader))
+		"""# },
+	)
 }

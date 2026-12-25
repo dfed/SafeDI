@@ -412,4 +412,76 @@ extension MockLibraryTypesApplication {
 		describe("Garden.mock, moss 3 from the levels a caller hands", Garden.__safeDI_mock(mossOptionalSendableBuilder: \#(order == .declared ? ".init(pathBuilder_Sendable: path, lakeBuilder_Sendable: lake)" : ".init(lakeBuilder_Sendable: lake, pathBuilder_Sendable: path)")))
 		"""# },
 	)
+
+	/// A loop of plain builders that the mocked type enters through thread-safe lazy values, one at each of its types. A type
+	/// inside the loop holds the place, and a type beside it reads one of the loop's types lazily.
+	static let publishedPlaceInPlainLoopEnteredLazily = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Lamp: Sendable {
+			    public init(name: String) {
+			        self.name = name
+			    }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Harbor: Instantiable, @unchecked Sendable {
+			    public init(pier: SendableLazilyInstantiated<Pier>, crane: SendableLazilyInstantiated<Crane>, clerkBuilder: Instantiator<Clerk>) {
+			        self.pier = pier
+			        self.crane = crane
+			        self.clerkBuilder = clerkBuilder
+			    }
+			    @Instantiated let pier: SendableLazilyInstantiated<Pier>
+			    @Instantiated let crane: SendableLazilyInstantiated<Crane>
+			    @Instantiated let clerkBuilder: Instantiator<Clerk>
+			}
+
+			@Instantiable
+			public final class Pier: Instantiable, @unchecked Sendable {
+			    public init(craneBuilder: Instantiator<Crane>, cabin: Cabin) {
+			        self.craneBuilder = craneBuilder
+			        self.cabin = cabin
+			    }
+			    @Instantiated let craneBuilder: Instantiator<Crane>
+			    @Instantiated let cabin: Cabin
+			}
+
+			@Instantiable
+			public final class Crane: Instantiable, @unchecked Sendable {
+			    public init(pierBuilder: Instantiator<Pier>) {
+			        self.pierBuilder = pierBuilder
+			    }
+			    @Instantiated let pierBuilder: Instantiator<Pier>
+			}
+
+			@Instantiable
+			public final class Clerk: Instantiable, @unchecked Sendable {
+			    public init(tower: LazilyInstantiated<Crane>) {
+			        self.tower = tower
+			    }
+			    @Received let tower: LazilyInstantiated<Crane>
+			}
+
+			@Instantiable
+			public final class Cabin: Instantiable, @unchecked Sendable {
+			    public init(lamp: Lamp) {
+			        self.lamp = lamp
+			    }
+			    @Instantiated let lamp: Lamp
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let harbor = Harbor.mock(lampBuilder: { Lamp(name: "plain") }, lampSendableBuilder: { Lamp(name: "thread-safe") })
+		func printLamps(from pier: Pier) {
+		    let second = pier.craneBuilder.instantiate().pierBuilder.instantiate()
+		    let third = second.craneBuilder.instantiate().pierBuilder.instantiate()
+		    print(pier.cabin.lamp.name, second.cabin.lamp.name, third.cabin.lamp.name)
+		}
+		printLamps(from: harbor.pier.instance)
+		printLamps(from: harbor.crane.instance.pierBuilder.instantiate())
+		printLamps(from: harbor.clerkBuilder.instantiate().tower.instance.pierBuilder.instantiate())
+		"""# },
+	)
 }

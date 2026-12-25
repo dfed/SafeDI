@@ -216,13 +216,14 @@ extension MockTypeCodeForm {
 		let body = bodies[index]
 		let item = body.items[spot]
 		let reach = types.inlinePlaces.reach(ofBody: index)
-		// Outside a call's fills and beneath no builder that a called mock is handed, a public mock builds a place that holds
-		// the value itself, and hands its builder only to a wrapper.
-		guard publicMock == nil || body.isBuiltInFill || types.inlinePlaces.isBeneathHandedBuilder(body: index) || !item.property.propertyType.isConstant, reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
+		guard reach != .elsewhere, let holeType = types.inlinePlaces.holeType(ofItem: spot, ofBody: index) else { return nil }
 		let isInLoopWithSendableWay: Bool
 		let isNotOverridden: String?
 		switch item.kind {
 		case let .built(_, call, _):
+			// Outside a call's fills and beneath no builder that a called mock is handed, a public mock builds a type that has a
+			// configuration itself where the place holds the value, and hands its builder only to a wrapper.
+			guard publicMock == nil || body.isBuiltInFill || types.inlinePlaces.isBeneathHandedBuilder(body: index) || !item.property.propertyType.isConstant || !isConfigured(at: TypeCodeCall(caller: index, call: call)) else { return nil }
 			isInLoopWithSendableWay = types.inlinePlaces.isLoopWithSendableWay(around: index, and: Int(body.calls[Int(call)].body))
 			isNotOverridden = hasNoOverride(at: TypeCodeCall(caller: index, call: call))
 		case .alias, .evaluated, .unavailable, .place:
@@ -245,6 +246,16 @@ extension MockTypeCodeForm {
 		return conditions.isEmpty ? built : "if \(conditions.joined(separator: ", ")) { \(built) } else { \(value) }"
 	}
 
+	/// Whether what `call` builds has a configuration in the caller's overrides, and not a closure alone.
+	private func isConfigured(at call: TypeCodeCall) -> Bool {
+		switch bodies[Int(bodies[call.caller].calls[Int(call.call)].body)].mockConstruction.override {
+		case .configuration:
+			true
+		case .none, .overridesOfCalledMock, .closure, .closureInPlaceOfCall:
+			false
+		}
+	}
+
 	/// Whether no closure of the caller's overrides replaces what `call` builds; `nil` where none can.
 	private func hasNoOverride(at call: TypeCodeCall) -> String? {
 		let called = Int(bodies[call.caller].calls[Int(call.call)].body)
@@ -253,11 +264,11 @@ extension MockTypeCodeForm {
 		case .none, .overridesOfCalledMock:
 			return nil
 		case .closure, .closureInPlaceOfCall:
-			return isCut ? nil : "\(override(at: call)) == nil"
+			return isCut ? nil : "\(overrideOperand(at: call)) == nil"
 		case .configuration:
 			let builder = ReservedName.configurationBuilderPropertyName
 			guard types.places.takesPlaces[called] else {
-				return isCut ? nil : "\(override(at: call)).\(builder) == nil"
+				return isCut ? nil : "\(overrideOperand(at: call)).\(builder) == nil"
 			}
 			return overrideArguments(of: call).first.map { "\($0.value).\(ReservedName.mockEnteredConfigurationMemberName).\(builder) == nil" }
 		}

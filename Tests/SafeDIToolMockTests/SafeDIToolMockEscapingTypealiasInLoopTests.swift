@@ -520,148 +520,55 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        engineBuilder __safeDI_engineBuilder: HomeScreen.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HomeScreen {
-		        nonisolated final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            var configuration: Configuration {
-		                if let kept { return kept }
-		                let made = make()
-		                kept = made
-		                return made
-		            }
-		            private var kept: Configuration?
-		            let make: () -> Configuration
-		        }
-		        nonisolated struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        nonisolated final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		                self.init(made: __safeDI_Made(configuration), top: top)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		                self.made = made
-		                self.top = top
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: found.made, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        let __safeDI_engineBuilder_feedBuilder = __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values())
-		        func __safeDI_section(__safeDI_engineBuilder_section: SafeDIMockScope_Engine.Section_Scope.__safeDI_Builder<Engine>, onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Section_MockConfiguration) -> Section {
-		            let __safeDI_engineBuilder_rowBuilder = __safeDI_engineBuilder_section.rowBuilder(SafeDIMockScope_Engine.Section_Scope.rowBuilder_Values())
+		        func __safeDI_section(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Section_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Section_MockConfiguration) -> Section {
+		            let up_rowBuilder = up.rowBuilder(SafeDIMockScope_Engine.Section_Scope.rowBuilder_Values())
 		            let rowBuilder = Instantiator<Row> {
-		                __safeDI_rowBuilder(onRefresh: onRefresh, __safeDI_engineBuilder_rowBuilder: __safeDI_engineBuilder_rowBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.rowBuilder, nearestOfType: true))
+		                __safeDI_rowBuilder(onRefresh: onRefresh, up: up_rowBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.rowBuilder))
 		            }
 		            return Section.__safeDI_init(rowBuilder: rowBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_rowBuilder(onRefresh: @escaping Refresh, __safeDI_engineBuilder_rowBuilder: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Row_MockConfiguration>) -> Row {
-		            let __safeDI_engineBuilder_detailBuilder = __safeDI_engineBuilder_rowBuilder.detailBuilder(SafeDIMockScope_Engine.Row_Scope.detailBuilder_Values(onRefresh: onRefresh))
-		            let detailBuilder = Instantiator<Detail> { __safeDI_detailBuilder(onRefresh: $0, __safeDI_engineBuilder_rowBuilder: __safeDI_engineBuilder_rowBuilder, __safeDI_engineBuilder_detailBuilder: __safeDI_engineBuilder_detailBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detailBuilder, nearestOfType: true)) }
-		            let engine: Engine = __safeDI_engineBuilder_rowBuilder.engine(SafeDIMockScope_Engine.Row_Scope.engine_Values(onRefresh: onRefresh, detailBuilder: detailBuilder))
+		        func __safeDI_rowBuilder(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Row_MockConfiguration>) -> Row {
+		            let up_detailBuilder = up.detailBuilder(SafeDIMockScope_Engine.Row_Scope.detailBuilder_Values(onRefresh: onRefresh))
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(onRefresh: $0, up: up_detailBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detailBuilder))
+		            }
+		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Row_Scope.engine_Values(onRefresh: onRefresh, detailBuilder: detailBuilder))
 		            return Row.__safeDI_init(onRefresh: onRefresh, detailBuilder: detailBuilder, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_detailBuilder(onRefresh: @escaping Refresh, __safeDI_engineBuilder_rowBuilder: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_detailBuilder: SafeDIMockScope_Engine.Detail_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Detail_MockConfiguration>) -> Detail {
+		        func __safeDI_detailBuilder(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Detail_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Detail_MockConfiguration>) -> Detail {
 		            let rowBuilder = Instantiator<Row> {
-		                __safeDI_rowBuilder(onRefresh: onRefresh, __safeDI_engineBuilder_rowBuilder: __safeDI_engineBuilder_rowBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Row_MockConfiguration(), nearestOfType: true))
+		                __safeDI_rowBuilder(onRefresh: onRefresh, up: up_above, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Row_MockConfiguration()))
 		            }
-		            let __safeDI_engineBuilder_cardBuilder = __safeDI_engineBuilder_detailBuilder.cardBuilder(SafeDIMockScope_Engine.Detail_Scope.cardBuilder_Values(onRefresh: onRefresh, rowBuilder: rowBuilder))
-		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(onRefresh: onRefresh, __safeDI_engineBuilder_rowBuilder: __safeDI_engineBuilder_rowBuilder, __safeDI_engineBuilder_cardBuilder: __safeDI_engineBuilder_cardBuilder, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_Card_MockConfiguration(), nearestOfType: true)) }
-		            let engine: Engine = __safeDI_engineBuilder_detailBuilder.engine(SafeDIMockScope_Engine.Detail_Scope.engine_Values(onRefresh: onRefresh, rowBuilder: rowBuilder, cardBuilder: cardBuilder))
+		            let up_cardBuilder = up.cardBuilder(SafeDIMockScope_Engine.Detail_Scope.cardBuilder_Values(onRefresh: onRefresh, rowBuilder: rowBuilder))
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(up: up_cardBuilder, onRefresh: onRefresh, up_above: up_above, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_Card_MockConfiguration()))
+		            }
+		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Detail_Scope.engine_Values(onRefresh: onRefresh, rowBuilder: rowBuilder, cardBuilder: cardBuilder))
 		            return Detail.__safeDI_init(onRefresh: onRefresh, cardBuilder: cardBuilder, rowBuilder: rowBuilder, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_cardBuilder(onRefresh: @escaping Refresh, __safeDI_engineBuilder_rowBuilder: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_cardBuilder: SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Card_MockConfiguration>) -> Card {
+		        func __safeDI_cardBuilder(up: SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine>, onRefresh: @escaping Refresh, up_above: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Card_MockConfiguration>) -> Card {
 		            let rowBuilder = Instantiator<Row> {
-		                __safeDI_rowBuilder(onRefresh: onRefresh, __safeDI_engineBuilder_rowBuilder: __safeDI_engineBuilder_rowBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Row_MockConfiguration(), nearestOfType: true))
+		                __safeDI_rowBuilder(onRefresh: onRefresh, up: up_above, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.rowBuilder))
 		            }
-		            let engine: Engine = __safeDI_engineBuilder_cardBuilder.engine(SafeDIMockScope_Engine.Card_Scope.engine_Values(rowBuilder: rowBuilder))
-		            return Card.__safeDI_init(rowBuilder: rowBuilder, engine: engine, safeDIBuilder: nil)
+		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Card_Scope.engine_Values(rowBuilder: rowBuilder))
+		            return Card.__safeDI_init(rowBuilder: rowBuilder, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
-		            let __safeDI_engineBuilder_section = __safeDI_engineBuilder_feedBuilder.section(SafeDIMockScope_Engine.Feed_Scope.section_Values(onRefresh: onRefresh))
-		            let section: Section = __safeDI_section(__safeDI_engineBuilder_section: __safeDI_engineBuilder_section, onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.section)
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Feed_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
+		            let section: Section = __safeDI_section(onRefresh: onRefresh, up: up.section(SafeDIMockScope_Engine.Feed_Scope.section_Values(onRefresh: onRefresh)), safeDIOverrides: safeDIOverrides.section)
 		            return Feed.__safeDI_init(onRefresh: onRefresh, section: section, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
+		        let __safeDI_engineBuilder_feedBuilder = __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values())
 		        let feedBuilder = Instantiator<Feed> {
-		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: safeDIOverrides.feedBuilder)
+		            __safeDI_feedBuilder(onRefresh: $0, up: __safeDI_engineBuilder_feedBuilder, safeDIOverrides: safeDIOverrides.feedBuilder)
 		        }
-		        let __safeDI_engineBuilder_searchBuilder = __safeDI_engineBuilder.searchBuilder(SafeDIMockScope_Engine.searchBuilder_Values(feedBuilder: feedBuilder))
-		        func __safeDI_searchBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Search_MockConfiguration) -> Search {
-		            let __safeDI_engineBuilder_section = __safeDI_engineBuilder_searchBuilder.section(SafeDIMockScope_Engine.Search_Scope.section_Values(onRefresh: onRefresh))
-		            let section: Section = __safeDI_section(__safeDI_engineBuilder_section: __safeDI_engineBuilder_section, onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.section)
+		        func __safeDI_searchBuilder(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Search_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Search_MockConfiguration) -> Search {
+		            let section: Section = __safeDI_section(onRefresh: onRefresh, up: up.section(SafeDIMockScope_Engine.Search_Scope.section_Values(onRefresh: onRefresh)), safeDIOverrides: safeDIOverrides.section)
 		            return Search.__safeDI_init(onRefresh: onRefresh, section: section, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
+		        let __safeDI_engineBuilder_searchBuilder = __safeDI_engineBuilder.searchBuilder(SafeDIMockScope_Engine.searchBuilder_Values(feedBuilder: feedBuilder))
 		        let searchBuilder = Instantiator<Search> {
-		            __safeDI_searchBuilder(onRefresh: $0, safeDIOverrides: safeDIOverrides.searchBuilder)
+		            __safeDI_searchBuilder(onRefresh: $0, up: __safeDI_engineBuilder_searchBuilder, safeDIOverrides: safeDIOverrides.searchBuilder)
 		        }
 		        return HomeScreen(feedBuilder: feedBuilder, searchBuilder: searchBuilder)
 		    }
@@ -836,23 +743,22 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        engineBuilder __safeDI_engineBuilder: HomeScreen.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HomeScreen {
-		        let __safeDI_engineBuilder_feedBuilder = __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values())
-		        func __safeDI_section(onRefresh: @escaping Refresh, __safeDI_engineBuilder_section: SafeDIMockScope_Engine.Section_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Section_MockConfiguration) -> Section {
-		            let reader: Reader = __safeDI_reader(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.reader)
-		            let engine: Engine = __safeDI_engineBuilder_section.engine(SafeDIMockScope_Engine.Section_Scope.engine_Values(reader: reader))
+		        func __safeDI_section(up: SafeDIMockScope_Engine.Section_Scope.__safeDI_Builder<Engine>, onRefresh: Refresh?, safeDIOverrides: __safeDI_Section_MockConfiguration) -> Section {
+		            let reader: Reader = __safeDI_reader(onRefresh: onRefresh, safeDIBuilder: safeDIOverrides.reader)
+		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Section_Scope.engine_Values(reader: reader))
 		            return Section.__safeDI_init(engine: engine, reader: reader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_reader(onRefresh: @escaping Refresh, safeDIOverrides: ((Refresh?) -> Reader)?) -> Reader {
+		        func __safeDI_reader(onRefresh: Refresh?, safeDIBuilder: ((Refresh?) -> Reader)?) -> Reader {
 		            let reload: Refresh? = onRefresh // Declared as Reader.reload
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(reload) } else { Reader(reload: reload) }
+		            return if let safeDIBuilder { safeDIBuilder(reload) } else { Reader(reload: reload) }
 		        }
-		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
-		            let __safeDI_engineBuilder_section = __safeDI_engineBuilder_feedBuilder.section(SafeDIMockScope_Engine.Feed_Scope.section_Values(onRefresh: onRefresh))
-		            let section: Section = __safeDI_section(onRefresh: onRefresh, __safeDI_engineBuilder_section: __safeDI_engineBuilder_section, safeDIOverrides: safeDIOverrides.section)
+		        func __safeDI_feedBuilder(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Feed_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
+		            let section: Section = __safeDI_section(up: up.section(SafeDIMockScope_Engine.Feed_Scope.section_Values(onRefresh: onRefresh)), onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.section)
 		            return Feed.__safeDI_init(onRefresh: onRefresh, section: section, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
+		        let __safeDI_engineBuilder_feedBuilder = __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values())
 		        let feedBuilder = Instantiator<Feed> {
-		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: safeDIOverrides.feedBuilder)
+		            __safeDI_feedBuilder(onRefresh: $0, up: __safeDI_engineBuilder_feedBuilder, safeDIOverrides: safeDIOverrides.feedBuilder)
 		        }
 		        return HomeScreen(feedBuilder: feedBuilder)
 		    }
@@ -1130,161 +1036,53 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        engineBuilder __safeDI_engineBuilder: HomeScreen.SafeDIMockScope_Engine.__safeDI_Builder<Engine>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> HomeScreen {
-		        nonisolated final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            var configuration: Configuration {
-		                if let kept { return kept }
-		                let made = make()
-		                kept = made
-		                return made
-		            }
-		            private var kept: Configuration?
-		            let make: () -> Configuration
-		        }
-		        nonisolated struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        nonisolated final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        nonisolated struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		                self.init(made: __safeDI_Made(configuration), top: top)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		                self.made = made
-		                self.top = top
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: found.made, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		            func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        let __safeDI_engineBuilder_feedBuilder = __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values())
-		        func __safeDI_cardBuilder(onRefresh: @escaping Refresh, __safeDI_engineBuilder_cardBuilder_make: @escaping () -> SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_row_make: @escaping (@escaping Refresh, Instantiator<Reader>, Detail) -> SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Card_MockConfiguration>) -> Card {
+		        func __safeDI_cardBuilder(onRefresh: @escaping Refresh, up: SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Card_MockConfiguration>) -> Card {
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(onRefresh: onRefresh, safeDIOverrides: __safeDI_entered.configuration.readerBuilder)
+		                __safeDI_readerBuilder(onRefresh: onRefresh, safeDIBuilder: __safeDI_entered.configuration.readerBuilder)
 		            }
-		            let detail: Detail = __safeDI_detail(__safeDI_engineBuilder_cardBuilder_make: __safeDI_engineBuilder_cardBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detail))
-		            let __safeDI_engineBuilder_row = __safeDI_engineBuilder_row_make(onRefresh, readerBuilder, detail)
-		            let row: Row = __safeDI_row(onRefresh: onRefresh, __safeDI_engineBuilder_row: __safeDI_engineBuilder_row, __safeDI_engineBuilder_cardBuilder_make: __safeDI_engineBuilder_cardBuilder_make, __safeDI_engineBuilder_row_make: __safeDI_engineBuilder_row_make, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.row, nearestOfType: true))
+		            let detail: Detail = __safeDI_detail(up: up.detail(SafeDIMockScope_Engine.Card_Scope.detail_Values(onRefresh: onRefresh, readerBuilder: readerBuilder)), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detail))
+		            let row: Row = __safeDI_row(onRefresh: onRefresh, up: up.row(SafeDIMockScope_Engine.Card_Scope.row_Values(onRefresh: onRefresh, readerBuilder: readerBuilder, detail: detail)), __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.row))
 		            return Card.__safeDI_init(readerBuilder: readerBuilder, onRefresh: onRefresh, detail: detail, row: row, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_detail(__safeDI_engineBuilder_cardBuilder_make: @escaping () -> SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Detail_MockConfiguration>) -> Detail {
-		            let __safeDI_engineBuilder_cardBuilder = __safeDI_engineBuilder_cardBuilder_make()
-		            let __safeDI_engineBuilder_row_make: (@escaping Refresh, Instantiator<Reader>, Detail) -> SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine> = { (onRefresh: @escaping Refresh, readerBuilder: Instantiator<Reader>, detail: Detail) in __safeDI_engineBuilder_cardBuilder.row(SafeDIMockScope_Engine.Card_Scope.row_Values(onRefresh: onRefresh, readerBuilder: readerBuilder, detail: detail)) }
-		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(onRefresh: $0, __safeDI_engineBuilder_cardBuilder_make: __safeDI_engineBuilder_cardBuilder_make, __safeDI_engineBuilder_row_make: __safeDI_engineBuilder_row_make, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Card_MockConfiguration(), nearestOfType: true)) }
+		        func __safeDI_detail(up: SafeDIMockScope_Engine.Detail_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Detail_MockConfiguration>) -> Detail {
+		            let up_cardBuilder = up.cardBuilder(SafeDIMockScope_Engine.Detail_Scope.cardBuilder_Values())
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(onRefresh: $0, up: up_cardBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Card_MockConfiguration(), nearestOfType: true))
+		            }
 		            return Detail.__safeDI_init(cardBuilder: cardBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_row(onRefresh: Refresh?, __safeDI_engineBuilder_row: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_cardBuilder_make: @escaping () -> SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine>, __safeDI_engineBuilder_row_make: @escaping (@escaping Refresh, Instantiator<Reader>, Detail) -> SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Row_MockConfiguration>) -> Row {
-		            let second: OptionalReader = __safeDI_second(onRefresh: onRefresh, safeDIOverrides: __safeDI_entered.configuration.second)
-		            let engine: Engine = __safeDI_engineBuilder_row.engine(SafeDIMockScope_Engine.Row_Scope.engine_Values(onRefresh: onRefresh, second: second))
-		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(onRefresh: $0, __safeDI_engineBuilder_cardBuilder_make: __safeDI_engineBuilder_cardBuilder_make, __safeDI_engineBuilder_row_make: __safeDI_engineBuilder_row_make, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Card_MockConfiguration(), nearestOfType: true)) }
+		        func __safeDI_row(onRefresh: Refresh?, up: SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Row_MockConfiguration>) -> Row {
+		            let second: OptionalReader = __safeDI_second(onRefresh: onRefresh, safeDIBuilder: __safeDI_entered.configuration.second)
+		            let engine: Engine = up.engine(SafeDIMockScope_Engine.Row_Scope.engine_Values(onRefresh: onRefresh, second: second))
+		            let up_cardBuilder = up.cardBuilder(SafeDIMockScope_Engine.Row_Scope.cardBuilder_Values(onRefresh: onRefresh, second: second, engine: engine))
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(onRefresh: $0, up: up_cardBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Card_MockConfiguration(), nearestOfType: true))
+		            }
 		            return Row.__safeDI_init(engine: engine, second: second, cardBuilder: cardBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_readerBuilder(onRefresh: @escaping Refresh, safeDIOverrides: ((@escaping Refresh) -> Reader)?) -> Reader {
+		        func __safeDI_readerBuilder(onRefresh: @escaping Refresh, safeDIBuilder: ((@escaping Refresh) -> Reader)?) -> Reader {
 		            let reload: Refresh = onRefresh // Declared as Reader.reload
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(reload) } else { Reader(reload: reload) }
+		            return if let safeDIBuilder { safeDIBuilder(reload) } else { Reader(reload: reload) }
 		        }
-		        func __safeDI_second(onRefresh: Refresh?, safeDIOverrides: ((Refresh?) -> OptionalReader)?) -> OptionalReader {
+		        func __safeDI_second(onRefresh: Refresh?, safeDIBuilder: ((Refresh?) -> OptionalReader)?) -> OptionalReader {
 		            let reload: Refresh? = onRefresh // Declared as OptionalReader.reload
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(reload) } else { OptionalReader(reload: reload) }
+		            return if let safeDIBuilder { safeDIBuilder(reload) } else { OptionalReader(reload: reload) }
 		        }
-		        func __safeDI_anyCardBuilder(onRefresh: @escaping Refresh, __safeDI_engineBuilder_anyCardBuilder: SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_Card_MockConfiguration>) -> AnyCard {
-		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(onRefresh: onRefresh, safeDIOverrides: __safeDI_entered.configuration.readerBuilder)
+		        func __safeDI_feedBuilder(up: SafeDIMockScope_Engine.Feed_Scope.__safeDI_Builder<Engine>, safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
+		            let up_cardBuilder = up.cardBuilder(SafeDIMockScope_Engine.Feed_Scope.cardBuilder_Values())
+		            let cardBuilder = Instantiator<Card> {
+		                __safeDI_cardBuilder(onRefresh: $0, up: up_cardBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cardBuilder, nearestOfType: true))
 		            }
-		            let __safeDI_engineBuilder_detail = __safeDI_engineBuilder_anyCardBuilder.detail(SafeDIMockScope_Engine.Card_Scope.detail_Values(onRefresh: onRefresh, readerBuilder: readerBuilder))
-		            let __safeDI_engineBuilder_cardBuilder_make: () -> SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_detail.cardBuilder(SafeDIMockScope_Engine.Detail_Scope.cardBuilder_Values()) }
-		            let detail: Detail = __safeDI_detail(__safeDI_engineBuilder_cardBuilder_make: __safeDI_engineBuilder_cardBuilder_make, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.detail))
-		            let __safeDI_engineBuilder_row = __safeDI_engineBuilder_anyCardBuilder.row(SafeDIMockScope_Engine.Card_Scope.row_Values(onRefresh: onRefresh, readerBuilder: readerBuilder, detail: detail))
-		            let __safeDI_engineBuilder_row_make: (@escaping Refresh, Instantiator<Reader>, Detail) -> SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine> = { (_: @escaping Refresh, _: Instantiator<Reader>, _: Detail) in __safeDI_engineBuilder_row }
-		            let row: Row = __safeDI_row(onRefresh: onRefresh, __safeDI_engineBuilder_row: __safeDI_engineBuilder_row, __safeDI_engineBuilder_cardBuilder_make: __safeDI_engineBuilder_cardBuilder_make, __safeDI_engineBuilder_row_make: __safeDI_engineBuilder_row_make, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.row, nearestOfType: true))
-		            return AnyCard(Card.__safeDI_init(readerBuilder: readerBuilder, onRefresh: onRefresh, detail: detail, row: row, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder))
-		        }
-		        func __safeDI_feedBuilder(safeDIOverrides: __safeDI_Feed_MockConfiguration) -> Feed {
-		            let __safeDI_engineBuilder_cardBuilder = __safeDI_engineBuilder_feedBuilder.cardBuilder(SafeDIMockScope_Engine.Feed_Scope.cardBuilder_Values())
-		            let __safeDI_engineBuilder_row_make: (@escaping Refresh, Instantiator<Reader>, Detail) -> SafeDIMockScope_Engine.Row_Scope.__safeDI_Builder<Engine> = { (onRefresh: @escaping Refresh, readerBuilder: Instantiator<Reader>, detail: Detail) in __safeDI_engineBuilder_cardBuilder.row(SafeDIMockScope_Engine.Card_Scope.row_Values(onRefresh: onRefresh, readerBuilder: readerBuilder, detail: detail)) }
-		            let __safeDI_engineBuilder_cardBuilder_make: () -> SafeDIMockScope_Engine.Card_Scope.__safeDI_Builder<Engine> = { () in __safeDI_engineBuilder_cardBuilder }
-		            let cardBuilder = Instantiator<Card> { __safeDI_cardBuilder(onRefresh: $0, __safeDI_engineBuilder_cardBuilder_make: __safeDI_engineBuilder_cardBuilder_make, __safeDI_engineBuilder_row_make: __safeDI_engineBuilder_row_make, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cardBuilder, nearestOfType: true)) }
-		            let __safeDI_engineBuilder_anyCardBuilder = __safeDI_engineBuilder_feedBuilder.anyCardBuilder(SafeDIMockScope_Engine.Feed_Scope.anyCardBuilder_Values(cardBuilder: cardBuilder))
+		            let up_anyCardBuilder = up.anyCardBuilder(SafeDIMockScope_Engine.Feed_Scope.anyCardBuilder_Values(cardBuilder: cardBuilder))
 		            let anyCardBuilder = ErasedInstantiator<Refresh, AnyCard> {
-		                __safeDI_anyCardBuilder(onRefresh: $0, __safeDI_engineBuilder_anyCardBuilder: __safeDI_engineBuilder_anyCardBuilder, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anyCardBuilder))
+		                AnyCard(__safeDI_cardBuilder(onRefresh: $0, up: up_anyCardBuilder, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anyCardBuilder)))
 		            }
 		            return Feed.__safeDI_init(cardBuilder: cardBuilder, anyCardBuilder: anyCardBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
+		        let __safeDI_engineBuilder_feedBuilder = __safeDI_engineBuilder.feedBuilder(SafeDIMockScope_Engine.feedBuilder_Values())
 		        let feedBuilder = Instantiator<Feed> {
-		            __safeDI_feedBuilder(safeDIOverrides: safeDIOverrides.feedBuilder)
+		            __safeDI_feedBuilder(up: __safeDI_engineBuilder_feedBuilder, safeDIOverrides: safeDIOverrides.feedBuilder)
 		        }
 		        return HomeScreen(feedBuilder: feedBuilder)
 		    }

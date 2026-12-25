@@ -117,6 +117,125 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		#expect(work == [4: 61, 6: 181])
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsStepsToReenteringCallsOfEachLoopApart_whenFillOfAnotherMockBuildsLoopAgain() async throws {
+		// `Menu`'s mock builds the loop of `Home` and `Feed`, and calls `Showcase`'s mock, whose `playerBuilder` `Player` fills,
+		// which builds the loop again. The two loops hold the same properties and no call of one closes on the other. With a
+		// type of the outer loop taken to stop the walk of the inner one, a place of the inner loop forgot a type its calls
+		// close on, and the steps beneath it never ended.
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(
+						name: "Library",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							public protocol Screening {}
+							""",
+							"""
+							public final class Engine {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Home: Instantiable {
+							    public init(menuBuilder: ErasedInstantiator<(), any Screening>, settingsBuilder: ErasedInstantiator<(), any Screening>, feed: Feed) {
+							        self.menuBuilder = menuBuilder
+							        self.settingsBuilder = settingsBuilder
+							        self.feed = feed
+							    }
+
+							    @Instantiated(fulfilledByType: "Menu") let menuBuilder: ErasedInstantiator<(), any Screening>
+							    @Instantiated(fulfilledByType: "Settings") let settingsBuilder: ErasedInstantiator<(), any Screening>
+							    @Instantiated let feed: Feed
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Feed: Instantiable {
+							    public init(engine: Engine, homeBuilder: Instantiator<Home>) {
+							        self.engine = engine
+							        self.homeBuilder = homeBuilder
+							    }
+
+							    @Instantiated let engine: Engine
+							    @Instantiated let homeBuilder: Instantiator<Home>
+							}
+							""",
+							"""
+							@Instantiable(generateMock: .public)
+							public struct Showcase: Instantiable {
+							    public init(playerBuilder: SendableErasedInstantiator<(), any Sendable>) {
+							        self.playerBuilder = playerBuilder
+							    }
+
+							    @Instantiated(fulfilledByType: "Player") let playerBuilder: SendableErasedInstantiator<(), any Sendable>
+							}
+							""",
+						],
+					),
+					ModuleFixture(
+						name: "Media",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							import Library
+
+							@Instantiable
+							public actor Player: Instantiable {
+							    public init(feedBuilder: SendableInstantiator<Feed>) {
+							        self.feedBuilder = feedBuilder
+							    }
+
+							    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+							}
+							""",
+						],
+						dependencies: ["Library"],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							import Library
+
+							@Instantiable
+							public struct Settings: Screening, Instantiable {
+							    public init(showcase: Showcase) {
+							        self.showcase = showcase
+							    }
+
+							    @Instantiated let showcase: Showcase
+							}
+							""",
+							"""
+							import Library
+
+							@Instantiable(generateMock: .public)
+							public struct Menu: Screening, Instantiable, Sendable {
+							    init(startBuilder: SendableInstantiator<Home>) {
+							        self.startBuilder = startBuilder
+							    }
+
+							    @Instantiated let startBuilder: SendableInstantiator<Home>
+							}
+							""",
+						],
+						dependencies: ["Library", "Media"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 84)
+	}
+
 	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksCycleFunctionBodies_whenOnlyFillThatCalledMockBindsReceivesLabelLoopDeclares() async throws {

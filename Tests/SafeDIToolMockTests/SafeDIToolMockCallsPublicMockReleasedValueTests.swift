@@ -1225,6 +1225,152 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Zinc.mock` takes only a plain builder for the place of `ripple`: the first `Dune` reads it, and no later one reads
+	/// the place.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_takesPlainBuilderAlone_whenFillOpensMockedTypeAgainAboveReaderOfPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOpensMockedTypeAgainAboveReaderOfPlace,
+			order: order,
+			printed: #"""
+			Zinc.mock: Zinc 1
+			  vesperBuilder(): Vesper 2
+			    dune(): Dune 3 ripple=nil
+			    vault: Vault 4
+			      indigoBuilder(): Zinc 5
+			        vesperBuilder(): Vesper 6
+			          dune(): Dune 7 ripple=nil
+			          vault: Vault 8
+			            indigoBuilder(): Zinc 9
+			              vesperBuilder(): Vesper 10
+			                vault: Vault 11
+			Zinc.mock, plain builder: Zinc 1
+			  vesperBuilder(): Vesper 2
+			    dune(): Dune 3
+			      ripple: Named 4 name=plain
+			    vault: Vault 5
+			      indigoBuilder(): Zinc 6
+			        vesperBuilder(): Vesper 7
+			          dune(): Dune 8 ripple=nil
+			          vault: Vault 9
+			            indigoBuilder(): Zinc 10
+			              vesperBuilder(): Vesper 11
+			                vault: Vault 12
+			"""#,
+		)
+	}
+
+	/// `Home.mock` takes a plain builder and a `Sendable` one for the place of `engraving`: the first shelf reads the plain one,
+	/// and the shelves a `Sendable` builder makes read the other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_takesPlainBuilderToo_whenFillOpensTypeAboveCallAgainInSendableFunction(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOpensTypeAboveCallAgainInSendableFunction,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1
+			  colored: Ink 2
+			  hall: Hall 3
+			    roomBuilder(): AnyShown 4
+			      value: Room 5
+			        shelfBuilder(): Shelf 6 engraving=nil
+			          stampBuilder(): Tag 7
+			            colored: Ink 8
+			            lamp: Lamp 9
+			            roomBuilder(): Room 10
+			              shelfBuilder(): Shelf 11 engraving=nil
+			  ink: Ink 12
+			Home.mock, plain builder: Home 1
+			  colored: Ink 2
+			  hall: Hall 3
+			    roomBuilder(): AnyShown 4
+			      value: Room 5
+			        shelfBuilder(): Shelf 6
+			          engraving: Named 7 name=plain
+			          stampBuilder(): Tag 8
+			            colored: Ink 9
+			            lamp: Lamp 10
+			            roomBuilder(): Room 11
+			              shelfBuilder(): Shelf 12 engraving=nil
+			  ink: Ink 13
+			Home.mock, Sendable builder: Home 1
+			  colored: Ink 2
+			  hall: Hall 3
+			    roomBuilder(): AnyShown 4
+			      value: Room 5
+			        shelfBuilder(): Shelf 6 engraving=nil
+			          stampBuilder(): Tag 7
+			            colored: Ink 8
+			            lamp: Lamp 9
+			            roomBuilder(): Room 10
+			              shelfBuilder(): Shelf 11
+			                engraving: Named 12 name=sendable
+			  ink: Ink 13
+			Home.mock, both: Home 1
+			  colored: Ink 2
+			  hall: Hall 3
+			    roomBuilder(): AnyShown 4
+			      value: Room 5
+			        shelfBuilder(): Shelf 6
+			          engraving: Named 7 name=plain
+			          stampBuilder(): Tag 8
+			            colored: Ink 9
+			            lamp: Lamp 10
+			            roomBuilder(): Room 11
+			              shelfBuilder(): Shelf 12
+			                engraving: Named 13 name=sendable
+			  ink: Ink 14
+			"""#,
+		)
+	}
+
+	/// A closure set in place of a called public mock is used, though what fills that mock’s place has a place of its own that the
+	/// calling public mock publishes.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_usesClosureInPlaceOfCall_whenSendableFillHoldsPlaceTheMockPublishes(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOfCallTakesPlaceTheMockPublishes,
+			order: order,
+			printed: #"""
+			Player.mock: song in the test’s cover
+			Player.mock, engine set: the test’s store
+			"""#,
+		)
+	}
+
+	/// The builder a test sets for a value that only a called public mock reads arrives where the loop comes to the call past the
+	/// type that declares it, and that type’s own arrives beneath it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToCalledPublicMock_whenLoopReachesCallWithoutTypeThatDeclaresValue(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .loopHandsValueNobodyProvidesToCallOfPublicMock,
+			order: order,
+			printed: #"""
+			Page.mock: nil, own, nil, own
+			Page.mock, mixer set: set, own, set, own
+			"""#,
+		)
+	}
+
+	/// `mock()` takes the `@Sendable` builder of a place that a type filling the called public mock comes back to in a
+	/// `@Sendable` function, also where a public mock of the module passes that place up. 2.4.6's code for this app compiles
+	/// in Swift 5 mode alone.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilder_whenFillCallsPublicMockAgainAndPublicMockOfModulePassesPlaceUp(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .sendableFillCallsPublicMockAgainBesidePublicMockThatPassesUpItsPlace,
+			order: order,
+			printed: #"""
+			Loader.mock: the test’s cover, the test’s cover, the test’s cover
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

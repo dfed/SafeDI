@@ -232,6 +232,96 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		}
 	}
 
+	/// `Live`, which fulfills the place, receives `G`'s `leaf`, so `Root`'s public mock builds `G` inline rather than call its
+	/// public mock.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsInlineBuiltPublicMocksPlaceWithBuilder_whenPublicMocksFulfillerReceivesValueBesideThePlace() async throws {
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: [
+				"BaseTypes.swift": """
+				import SafeDI
+
+				public protocol Api {}
+				""",
+			]),
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": """
+				import Base
+				import SafeDI
+
+				@Instantiable
+				public struct Leaf: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct F: Instantiable {
+				    init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated public let api: any Api
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct G: Instantiable {
+				    public init(leaf: Leaf, f: F, api: any Api) {
+				        self.leaf = leaf
+				        self.f = f
+				        self.api = api
+				    }
+
+				    @Instantiated public let leaf: Leaf
+				    @Instantiated public let f: F
+				    @Instantiated public let api: any Api
+				}
+				""",
+			], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Base
+				import Feat
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public struct Live: Api, Instantiable {
+				    public init(leaf: Leaf?) {
+				        self.leaf = leaf
+				    }
+
+				    @Received(onlyIfAvailable: true) let leaf: Leaf?
+				}
+
+				public struct Fake: Api {
+				    public init() {}
+				}
+
+				public struct Other: Api {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct Root: Instantiable {
+				    public init(g: G) {
+				        self.g = g
+				    }
+
+				    @Instantiated public let g: G
+				}
+				""",
+			], dependencies: ["Base", "Feat"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		try await expectValues(of: output, modules: modules, pairs: [
+			("(App.Root.mock().g.api as! App.Live).leaf != nil", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }).g.api is App.Fake", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }).g.f.api is App.Fake", "true"),
+			("App.Root.mock(apiBuilder: { App.Fake() }, safeDIOverrides: .init(g: .init(api: { _ in App.Other() }))).g.api is App.Other", "true"),
+		])
+	}
+
 	@Test(arguments: Self.inlineBuildingRootAttributes, WrappedPlace.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsInlineBuiltPublicMocksWrappedPlaceWithBuilder_whenBuilderIsPassed(rootAttribute: String, place: WrappedPlace) async throws {

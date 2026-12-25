@@ -5112,7 +5112,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		                __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, __safeDI_App_Panel_MockConfiguration()))
 		            }
 		            let badgeBuilder = Instantiator<Badge> {
-		                __safeDI_badgeBuilder(safeDIBuilder: __safeDI_entered.configuration.badgeBuilder)
+		                __safeDI_badgeBuilder(safeDIBuilder: __safeDI_entered.isLeftOut ? (nil as (() -> Badge)?) : __safeDI_entered.configuration.badgeBuilder)
 		            }
 		            return Panel.__safeDI_init(panelBuilder: panelBuilder, badgeBuilder: badgeBuilder, stamp: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.stamp(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
@@ -16080,23 +16080,18 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	        serviceBuilder __safeDI_serviceBuilder: (() -> Service)? = nil,
 	        safeDIOverrides: SafeDIOverrides = .init()
 	    ) -> Root {
-	        let __safeDI_gadgetBuilder_screen_serviceBuilder = __safeDI_gadgetBuilder.screen_serviceBuilder(SafeDIMockScope_Gadget.screen_serviceBuilder_Values())
-	        func __safeDI_screen() -> Screen {
-	            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, __safeDI_screen_serviceBuilder: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<Gadget>) -> Service {
-	                func __safeDI_service() -> DefaultService {
-	                    let gadget: Gadget = __safeDI_screen_serviceBuilder.gadget(SafeDIMockScope_Gadget.DefaultService_Scope.gadget_Values())
-	                    return DefaultService(gadget: gadget)
-	                }
-	                let service: Service = __safeDI_service()
-	                return service
-	            }
-	            func __safeDI_serviceBuilder_Screen(up: Screen.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<Gadget>>) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-	                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, __safeDI_screen_serviceBuilder: up.service(scope)) })
-	            }
-	            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-	            return Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(up: __safeDI_gadgetBuilder_screen_serviceBuilder))
+	        func __safeDI_serviceBuilder_(up: Screen.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<Gadget>>) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+	            .init(service: { values in __safeDI_service(up: up.service(values)) })
 	        }
-	        let screen: Screen = __safeDI_screen()
+	        func __safeDI_service(up: SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<Gadget>) -> DefaultService {
+	            let gadget: Gadget = up.gadget(SafeDIMockScope_Gadget.DefaultService_Scope.gadget_Values())
+	            return DefaultService(gadget: gadget)
+	        }
+	        func __safeDI_screen(up: Screen.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gadget.DefaultService_Scope.__safeDI_Builder<Gadget>>) -> Screen {
+	            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+	            return Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up))
+	        }
+	        let screen: Screen = __safeDI_screen(up: __safeDI_gadgetBuilder.screen_serviceBuilder(SafeDIMockScope_Gadget.screen_serviceBuilder_Values()))
 	        return Root(screen: screen)
 	    }
 	}
@@ -19578,48 +19573,30 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        sourceSendableBuilder __safeDI_sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level = __safeDI_meterSendableBuilder
-		        @Sendable nonisolated func __safeDI_cardBuilder() -> Card {
-		            let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder = __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level.cardBuilder_sourceBuilder(.init())
-		            func __safeDI_sourceBuilder_Card_source(_ scope: Card.SafeDIMockScope_Source.source_Values, __safeDI_cardBuilder_sourceBuilder: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> any Source {
-		                func __safeDI_source() -> DefaultSource {
-		                    let meter: any Meter = __safeDI_cardBuilder_sourceBuilder.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
-		                    return DefaultSource(meter: meter)
-		                }
-		                let source: any Source = __safeDI_source()
-		                return source
-		            }
-		            func __safeDI_sourceBuilder_Card(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
-		                .init(source: { scope in __safeDI_sourceBuilder_Card_source(scope, __safeDI_cardBuilder_sourceBuilder: up.source(scope)) })
-		            }
+		        @Sendable nonisolated func __safeDI_cardBuilder(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card {
 		            _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card(up: __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder))
+		            return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder(up: up))
 		        }
-		        let cardBuilder = SendableInstantiator<Card>(__safeDI_cardBuilder)
-		        let __safeDI_midBuilder__safeDIBuilder = safeDIOverrides.midBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_midBuilder() -> Mid {
-		            let __safeDI_meterSendableBuilder_midBuilder_Sendable = __safeDI_meterSendableBuilder.midBuilder_Sendable(SafeDISendableMockScope_Meter.midBuilder_Sendable_Values())
-		            let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level = __safeDI_meterSendableBuilder_midBuilder_Sendable
-		            @Sendable nonisolated func __safeDI_cardBuilder() -> Card {
-		                let __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder = __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder_level.cardBuilder_sourceBuilder(.init())
-		                func __safeDI_sourceBuilder_Card_source(_ scope: Card.SafeDIMockScope_Source.source_Values, __safeDI_cardBuilder_sourceBuilder: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> any Source {
-		                    func __safeDI_source() -> DefaultSource {
-		                        let meter: any Meter = __safeDI_cardBuilder_sourceBuilder.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
-		                        return DefaultSource(meter: meter)
-		                    }
-		                    let source: any Source = __safeDI_source()
-		                    return source
-		                }
-		                func __safeDI_sourceBuilder_Card(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
-		                    .init(source: { scope in __safeDI_sourceBuilder_Card_source(scope, __safeDI_cardBuilder_sourceBuilder: up.source(scope)) })
-		                }
-		                _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card(up: __safeDI_meterSendableBuilder_cardBuilder_sourceBuilder))
+		        @Sendable nonisolated func __safeDI_sourceBuilder(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		            .init(source: { values in __safeDI_source(up: up.source(values)) })
+		        }
+		        @Sendable nonisolated func __safeDI_source(up: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> DefaultSource {
+		            let meter: any Meter = up.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
+		            return DefaultSource(meter: meter)
+		        }
+		        let cardBuilder = SendableInstantiator<Card> {
+		            __safeDI_cardBuilder(up: __safeDI_meterSendableBuilder.cardBuilder_sourceBuilder(SafeDISendableMockScope_Meter.cardBuilder_sourceBuilder_Values()))
+		        }
+		        @Sendable nonisolated func __safeDI_midBuilder(up: SafeDISendableMockScope_Meter.Mid_Scope.__safeDI_Builder<any Meter>, safeDIOverrides: __safeDI_App_Mid_MockConfiguration) -> Mid {
+		            let cardBuilder = SendableInstantiator<Card> {
+		                __safeDI_cardBuilder(up: up.cardBuilder_sourceBuilder(SafeDISendableMockScope_Meter.Mid_Scope.cardBuilder_sourceBuilder_Values()))
 		            }
-		            let cardBuilder = SendableInstantiator<Card>(__safeDI_cardBuilder)
-		            return Mid.__safeDI_init(cardBuilder: cardBuilder, safeDIBuilder: __safeDI_midBuilder__safeDIBuilder)
+		            return Mid.__safeDI_init(cardBuilder: cardBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let midBuilder = SendableInstantiator<Mid>(__safeDI_midBuilder)
+		        let __safeDI_midBuilder__overrides = safeDIOverrides.midBuilder
+		        let midBuilder = SendableInstantiator<Mid> {
+		            __safeDI_midBuilder(up: __safeDI_meterSendableBuilder.midBuilder_Sendable(SafeDISendableMockScope_Meter.midBuilder_Sendable_Values()), safeDIOverrides: __safeDI_midBuilder__overrides)
+		        }
 		        return Root(cardBuilder: cardBuilder, midBuilder: midBuilder)
 		    }
 		}
@@ -19841,46 +19818,37 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        sourceSendableBuilder __safeDI_sourceSendableBuilder: (@Sendable () -> any Source)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_meterBuilder_card_sourceBuilder = __safeDI_meterBuilder.card_sourceBuilder(SafeDIMockScope_Meter.card_sourceBuilder_Values())
-		        func __safeDI_card() -> Card {
-		            func __safeDI_sourceBuilder_Card_source(_ scope: Card.SafeDIMockScope_Source.source_Values, __safeDI_card_sourceBuilder: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> any Source {
-		                func __safeDI_source() -> DefaultSource {
-		                    let meter: any Meter = __safeDI_card_sourceBuilder.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
-		                    return DefaultSource(meter: meter)
-		                }
-		                let source: any Source = __safeDI_source()
-		                return source
-		            }
-		            func __safeDI_sourceBuilder_Card(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
-		                .init(source: { scope in __safeDI_sourceBuilder_Card_source(scope, __safeDI_card_sourceBuilder: up.source(scope)) })
-		            }
+		        func __safeDI_sourceBuilder_(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		            .init(source: { values in __safeDI_source(up: up.source(values)) })
+		        }
+		        func __safeDI_source(up: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> DefaultSource {
+		            let meter: any Meter = up.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
+		            return DefaultSource(meter: meter)
+		        }
+		        func __safeDI_card(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card {
 		            _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card(up: __safeDI_meterBuilder_card_sourceBuilder))
+		            return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_(up: up))
 		        }
-		        let card: Card = __safeDI_card()
-		        let __safeDI_midBuilder__safeDIBuilder = safeDIOverrides.midBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_midBuilder() -> Mid {
-		            let __safeDI_meterSendableBuilder_midBuilder = __safeDI_meterSendableBuilder.midBuilder(SafeDISendableMockScope_Meter.midBuilder_Values())
-		            let __safeDI_meterSendableBuilder_card_sourceBuilder = __safeDI_meterSendableBuilder_midBuilder.card_sourceBuilder(SafeDIMockScope_Meter.Mid_Scope.card_sourceBuilder_Values())
-		            func __safeDI_card() -> Card {
-		                func __safeDI_sourceBuilder_Card_source(_ scope: Card.SafeDIMockScope_Source.source_Values, __safeDI_card_sourceBuilder: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> any Source {
-		                    func __safeDI_source() -> DefaultSource {
-		                        let meter: any Meter = __safeDI_card_sourceBuilder.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
-		                        return DefaultSource(meter: meter)
-		                    }
-		                    let source: any Source = __safeDI_source()
-		                    return source
-		                }
-		                func __safeDI_sourceBuilder_Card(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
-		                    .init(source: { scope in __safeDI_sourceBuilder_Card_source(scope, __safeDI_card_sourceBuilder: up.source(scope)) })
-		                }
-		                _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_Card(up: __safeDI_meterSendableBuilder_card_sourceBuilder))
-		            }
-		            let card: Card = __safeDI_card()
-		            return Mid.__safeDI_init(card: card, safeDIBuilder: __safeDI_midBuilder__safeDIBuilder)
+		        let card: Card = __safeDI_card(up: __safeDI_meterBuilder.card_sourceBuilder(SafeDIMockScope_Meter.card_sourceBuilder_Values()))
+		        @Sendable nonisolated func __safeDI_card_(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card {
+		            _ = Card.__safeDI_Card_mock_4BB9C3C136C16C10.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Card.__safeDI_mock(sourceBuilder: __safeDI_sourceSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_sourceBuilder_3(up: up))
 		        }
-		        let midBuilder = SendableInstantiator<Mid>(__safeDI_midBuilder)
+		        @Sendable nonisolated func __safeDI_sourceBuilder_3(up: Card.SafeDIMockScope_Source.__safeDI_Builder<SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>>) -> Card.SafeDIMockScope_Source.__safeDI_Builder<any Source> {
+		            .init(source: { values in __safeDI_source_(up: up.source(values)) })
+		        }
+		        @Sendable nonisolated func __safeDI_source_(up: SafeDIMockScope_Meter.DefaultSource_Scope.__safeDI_Builder<any Meter>) -> DefaultSource {
+		            let meter: any Meter = up.meter(SafeDIMockScope_Meter.DefaultSource_Scope.meter_Values())
+		            return DefaultSource(meter: meter)
+		        }
+		        @Sendable nonisolated func __safeDI_midBuilder(up: SafeDIMockScope_Meter.Mid_Scope.__safeDI_Builder<any Meter>, safeDIOverrides: __safeDI_App_Mid_MockConfiguration) -> Mid {
+		            let card: Card = __safeDI_card_(up: up.card_sourceBuilder(SafeDIMockScope_Meter.Mid_Scope.card_sourceBuilder_Values()))
+		            return Mid.__safeDI_init(card: card, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_midBuilder__overrides = safeDIOverrides.midBuilder
+		        let midBuilder = SendableInstantiator<Mid> {
+		            __safeDI_midBuilder(up: __safeDI_meterSendableBuilder.midBuilder(SafeDISendableMockScope_Meter.midBuilder_Values()), safeDIOverrides: __safeDI_midBuilder__overrides)
+		        }
 		        return Root(card: card, midBuilder: midBuilder)
 		    }
 		}
@@ -19997,11 +19965,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Root.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Root(pageBuilder: pageBuilder)
 		    }
 		}
@@ -20094,11 +20064,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Root.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Page.__safeDI_Page_mock_680811B8A2097B51.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+		            _ = Page.__safeDI_Page_mock_680811B8A2097B51.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Page.__safeDI_mock(serviceBuilder: up)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+		        }
 		        return Root(pageBuilder: pageBuilder)
 		    }
 		}

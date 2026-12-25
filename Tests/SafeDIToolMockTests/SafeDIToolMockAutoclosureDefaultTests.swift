@@ -1698,8 +1698,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        _ = Service.__safeDI_Service_mock_88F7917B74D30085.self\(pluginComment)
-			        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+			            _ = Service.__safeDI_Service_mock_88F7917B74D30085.self\(pluginComment)
+			            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return Screen(service: service)
 			    }
 			}
@@ -1877,8 +1880,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+				        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+				            _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+				        }
+				        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        return Screen(service: service)
 				    }
 				}
@@ -1933,8 +1939,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+				        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+				            _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+				            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+				        }
+				        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        return Screen(service: service)
 				    }
 				}

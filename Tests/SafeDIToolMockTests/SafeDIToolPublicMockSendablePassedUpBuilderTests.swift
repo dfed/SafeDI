@@ -997,16 +997,23 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		        holeFill_AnyHoleSendableBuilder __safeDI_holeFill_AnyHoleSendableBuilder: Root.SafeDISendableMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		            let __safeDI_holeFill_AnyHoleSendableBuilder_screenBuilder = __safeDI_holeFill_AnyHoleSendableBuilder.screenBuilder(SafeDISendableMockScope_HoleFill_AnyHole.screenBuilder_Values())
+		        @Sendable nonisolated func __safeDI_panel(up: Panel.SafeDIMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_E9531DCA567FCD91.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let panel = Panel.__safeDI_mock(holeFill_AnyHoleBuilder: __safeDI_holeFill_AnyHoleSendableBuilder_screenBuilder.panel(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.panel_Values()))
-		            _ = PanelTwin.__safeDI_PanelTwin_mock_EF93364769284E49.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let panelTwin = PanelTwin.__safeDI_mock(holeFill_AnyHoleBuilder: __safeDI_holeFill_AnyHoleSendableBuilder_screenBuilder.panelTwin(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.panelTwin_Values()))
-		            return Screen.__safeDI_init(panel: panel, panelTwin: panelTwin, safeDIBuilder: __safeDI_screenBuilder__safeDIBuilder)
+		            return Panel.__safeDI_mock(holeFill_AnyHoleBuilder: up)
 		        }
-		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        @Sendable nonisolated func __safeDI_panelTwin(up: PanelTwin.SafeDIMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>) -> PanelTwin {
+		            _ = PanelTwin.__safeDI_PanelTwin_mock_EF93364769284E49.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return PanelTwin.__safeDI_mock(holeFill_AnyHoleBuilder: up)
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder(up: SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<AnyHole>, safeDIOverrides: __safeDI_App_Screen_MockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(up: up.panel(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.panel_Values()))
+		            let panelTwin: PanelTwin = __safeDI_panelTwin(up: up.panelTwin(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.panelTwin_Values()))
+		            return Screen.__safeDI_init(panel: panel, panelTwin: panelTwin, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        let screenBuilder = SendableInstantiator<Screen> {
+		            __safeDI_screenBuilder(up: __safeDI_holeFill_AnyHoleSendableBuilder.screenBuilder(SafeDISendableMockScope_HoleFill_AnyHole.screenBuilder_Values()), safeDIOverrides: __safeDI_screenBuilder__overrides)
+		        }
 		        return Root(screenBuilder: screenBuilder)
 		    }
 		}
@@ -2177,14 +2184,18 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		        holeSendableBuilder __safeDI_holeSendableBuilder: Root.SafeDISendableMockScope_Hole.__safeDI_Builder<Hole>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		            let __safeDI_holeSendableBuilder_screenBuilder = __safeDI_holeSendableBuilder.screenBuilder(SafeDISendableMockScope_Hole.screenBuilder_Values())
+		        @Sendable nonisolated func __safeDI_panel(up: Panel.SafeDIMockScope_Hole.__safeDI_Builder<Hole>) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_F0F10F2194E82F9F.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let panel = Panel.__safeDI_mock(holeBuilder: __safeDI_holeSendableBuilder_screenBuilder.panel(SafeDIMockScope_Hole.Screen_Scope.panel_Values()))
-		            return Screen.__safeDI_init(panel: panel, safeDIBuilder: __safeDI_screenBuilder__safeDIBuilder)
+		            return Panel.__safeDI_mock(holeBuilder: up)
 		        }
-		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        @Sendable nonisolated func __safeDI_screenBuilder(up: SafeDIMockScope_Hole.Screen_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_App_Screen_MockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(up: up.panel(SafeDIMockScope_Hole.Screen_Scope.panel_Values()))
+		            return Screen.__safeDI_init(panel: panel, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        let screenBuilder = SendableInstantiator<Screen> {
+		            __safeDI_screenBuilder(up: __safeDI_holeSendableBuilder.screenBuilder(SafeDISendableMockScope_Hole.screenBuilder_Values()), safeDIOverrides: __safeDI_screenBuilder__overrides)
+		        }
 		        return Root(screenBuilder: screenBuilder, holeBuilder: holeBuilder)
 		    }
 		}
@@ -2325,14 +2336,18 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		        holeFill_AnyHoleSendableBuilder __safeDI_holeFill_AnyHoleSendableBuilder: Root.SafeDISendableMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		            let __safeDI_holeFill_AnyHoleSendableBuilder_screenBuilder = __safeDI_holeFill_AnyHoleSendableBuilder.screenBuilder(SafeDISendableMockScope_HoleFill_AnyHole.screenBuilder_Values())
+		        @Sendable nonisolated func __safeDI_panel(up: Panel.SafeDIMockScope_HoleFill_AnyHole.__safeDI_Builder<AnyHole>) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_E9531DCA567FCD91.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let panel = Panel.__safeDI_mock(holeFill_AnyHoleBuilder: __safeDI_holeFill_AnyHoleSendableBuilder_screenBuilder.panel(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.panel_Values()))
-		            return Screen.__safeDI_init(panel: panel, safeDIBuilder: __safeDI_screenBuilder__safeDIBuilder)
+		            return Panel.__safeDI_mock(holeFill_AnyHoleBuilder: up)
 		        }
-		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        @Sendable nonisolated func __safeDI_screenBuilder(up: SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.__safeDI_Builder<AnyHole>, safeDIOverrides: __safeDI_App_Screen_MockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(up: up.panel(SafeDIMockScope_HoleFill_AnyHole.Screen_Scope.panel_Values()))
+		            return Screen.__safeDI_init(panel: panel, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        let screenBuilder = SendableInstantiator<Screen> {
+		            __safeDI_screenBuilder(up: __safeDI_holeFill_AnyHoleSendableBuilder.screenBuilder(SafeDISendableMockScope_HoleFill_AnyHole.screenBuilder_Values()), safeDIOverrides: __safeDI_screenBuilder__overrides)
+		        }
 		        return Root(screenBuilder: screenBuilder, holeFill_AnyHoleBuilder: holeFill_AnyHoleBuilder)
 		    }
 		}
@@ -2471,14 +2486,18 @@ struct SafeDIToolPublicMockSendablePassedUpBuilderTests: ~Copyable {
 		        holeSendableBuilder __safeDI_holeSendableBuilder: Root.SafeDISendableMockScope_Hole.__safeDI_Builder<Hole>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_screenBuilder__safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		            let __safeDI_holeSendableBuilder_screenBuilder_Sendable = __safeDI_holeSendableBuilder.screenBuilder_Sendable(SafeDISendableMockScope_Hole.screenBuilder_Sendable_Values())
+		        @Sendable nonisolated func __safeDI_panel(up: Panel.SafeDISendableMockScope_Hole.__safeDI_Builder<Hole>) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_72E86CA99351B8EC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let panel = Panel.__safeDI_mock(holeSendableBuilder: __safeDI_holeSendableBuilder_screenBuilder_Sendable.panel_Sendable(SafeDISendableMockScope_Hole.Screen_Scope.panel_Sendable_Values()))
-		            return Screen.__safeDI_init(panel: panel, safeDIBuilder: __safeDI_screenBuilder__safeDIBuilder)
+		            return Panel.__safeDI_mock(holeSendableBuilder: up)
 		        }
-		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        @Sendable nonisolated func __safeDI_screenBuilder(up: SafeDISendableMockScope_Hole.Screen_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_App_Screen_MockConfiguration) -> Screen {
+		            let panel: Panel = __safeDI_panel(up: up.panel_Sendable(SafeDISendableMockScope_Hole.Screen_Scope.panel_Sendable_Values()))
+		            return Screen.__safeDI_init(panel: panel, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        let screenBuilder = SendableInstantiator<Screen> {
+		            __safeDI_screenBuilder(up: __safeDI_holeSendableBuilder.screenBuilder_Sendable(SafeDISendableMockScope_Hole.screenBuilder_Sendable_Values()), safeDIOverrides: __safeDI_screenBuilder__overrides)
+		        }
 		        return Root(screenBuilder: screenBuilder, holeBuilder: holeBuilder)
 		    }
 		}

@@ -137,6 +137,9 @@ enum MockTreeNamesFromWorld {
 		/// them, each with whether it is made inside a `@Sendable` function of the fill's: `mock()` takes an optional builder
 		/// for each family they fill, after the families of the call whose fills hold them, as the tree takes them.
 		var filledCalls = [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]()
+		/// The calls of other modules' public mocks inside the fills' trees that pass builders up: a builder that one of them
+		/// makes a `@Sendable` function capture is one an internal `mock()` takes `@Sendable`.
+		var callsPassingUpBuilders = [(call: PublicMockCall, isInsideSendableFunction: Bool)]()
 
 		/// The places as the tree lists them for a call made inside a `@Sendable` function where `isCallInsideSendableFunction`
 		/// is set, numbered on from `first`.
@@ -207,6 +210,9 @@ enum MockTreeNamesFromWorld {
 				}
 				if isCallThatFillsBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
 					names.filledCalls.append((call, ObjectIdentifier(world.scope(of: declaration).identity), isInsideSendableFunction))
+				}
+				if isCallThatPassesUpBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
+					names.callsPassingUpBuilders.append((call, isInsideSendableFunction))
 				}
 				let callEdges = world.edgeFacts(from: declaration)
 				for edgeIndex in callEdges.indices.reversed() where callEdges[edgeIndex].isFill {
@@ -442,6 +448,11 @@ enum MockTreeNamesFromWorld {
 				let fillTreeNames = reach.fillTreeNamesByCall[visit.declaration]
 				fillPlaces += fillTreeNames?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
 				filledCalls += (fillTreeNames?.filledCalls ?? []).map { ($0.call, $0.record, visit.isInside || $0.isInsideSendableFunction) }
+				// The module's mocks share the scope of a call inside a fill, whose leaf receives nothing where a public mock makes
+				// the call too, so what an internal mock takes for it is read from the call.
+				for passing in fillTreeNames?.callsPassingUpBuilders ?? [] where instantiable.generateMock != .public {
+					MockLowering.PassedUpBuilderFamily.add(passedUpBy: passing.call, receivedBy: passing.call.passedParameters.map(\.dependency), capturesSendably: visit.isInside || passing.isInsideSendableFunction, to: &passedUpBuilderFamilies)
+				}
 			}
 			if Self.isCallThatPassesUpBuilders(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)

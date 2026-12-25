@@ -1,0 +1,291 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+extension TypeBody {
+	/// Where a value that a body binds comes from. It is known where the value is bound, from what brings it there, and never
+	/// worked out from a label and a type: a mock root binds one label for its own type and for types beneath it.
+	enum ValueOrigin: Sendable {
+		/// A dependency of the body's type is the value, so it is the nearest declaration to what the type builds.
+		case declaredByType
+		/// A dependency of the mocked type is the value, and `mock()` offers an override in front of it, for the types beneath.
+		case declaredByTypeBehindOverride
+		/// `mock()` takes the value for types beneath the mocked type, in front of the optional form the type is forwarded.
+		case takenInFrontOfForwarded
+		/// `mock()` offers the value as an override of what is received only if available, also inside a lazy wrapper.
+		case overrideOfOnlyIfAvailable
+		/// `mock()` takes the value for types beneath the mocked type, which require it.
+		case takenForTypesBeneath
+		/// The mock makes the value for types beneath the mocked type.
+		case madeForTypesBeneath
+
+		/// Whether a test that sets the override of what is received only if available sets the value.
+		var isOverride: Bool {
+			switch self {
+			case .declaredByTypeBehindOverride, .overrideOfOnlyIfAvailable: true
+			case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
+			}
+		}
+
+		/// Whether the value stands nearer to what the body's type builds than a declaration that the type reads from above.
+		var isNearerThanReadsOfType: Bool {
+			switch self {
+			case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded: true
+			case .overrideOfOnlyIfAvailable, .takenForTypesBeneath, .madeForTypesBeneath: false
+			}
+		}
+	}
+
+	/// Whether the root's mock offers an override of what is received only if available.
+	var offersOverridesOfOnlyIfAvailable: Bool {
+		originsOfValuesOfRoot.contains(where: \.isOverride)
+	}
+
+	/// Where the value `forwarded` holds at `position` comes from.
+	func origin(ofForwarded position: Int32) -> ValueOrigin {
+		isRoot ? originsOfValuesOfRoot[Int(position)] : .declaredByType
+	}
+
+	/// Where the value that `answer` names comes from, where the body binds it.
+	func origin(of answer: Answer) -> ValueOrigin? {
+		switch answer {
+		case let .item(index), let .made(index): items[Int(index)].origin
+		case let .forwarded(position): origin(ofForwarded: position)
+		case .row, .field, .handed, .level, .nothing, .notBoundYet: nil
+		}
+	}
+}
+
+/// Which value of a label a reader gets, where the types beneath a mock ask for the label in several forms. Everything that
+/// decides it is here: the order in which a read tries the values a body binds (`valuesInOrder`), and which reads made only
+/// if available get `nil` because a type that builds their reader needs the label in another form (`answersWithoutValue()`,
+/// `rowsLeftToOverrides(ofBody:handedInLoopsAmong:optionalRowsByBody:)`). Whether a `@Sendable` function may capture an override is another
+/// question (`MockUnprovidedValues`).
+extension TypeBodies {
+	/// The bindings of one label in the order a read of `value` tries them. An app's type binds a label once. A mock root may
+	/// bind it in several forms, for the types beneath it that ask for each. What the root hands on comes first from a value
+	/// that `mock()` takes for the types beneath in front of a forwarded one. Then comes what the root's type declares itself,
+	/// as in an app. Then a read made only if available takes the override the mock offers for it, and not what the mock takes
+	/// or makes for a type that requires the value. Then a read by value takes the binding of the value itself, and only
+	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
+	/// wrapper stands before the read.
+	///
+	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone. A type
+	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
+	/// label from above in another form, which such a declaration would hide, and SafeDI reports that before it writes code.
+	func valuesInOrder(_ bindings: [Binding], for value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
+		guard !value.isGivenOnlyByOverride else {
+			return body.isRoot ? bindings.filter { origin(of: $0, in: body).isOverride } : []
+		}
+		// A library's own root binds a label once too, and a closure of a value apart from what the closure gives. Its values
+		// are all its type's own, so only what a memo gives needs to be kept from the ranks.
+		guard body.isRoot, body.labelsOfMemos.isEmpty, bindings.count > 1 else { return bindings }
+		// A read by the root's own construction stands after its last item.
+		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
+			(bodies[Int(built)].isSendable, true)
+		} else {
+			(false, false)
+		}
+		func rank(_ binding: Binding) -> Int? {
+			let property = switch binding {
+			case let .item(item): body.items[Int(item)].boundProperty
+			case let .forwarded(position): body.forwarded[Int(position)]
+			}
+			guard let form = Self.form(of: value, givenBy: property) else { return nil }
+			let isWrapper = form.contains(.isLazy)
+			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
+			return switch origin(of: binding, in: body) {
+			case .takenInFrontOfForwarded: isHandedOn ? 0 : 1
+			case .declaredByType, .declaredByTypeBehindOverride: 1
+			case .overrideOfOnlyIfAvailable: isWrapper ? rankOfWrapper : 2
+			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
+			}
+		}
+		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
+	}
+
+	private func origin(of binding: Binding, in body: TypeBody) -> TypeBody.ValueOrigin {
+		switch binding {
+		case let .item(item): body.items[Int(item)].origin
+		case let .forwarded(position): body.origin(ofForwarded: position)
+		}
+	}
+
+	/// The answers that a type gets `nil` in place of, for what it, or a type beneath it, reads only if available, where the app
+	/// that builds it could not give the value: the nearest declaration above gives a label in one form only, while a mock root
+	/// holds every form its types ask for. A type that needs the label from above in another form decides that form for all it builds, whatever
+	/// the mock's caller passes, but for three values. One is what the type declares itself under the label, as a rename that
+	/// keeps its label does: that declaration is the nearest to what the type builds. Another is an override that the type
+	/// hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round. The third
+	/// is what the mock makes itself for the types beneath, in the form that the reader asks for. The instance of a lazy
+	/// wrapper that the mock makes is no such value, as in 2.4.6.
+	///
+	/// Where only a type beneath the reader needs the other form, the reader still gets an override that the mock offers for
+	/// reads made only if available, unless the reader is built in a `@Sendable` function that cannot capture it. A type that
+	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so it needs no form
+	/// from there and gets none taken away.
+	///
+	/// Nothing around a call of another module's public mock hides a value from what fills the mock's places.
+	///
+	/// The work grows with the dependencies and rows of the bodies and what each call hands.
+	func answersWithoutValue() -> [(body: Int, call: Int, row: Int)] {
+		var steps = 0
+		var answers = [(body: Int, call: Int, row: Int)]()
+		let optionalRowsByBody = bodies.map(optionalRows(of:))
+		for index in bodies.indices {
+			let body = bodies[index]
+			let dependencies = body.scope.instantiable.dependencies
+			let neededByType = neededFromAbove(by: body)
+			steps += dependencies.count
+			for (call, called) in body.calls.enumerated() {
+				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
+				let position = Int(body.items[Int(called.spot)].dependency)
+				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
+				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
+					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
+					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
+					guard isCaptured || bodies[Int(called.body)].rows[row].readers.contains(.receivingOutsideFills) else { continue }
+					let answer = called.answers[row]
+					let origin = body.origin(of: answer)
+					let isMadeInFormRead = switch answer {
+					case let .item(index), let .made(index):
+						origin == .madeForTypesBeneath && body.items[Int(index)].property.asUnwrappedProperty == read.property
+					case .forwarded, .row, .field, .handed, .level, .nothing, .notBoundYet:
+						false
+					}
+					let isHiddenByType = isInstantiatedByType
+						&& origin?.isNearerThanReadsOfType != true
+						&& !(isMadeInFormRead && isRead(row, byTypeOf: bodies[Int(called.body)]))
+						&& !isGivenOnlyByOverride(answer, in: body)
+						&& Self.isHidden(read, by: neededByType)
+					let isHiddenBeneath = switch answer {
+					case .item, .made:
+						body.isRoot && !isMadeInFormRead
+					case .forwarded:
+						body.isRoot && (isCaptured || origin?.isOverride != true)
+					case let .row(above):
+						// What another type beneath the caller needs is no override.
+						isCaptured || body.rows[Int(above)].isRequired
+					case .field, .handed, .level, .nothing, .notBoundYet:
+						false
+					}
+					if isHiddenByType || isHiddenByCalledBody && isHiddenBeneath {
+						answers.append((index, call, row))
+					}
+				}
+				steps += optionalRowsByBody[Int(called.body)].count
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return answers
+	}
+
+	/// Whether a type that needs `needed` from above, by label, has no value to give a read of `value` that is further out.
+	private static func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
+		needed[value.property.label, default: []].contains { form(of: value, givenBy: $0.property) == nil && form(of: $0, givenBy: value.property) == nil }
+	}
+
+	/// What the type of `body` itself needs from above, by label.
+	private func neededFromAbove(by body: TypeBody) -> [String: [TypeBody.ReadValue]] {
+		[String: [TypeBody.ReadValue]](grouping: body.scope.instantiable.dependencies.compactMap { dependency in
+			switch dependency.source {
+			case .received(onlyIfAvailable: false):
+				dependency.property
+			case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
+				fulfillingProperty
+			case .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true), .instantiated, .forwarded:
+				nil
+			}
+		}.map { TypeBody.ReadValue(property: $0.asUnwrappedProperty, acceptsOptional: $0.typeDescription.isOptional) }, by: \.property.label)
+	}
+
+	/// The rows of `body` that a caller may leave without a value, each with whether what the body needs hides it.
+	///
+	/// The work grows with the body's rows.
+	func optionalRows(of body: TypeBody) -> [(row: Int, isHidden: Bool)] {
+		GenerationWork.record(body.rows.count, by: .answeringReadsFromAbove)
+		let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
+		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
+			(row: row, isHidden: Self.isHidden(values[Int(body.rows[row].value)], by: needed))
+		}
+	}
+
+	/// The rows that the body of index `index`, which is no mock's root, hands a body it calls only from an override: the
+	/// call, the row of the body it calls, and the body's own. One is a row that the called type reads itself and that what its
+	/// body needs hides (`optionalRowsByBody`): the mock's value reaches such a type only where the mocked type builds it. The other is a row that the body hands on around a loop, where its own type needs the label
+	/// from above in another form. `loops` numbers the loop of calls each body is in. A `@Sendable` function cannot capture a
+	/// wrapper that isn’t `Sendable`, so what a type built in one reads stays `nil` there, as in 2.4.6, and the mock compiles.
+	///
+	/// The work grows with the type's dependencies and what the body's calls hand.
+	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], optionalRowsByBody: [[(row: Int, isHidden: Bool)]]) -> [(call: Int, row: Int, above: Int32)] {
+		let body = bodies[index]
+		let dependencies = body.scope.instantiable.dependencies
+		let neededByType = neededFromAbove(by: body)
+		GenerationWork.record(dependencies.count, by: .answeringReadsFromAbove)
+		return body.calls.enumerated().flatMap { call, called in
+			let position = Int(body.items[Int(called.spot)].dependency)
+			let isHandedInLoop = loops[index] == loops[Int(called.body)] && dependencies.indices.contains(position) && dependencies[position].isInstantiated
+			let optionalRows = optionalRowsByBody[Int(called.body)]
+			GenerationWork.record(optionalRows.count, by: .answeringReadsFromAbove)
+			return optionalRows.compactMap { row, isHiddenByCalledBody -> (call: Int, row: Int, above: Int32)? in
+				let held = values[Int(bodies[Int(called.body)].rows[row].value)]
+				guard case let .row(above) = called.answers[row],
+				      bodies[Int(called.body)].rows[row].readers.contains(.receivingOutsideFills),
+				      !held.isGivenOnlyByOverride,
+				      !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)]),
+				      isHiddenByCalledBody && !body.rows[Int(above)].isRequired && isRead(row, byTypeOf: bodies[Int(called.body)]) || isHandedInLoop && Self.isHidden(held, by: neededByType)
+				else { return nil }
+				return (call, row, above)
+			}
+		}
+	}
+
+	/// Whether the type of `body` reads the value of the row `row` itself, and not only a type beneath it.
+	private func isRead(_ row: Int, byTypeOf body: TypeBody) -> Bool {
+		body.reads.contains { $0.value == body.rows[row].value }
+	}
+
+	/// Whether `body`, where it reads `value` from above, would be a `@Sendable` function that captures a wrapper that isn’t
+	/// `Sendable`.
+	private func isCapturedNonSendableWrapper(_ value: TypeBody.ReadValue, readBy body: TypeBody) -> Bool {
+		body.isSendable && value.property.propertyType.isNonSendableWrapper
+	}
+
+	/// Whether `answer` is a row of `body` that only an override of a mock gives.
+	private func isGivenOnlyByOverride(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
+		if case let .row(above) = answer {
+			values[Int(body.rows[Int(above)].value)].isGivenOnlyByOverride
+		} else {
+			false
+		}
+	}
+}
+
+extension Dependency {
+	/// Whether `value`, which a mock binds under the dependency’s label, is the dependency. What a type receives or
+	/// instantiates only if available declares no value: the mock offers an override for it, and a value of its unwrapped
+	/// type is one that a type beneath requires.
+	func declares(_ value: Property) -> Bool {
+		let isOnlyIfAvailable = switch source {
+		case .received(onlyIfAvailable: true): true
+		case .received(onlyIfAvailable: false), .aliased, .forwarded, .instantiated: isInstantiatedOnlyIfAvailable
+		}
+		return property == value || !isOnlyIfAvailable && property.asUnwrappedProperty == value.asUnwrappedProperty
+	}
+}

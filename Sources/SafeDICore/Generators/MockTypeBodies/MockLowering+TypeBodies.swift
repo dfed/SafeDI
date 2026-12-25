@@ -66,6 +66,18 @@ extension MockLowering {
 }
 
 extension MockLowering.RootSignature {
+	/// What the mocked type instantiates only if available, nothing builds and no override of `mock()` sets, among the
+	/// `nodes` of the root's level: its construction is passed `nil`, whatever a type beneath it requires under the label.
+	func propertiesWithoutOverride(amongUnavailable nodes: [MockLowering.LevelNode]) -> Set<Property> {
+		let overridden = Set(onlyIfAvailableOverrides.map(\.receivedProperty))
+		return Set(nodes.compactMap { node in
+			switch node {
+			case let .property(property, isUnavailableDependency): isUnavailableDependency && !overridden.contains(property) ? property : nil
+			case .alias, .other: nil
+			}
+		})
+	}
+
 	/// The signature with the overrides of what `instantiable` itself instantiates and nothing can build bound under their
 	/// own names. A name apart keeps such a binding from a function nested beneath another declaration of its label, which
 	/// hides it there; a function written from the bodies takes the value as a parameter where it declares the label itself.
@@ -97,10 +109,22 @@ extension RootReads {
 	func throwMissingValue(in module: TypeBodies, root: Instantiable) throws {
 		let needed = module.bodies[functions[0].body].rows
 		if let missing = needed.indices.first(where: { needed[$0].isRequired && !rows[$0].exists }) {
-			throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
-				.mockValueMissing(value: module.values[Int(needed[missing].value)].property.asSource, type: root.concreteInstantiable.asSource),
-				root: root,
-			)
+			let value = module.values[Int(needed[missing].value)]
+			if let key = value.level?.keys.last, !key.isSendable {
+				// `mock()` hands the levels of its builders to every type it builds, except where a `@Sendable` function builds
+				// the type and the builder is plain.
+				throw DependencyTreeGenerator.DependencyTreeGeneratorError.unreachableMockBuilder(.init(
+					mockedType: root.concreteInstantiable,
+					builtAgainType: key.describedType ?? root.concreteInstantiable,
+					holeType: key.holeType,
+					declarationLocation: root.declarationLocation,
+				))
+			} else {
+				throw DependencyTreeGenerator.DependencyTreeGeneratorError.notLaidOut(
+					.mockValueMissing(value: value.property.asSource, type: root.concreteInstantiable.asSource),
+					root: root,
+				)
+			}
 		}
 	}
 }

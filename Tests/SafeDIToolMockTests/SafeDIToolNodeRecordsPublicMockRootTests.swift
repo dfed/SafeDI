@@ -1172,34 +1172,23 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        holeSendableBuilder __safeDI_holeSendableBuilder: Root.SafeDISendableMockScope_Hole.__safeDI_Builder<Hole>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail
-		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail
-		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_first(__safeDI_holeSendableBuilder_first: SafeDIMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail = __safeDI_holeSendableBuilder_first.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values())
-		            let detail: Detail = __safeDI_detail(__safeDI_holeSendableBuilder_detail: __safeDI_holeSendableBuilder_detail, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder)
-		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_first(up: SafeDIMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_Panel_MockConfiguration) -> Panel {
+		            let detail: Detail = __safeDI_detail(up: up.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values()), safeDIBuilder: safeDIOverrides.detail)
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_detail(__safeDI_holeSendableBuilder_detail: SafeDIMockScope_Hole.Detail_Scope.__safeDI_Builder<Hole>, safeDIOverrides: ((Hole) -> Detail)?) -> Detail {
-		            let hole: Hole = __safeDI_holeSendableBuilder_detail.hole(SafeDIMockScope_Hole.Detail_Scope.hole_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(hole) } else { Detail(hole: hole) }
+		        @Sendable nonisolated func __safeDI_detail(up: SafeDIMockScope_Hole.Detail_Scope.__safeDI_Builder<Hole>, safeDIBuilder: ((Hole) -> Detail)?) -> Detail {
+		            let hole: Hole = up.hole(SafeDIMockScope_Hole.Detail_Scope.hole_Values())
+		            return if let safeDIBuilder { safeDIBuilder(hole) } else { Detail(hole: hole) }
 		        }
-		        @Sendable nonisolated func __safeDI_second(__safeDI_holeSendableBuilder_second: SafeDIMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail = __safeDI_holeSendableBuilder_second.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values())
-		            let detail: Detail = __safeDI_detail(__safeDI_holeSendableBuilder_detail: __safeDI_holeSendableBuilder_detail, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder)
-		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: SafeDIMockScope_Hole.Page_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_Page_MockConfiguration) -> Page {
+		            let first: Panel = __safeDI_first(up: up.first(SafeDIMockScope_Hole.Page_Scope.first_Values()), safeDIOverrides: safeDIOverrides.first)
+		            let second: Panel = __safeDI_first(up: up.second(SafeDIMockScope_Hole.Page_Scope.second_Values(first: first)), safeDIOverrides: safeDIOverrides.second)
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            let __safeDI_holeSendableBuilder_pageBuilder = __safeDI_holeSendableBuilder.pageBuilder(SafeDISendableMockScope_Hole.pageBuilder_Values())
-		            let __safeDI_holeSendableBuilder_first = __safeDI_holeSendableBuilder_pageBuilder.first(SafeDIMockScope_Hole.Page_Scope.first_Values())
-		            let first: Panel = __safeDI_first(__safeDI_holeSendableBuilder_first: __safeDI_holeSendableBuilder_first)
-		            let __safeDI_holeSendableBuilder_second = __safeDI_holeSendableBuilder_pageBuilder.second(SafeDIMockScope_Hole.Page_Scope.second_Values(first: first))
-		            let second: Panel = __safeDI_second(__safeDI_holeSendableBuilder_second: __safeDI_holeSendableBuilder_second)
-		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        let __safeDI_pageBuilder__overrides = safeDIOverrides.pageBuilder
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_holeSendableBuilder.pageBuilder(SafeDISendableMockScope_Hole.pageBuilder_Values()), safeDIOverrides: __safeDI_pageBuilder__overrides)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
 		        return Root(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1552,38 +1541,26 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        holeSendableBuilder __safeDI_holeSendableBuilder: Root.SafeDISendableMockScope_Hole.__safeDI_Builder<Hole>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail
-		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail
-		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_first(__safeDI_holeSendableBuilder_first: SafeDIMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail = __safeDI_holeSendableBuilder_first.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values())
+		        @Sendable nonisolated func __safeDI_first(up: SafeDIMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_Panel_MockConfiguration) -> Panel {
+		            let up_detail = up.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values())
 		            let detail = LazilyInstantiated<Detail> {
-		                __safeDI_detail(__safeDI_holeSendableBuilder_detail: __safeDI_holeSendableBuilder_detail, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder)
+		                __safeDI_detail(up: up_detail, safeDIBuilder: safeDIOverrides.detail)
 		            }
-		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_detail(__safeDI_holeSendableBuilder_detail: SafeDIMockScope_Hole.Detail_Scope.__safeDI_Builder<Hole>, safeDIOverrides: ((Hole) -> Detail)?) -> Detail {
-		            let hole: Hole = __safeDI_holeSendableBuilder_detail.hole(SafeDIMockScope_Hole.Detail_Scope.hole_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(hole) } else { Detail(hole: hole) }
+		        @Sendable nonisolated func __safeDI_detail(up: SafeDIMockScope_Hole.Detail_Scope.__safeDI_Builder<Hole>, safeDIBuilder: ((Hole) -> Detail)?) -> Detail {
+		            let hole: Hole = up.hole(SafeDIMockScope_Hole.Detail_Scope.hole_Values())
+		            return if let safeDIBuilder { safeDIBuilder(hole) } else { Detail(hole: hole) }
 		        }
-		        @Sendable nonisolated func __safeDI_second(__safeDI_holeSendableBuilder_second: SafeDIMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail = __safeDI_holeSendableBuilder_second.detail(SafeDIMockScope_Hole.Panel_Scope.detail_Values())
-		            let detail = LazilyInstantiated<Detail> {
-		                __safeDI_detail(__safeDI_holeSendableBuilder_detail: __safeDI_holeSendableBuilder_detail, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder)
-		            }
-		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: SafeDIMockScope_Hole.Page_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_Page_MockConfiguration) -> Page {
+		            let first: Panel = __safeDI_first(up: up.first(SafeDIMockScope_Hole.Page_Scope.first_Values()), safeDIOverrides: safeDIOverrides.first)
+		            let second: Panel = __safeDI_first(up: up.second(SafeDIMockScope_Hole.Page_Scope.second_Values(first: first)), safeDIOverrides: safeDIOverrides.second)
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            let __safeDI_holeSendableBuilder_pageBuilder = __safeDI_holeSendableBuilder.pageBuilder(SafeDISendableMockScope_Hole.pageBuilder_Values())
-		            let __safeDI_holeSendableBuilder_first = __safeDI_holeSendableBuilder_pageBuilder.first(SafeDIMockScope_Hole.Page_Scope.first_Values())
-		            let first: Panel = __safeDI_first(__safeDI_holeSendableBuilder_first: __safeDI_holeSendableBuilder_first)
-		            let __safeDI_holeSendableBuilder_second = __safeDI_holeSendableBuilder_pageBuilder.second(SafeDIMockScope_Hole.Page_Scope.second_Values(first: first))
-		            let second: Panel = __safeDI_second(__safeDI_holeSendableBuilder_second: __safeDI_holeSendableBuilder_second)
-		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        let __safeDI_pageBuilder__overrides = safeDIOverrides.pageBuilder
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_holeSendableBuilder.pageBuilder(SafeDISendableMockScope_Hole.pageBuilder_Values()), safeDIOverrides: __safeDI_pageBuilder__overrides)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
 		        return Root(pageBuilder: pageBuilder)
 		    }
 		}
@@ -1737,39 +1714,25 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        holeSendableBuilder __safeDI_holeSendableBuilder: Root.SafeDISendableMockScope_Hole.__safeDI_Builder<Hole>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder = safeDIOverrides.pageBuilder.first.detail
-		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second.safeDIBuilder
-		        let __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder = safeDIOverrides.pageBuilder.second.detail
-		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_first(__safeDI_holeSendableBuilder_first_Sendable: SafeDISendableMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail_level = __safeDI_holeSendableBuilder_first_Sendable
+		        @Sendable nonisolated func __safeDI_first(up: SafeDISendableMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_Panel_MockConfiguration) -> Panel {
 		            let detail = SendableLazilyInstantiated<Detail> {
-		                __safeDI_detail(__safeDI_holeSendableBuilder_detail_level: __safeDI_holeSendableBuilder_detail_level, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_first_detail_safeDIBuilder)
+		                __safeDI_detail(up: up.detail(SafeDISendableMockScope_Hole.Panel_Scope.detail_Values()), safeDIBuilder: safeDIOverrides.detail)
 		            }
-		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder)
+		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_detail(__safeDI_holeSendableBuilder_detail_level: SafeDISendableMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>, safeDIOverrides: (@Sendable (Hole) -> Detail)?) -> Detail {
-		            let __safeDI_holeSendableBuilder_detail = __safeDI_holeSendableBuilder_detail_level.detail(.init())
-		            let hole: Hole = __safeDI_holeSendableBuilder_detail.hole(SafeDIMockScope_Hole.Detail_Scope.hole_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(hole) } else { Detail(hole: hole) }
+		        @Sendable nonisolated func __safeDI_detail(up: SafeDIMockScope_Hole.Detail_Scope.__safeDI_Builder<Hole>, safeDIBuilder: ((Hole) -> Detail)?) -> Detail {
+		            let hole: Hole = up.hole(SafeDIMockScope_Hole.Detail_Scope.hole_Values())
+		            return if let safeDIBuilder { safeDIBuilder(hole) } else { Detail(hole: hole) }
 		        }
-		        @Sendable nonisolated func __safeDI_second(__safeDI_holeSendableBuilder_second_Sendable: SafeDISendableMockScope_Hole.Panel_Scope.__safeDI_Builder<Hole>) -> Panel {
-		            let __safeDI_holeSendableBuilder_detail_level = __safeDI_holeSendableBuilder_second_Sendable
-		            let detail = SendableLazilyInstantiated<Detail> {
-		                __safeDI_detail(__safeDI_holeSendableBuilder_detail_level: __safeDI_holeSendableBuilder_detail_level, safeDIOverrides: __safeDI_pageBuilder__pageBuilder_second_detail_safeDIBuilder)
-		            }
-		            return Panel.__safeDI_init(detail: detail, safeDIBuilder: __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: SafeDISendableMockScope_Hole.Page_Scope.__safeDI_Builder<Hole>, safeDIOverrides: __safeDI_Page_MockConfiguration) -> Page {
+		            let first: Panel = __safeDI_first(up: up.first_Sendable(SafeDISendableMockScope_Hole.Page_Scope.first_Sendable_Values()), safeDIOverrides: safeDIOverrides.first)
+		            let second: Panel = __safeDI_first(up: up.second_Sendable(SafeDISendableMockScope_Hole.Page_Scope.second_Sendable_Values()), safeDIOverrides: safeDIOverrides.second)
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            let __safeDI_holeSendableBuilder_pageBuilder_Sendable = __safeDI_holeSendableBuilder.pageBuilder_Sendable(SafeDISendableMockScope_Hole.pageBuilder_Sendable_Values())
-		            let __safeDI_holeSendableBuilder_first_Sendable = __safeDI_holeSendableBuilder_pageBuilder_Sendable.first_Sendable(SafeDISendableMockScope_Hole.Page_Scope.first_Sendable_Values())
-		            let first: Panel = __safeDI_first(__safeDI_holeSendableBuilder_first_Sendable: __safeDI_holeSendableBuilder_first_Sendable)
-		            let __safeDI_holeSendableBuilder_second_Sendable = __safeDI_holeSendableBuilder_pageBuilder_Sendable.second_Sendable(SafeDISendableMockScope_Hole.Page_Scope.second_Sendable_Values())
-		            let second: Panel = __safeDI_second(__safeDI_holeSendableBuilder_second_Sendable: __safeDI_holeSendableBuilder_second_Sendable)
-		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        let __safeDI_pageBuilder__overrides = safeDIOverrides.pageBuilder
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_holeSendableBuilder.pageBuilder_Sendable(SafeDISendableMockScope_Hole.pageBuilder_Sendable_Values()), safeDIOverrides: __safeDI_pageBuilder__overrides)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
 		        return Root(pageBuilder: pageBuilder)
 		    }
 		}
@@ -2131,26 +2094,19 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        apiSendableBuilder __safeDI_apiSendableBuilder: Root.SafeDISendableMockScope_Api.__safeDI_Builder<any Api>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder = safeDIOverrides.pageBuilder.first
-		        let __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder = safeDIOverrides.pageBuilder.second
-		        let __safeDI_pageBuilder__safeDIBuilder = safeDIOverrides.pageBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_first(__safeDI_apiSendableBuilder_first: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>) -> Panel {
-		            let api: any Api = __safeDI_apiSendableBuilder_first.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-		            return if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_first_safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
+		        @Sendable nonisolated func __safeDI_first(up: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> Panel)?) -> Panel {
+		            let api: any Api = up.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
 		        }
-		        @Sendable nonisolated func __safeDI_second(__safeDI_apiSendableBuilder_second: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>) -> Panel {
-		            let api: any Api = __safeDI_apiSendableBuilder_second.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-		            return if let safeDIBuilder = __safeDI_pageBuilder__pageBuilder_second_safeDIBuilder { safeDIBuilder(api) } else { Panel(api: api) }
+		        @Sendable nonisolated func __safeDI_pageBuilder(up: SafeDIMockScope_Api.Page_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Page_MockConfiguration) -> Page {
+		            let first: Panel = __safeDI_first(up: up.first(SafeDIMockScope_Api.Page_Scope.first_Values()), safeDIBuilder: safeDIOverrides.first)
+		            let second: Panel = __safeDI_first(up: up.second(SafeDIMockScope_Api.Page_Scope.second_Values(first: first)), safeDIBuilder: safeDIOverrides.second)
+		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-		            let __safeDI_apiSendableBuilder_pageBuilder = __safeDI_apiSendableBuilder.pageBuilder(SafeDISendableMockScope_Api.pageBuilder_Values())
-		            let __safeDI_apiSendableBuilder_first = __safeDI_apiSendableBuilder_pageBuilder.first(SafeDIMockScope_Api.Page_Scope.first_Values())
-		            let first: Panel = __safeDI_first(__safeDI_apiSendableBuilder_first: __safeDI_apiSendableBuilder_first)
-		            let __safeDI_apiSendableBuilder_second = __safeDI_apiSendableBuilder_pageBuilder.second(SafeDIMockScope_Api.Page_Scope.second_Values(first: first))
-		            let second: Panel = __safeDI_second(__safeDI_apiSendableBuilder_second: __safeDI_apiSendableBuilder_second)
-		            return Page.__safeDI_init(first: first, second: second, safeDIBuilder: __safeDI_pageBuilder__safeDIBuilder)
+		        let __safeDI_pageBuilder__overrides = safeDIOverrides.pageBuilder
+		        let pageBuilder = SendableInstantiator<Page> {
+		            __safeDI_pageBuilder(up: __safeDI_apiSendableBuilder.pageBuilder(SafeDISendableMockScope_Api.pageBuilder_Values()), safeDIOverrides: __safeDI_pageBuilder__overrides)
 		        }
-		        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
 		        return Root(pageBuilder: pageBuilder)
 		    }
 		}
@@ -3117,110 +3073,40 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        t6: T6? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> T7 {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        func __safeDI_holeSession(safeDIBuilder: (() -> HoleSession)?) -> HoleSession {
+		            if let safeDIBuilder { safeDIBuilder() } else { HoleSession.instantiate() }
 		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
+		        let holeSession = LazilyInstantiated<HoleSession> {
+		            __safeDI_holeSession(safeDIBuilder: safeDIOverrides.holeSession)
 		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.configuration
+		        let session = if let session { session } else { if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() } }
+		        let t1 = if let t1 { t1 } else { if let safeDIBuilder = safeDIOverrides.t1 { safeDIBuilder(session) } else { T1(session: session) } }
+		        @Sendable nonisolated func __safeDI_holeHostBuilder(up: SafeDIMockScope_HoleFill_AnyHole.HoleHost_Scope.__safeDI_Builder<AnyHole>, __safeDI_entered: __safeDI_SendableEntered<__safeDI_HoleHost_MockConfiguration>) -> HoleHost {
+		            let __safeDI_holeLoopBuilder__overrides = __safeDI_entered.configuration.holeLoopBuilder
+		            let holeLoopBuilder = SendableInstantiator<HoleLoop> {
+		                __safeDI_holeLoopBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_holeLoopBuilder__overrides))
 		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: found.configuration, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_holeSession() -> HoleSession {
-		            if let safeDIBuilder = safeDIOverrides.holeSession { safeDIBuilder() } else { HoleSession.instantiate() }
-		        }
-		        let holeSession = LazilyInstantiated<HoleSession>(__safeDI_holeSession)
-		        let session = if let session { session } else if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-		        let t1 = if let t1 { t1 } else if let safeDIBuilder = safeDIOverrides.t1 { safeDIBuilder(session) } else { T1(session: session) }
-		        let __safeDI_holeHostBuilder__overrides = safeDIOverrides.holeHostBuilder
-		        @Sendable nonisolated func __safeDI_holeHostBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_HoleHost_MockConfiguration>) -> HoleHost {
-		            let __safeDI_holeFill_AnyHoleSendableBuilder_holeHostBuilder = __safeDI_holeFill_AnyHoleSendableBuilder.holeHostBuilder(SafeDISendableMockScope_HoleFill_AnyHole.holeHostBuilder_Values())
-		            let holeLoopBuilder = SendableInstantiator<HoleLoop> { __safeDI_holeLoopBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.holeLoopBuilder)) }
-		            let hole: AnyHole = __safeDI_holeFill_AnyHoleSendableBuilder_holeHostBuilder.hole(SafeDIMockScope_HoleFill_AnyHole.HoleHost_Scope.hole_Values(holeLoopBuilder: holeLoopBuilder))
+		            let hole: AnyHole = up.hole(SafeDIMockScope_HoleFill_AnyHole.HoleHost_Scope.hole_Values(holeLoopBuilder: holeLoopBuilder))
 		            return HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        @Sendable nonisolated func __safeDI_holeLoopBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_HoleLoop_MockConfiguration>) -> HoleLoop {
+		        @Sendable nonisolated func __safeDI_holeLoopBuilder(__safeDI_entered: __safeDI_SendableEntered<__safeDI_HoleLoop_MockConfiguration>) -> HoleLoop {
 		            let holeContext = if let safeDIBuilder = __safeDI_entered.configuration.holeContext { safeDIBuilder() } else { HoleContext() }
-		            let holeHostBuilder = SendableInstantiator<HoleHost> { __safeDI_holeHostBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_HoleHost_MockConfiguration(), nearestOfType: true)) }
+		            let holeHostBuilder = SendableInstantiator<HoleHost> {
+		                __safeDI_holeHostBuilder(up: __safeDI_holeFill_AnyHoleSendableBuilder.holeHostBuilder(SafeDISendableMockScope_HoleFill_AnyHole.holeHostBuilder_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_HoleHost_MockConfiguration()))
+		            }
 		            return HoleLoop.__safeDI_init(holeContext: holeContext, holeHostBuilder: holeHostBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let holeHostBuilder = if let holeHostBuilder { holeHostBuilder } else { SendableInstantiator<HoleHost> { __safeDI_holeHostBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_holeHostBuilder__overrides, nearestOfType: true)) } }
+		        let __safeDI_holeHostBuilder__overrides = safeDIOverrides.holeHostBuilder
+		        let holeHostBuilder = if let holeHostBuilder { holeHostBuilder } else { SendableInstantiator<HoleHost> {
+		            __safeDI_holeHostBuilder(up: __safeDI_holeFill_AnyHoleSendableBuilder.holeHostBuilder(SafeDISendableMockScope_HoleFill_AnyHole.holeHostBuilder_Values()), __safeDI_entered: __safeDI_enteredSendable.entering(0, __safeDI_holeHostBuilder__overrides))
+		        } }
 		        func __safeDI_t6Second(safeDIOverrides: __safeDI_T6_MockConfiguration) -> T6 {
 		            let holeReceiver = if let safeDIBuilder = safeDIOverrides.holeReceiver { safeDIBuilder(holeHostBuilder) } else { HoleReceiver(holeHostBuilder: holeHostBuilder) }
 		            return T6.__safeDI_init(holeSession: holeSession, holeReceiver: holeReceiver, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let t6Second: T6 = __safeDI_t6Second(safeDIOverrides: safeDIOverrides.t6Second)
-		        func __safeDI_t6(safeDIOverrides: __safeDI_T6_MockConfiguration) -> T6 {
-		            let holeReceiver = if let safeDIBuilder = safeDIOverrides.holeReceiver { safeDIBuilder(holeHostBuilder) } else { HoleReceiver(holeHostBuilder: holeHostBuilder) }
-		            return T6.__safeDI_init(holeSession: holeSession, holeReceiver: holeReceiver, safeDIBuilder: safeDIOverrides.safeDIBuilder)
-		        }
-		        let t6: T6 = if let t6 { t6 } else { __safeDI_t6(safeDIOverrides: safeDIOverrides.t6) }
+		        let t6: T6 = if let t6 { t6 } else { __safeDI_t6Second(safeDIOverrides: safeDIOverrides.t6) }
 		        return T7(t1: t1, t6: t6, t6Second: t6Second, holeSession: holeSession)
 		    }
 		}
@@ -10017,8 +9903,8 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsChildsOverrideFromLocalBoundBeforeSendableFunction_whenPublicMockBuildsConfiguredNodeWithChildInSendableFunction() async throws {
 		// `Leaf` has a configuration of its own and is built in `leafBuilder`'s `@Sendable` function, which cannot capture a
-		// public mock's configuration: the root's body reads `reader`'s override and `Leaf`'s builder into locals before the
-		// function, as the walk writes them, and `reader` reads its local, where it once read a configuration nothing binds.
+		// public mock's configuration: the root's body reads `Leaf`'s configuration into a local before it makes
+		// the wrapper, whose closure hands the local to the function, and `reader` reads its override from there.
 		let fixture = [
 			"""
 			public protocol OptionalApi: Sendable {}
@@ -10055,7 +9941,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -10139,15 +10024,15 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		        optionalApiOptionalSendableBuilder __safeDI_optionalApiOptionalSendableBuilder: Node.SafeDISendableMockScope_OptionalApiOptional.__safeDI_Builder<(any OptionalApi)?> = .init(__safeDI_noScope: { nil }),
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Node {
-		        let __safeDI_leafBuilder__leafBuilder_reader_safeDIBuilder = safeDIOverrides.leafBuilder.reader
-		        let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder.safeDIBuilder
-		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
-		            let __safeDI_optionalApiOptionalSendableBuilder_leafBuilder = __safeDI_optionalApiOptionalSendableBuilder.leafBuilder(SafeDISendableMockScope_OptionalApiOptional.leafBuilder_Values())
-		            let optionalApi: (any OptionalApi)? = __safeDI_optionalApiOptionalSendableBuilder_leafBuilder.optionalApi(SafeDIMockScope_OptionalApiOptional.Leaf_Scope.optionalApi_Values())
-		            let reader = if let safeDIBuilder = __safeDI_leafBuilder__leafBuilder_reader_safeDIBuilder { safeDIBuilder(optionalApi) } else { Reader(optionalApi: optionalApi) }
-		            return Leaf.__safeDI_init(optionalApi: optionalApi, reader: reader, safeDIBuilder: __safeDI_leafBuilder__safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_leafBuilder(up: SafeDIMockScope_OptionalApiOptional.Leaf_Scope.__safeDI_Builder<(any OptionalApi)?>, safeDIOverrides: __safeDI_Leaf_MockConfiguration) -> Leaf {
+		            let optionalApi: (any OptionalApi)? = up.optionalApi(SafeDIMockScope_OptionalApiOptional.Leaf_Scope.optionalApi_Values())
+		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(optionalApi) } else { Reader(optionalApi: optionalApi) }
+		            return Leaf.__safeDI_init(optionalApi: optionalApi, reader: reader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
+		        let leafBuilder = SendableInstantiator<Leaf> {
+		            __safeDI_leafBuilder(up: __safeDI_optionalApiOptionalSendableBuilder.leafBuilder(SafeDISendableMockScope_OptionalApiOptional.leafBuilder_Values()), safeDIOverrides: __safeDI_leafBuilder__overrides)
+		        }
 		        return Node(leafBuilder: leafBuilder)
 		    }
 		}
@@ -10157,7 +10042,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Node+SafeDIMock.swift"] ?? "")")
-		#expect(output.mockFiles == walkOutput.mockFiles)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 

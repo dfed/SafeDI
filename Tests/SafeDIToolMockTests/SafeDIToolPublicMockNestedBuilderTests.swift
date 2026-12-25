@@ -1097,14 +1097,19 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Board.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Board {
-		        _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let panel = Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.panel(SafeDIMockScope_Service.panel_Values()), safeDIOverrides: safeDIOverrides.panel)
-		        _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let __safeDI_held__safeDIBuilder = safeDIOverrides.held
-		        @Sendable nonisolated func __safeDI_held() -> Panel {
-		            Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.held(SafeDISendableMockScope_Service.held_Values()), safeDIOverrides: __safeDI_held__safeDIBuilder?() ?? .init())
+		        func __safeDI_panel(up: Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service>, safeDIOverrides: Panel.SafeDIOverrides) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel.__safeDI_mock(serviceBuilder: up, safeDIOverrides: safeDIOverrides)
 		        }
-		        let held = SendableInstantiator<Panel>(__safeDI_held)
+		        let panel: Panel = __safeDI_panel(up: __safeDI_serviceBuilder.panel(SafeDIMockScope_Service.panel_Values()), safeDIOverrides: safeDIOverrides.panel)
+		        @Sendable nonisolated func __safeDI_held(up: Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service>, safeDIOverrides: Panel.SafeDIOverrides) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel.__safeDI_mock(serviceBuilder: up, safeDIOverrides: safeDIOverrides)
+		        }
+		        let __safeDI_held__overrides = safeDIOverrides.held
+		        let held = SendableInstantiator<Panel> {
+		            __safeDI_held(up: __safeDI_serviceSendableBuilder.held(SafeDISendableMockScope_Service.held_Values()), safeDIOverrides: __safeDI_held__overrides?() ?? .init())
+		        }
 		        return Board(panel: panel, held: held)
 		    }
 		}
@@ -1501,8 +1506,11 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        serviceSendableBuilder __safeDI_serviceSendableBuilder: Shelf.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Shelf {
-		        _ = Crate.__safeDI_Crate_mock_8ACF7D7D62F52A60.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let crate = Crate.__safeDI_mock(serviceSendableBuilder: __safeDI_serviceSendableBuilder.crate_Sendable(SafeDISendableMockScope_Service.crate_Sendable_Values()), safeDIOverrides: safeDIOverrides.crate)
+		        func __safeDI_crate(up: Crate.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>, safeDIOverrides: Crate.SafeDIOverrides) -> Crate {
+		            _ = Crate.__safeDI_Crate_mock_8ACF7D7D62F52A60.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Crate.__safeDI_mock(serviceSendableBuilder: up, safeDIOverrides: safeDIOverrides)
+		        }
+		        let crate: Crate = __safeDI_crate(up: __safeDI_serviceSendableBuilder.crate_Sendable(SafeDISendableMockScope_Service.crate_Sendable_Values()), safeDIOverrides: safeDIOverrides.crate)
 		        return Shelf(crate: crate)
 		    }
 		}
@@ -1986,34 +1994,21 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Board {
-		        let __safeDI_gizmoBuilder_panel_serviceBuilder = __safeDI_gizmoBuilder.panel_serviceBuilder(SafeDIMockScope_Gizmo.panel_serviceBuilder_Values())
-		        func __safeDI_panel() -> Panel {
-		            func __safeDI_serviceBuilder_Panel_service(_ scope: Panel.SafeDIMockScope_Service.service_Values, __safeDI_panel_serviceBuilder: SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    let gizmo: any Gizmo = __safeDI_panel_serviceBuilder.gizmo(SafeDIMockScope_Gizmo.DefaultService_Scope.gizmo_Values())
-		                    return DefaultService(gizmo: gizmo)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Panel_Row_Scope_service(_ scope: Panel.SafeDIMockScope_Service.Row_Scope.service_Values, __safeDI_panel_serviceBuilder: SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    let gizmo: any Gizmo = __safeDI_panel_serviceBuilder.gizmo(SafeDIMockScope_Gizmo.DefaultService_Scope.gizmo_Values())
-		                    return DefaultService(gizmo: gizmo)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Panel(up: Panel.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(row: { values in __safeDI_serviceBuilder_Panel_Row_Scope(up: up.row(values)) }, service: { scope in __safeDI_serviceBuilder_Panel_service(scope, __safeDI_panel_serviceBuilder: up.service(scope)) })
-		            }
-		            func __safeDI_serviceBuilder_Panel_Row_Scope(up: Panel.SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Panel.SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Panel_Row_Scope_service(scope, __safeDI_panel_serviceBuilder: up.service(scope)) })
-		            }
-		            _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Panel(up: __safeDI_gizmoBuilder_panel_serviceBuilder), safeDIOverrides: safeDIOverrides.panel)
+		        func __safeDI_serviceBuilder_(up: Panel.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(row: { values in __safeDI_row(up: up.row(values)) }, service: { values in __safeDI_service(up: up.service(values)) })
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        func __safeDI_row(up: Panel.SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Panel.SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { values in __safeDI_service(up: up.service(values)) })
+		        }
+		        func __safeDI_service(up: SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>) -> DefaultService {
+		            let gizmo: any Gizmo = up.gizmo(SafeDIMockScope_Gizmo.DefaultService_Scope.gizmo_Values())
+		            return DefaultService(gizmo: gizmo)
+		        }
+		        func __safeDI_panel(up: Panel.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>, safeDIOverrides: Panel.SafeDIOverrides) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up), safeDIOverrides: safeDIOverrides)
+		        }
+		        let panel: Panel = __safeDI_panel(up: __safeDI_gizmoBuilder.panel_serviceBuilder(SafeDIMockScope_Gizmo.panel_serviceBuilder_Values()), safeDIOverrides: safeDIOverrides.panel)
 		        return Board(panel: panel)
 		    }
 		}
@@ -3210,13 +3205,14 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let serviceBuilder = SendableErasedInstantiator<(), any Service>(liveService_ServiceSendableBuilder)
-		        _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let __safeDI_panel__safeDIBuilder = safeDIOverrides.panel
-		        @Sendable nonisolated func __safeDI_panel() -> Panel {
-		            let liveService_ServiceBuilder: () -> any Service = liveService_ServiceSendableBuilder
-		            return if let safeDIBuilder = __safeDI_panel__safeDIBuilder { safeDIBuilder(liveService_ServiceBuilder) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: liveService_ServiceBuilder)) }
+		        @Sendable nonisolated func __safeDI_panel(safeDIBuilder: ((@escaping () -> any Service) -> Panel)?) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(liveService_ServiceSendableBuilder) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: liveService_ServiceSendableBuilder)) }
 		        }
-		        let panel = SendableInstantiator<Panel>(__safeDI_panel)
+		        let __safeDI_panel__overrides = safeDIOverrides.panel
+		        let panel = SendableInstantiator<Panel> {
+		            __safeDI_panel(safeDIBuilder: __safeDI_panel__overrides)
+		        }
 		        return Screen(panel: panel, serviceBuilder: serviceBuilder)
 		    }
 		}
@@ -3371,10 +3367,16 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        liveService_ServiceBuilder __safeDI_liveService_ServiceBuilder: Board.SafeDIMockScope_LiveService_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Board {
-		        _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let panel = Panel.__safeDI_mock(liveService_ServiceBuilder: __safeDI_liveService_ServiceBuilder.panel(SafeDIMockScope_LiveService_Service.panel_Values()))
-		        _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let deck = Deck.__safeDI_mock(liveService_ServiceBuilder: __safeDI_liveService_ServiceBuilder.deck(SafeDIMockScope_LiveService_Service.deck_Values()))
+		        func __safeDI_panel(up: Panel.SafeDIMockScope_LiveService_Service.__safeDI_Builder<any Service>) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel.__safeDI_mock(liveService_ServiceBuilder: up)
+		        }
+		        let panel: Panel = __safeDI_panel(up: __safeDI_liveService_ServiceBuilder.panel(SafeDIMockScope_LiveService_Service.panel_Values()))
+		        func __safeDI_deck(up: Deck.SafeDIMockScope_LiveService_Service.__safeDI_Builder<any Service>) -> Deck {
+		            _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Deck.__safeDI_mock(liveService_ServiceBuilder: up)
+		        }
+		        let deck: Deck = __safeDI_deck(up: __safeDI_liveService_ServiceBuilder.deck(SafeDIMockScope_LiveService_Service.deck_Values()))
 		        return Board(panel: panel, deck: deck)
 		    }
 		}
@@ -3422,18 +3424,16 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Listed {
 		        let __safeDI_liveService_ServiceBuilder = liveService_ServiceBuilder
-		        _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_deck() -> Deck {
-		            let liveService_ServiceBuilder: () -> any Service = __safeDI_liveService_ServiceBuilder
-		            return if let safeDIBuilder = safeDIOverrides.deck { safeDIBuilder(liveService_ServiceBuilder) } else { Deck.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: liveService_ServiceBuilder)) }
+		        func __safeDI_deck(safeDIBuilder: ((@escaping () -> any Service) -> Deck)?) -> Deck {
+		            _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(__safeDI_liveService_ServiceBuilder) } else { Deck.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: __safeDI_liveService_ServiceBuilder)) }
 		        }
-		        let deck: Deck = __safeDI_deck()
-		        _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_panel() -> Panel {
-		            let liveService_ServiceBuilder: () -> any Service = __safeDI_liveService_ServiceBuilder
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(liveService_ServiceBuilder) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: liveService_ServiceBuilder)) }
+		        let deck: Deck = __safeDI_deck(safeDIBuilder: safeDIOverrides.deck)
+		        func __safeDI_panel(safeDIBuilder: ((@escaping () -> any Service) -> Panel)?) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(__safeDI_liveService_ServiceBuilder) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: __safeDI_liveService_ServiceBuilder)) }
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
 		        return Listed(deck: deck, panel: panel)
 		    }
 		}
@@ -3471,12 +3471,11 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> OnlyDeck {
 		        let __safeDI_liveService_ServiceBuilder = liveService_ServiceBuilder
-		        _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_deck() -> Deck {
-		            let liveService_ServiceBuilder: () -> any Service = __safeDI_liveService_ServiceBuilder
-		            return if let safeDIBuilder = safeDIOverrides.deck { safeDIBuilder(liveService_ServiceBuilder) } else { Deck.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: liveService_ServiceBuilder)) }
+		        func __safeDI_deck(safeDIBuilder: ((@escaping () -> any Service) -> Deck)?) -> Deck {
+		            _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(__safeDI_liveService_ServiceBuilder) } else { Deck.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: __safeDI_liveService_ServiceBuilder)) }
 		        }
-		        let deck: Deck = __safeDI_deck()
+		        let deck: Deck = __safeDI_deck(safeDIBuilder: safeDIOverrides.deck)
 		        return OnlyDeck(deck: deck)
 		    }
 		}
@@ -3520,18 +3519,16 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_liveService_ServiceBuilder = liveService_ServiceBuilder
-		        _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_panel() -> Panel {
-		            let liveService_ServiceBuilder: () -> any Service = __safeDI_liveService_ServiceBuilder
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(liveService_ServiceBuilder) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: liveService_ServiceBuilder)) }
+		        func __safeDI_panel(safeDIBuilder: ((@escaping () -> any Service) -> Panel)?) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_2FE61C6EFD6704FC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(__safeDI_liveService_ServiceBuilder) } else { Panel.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: __safeDI_liveService_ServiceBuilder)) }
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_deck() -> Deck {
-		            let liveService_ServiceBuilder: () -> any Service = __safeDI_liveService_ServiceBuilder
-		            return if let safeDIBuilder = safeDIOverrides.deck { safeDIBuilder(liveService_ServiceBuilder) } else { Deck.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: liveService_ServiceBuilder)) }
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+		        func __safeDI_deck(safeDIBuilder: ((@escaping () -> any Service) -> Deck)?) -> Deck {
+		            _ = Deck.__safeDI_Deck_mock_D7499869CFDA1215.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(__safeDI_liveService_ServiceBuilder) } else { Deck.__safeDI_mock(liveService_ServiceBuilder: .init(__safeDI_noScope: __safeDI_liveService_ServiceBuilder)) }
 		        }
-		        let deck: Deck = __safeDI_deck()
+		        let deck: Deck = __safeDI_deck(safeDIBuilder: safeDIOverrides.deck)
 		        return Screen(panel: panel, deck: deck)
 		    }
 		}
@@ -3651,8 +3648,11 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Board {
 		        let serviceBuilder = if let safeDIBuilder = safeDIOverrides.serviceBuilder { safeDIBuilder() } else { Thing() }
-		        _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let panel = Panel.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder_.panel(SafeDIMockScope_Service.panel_Values()), safeDIOverrides: safeDIOverrides.panel)
+		        func __safeDI_panel(up: Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service>, safeDIOverrides: Panel.SafeDIOverrides) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Panel.__safeDI_mock(serviceBuilder: up, safeDIOverrides: safeDIOverrides)
+		        }
+		        let panel: Panel = __safeDI_panel(up: __safeDI_serviceBuilder_.panel(SafeDIMockScope_Service.panel_Values()), safeDIOverrides: safeDIOverrides.panel)
 		        return Board(serviceBuilder: serviceBuilder, panel: panel)
 		    }
 		}
@@ -7044,29 +7044,24 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Board {
-		        let __safeDI_gizmoBuilder_hub_serviceBuilder = __safeDI_gizmoBuilder.hub_serviceBuilder(SafeDIMockScope_Gizmo.hub_serviceBuilder_Values())
-		        func __safeDI_hub() -> Hub {
-		            func __safeDI_serviceBuilder_Hub_Model_Scope_service(_ scope: Hub.SafeDIMockScope_Service.Model_Scope.service_Values, __safeDI_hub_serviceBuilder: SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>) -> any Service {
-		                func __safeDI_service() -> DefaultService {
-		                    let gizmo: any Gizmo = __safeDI_hub_serviceBuilder.gizmo(SafeDIMockScope_Gizmo.DefaultService_Scope.gizmo_Values())
-		                    return DefaultService(gizmo: gizmo)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Hub(up: Hub.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Hub.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(page: { values in __safeDI_serviceBuilder_Hub_Page_Scope(up: up.page(values)) }, model: { values in __safeDI_serviceBuilder_Hub_Model_Scope(up: up.model(values)) })
-		            }
-		            func __safeDI_serviceBuilder_Hub_Page_Scope(up: Hub.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Hub.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<any Service> {
-		                .init(model: { values in __safeDI_serviceBuilder_Hub_Model_Scope(up: up.model(values)) })
-		            }
-		            func __safeDI_serviceBuilder_Hub_Model_Scope(up: Hub.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Hub.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Hub_Model_Scope_service(scope, __safeDI_hub_serviceBuilder: up.service(scope)) })
-		            }
-		            _ = Hub.__safeDI_Hub_mock_CB4845364B55B503.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Hub(up: __safeDI_gizmoBuilder_hub_serviceBuilder), safeDIOverrides: safeDIOverrides.hub)
+		        func __safeDI_serviceBuilder_(up: Hub.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Hub.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(page: { values in __safeDI_page(up: up.page(values)) }, model: { values in __safeDI_model(up: up.model(values)) })
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        func __safeDI_page(up: Hub.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Hub.SafeDIMockScope_Service.Page_Scope.__safeDI_Builder<any Service> {
+		            .init(model: { values in __safeDI_model(up: up.model(values)) })
+		        }
+		        func __safeDI_model(up: Hub.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>) -> Hub.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { values in __safeDI_service(up: up.service(values)) })
+		        }
+		        func __safeDI_service(up: SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>) -> DefaultService {
+		            let gizmo: any Gizmo = up.gizmo(SafeDIMockScope_Gizmo.DefaultService_Scope.gizmo_Values())
+		            return DefaultService(gizmo: gizmo)
+		        }
+		        func __safeDI_hub(up: Hub.SafeDIMockScope_Service.__safeDI_Builder<SafeDIMockScope_Gizmo.DefaultService_Scope.__safeDI_Builder<any Gizmo>>, safeDIOverrides: Hub.SafeDIOverrides) -> Hub {
+		            _ = Hub.__safeDI_Hub_mock_CB4845364B55B503.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_(up: up), safeDIOverrides: safeDIOverrides)
+		        }
+		        let hub: Hub = __safeDI_hub(up: __safeDI_gizmoBuilder.hub_serviceBuilder(SafeDIMockScope_Gizmo.hub_serviceBuilder_Values()), safeDIOverrides: safeDIOverrides.hub)
 		        return Board(hub: hub)
 		    }
 		}

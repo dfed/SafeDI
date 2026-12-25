@@ -291,6 +291,10 @@ public struct GenerationWork: Sendable {
 		/// each seam. Each place that walk gives no
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
+		/// Presenting the places the calls of a seam pass up (`DependencyTreeGenerator.presentations(of:…)`): what the fills
+		/// around each call hide from a fill inside them, gathered once for the call, and each place the call passes up, with
+		/// what its own list holds of the kind.
+		case presentingPassedUpPlaces
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
@@ -437,6 +441,10 @@ public struct GenerationWork: Sendable {
 		/// a level that leads on, with the labels handed there, each time what reaches the level changes, and each place, with
 		/// the labels handed there and the properties on the way to it.
 		case readingLevelsRecords
+		/// Merging the findings of fills that differ only in the places they name
+		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
+		/// such findings.
+		case mergingFillFindings
 		/// Finding what the calls inside a public mock call's fills hide from each fill, where the fills close a cycle
 		/// (`TypeFactsGraph.hidingsWhereEachCallMakesItsFills(ofFillsOf:enclosingKeys:)`): each declaration beneath the call's
 		/// own fills, by the edges that lead to it, and each declaration a call among them leaves uncarried. Once per call and
@@ -471,6 +479,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.rootLevelReceives`): each declaration of the world, and each such receive. Where no node of a
 		/// label holds one, nothing is folded.
 		case foldingReceivesBeneathOwnLabel
+		/// The nodes and edges read to find what the functions of a loop hand on to the calls of other modules' public mocks
+		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
+		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
+		case findingReceivesHandedOnInLoops
 		/// Folding the mock worlds' columns once per module (`MockWorldsSharedColumns`), where the module builds the mock
 		/// worlds' graph (`MockWorldsGraph`): each declaration of the shared graph, once. The shared graph's declarations
 		/// decide it, never the worlds that reach them.

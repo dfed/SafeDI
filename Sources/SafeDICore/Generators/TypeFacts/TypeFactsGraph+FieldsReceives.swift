@@ -266,19 +266,22 @@ extension TypeFactsGraph {
 				hidden: onlyIfAvailableHidden,
 				followsEdge: followsEdge,
 			).rows
+			let receivedOnlyIfAvailableByCalls = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownReceivedOnlyIfAvailableByCall[node].forEach(insert) },
+				hidden: onlyIfAvailableHidden,
+				followsEdge: followsEdge,
+			).rows
+			let handedOnInLoops = receivesOfCallsHandedOnInLoops(of: graph, received: receivedOnlyIfAvailableByCalls, hidden: onlyIfAvailableHidden, followsEdge: followsEdge)
 			publicMockCallRows = PublicMockCallReceiveRows(
-				receivedOnlyIfAvailableByCalls: ReadsFromAbove(
-					graph: graph,
-					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownReceivedOnlyIfAvailableByCall[node].forEach(insert) },
-					hidden: onlyIfAvailableHidden,
-					followsEdge: followsEdge,
-				).rows,
+				receivedOnlyIfAvailableByCalls: receivedOnlyIfAvailableByCalls,
 				receivedOnlyIfAvailableByOthers: ReadsFromAbove(
 					graph: graph,
 					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 						for property in ownOnlyIfAvailable[node] where !ownReceivedOnlyIfAvailableByCall[node].contains(property) {
 							insert(property)
 						}
+						handedOnInLoops[node]?.forEach(insert)
 					},
 					hidden: onlyIfAvailableHidden,
 					followsEdge: followsEdge,

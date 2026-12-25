@@ -1626,6 +1626,7 @@ extension DependencyTreeGenerator {
 		let signature = seamRoot.signature
 		var bindings = TypeBody.RootBindings()
 		bindings.values = ScopeGenerator.seamRootBodyDeclarations(of: seam, seamRoot: seamRoot).outerDeclarations
+		bindings.origins = [TypeBody.ValueOrigin](repeating: .declaredByType, count: bindings.values.count)
 		let calls = seamRoot.autoclosureCallByLabel(of: seam)
 		for value in bindings.values where calls[value.label] != nil {
 			bindings.callsByValue[value] = calls[value.label]
@@ -1649,7 +1650,7 @@ extension DependencyTreeGenerator {
 		let declarations = typeFacts.declarations(of: rootScopes, forMockGeneration: false)
 		return try ModuleBodies(
 			bodies: TypeBodies(of: declarations, boundByRoots: bindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
-			fillJudgeWorld: declarations.fillJudgeWorld,
+			fillJudgeWorld: declarations.fillJudgeWorld.readingLibraryTypes(from: typeDescriptionToFulfillingInstantiableMap),
 			rootDeclarations: declarations.roots,
 			rootScopes: rootScopes,
 		)
