@@ -3465,11 +3465,11 @@ struct TypeFactsGraph: Sendable {
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
 	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
-	/// further around a cycle, start first. A fact of the parent's type in one tree, so every declaration of it there starts
-	/// its children in one order. The graph's trees share no node, and what one says of a type says nothing of another's;
-	/// where the graph holds the trees of several roots as one, a declaration of the type that leads to no hole is another
-	/// root's, and takes nothing of it.
-	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
+	/// further around a cycle, start first; in a mock's world, only where the way there goes through a fill. A fact of the
+	/// parent's type in one tree, so every declaration of it there starts its children in one order. The graph's trees share no
+	/// node, and what one says of a type says nothing of another's; where the graph holds the trees of several roots as one, a
+	/// declaration of the type that leads to no hole is another root's, and takes nothing of it.
+	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], forMockGeneration: Bool) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
 		let isReentered = graph.isReentered
@@ -3520,6 +3520,7 @@ struct TypeFactsGraph: Sendable {
 		successorsByValue.append(graph.rootNodes.map { declarationsByValue[$0] })
 		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
+		var leftPredecessorsOutsideFills = leftPredecessors
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
 		for source in nodes.indices where dominators[source] >= 0 {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
@@ -3527,6 +3528,9 @@ struct TypeFactsGraph: Sendable {
 				guard !dominatorTree.dominates(target, source), !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
 				isLeft[edge] = true
 				leftPredecessors[target].append(source)
+				if forMockGeneration, !edgeIsFill[edge] {
+					leftPredecessorsOutsideFills[target].append(source)
+				}
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
@@ -3541,7 +3545,7 @@ struct TypeFactsGraph: Sendable {
 				isInGraph(edge) ? !isLeft[edge] : isReentered(edge)
 			}
 		}
-		let buildsOnEveryWay = hasCycle ? BuildsOnEveryWayToPlaces(sources: leftPredecessors) { node in
+		let buildsOnEveryWay = hasCycle ? BuildsOnEveryWayToPlaces(sources: leftPredecessors, sourcesOutsideFills: forMockGeneration ? leftPredecessorsOutsideFills : nil) { node in
 			nodes[node].key.leaf == .hole ? nil : TypeProperty(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
 		} : nil
 		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()

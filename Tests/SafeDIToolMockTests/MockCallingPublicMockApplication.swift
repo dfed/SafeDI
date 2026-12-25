@@ -3517,4 +3517,74 @@ extension MockLibraryTypesApplication {
 		describe("Desk.mock", Desk.mock(), rounds: 5)
 		"""# },
 	)
+
+	/// The types of a dependency cycle each build an open place of a public mock, or a builder that leads there, beside another
+	/// builder of the cycle, and the program reads the fields the mock publishes with that builder.
+	static let publicMockPublishesPlaceBesideBuildersOfCycle = Self(
+		modules: [
+			Module(name: "Library", dependencies: [], types: #"""
+			public final class Ledger {
+			    public init(title: String) {
+			        self.title = title
+			    }
+			    public let title: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Kiosk: Instantiable {
+			    public init(boothBuilder: Instantiator<Booth>, drawerBuilder: Instantiator<Drawer>, ledger: Ledger) {
+			        self.boothBuilder = boothBuilder
+			        self.drawerBuilder = drawerBuilder
+			        self.ledger = ledger
+			    }
+			    @Instantiated public let boothBuilder: Instantiator<Booth>
+			    @Instantiated public let drawerBuilder: Instantiator<Drawer>
+			    @Instantiated public let ledger: Ledger
+			}
+
+			@Instantiable
+			public final class Booth: Instantiable {
+			    public init(clerkBuilder: Instantiator<Clerk>, drawerBuilder: Instantiator<Drawer>) {
+			        self.clerkBuilder = clerkBuilder
+			        self.drawerBuilder = drawerBuilder
+			    }
+			    @Instantiated public let clerkBuilder: Instantiator<Clerk>
+			    @Instantiated public let drawerBuilder: Instantiator<Drawer>
+			}
+
+			@Instantiable
+			public final class Clerk: Instantiable {
+			    public init(boothBuilder: Instantiator<Booth>, drawerBuilder: Instantiator<Drawer>, ledger: Ledger) {
+			        self.boothBuilder = boothBuilder
+			        self.drawerBuilder = drawerBuilder
+			        self.ledger = ledger
+			    }
+			    @Instantiated public let boothBuilder: Instantiator<Booth>
+			    @Instantiated public let drawerBuilder: Instantiator<Drawer>
+			    @Instantiated public let ledger: Ledger
+			}
+
+			@Instantiable
+			public final class Drawer: Instantiable {
+			    public init(boothBuilder: Instantiator<Booth>) {
+			        self.boothBuilder = boothBuilder
+			    }
+			    @Instantiated public let boothBuilder: Instantiator<Booth>
+			}
+			"""#),
+		],
+		program: { order in
+			let fields = switch order {
+			case .declared: #"""
+				func field(_ values: Kiosk.SafeDIMockScope_Ledger.Booth_Scope.drawerBuilder_Values) -> Instantiator<Clerk> { values.clerkBuilder }
+				func field(_ values: Kiosk.SafeDIMockScope_Ledger.Clerk_Scope.ledger_Values) -> Instantiator<Drawer> { values.drawerBuilder }
+				"""#
+			case .reversed: #"""
+				func field(_ values: Kiosk.SafeDIMockScope_Ledger.Booth_Scope.clerkBuilder_Values) -> Instantiator<Drawer> { values.drawerBuilder }
+				func field(_ values: Kiosk.SafeDIMockScope_Ledger.Clerk_Scope.drawerBuilder_Values) -> Ledger { values.ledger }
+				"""#
+			}
+			return fields + "\n" + #"describe("Kiosk.mock", Kiosk.mock(ledgerBuilder: { Ledger(title: "passed") }), rounds: 2)"#
+		},
+	)
 }
