@@ -201,7 +201,8 @@ extension GraphFuzzerSpellingDraw {
 		case lazy
 	}
 
-	/// `Page` holds `service`, `Home` wraps it, and `Leaf` receives the wrapper.
+	/// `Page` holds `service`, `Home` wraps it, and `Leaf` receives the wrapper. In a loop, a rename only if available that
+	/// keeps its label and type reads the nearest declaration that gives one, so the second `Home` wraps the first one’s wrapper.
 	static func erasingRenameApps() -> [App] {
 		var apps = [App]()
 		let holdings: [(holding: Holding, isProtocol: Bool)] = [(.value, false), (.lazy, false), (.sendableLazy, false), (.forwarded, false), (.forwardedLazy, false), (.none, false), (.value, true), (.lazy, true)]
@@ -236,9 +237,14 @@ extension GraphFuzzerSpellingDraw {
 									statements.append("let again = home.homeBuilder.instantiate()")
 								}
 								let wrapped = "(\(round).\(label) as AnyServing?)?.wrapped"
-								checks.append(holding == .none
-									? Check(name: "\(round) wraps nothing", condition: "\(wrapped) == nil")
-									: Check(name: "\(round) wraps what page holds", condition: "\(wrapped) === \(holding.object(of: "page"))"))
+								let check = if holding == .none {
+									Check(name: "\(round) wraps nothing", condition: "\(wrapped) == nil")
+								} else if round == "again", isOnlyIfAvailable, !isProtocol, label == "service" {
+									Check(name: "\(round) wraps what home holds", condition: "\(wrapped) === (home.service as AnyServing?)")
+								} else {
+									Check(name: "\(round) wraps what page holds", condition: "\(wrapped) === \(holding.object(of: "page"))")
+								}
+								checks.append(check)
 								checks += leafChecks(leafRead, building, round: round, label: label)
 							}
 							apps.append(App(
