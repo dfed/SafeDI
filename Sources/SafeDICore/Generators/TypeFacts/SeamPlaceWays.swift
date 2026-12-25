@@ -116,7 +116,7 @@ struct SeamPlaceWays {
 	fileprivate struct WaysOn {
 		let library: Stop
 		let declaration: ScopeGenerator.BuiltDeclaration
-		let ways: (toDeclaration: [Step], built: Stop, onward: Walk)?
+		let ways: (toDeclaration: [Step], built: Stop, onward: Walk, onwardPlaces: [Place: Step])?
 	}
 
 	/// A way to a place through a declaration that the place's fill builds again, which closes a cycle on it.
@@ -469,11 +469,13 @@ struct SeamPlaceWays {
 		if latest?.library != start || latest?.declaration != declaration {
 			let toDeclaration = walk(from: start, inTreeOf: start, avoiding: [declaration], until: buildsDeclaration).wayToEnd ?? []
 			latest = WaysOn(library: start, declaration: declaration, ways: toDeclaration.last?.stop.flatMap { built in
-				built == start ? nil : (toDeclaration, built, walk(from: built, inTreeOf: start, avoiding: Set(toDeclaration.map(\.identity))))
+				guard built != start else { return nil }
+				let onward = walk(from: built, inTreeOf: start, avoiding: Set(toDeclaration.map(\.identity)))
+				return (toDeclaration, built, onward, onward.stepByPlace())
 			})
 		}
-		guard let (toDeclaration, built, onwardWalk) = latest?.ways else { return nil }
-		if let onward = onwardWalk.way(to: place.owner), let step = onwardWalk.stepsByStop[place.owner]?.first(where: isPlace) {
+		guard let (toDeclaration, built, onwardWalk, onwardPlaces) = latest?.ways else { return nil }
+		if let onward = onwardWalk.way(to: place.owner), let step = onwardPlaces[place] {
 			return toDeclaration + onward + [step]
 		} else if let onward = walk(from: built, inTreeOf: start, avoiding: [declaration], until: isPlace).wayToEnd,
 		          let clear = walk(from: start, inTreeOf: start, avoiding: Set(onward.map(\.identity)).union([declaration]), until: buildsDeclaration).wayToEnd
@@ -617,6 +619,11 @@ struct SeamPlaceWays {
 		/// The shortest way to the property the walk ended at, that one last, or `nil` where it found none.
 		var wayToEnd: [Step]? {
 			end.flatMap { end in way(to: end.owner).map { $0 + [end] } }
+		}
+
+		/// The properties that the stops the walk went on from lead on through, each by the place it is.
+		func stepByPlace() -> [Place: Step] {
+			Dictionary(stops.lazy.flatMap { stepsByStop[$0] ?? [] }.map { ($0.place, $0) }, uniquingKeysWith: { first, _ in first })
 		}
 
 		/// Whether the walk came to `stop`.
