@@ -164,6 +164,36 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps == [40, 80, 160])
 	}
 
+	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheMocks_whenEachMockBuildsActorWithHandWrittenMockTwice() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		var steps = [Int]()
+		for screenCount in [10, 20, 40] {
+			let types = [session, Self.type("Client"), Self.type("Store", ["@Instantiated session: Session"], hasMock: true)] + (0..<screenCount).map { screen in
+				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated store: Store"], hasMock: true)
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	// MARK: Private
 
 	struct Text: Equatable, Sendable {
