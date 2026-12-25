@@ -156,7 +156,7 @@ extension TypeBodies {
 				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
 				let position = Int(body.items[Int(called.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
-				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
+				for (row, isHiddenByCalledBody, isReadByCalledType) in optionalRowsByBody[Int(called.body)] {
 					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
 					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
 					let answer = called.answers[row]
@@ -169,7 +169,7 @@ extension TypeBodies {
 					}
 					let isHiddenByType = isInstantiatedByType
 						&& origin?.isNearerThanReadsOfType != true
-						&& !(isMadeInFormRead && isRead(row, byTypeOf: bodies[Int(called.body)]))
+						&& !(isMadeInFormRead && isReadByCalledType)
 						&& !isGivenOnlyByOverride(answer, in: body)
 						&& Self.isHidden(read, by: neededByType)
 					let isHiddenBeneath = switch answer {
@@ -215,16 +215,18 @@ extension TypeBodies {
 
 	/// The rows of `body` that a caller may leave without a value, each with whether what the body needs hides it: whether the
 	/// body’s type reads the value itself, and it or a type beneath it needs the label in another form. What a type beside a
-	/// reader needs hides nothing from the reader, unless a loop leads from the reader to that type.
+	/// reader needs hides nothing from the reader, unless a loop leads from the reader to that type. And each with whether
+	/// the body’s type reads the value itself, and not only a type beneath it.
 	///
 	/// The work grows with the body's rows and what its type reads.
-	func optionalRows(of body: TypeBody) -> [(row: Int, isHidden: Bool)] {
+	func optionalRows(of body: TypeBody) -> [(row: Int, isHidden: Bool, isReadByType: Bool)] {
 		GenerationWork.record(body.rows.count + body.reads.count, by: .answeringReadsFromAbove)
 		let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
 		let readByType = Set(body.reads.map(\.value))
 		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
 			let value = body.rows[row].value
-			return (row: row, isHidden: readByType.contains(value) && Self.isHidden(values[Int(value)], by: needed))
+			let isReadByType = readByType.contains(value)
+			return (row: row, isHidden: isReadByType && Self.isHidden(values[Int(value)], by: needed), isReadByType: isReadByType)
 		}
 	}
 
@@ -235,7 +237,7 @@ extension TypeBodies {
 	/// wrapper that isn’t `Sendable`, so what a type built in one reads stays `nil` there, as in 2.4.6, and the mock compiles.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
-	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], optionalRowsByBody: [[(row: Int, isHidden: Bool)]]) -> [(call: Int, row: Int, above: Int32)] {
+	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], optionalRowsByBody: [[(row: Int, isHidden: Bool, isReadByType: Bool)]]) -> [(call: Int, row: Int, above: Int32)] {
 		let body = bodies[index]
 		let dependencies = body.scope.instantiable.dependencies
 		let neededByType = neededFromAbove(by: body)
@@ -245,7 +247,7 @@ extension TypeBodies {
 			let isHandedInLoop = loops[index] == loops[Int(called.body)] && dependencies.indices.contains(position) && dependencies[position].isInstantiated
 			let optionalRows = optionalRowsByBody[Int(called.body)]
 			GenerationWork.record(optionalRows.count, by: .answeringReadsFromAbove)
-			return optionalRows.compactMap { row, isHiddenByCalledBody -> (call: Int, row: Int, above: Int32)? in
+			return optionalRows.compactMap { row, isHiddenByCalledBody, _ -> (call: Int, row: Int, above: Int32)? in
 				let held = values[Int(bodies[Int(called.body)].rows[row].value)]
 				guard case let .row(above) = called.answers[row],
 				      !held.isGivenOnlyByOverride,
@@ -255,11 +257,6 @@ extension TypeBodies {
 				return (call, row, above)
 			}
 		}
-	}
-
-	/// Whether the type of `body` reads the value of the row `row` itself, and not only a type beneath it.
-	private func isRead(_ row: Int, byTypeOf body: TypeBody) -> Bool {
-		body.reads.contains { $0.value == body.rows[row].value }
 	}
 
 	/// Whether `body`, where it reads `value` from above, would be a `@Sendable` function that captures a wrapper that isn’t

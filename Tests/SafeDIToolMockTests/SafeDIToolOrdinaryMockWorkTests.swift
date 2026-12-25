@@ -146,6 +146,26 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type opens a loop of its own, so each mock enters places, and what the module declares for them is asked of
+	/// all the module’s calls.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesInWorkThatGrowsWithTheMocks_whenEachMockEntersLoopOfItsOwn() async throws {
+		var steps = [Int]()
+		for mockCount in [5, 10, 20] {
+			let types = (0..<mockCount).flatMap { mock in
+				[
+					Self.type("Hall\(mock)", ["@Instantiated pairBuilder: Instantiator<Pair\(mock)>"], hasMock: true),
+					Self.type("Pair\(mock)", ["@Instantiated sideBuilder: Instantiator<Side\(mock)>"]),
+					Self.type("Side\(mock)", ["@Instantiated pairBuilder: Instantiator<Pair\(mock)>"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Halls.swift": Self.file(types)]).work[.findingPlacesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// The mocked type forwards more optional values, and a type beneath renames each only if available, so the mock offers an
 	/// override in front of each.
 	@Test
