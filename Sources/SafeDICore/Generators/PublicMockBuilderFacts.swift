@@ -79,7 +79,10 @@ extension DependencyTreeGenerator {
 		guard worldMarkedBeneathFillsAlone.variantIsMadeSendableByClosingCall != world.variantIsMadeSendableByClosingCall else { return builders }
 		let buildersOfFirstRoundsToo = try publicMockBuilders(of: instantiable, unbuilt: unbuilt, world: worldMarkedBeneathFillsAlone, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
 		let keys = Set(builders.builders.map(\.enumKey))
-		return buildersOfFirstRoundsToo.builders.count > keys.count && keys.isSubset(of: buildersOfFirstRoundsToo.builders.map(\.enumKey)) ? buildersOfFirstRoundsToo : builders
+		let keysOfFirstRoundsToo = Set(buildersOfFirstRoundsToo.builders.map(\.enumKey))
+		// Where the later rounds don't read the place, the plain builder stands in for the `@Sendable` one.
+		let plainKeysAdded = Set(keysOfFirstRoundsToo.subtracting(keys).filter { !$0.isSendable }.map(\.holeType))
+		return !plainKeysAdded.isEmpty && keys.subtracting(keysOfFirstRoundsToo).allSatisfy { $0.isSendable && plainKeysAdded.contains($0.holeType) } ? buildersOfFirstRoundsToo : builders
 	}
 
 	/// The builders `mock()` takes, from `world`, whose marks say which functions are `@Sendable`.

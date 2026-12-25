@@ -1225,6 +1225,42 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Zinc.mock` takes only a plain builder for the place of `ripple`: the first `Dune` reads it, and no later one reads
+	/// the place.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_takesPlainBuilderAlone_whenFillOpensMockedTypeAgainAboveReaderOfPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOpensMockedTypeAgainAboveReaderOfPlace,
+			order: order,
+			printed: #"""
+			Zinc.mock: Zinc 1
+			  vesperBuilder(): Vesper 2
+			    dune(): Dune 3 ripple=nil
+			    vault: Vault 4
+			      indigoBuilder(): Zinc 5
+			        vesperBuilder(): Vesper 6
+			          dune(): Dune 7 ripple=nil
+			          vault: Vault 8
+			            indigoBuilder(): Zinc 9
+			              vesperBuilder(): Vesper 10
+			                vault: Vault 11
+			Zinc.mock, plain builder: Zinc 1
+			  vesperBuilder(): Vesper 2
+			    dune(): Dune 3
+			      ripple: Named 4 name=plain
+			    vault: Vault 5
+			      indigoBuilder(): Zinc 6
+			        vesperBuilder(): Vesper 7
+			          dune(): Dune 8 ripple=nil
+			          vault: Vault 9
+			            indigoBuilder(): Zinc 10
+			              vesperBuilder(): Vesper 11
+			                vault: Vault 12
+			"""#,
+		)
+	}
+
 	/// `Home.mock` takes a plain builder and a `Sendable` one for the place of `engraving`: the first shelf reads the plain one,
 	/// and the shelves a `Sendable` builder makes read the other.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

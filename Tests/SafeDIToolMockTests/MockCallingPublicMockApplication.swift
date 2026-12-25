@@ -2457,4 +2457,60 @@ extension MockLibraryTypesApplication {
 		print("Loader.mock:", [courier, second, third].map { "\($0.coverBuilder.instantiate())" }.joined(separator: ", "))
 		"""# },
 	)
+
+	/// `Zinc`, itself a public mock that publishes the place of `ripple`, builds `Vesper`, which calls the public mock of
+	/// another module’s `Vault` and builds `Dune` only when its value is read. What fills the `Sendable` builder of the vault
+	/// opens a `Zinc` again, so only the first `Dune` stands outside every `@Sendable` function, and only it reads the place.
+	static let fillOpensMockedTypeAgainAboveReaderOfPlace = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Rippling: Sendable {}
+			public protocol Indigo {}
+
+			@Instantiable
+			public struct Vesper: Instantiable {
+			    public init(vault: Vault, dune: LazilyInstantiated<Dune>) {
+			        self.vault = vault
+			        self.dune = dune
+			    }
+			    @Instantiated public let vault: Vault
+			    @Instantiated public let dune: LazilyInstantiated<Dune>
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Vault: Instantiable {
+			    init(indigoBuilder: SendableErasedInstantiator<(), any Indigo>) {
+			        self.indigoBuilder = indigoBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Zinc") public let indigoBuilder: SendableErasedInstantiator<(), any Indigo>
+			}
+
+			@Instantiable
+			public final class Dune: Instantiable {
+			    public init(ripple: (any Rippling)?) {
+			        self.ripple = ripple
+			    }
+			    @Instantiated(onlyIfAvailable: true) public let ripple: (any Rippling)?
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(fulfillingAdditionalTypes: [Indigo.self], generateMock: .public)
+			public final class Zinc: Instantiable, Indigo {
+			    public init(vesperBuilder: Instantiator<Vesper>) {
+			        self.vesperBuilder = vesperBuilder
+			    }
+			    @Instantiated public let vesperBuilder: Instantiator<Vesper>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		struct Named: Rippling {
+		    let name: String
+		}
+		describe("Zinc.mock", Zinc.mock(), rounds: 5)
+		describe("Zinc.mock, plain builder", Zinc.mock(ripplingOptionalBuilder: { Named(name: "plain") }), rounds: 5)
+		"""# },
+	)
 }
