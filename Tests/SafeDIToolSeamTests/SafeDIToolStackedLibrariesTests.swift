@@ -1,0 +1,160 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDICore
+@testable import SafeDIToolTestSupport
+
+/// Libraries stacked on one another, each with one library type that builds the one of the library beneath it. Such a
+/// library type is a leaf of the tree above it, so what a module works out about the types of a tree ends there.
+struct SafeDIToolStackedLibrariesTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	/// Reading module info, the top library makes the facts of its own types alone, however many libraries are beneath it.
+	/// Under the SwiftPM plugin it computes the signature of each of those libraries too, and makes the facts of each one's
+	/// types for that library alone: 6 more for each further library, where each made those of every library beneath it too.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesFactsOfEachLibrarysTypesOnce_whenLibrariesAreStacked(integration: MultiModuleIntegration) async throws {
+		var factsMadeForTheTop = [Int]()
+		for depth in [6, 12, 24] {
+			let factsMadeForAll = try await factsMade(for: Self.stackedLibraries(depth: depth), integration: integration)
+			let factsMadeForThoseBeneath = try await factsMade(for: Self.stackedLibraries(depth: depth - 1), integration: integration)
+			factsMadeForTheTop.append(factsMadeForAll - factsMadeForThoseBeneath)
+		}
+		switch integration {
+		case .moduleInfo:
+			#expect(factsMadeForTheTop == [11, 11, 11])
+		case .swiftPackagePlugin:
+			#expect(factsMadeForTheTop == [39, 75, 147])
+		}
+	}
+
+	/// The type that fills a place of the lowest library, passed up through the two above it, belongs to the tree of each
+	/// library type that fills the place. Its facts are made once for all of them, so each further one adds 4 facts of its own
+	/// and of its calls.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesFactsOfFillOnce_whenManyLibraryTypesFillPlacePassedUpThroughTwoLibraries() async throws {
+		var made = [Int]()
+		for libraryTypeCount in [4, 8, 16] {
+			try await made.append(factsMade(for: Self.app(topLibraryTypeCount: libraryTypeCount, fillsInTopLibrary: true).modules(reversed: false), integration: .moduleInfo))
+		}
+		#expect(made == [35, 51, 83])
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSameValuesAsOneModule_whenPlaceIsPassedUpThroughTwoLibraries(fillsInTopLibrary: Bool, reversed: Bool) async throws {
+		let app = Self.app(topLibraryTypeCount: 1, fillsInTopLibrary: fillsInTopLibrary)
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(
+			name: app.name,
+			modules: app.modules(reversed: reversed),
+			oneModule: app.oneModule(reversed: reversed),
+			probe: app.probe,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// How many scope records' facts the runs of `modules` make.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func factsMade(for modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> Int {
+		let count = GenerationWorkCount(of: [.makingRecordFacts, .makingRecordFactsMissingFromModule])
+		var files = [URL]()
+		defer { filesToDelete += files }
+		_ = try await GenerationWork.$observer.withValue(count.observer) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &files)
+		}
+		return count.elementCount
+	}
+
+	/// `depth` modules, each with a library type that builds three types of its own and the library type of the module beneath.
+	private static func stackedLibraries(depth: Int) -> [ModuleFixture] {
+		(0..<depth).map { level in
+			let parts = (0..<3).map { "Part\(level)x\($0)" }
+			let entry = seamFixtureType(
+				named: "Entry\(level)",
+				isSeam: true,
+				isFinalClass: true,
+				declarations: parts.map { "@Instantiated let \($0.lowercased()): \($0)" } + (level == 0 ? [] : ["@Instantiated let entry\(level - 1)Builder: Instantiator<Entry\(level - 1)>"]),
+			)
+			return ModuleFixture(
+				name: "Library\(level)",
+				packageName: "Shop",
+				swiftFileContent: [(level == 0 ? "" : "import Library\(level - 1)\n") + entry] + parts.map { seamFixtureType(named: $0, isFinalClass: true, declarations: []) },
+				dependencies: level == 0 ? [] : ["Library\(level - 1)"],
+			)
+		}
+	}
+
+	/// `Canvas` of the lowest library declares a place for a `Paint`, which `Board` of the middle library passes up. The top
+	/// library's `Wall`s fill it, or pass it up to the app, with an `Oil` that builds a `Pigment` and receives a `Shade`: the
+	/// `Wall`'s own, or the one the app hands the `Wall`s.
+	private static func app(topLibraryTypeCount: Int, fillsInTopLibrary: Bool) -> LibraryOwnTreeApp {
+		func type(_ name: String, arguments: String? = nil, conformances: String = "", _ declarations: [String] = []) -> String {
+			seamFixtureType(named: name, isFinalClass: true, declarations: declarations, conformances: conformances)
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable\(arguments.map { "(\($0))" } ?? "")\n")
+		}
+		let fill = [
+			type("Oil", arguments: "fulfillingAdditionalTypes: [Paint.self]", conformances: ", Paint", ["@Received public let shade: Shade", "@Instantiated public let pigment: Pigment"]),
+			type("Pigment"),
+		]
+		let walls = (0..<topLibraryTypeCount).map { number in
+			type("Wall\(number)", arguments: "generateDependencyTree: true", ["\(fillsInTopLibrary ? "@Instantiated" : "@Received") public let shade: Shade", "@Instantiated public let board: Board"])
+		}
+		let modules = [
+			"// module: Lower package: Shop\npublic protocol Paint: AnyObject {}",
+			type("Canvas", arguments: "generateDependencyTree: true", ["@Instantiated public let paint: any Paint"]),
+			"// module: Middle package: Shop\nimport Lower",
+			type("Board", arguments: "generateDependencyTree: true", ["@Instantiated public let canvas: Canvas"]),
+			"// module: Upper package: Shop\nimport Lower\nimport Middle",
+			type("Shade"),
+		] + walls + (fillsInTopLibrary ? fill : []) + [
+			"// module: App package: Shop\nimport Lower\nimport Middle\nimport Upper",
+			type("Root", arguments: "isRoot: true", (fillsInTopLibrary ? [] : ["@Instantiated public let shade: Shade"]) + (0..<topLibraryTypeCount).map { "@Instantiated public let wall\($0): Wall\($0)" }),
+		] + (fillsInTopLibrary ? [] : fill)
+		return LibraryOwnTreeApp(
+			name: "place-passed-up-through-two-libraries-\(fillsInTopLibrary)",
+			text: modules.joined(separator: "\n\n"),
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "[Root().wall0]",
+		)
+	}
+}
