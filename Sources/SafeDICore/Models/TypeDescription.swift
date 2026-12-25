@@ -1365,69 +1365,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		}
 	}
 
-	/// Whether `Self` appears anywhere inside this type. Walks recursively
-	/// into generics, wrappers, and composed sub-types. Used by the
-	/// `@Instantiable` macro to diagnose default expressions whose type
-	/// references — e.g. `Optional<Self>`, `Result<Self, E>`, `[Self]` —
-	/// would resolve against the caller's scope if the default were promoted
-	/// onto another type's `SafeDIOverrides` struct.
-	public var containsSelf: Bool {
-		namesType(where: { $0.first == "Self" })
-	}
-
-	/// Whether the receiver names a type whose path satisfies `predicate`, wherever in the receiver that type sits. A
-	/// path is a named type's names from the outermost, such as `["Child", "Config"]` for `Child.Config<Int>`, and each
-	/// path a nested type's path starts with is named too: `Child.Config` names `["Child"]` and `["Child", "Config"]`.
-	/// So `$0.first == "Config"` finds `Config` named without qualification in `Config?`, `[String: Config]`,
-	/// `Box<Config>`, `(Config) -> Void`, and `Config.Options`, and not in `Child.Config`. The text of an `unknown`
-	/// type is not inspected.
-	public func namesType(where predicate: ([String]) -> Bool) -> Bool {
-		switch self {
-		case let .simple(name, generics):
-			predicate([name]) || generics.contains(where: { $0.namesType(where: predicate) })
-		case let .nested(name, parentType, generics):
-			parentType.namesType(where: predicate)
-				|| (parentType.namePath.map { predicate($0 + [name]) } ?? false)
-				|| generics.contains(where: { $0.namesType(where: predicate) })
-		case let .any(wrapped),
-		     let .implicitlyUnwrappedOptional(wrapped),
-		     let .optional(wrapped),
-		     let .some(wrapped):
-			wrapped.namesType(where: predicate)
-		case let .array(element):
-			element.namesType(where: predicate)
-		case let .dictionary(key, value):
-			key.namesType(where: predicate) || value.namesType(where: predicate)
-		case let .tuple(elements):
-			elements.contains(where: { $0.typeDescription.namesType(where: predicate) })
-		case let .composition(elements):
-			elements.contains(where: { $0.namesType(where: predicate) })
-		case let .closure(arguments, _, _, thrownType, returnType):
-			arguments.contains(where: { $0.namesType(where: predicate) })
-				|| (thrownType?.namesType(where: predicate) ?? false)
-				|| returnType.namesType(where: predicate)
-		case let .variadic(wrapped):
-			wrapped.namesType(where: predicate)
-		case let .metatype(wrapped, _):
-			wrapped.namesType(where: predicate)
-		case let .attributed(wrapped, _, _):
-			wrapped.namesType(where: predicate)
-		case .unknown, .void:
-			false
-		}
-	}
-
-	/// The receiver with each type it names, wherever in the receiver that type sits, nested in the type `enclosingType`
-	/// returns for the type's outermost name – the name Swift looks up where the receiver is written – and every other
-	/// part kept: `Theme?` becomes `Child.Theme?`, `Box<Theme>` becomes `Child.Box<Child.Theme>`, and `Inner.Palette`
-	/// becomes `Child.Inner.Palette` when `enclosingType` returns `Child` for `Theme`, `Box` and `Inner`. A name after the
-	/// outermost is a member of the type before it, so it is kept, as is the text of an `unknown` type.
-	/// - Parameter enclosingType: Returns the type to nest a type of the given outermost name in, or `nil` to keep the
-	///   name as written.
-	public func nestingOutermostNames(in enclosingType: (String) -> TypeDescription?) -> TypeDescription {
-		nestingOutermostNamesIfAny(in: enclosingType) ?? self
-	}
-
 	/// The receiver with each type it names nested as `nestingOutermostNames(in:)` nests it, or `nil` when
 	/// `enclosingType` returns `nil` for every outermost name, so that a caller keeps the receiver without rebuilding it.
 	public func nestingOutermostNamesIfAny(in enclosingType: (String) -> TypeDescription?) -> TypeDescription? {
@@ -1541,19 +1478,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 				|| returnType.namesOutermostName(where: predicate)
 		case .unknown, .void:
 			false
-		}
-	}
-
-	/// The names of a simple or nested type from the outermost, such as `["Child", "Config"]` for `Child.Config`, or
-	/// `nil` for any other type, such as the `[Config]` of `[Config].Element`.
-	public var namePath: [String]? {
-		switch self {
-		case let .simple(name, _):
-			[name]
-		case let .nested(name, parentType, _):
-			parentType.namePath.map { $0 + [name] }
-		case .any, .array, .attributed, .closure, .composition, .dictionary, .implicitlyUnwrappedOptional, .metatype, .optional, .some, .tuple, .unknown, .variadic, .void:
-			nil
 		}
 	}
 

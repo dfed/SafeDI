@@ -729,30 +729,6 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// The `@Sendable` captures of a wrapper that is not `Sendable` in the mock root `promoted`'s world, which the module's
-	/// check reports (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`), whatever its code is laid out from:
-	/// what its world answers (`worldAnswers`) where it was asked them, and otherwise, where a function of its world may
-	/// capture a wrapper (`MockRootTreeChecks.mayCaptureWrapper`), the fold of `worldBuiltWhole`, or of its world built here.
-	static func sendableCaptures(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, worldAnswers: MockRootWorldAnswers?, worldBuiltWhole: TypeFactsGraph?, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
-		if let captures = worldAnswers?.sendableCaptures {
-			return captures
-		}
-		guard promoted.scopeTreeChecks.mayCaptureWrapper else { return [] }
-		let world = worldBuiltWhole ?? {
-			let built = Self.world(of: promoted)
-			GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
-			return built
-		}()
-		return foldedSendableCaptures(
-			of: promoted,
-			in: world,
-			boundProperties: boundProperties,
-			wrapperParameters: Self.answeringMockRoot(boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters).wrapperParameters,
-			countingWork: true,
-			callPlaces: &callPlaces,
-		)
-	}
-
 	/// What the root of a mock world binds, as the world's checks read it: the labels of `boundProperties`, and the wrappers of
 	/// `instancesReadThroughWrapperParameters` it takes.
 	static func answeringMockRoot(boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>) -> DeclarationsAnsweringReads.MockRoot {
@@ -1431,12 +1407,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return (required, onlyIfAvailable, declaredLabels)
-	}
-
-	/// The labels the type of `scope` declares, as `receivesPassedNilInMockTree` walks them: the types it builds receive
-	/// those from it, so no receive of one beneath it reads the declaration above it.
-	static func labelsDeclared(by scope: ConstructionScope) -> Set<String> {
-		declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall).declaredLabels
 	}
 
 	/// Whether a required receive that reads `requiredReceivePropertiesRead` pins the declaration a receive only if

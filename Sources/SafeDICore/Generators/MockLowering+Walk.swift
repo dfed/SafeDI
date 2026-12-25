@@ -175,30 +175,6 @@ extension MockLowering {
 		}
 	}
 
-	/// An alias a type of the tree declares, bound from a value bound before it under its own label.
-	struct AliasBinding {
-		let property: Property
-		/// The name the alias is bound under: its label, or a name apart at the mock root's level.
-		let bindingName: String
-		let fulfillingProperty: Property
-		/// The name the fulfilling property is read under: its label, or the name it is handed.
-		let fulfillingName: String
-		let isErased: Bool
-		/// Whether the alias is `onlyIfAvailable`, so an erased alias maps over its fulfilling value.
-		let isOnlyIfAvailable: Bool
-		/// Whether the alias is only if available of a property unavailable where it is bound, so it is bound to `nil`.
-		let isBoundToNil: Bool
-		/// The `@Received` declaration an alias's binding names in a comment, `Type.label`; `nil` for a binding that is no
-		/// alias of a declaration.
-		let declarationReference: String?
-	}
-
-	/// The key a node of `property`, built as `instantiable`, repeats a node around it by: the property and the concrete
-	/// type, so a node reads no override of its own where both repeat an ancestor's.
-	static func cycleNodeKey(of property: Property, builtAs instantiable: Instantiable) -> String {
-		"\(property.typeDescription.asInstantiatedType.asSource) fulfilled by \(instantiable.concreteInstantiable.asSource)"
-	}
-
 	/// The arguments the mocked type's construction `initializer` is handed for `dependencies`: each dependency's label, or
 	/// the name the mock root's level binds it apart under, by its label and type (`renames`).
 	// A dependency among `instancesReadByValue` is passed its wrapper's instance.

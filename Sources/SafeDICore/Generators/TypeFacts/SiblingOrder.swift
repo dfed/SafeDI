@@ -96,21 +96,6 @@ struct TypeFactsPropertyFacts: Sendable {
 		return formsRead(by: fulfilling).contains(where: provided.contains)
 	}
 
-	/// The same facts with each column as one run of exactly its count (`TypeFactsSharedValues.compacted()`).
-	func compacted() -> Self {
-		var compacted = self
-		compacted.labels = labels.compacted()
-		compacted.unwrapped = unwrapped.compacted()
-		compacted.isOptional = isOptional.compacted()
-		compacted.instances = instances.compacted()
-		compacted.isBuilder = isBuilder.compacted()
-		compacted.formsReadStarts = formsReadStarts.compacted()
-		compacted.formsRead = formsRead.compacted()
-		compacted.formsProvidedStarts = formsProvidedStarts.compacted()
-		compacted.formsProvided = formsProvided.compacted()
-		return compacted
-	}
-
 	private func run(of property: Int32, starts: TypeFactsSharedValues<Int32>, columnCount: Int) -> Range<Int> {
 		guard comparesForms else { return 0..<0 }
 		let next = Int(property) + 1
@@ -153,13 +138,6 @@ struct PublicMockCallReceiveRows: Sendable {
 		properties.subtract(receivedOnlyIfAvailableByOthers.columns(inRow: node))
 		properties.subtract(required.columns(inRow: node))
 		return properties
-	}
-
-	/// Of what only the calls in the subtree of `node` receive (`receivedOnlyByCalls`), what some call passes, by the
-	/// world's property ID.
-	func passedByCalls(inRow node: Int, receivedOnlyByCalls: Set<Int32>) -> Set<Int32> {
-		guard !receivedOnlyByCalls.isEmpty else { return [] }
-		return receivedOnlyByCalls.intersection(passedByCalls.columns(inRow: node))
 	}
 
 	/// Of what `isPassedByCall` says some call passes that a mock takes a value of, what a call in the subtree of `node`

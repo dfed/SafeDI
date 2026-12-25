@@ -38,92 +38,6 @@
 /// declaration of the shared graph, its parents' positions in one column and two constants; a dictionary from the table's
 /// IDs to those declarations.
 struct MockWorldsSharedParentsFold: Sendable {
-	/// - Parameters:
-	///   - rows: The shared graph's build with no seed, whose declarations and edges every seeded round keeps.
-	///   - table: The module's mock worlds' table.
-	///   - topByWorld: The declarations each world keeps in its own graph, by the table's IDs, in the table's order.
-	init(rows: TypeFactsGraph, table: MockWorldsTable, topByWorld: [Set<Int32>]) {
-		let nodes = rows.graph.nodes
-		var tableIDByNode = [Int32]()
-		tableIDByNode.reserveCapacity(nodes.count)
-		var nodeByTableID = [Int32: Int32]()
-		for (node, declaration) in nodes.enumerated() {
-			let id = table.declarationID(of: declaration) ?? -1
-			tableIDByNode.append(id)
-			if id >= 0 {
-				nodeByTableID[id] = Int32(node)
-			}
-		}
-		// Each declaration's parents in the shared graph, one per edge, sources in node order and each source's edges in
-		// order: the edges the world built whole walks out of a shared declaration.
-		var parentCounts = [Int32](repeating: 0, count: nodes.count + 1)
-		var edgesRead = 0
-		for source in nodes.indices {
-			for target in rows.graph.edges(from: source) {
-				parentCounts[Int(target)] += 1
-				edgesRead += 1
-			}
-		}
-		var parentOffsets = [Int32](repeating: 0, count: nodes.count + 1)
-		for node in nodes.indices {
-			parentOffsets[node + 1] = parentOffsets[node] + parentCounts[node]
-		}
-		var next = parentOffsets
-		var parentSources = [Int32](repeating: 0, count: Int(parentOffsets[nodes.count]))
-		for source in nodes.indices {
-			for target in rows.graph.edges(from: source) {
-				parentSources[Int(next[Int(target)])] = Int32(source)
-				next[Int(target)] += 1
-			}
-		}
-		// What every world's top declarations build of the shared graph: its frontier entries, and whether the top parent
-		// of each is an actor the mock builds with its initializer. Bits: 1, some parent is such an actor; 2, some is not.
-		var isTopOfSomeWorld = [Bool](repeating: false, count: nodes.count)
-		var hasTopParent = [Bool](repeating: false, count: nodes.count)
-		var actorBits = [UInt8](repeating: 0, count: nodes.count)
-		// Each world's top declarations are a set: what is folded here is an or over them, which no order changes.
-		for top in topByWorld {
-			for declaration in top {
-				if let node = nodeByTableID[declaration] {
-					isTopOfSomeWorld[Int(node)] = true
-				}
-				let isActor = Self.isActorBuiltWithInitializer(table.declaration(ofID: declaration))
-				for target in table.edges(of: declaration) where !top.contains(target) {
-					edgesRead += 1
-					guard let node = nodeByTableID[target] else { continue }
-					hasTopParent[Int(node)] = true
-					actorBits[Int(node)] |= isActor ? 1 : 2
-				}
-			}
-		}
-		var soleSharedParent = [Int32](repeating: -1, count: nodes.count)
-		for node in nodes.indices {
-			let sources = parentSources[Int(parentOffsets[node])..<Int(parentOffsets[node + 1])]
-			for source in sources {
-				actorBits[node] |= NodeRecords.isActorBuiltWithInitializer(DeclarationID(source), in: rows) ? 1 : 2
-			}
-			// A declaration some world keeps top takes its parents there from that world's top graph, which can hold the
-			// world's own declarations beside the shared ones, so neither of its answers is a constant.
-			if isTopOfSomeWorld[node] {
-				actorBits[node] = 3
-			} else if sources.count == 1, let source = sources.first, !hasTopParent[node], !isTopOfSomeWorld[Int(source)] {
-				soleSharedParent[node] = source
-			}
-		}
-		GenerationWork.record(edgesRead, by: .foldingSharedDeclarationParents)
-		self.tableIDByNode = tableIDByNode
-		self.nodeByTableID = nodeByTableID
-		self.parentOffsets = parentOffsets
-		self.parentSources = parentSources
-		self.soleSharedParent = soleSharedParent
-		actorParents = actorBits.map { bits in
-			switch bits {
-			case 1: .all
-			case 3: .mixed
-			default: .none
-			}
-		}
-	}
 
 	/// Whether the parents of a declaration that some world reaches through them are actors the mock builds with its
 	/// initializer (`NodeRecords.isActorBuiltWithInitializer(_:in:)`): every possible one, none, or some.
@@ -136,23 +50,6 @@ struct MockWorldsSharedParentsFold: Sendable {
 	/// The parents of the shared declaration `node` in the shared graph, one per edge, in node order.
 	func parents(of node: Int32) -> ArraySlice<Int32> {
 		parentSources[Int(parentOffsets[Int(node)])..<Int(parentOffsets[Int(node) + 1])]
-	}
-
-	/// The one parent every world reaches `node` through, a shared declaration, or `nil` where worlds can differ.
-	func soleSharedParent(of node: Int32) -> Int32? {
-		let parent = soleSharedParent[Int(node)]
-		return parent >= 0 ? parent : nil
-	}
-
-	/// Whether every world that reaches `node` reaches it through exactly one parent, `nil` where worlds can answer apart.
-	func constantHasExactlyOneParent(of node: Int32) -> Bool? {
-		soleSharedParent(of: node) != nil ? true : nil
-	}
-
-	/// Whether the first parent every world reaches `node` through captures a local of the world's overrides, `nil`
-	/// where worlds can answer apart: its one parent is shared, which captures none.
-	func constantFirstParentCapturesOverridesLocal(of node: Int32) -> Bool? {
-		soleSharedParent(of: node) != nil ? false : nil
 	}
 
 	/// Whether every world that reaches `node` sends it to an actor, `nil` where worlds can answer apart.
@@ -173,14 +70,6 @@ struct MockWorldsSharedParentsFold: Sendable {
 	/// The shared declaration of the table's ID `id`, `nil` where the shared graph holds none.
 	func node(ofTableID id: Int32) -> Int32? {
 		nodeByTableID[id]
-	}
-
-	/// Whether `declaration`, a declaration of the table, is an actor the mock builds with its initializer, as
-	/// `NodeRecords.isActorBuiltWithInitializer(_:in:)` answers of it in any graph built for mock generation, whose
-	/// construction column is `TypeFactsGraph.construction(of:forMockGeneration:)`'s.
-	static func isActorBuiltWithInitializer(_ declaration: TypeFactsDeclaration) -> Bool {
-		let instantiable = declaration.scope.instantiable
-		return instantiable.declarationType == .actorType && !(TypeFactsGraph.construction(of: declaration, forMockGeneration: true) == .handWrittenMock && instantiable.mockInitializer != nil)
 	}
 
 	let actorParents: [ActorParents]
@@ -282,11 +171,6 @@ final class MockWorldSharedParents {
 		return parents
 	}
 
-	/// Whether the world reaches the shared declaration `node` through exactly one parent.
-	func hasExactlyOneParent(ofShared node: Int32) -> Bool {
-		fold.soleSharedParent(of: node) != nil || parents(ofShared: node).count == 1
-	}
-
 	/// Whether some parent the world reaches the shared declaration `node` through is an actor the mock builds with its
 	/// initializer. A declaration the world asks of is one it reaches, through some parent: a record asks only of the
 	/// declarations of a variant the world reaches.
@@ -296,85 +180,6 @@ final class MockWorldSharedParents {
 		case .all: true
 		case .mixed: parents(ofShared: node).contains(where: isActorBuiltWithInitializer)
 		}
-	}
-
-	/// Whether some declaration above the shared declaration `node`, on a path by which the world reaches it, other than
-	/// `node` itself, is built in a `@Sendable` function, as `NodeRecords.reachedInsideAnswers(in:)` answers
-	/// a world built whole: the shared graph alone lacks the world's own declarations above its frontiers. Only a world whose
-	/// shared graph answers no is asked (`MockWorldsRowWorld.isReachedInsideSendableFunction(_:)`), and the shared graph's
-	/// answer covers every shared declaration above `node`, so only a top parent of `node` or of a shared declaration above
-	/// it can answer yes: one built in a `@Sendable` function, or reached inside one in the top graph. The first question
-	/// about a declaration answers it for every declaration above it too (`findReachedThroughTop(above:)`), so the world
-	/// reads each parent once however many declarations it asks about.
-	func isReachedInsideSendableFunction(ofShared node: Int32) -> Bool {
-		if reachedThroughTop[node] == nil {
-			findReachedThroughTop(above: node)
-		}
-		return reachedThroughTop[node] ?? false
-	}
-
-	/// Answers `reachedThroughTop` for `node` and every shared declaration above it no earlier question answered: one with a
-	/// top parent built in a `@Sendable` function or reached inside one is, and so is every declaration below it on the
-	/// walk. A declaration an earlier question answered was answered with every declaration above it, so its answer passes
-	/// down from it and the walk stops there.
-	private func findReachedThroughTop(above node: Int32) {
-		var found: Set<Int32> = [node]
-		var stack = [node]
-		var children = [Int32: [Int32]]()
-		var reached = [Int32]()
-		while let current = stack.popLast() {
-			reachedThroughTop[current] = false
-			for parent in parents(ofShared: current) {
-				visits += 1
-				switch parent {
-				case let .top(tableID):
-					guard let declaration = topDeclarationByTableID[tableID] else { continue }
-					if NodeRecords.isBuiltInSendableFunction(declaration, in: topGraph) || topReachedInsideSendableFunction()[Int(declaration)] {
-						reached.append(current)
-					}
-				case let .shared(sharedDeclaration):
-					if let known = reachedThroughTop[sharedDeclaration], !found.contains(sharedDeclaration) {
-						if known {
-							reached.append(current)
-						}
-					} else {
-						children[sharedDeclaration, default: []].append(current)
-						if found.insert(sharedDeclaration).inserted {
-							stack.append(sharedDeclaration)
-						}
-					}
-				}
-			}
-		}
-		while let declaration = reached.popLast() {
-			visits += 1
-			guard reachedThroughTop[declaration] == false else { continue }
-			reachedThroughTop[declaration] = true
-			reached += children[declaration, default: []]
-		}
-	}
-
-	/// The top graph's own answers of `NodeRecords.reachedInsideAnswers(in:)`, folded once for the world.
-	private func topReachedInsideSendableFunction() -> [Bool] {
-		if let topReachedInsideSendableFunctionAnswers {
-			return topReachedInsideSendableFunctionAnswers
-		}
-		let answers = NodeRecords.reachedInsideAnswers(in: topGraph).sendableFunction
-		topReachedInsideSendableFunctionAnswers = answers
-		return answers
-	}
-
-	/// Whether the first parent the world reaches the shared declaration `node` through is a top declaration built in a
-	/// `@Sendable` function of its own that captures the local its override is read into, as
-	/// `MockWorldParents.firstParentCapturesOverridesLocal(_:)` asks, in the world's top graph `answeredGraph`. Only where a
-	/// parent does and there are several is the world's walk asked which comes first.
-	func firstParentCapturesOverridesLocal(ofShared node: Int32, in answeredGraph: TypeFactsGraph) -> Bool {
-		guard fold.soleSharedParent(of: node) == nil else { return false }
-		let parents = parents(ofShared: node)
-		guard parents.contains(where: { capturesOverridesLocal($0, in: answeredGraph, excludingRoot: false) }) else { return false }
-		guard parents.count > 1 else { return true }
-		let first = walkOrder().shared.first { $0.declaration == node }?.parents.first
-		return first.map { capturesOverridesLocal($0, in: answeredGraph, excludingRoot: false) } ?? false
 	}
 
 	/// Whether the first of `parents`, the parents the world reaches the declaration `topNode` of its top graph through,

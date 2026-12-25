@@ -183,63 +183,6 @@ public struct Initializer: Codable, Hashable, Sendable {
 		)
 	}
 
-	/// The initializer the fix-it for a type without one adds: a parameter for each of `dependencies`, which it assigns
-	/// to its property, and a placeholder assignment for each property labeled with one of `additionalPropertyLabels`.
-	/// - Parameter accessLevel: The level the initializer's access modifier sets, or `nil` for no access modifier.
-	public static func generateRequiredInitializer(
-		for dependencies: [Dependency],
-		accessLevel: AccessLevel?,
-		andAdditionalPropertiesWithLabels additionalPropertyLabels: [String] = [],
-	) -> InitializerDeclSyntax {
-		InitializerDeclSyntax(
-			modifiers: DeclModifierListSyntax(ofAddedDeclarationWithAccess: accessLevel, isStatic: false),
-			signature: FunctionSignatureSyntax(
-				parameterClause: FunctionParameterClauseSyntax(
-					parameters: FunctionParameterListSyntax(itemsBuilder: {
-						for functionParameter in dependencies.initializerFunctionParameters.enumerated().map({ index, parameter in
-							var parameter = parameter
-							if dependencies.initializerFunctionParameters.endIndex > 1 {
-								if index == 0 {
-									parameter.leadingTrivia = .newline
-								}
-								parameter.trailingTrivia = .newline
-							}
-							return parameter
-						}) {
-							functionParameter
-						}
-					}),
-				),
-				trailingTrivia: .space,
-			),
-			bodyBuilder: {
-				for dependency in dependencies {
-					dependency.property.asPropertyAssignment(withTrailingNewline: dependency == dependencies.last)
-				}
-				for (index, additionalPropertyLabel) in additionalPropertyLabels.enumerated() {
-					CodeBlockItemSyntax(
-						item: .expr(ExprSyntax(InfixOperatorExprSyntax(
-							leadingTrivia: Trivia(
-								pieces: [TriviaPiece.newlines(1)]
-									+ (index == 0 ? [
-										.lineComment("// The following properties are not decorated with the @\(Dependency.Source.instantiatedRawValue), @\(Dependency.Source.receivedRawValue), or @\(Dependency.Source.forwardedRawValue) macros, do not have default values, and are not computed properties."),
-										TriviaPiece.newlines(1),
-									] : []),
-							),
-							leftOperand: DeclReferenceExprSyntax(baseName: TokenSyntax.identifier(additionalPropertyLabel)),
-							operator: AssignmentExprSyntax(
-								leadingTrivia: .space,
-								trailingTrivia: .space,
-							),
-							rightOperand: DeclReferenceExprSyntax(baseName: TokenSyntax.identifier("<#T##assign_\(additionalPropertyLabel)#>")),
-							trailingTrivia: additionalPropertyLabel == additionalPropertyLabels.last ? .newline : nil,
-						))),
-					)
-				}
-			},
-		)
-	}
-
 	// MARK: - Internal
 
 	/// Whether this initializer could fulfill the dependencies a declaration has under some evaluation
@@ -387,15 +330,6 @@ public struct Initializer: Codable, Hashable, Sendable {
 			)
 		}
 
-		/// The property as `Property.asFunctionParamter` spells it when this argument takes that property: `asProperty`,
-		/// without the `@escaping` of a name, which that spelling does not know a name needs.
-		public var asFunctionParameterProperty: Property {
-			Property(
-				label: innerLabel,
-				typeDescription: typeDescription.nameDeclaredEscaping ?? typeDescription,
-			)
-		}
-
 		public init(_ node: FunctionParameterSyntax) {
 			if let secondName = node.secondName {
 				outerLabel = node.firstName.spelledAsParameterName
@@ -436,8 +370,6 @@ public struct Initializer: Codable, Hashable, Sendable {
 				defaultValueThrows: defaultValueThrows,
 			)
 		}
-
-		static let dependenciesArgumentName: TokenSyntax = .identifier("buildSafeDIDependencies")
 
 		/// Whether `dependency` is passed to this argument.
 		func isFulfilled(by dependency: Dependency) -> Bool {

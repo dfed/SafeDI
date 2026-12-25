@@ -118,25 +118,6 @@ struct NodeRecordsLayout: Sendable {
 	/// captures reads.
 	let functionParametersByVariant: [[Property]]
 
-	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
-	/// engine cannot lay them out.
-	init(of instantiable: Instantiable, nodeRecords: NodeRecords) throws {
-		guard let code = try DependencyTreeGenerator.laidOutRootCode(of: instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) else {
-			throw NodeRecordRefusal.notLaidOut
-		}
-		self.init(code: code, nodeRecords: nodeRecords)
-	}
-
-	/// The layout `code` writes, of a root whose records are `nodeRecords`.
-	init(code: GeneratedCode, nodeRecords: NodeRecords) {
-		self.code = code
-		rootBody = NodeRecordsObservation.observer == nil ? [] : nodeRecords.rootBody
-		recordCount = nodeRecords.recordCount
-		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
-		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
-		functionParametersByVariant = nodeRecords.functionParametersByVariant
-	}
-
 	/// The layout `code` writes, of a root laid out from the module's bodies (`TypeBodies`), whose world is judged for the
 	/// values the tiers its seam calls omit where `seamCallOmitsProvidedValue`.
 	init(code: GeneratedCode, seamCallOmitsProvidedValue: Bool = false) {

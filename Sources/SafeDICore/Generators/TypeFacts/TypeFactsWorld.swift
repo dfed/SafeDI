@@ -238,9 +238,6 @@ protocol TypeFactsRecordReads {
 	/// The parent's edge answers every read of a rebound label from beneath the member "made again" (`isMadeAgain`), its
 	/// own label's included where it makes itself again, so a writer's argument for such a read is the rebinding.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
-	/// The property the variant rebinds each member of `madeAgain(of:)` as, in that order: the member's own, or a rename of
-	/// it the loop's parent declares. A member rebound as itself and as a rename is listed once for each.
-	func madeAgainProperties(of variant: VariantID) -> [Property]
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
@@ -266,9 +263,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// What the calls into the variant hand its read at `position`, over every call into it
 	/// (`TypeFactsOutcomes.callAnswers(of:at:)`).
 	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers
-	/// Whether every call of the variant is known to answer its read only if available at `position` `nil`
-	/// (`TypeFactsOutcomes.everyCallAnswersNil(_:at:)`).
-	func everyCallAnswersNil(_ variant: VariantID, at position: Int) -> Bool
 	/// What the variant's call at `edgeIndex` hands the callee's read at `position` (`TypeFactsCallAnswer`): its source,
 	/// with the mock root's pins applied.
 	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer
@@ -277,9 +271,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	func builtType(of declaration: DeclarationID) -> TypeID
 	func cycle(of declaration: DeclarationID) -> CycleID
 	func component(of declaration: DeclarationID) -> ComponentID
-	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
-	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
-	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The first route from the root in declaration order, root first: diagnostics only.
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
 
@@ -308,9 +299,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// The variant a root's body is.
 	func rootVariant(_ root: Int) -> VariantID
 	func family(of variant: VariantID) -> VariantFamily
-	/// Whether a call builds the variant's body inside a `@Sendable` function, folded over every call into it, so that its
-	/// function is `@Sendable` once any call needs it (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:)`). Not on the key.
-	func buildsInSendableFunction(_ variant: VariantID) -> Bool
 	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
 	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:)`).
 	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
@@ -343,21 +331,11 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	var rootReadArrivals: TypeFactsArrivals { get }
 	/// The labels the declaration's subtree receives from above as required (`TypeFactsReceives.required`).
 	func requiredReceiveLabels(of declaration: DeclarationID) -> [Int32]
-	/// The facts producers still owe the declaration's answers (`TypeFactsOwedFacts`).
-	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts
 	/// Whether the declaration an answer binds provides a form that a receive of the read's label in the declaration's
 	/// subtree reads: where it does not, a call passes the read `nil` (a receive only if available) though the answer is
 	/// bound. A declaration being built provides its own label's reads. `forms(of:)` and `provides(_:_:)` answer the same by the run's property IDs once the world holds them; this
 	/// answers by the world's own, which no `PropertyID` may carry.
 	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool
-	/// The labels the declaration's subtree reads from above it (`labels(of:)`) in the order a walk of its body first
-	/// receives each, the order of its builder function's parameters (`ScopeGenerator.inOrderTheBodyFirstReceives`): its
-	/// own type's receives, then each child's subtree depth first, each type's receives before its children's, all in
-	/// declaration order, each declaration visited once; a label first met at a call that closes a cycle comes there, in
-	/// the order the closed-on declaration reads it. The declaration's own label is none. It depends on where labels are
-	/// received, never on their spelling.
-	/// Walked when asked, never while the world is built, and only of a world that holds a cycle (`cycleFacts`).
-	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
 
 	// The fill channel: the fills each call passes, in edge order.
 	var fillCount: Int { get }
@@ -367,14 +345,6 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVa
 	/// of one, and every other read of the fill's tree but its place's own label, which the fill builds, goes on to the
 	/// call's caller.
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
-	/// The indices of the fills whose edges are among `edges`, one node's.
-	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int>
-	/// Whether the edge at `edgeIndex` among `declaration`'s is a fill a call above every route to it already takes by
-	/// name (`OrderedGraph.isReenteredFill`): the tree builds what is beneath it once, in that call's fill.
-	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
-	/// The labels a site's path inside the fill at `index` holds before the hole's property
-	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
-	func sitePathLabels(ofFill index: Int) -> [String]
 	/// The parameter the variant's function takes for a read its subtree makes from above, were the read a parameter,
 	/// or `nil` where it takes none: the read has no answer, its answer is still being built where the function is
 	/// called (a call that closes a cycle on it, a twin being built), it asks about no value of a label, or no one
@@ -643,10 +613,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		outcomes.callAnswers(of: variant, at: position)
 	}
 
-	func everyCallAnswersNil(_ variant: VariantID, at position: Int) -> Bool {
-		outcomes.everyCallAnswersNil(variant, at: position)
-	}
-
 	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer {
 		let source = sources(ofCall: edgeIndex, of: variant)
 		let calls = calls(of: variant)
@@ -673,10 +639,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return receives.received.columns(inRow: Int(declaration)).contains { received in
 			propertyFacts.labels[Int(received)] == label && propertyFacts.provides(declared, aFormReadBy: received)
 		}
-	}
-
-	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		parameterOrder(of: declaration, among: nil, walking: [], in: cycleFacts)
 	}
 
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
@@ -957,8 +919,4 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)]
 	}
 
-	func sitePathLabels(ofFill index: Int) -> [String] {
-		let fill = fills[index]
-		return fillSitePathLabels[Int(fill.sitePathStart)..<Int(fill.sitePathStart + fill.sitePathCount)].map { labelTexts[Int($0)] }
-	}
 }

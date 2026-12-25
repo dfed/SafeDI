@@ -30,14 +30,6 @@ struct MockPlaceBuilderBinding: Sendable {
 	/// The binding's statement.
 	let text: String
 
-	/// The place of the binding in a node's function, read as a rename of the builder is, so that what the node builds
-	/// reads the place as any value the node declares.
-	var place: GeneratedCode {
-		.indented(
-			.place(PlacePlan(code: .text(text), record: .alias(AliasPlaceRecord(property: property, fulfillingProperty: builder, text: text)))),
-			by: ScopeGenerator.standardIndent,
-		)
-	}
 }
 
 /// The builder `mock()` takes for the places of one hole type and family a mock root's calls of other modules' public
@@ -183,11 +175,6 @@ struct MockRootNames: Sendable {
 	/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`); empty for every other world.
 	var inlinePlaceBuildersByVariant = [VariantID: MockFilledCallBuilder]()
 
-	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
-	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
-		filledCallBuilders[family]
-	}
-
 	/// The name the mock root binds `property` under where it names it apart from a sibling of its label, and `nil`
 	/// where the root binds the property under its label or does not bind it.
 	func nameApart(of property: Property) -> String? {
@@ -201,25 +188,6 @@ struct MockRootNames: Sendable {
 		wrapperBindingNames[property.label]?[property.typeDescription] ?? nameApart(of: property)
 	}
 
-	/// Whether production passes `nil` to the receive of `property` only if available that `type` declares wherever `type`
-	/// is built beneath the mock root's bindings of the label: a required receive on `type`, or beneath it, pins the
-	/// declaration the receive reads to a form it cannot read (`MockReceivesPassedNil.pinnedWhereverBuilt`).
-	func passesNilWhereverBuilt(toReceiveOf property: Property, on type: TypeDescription) -> Bool {
-		receivesPassedNil.pinnedWhereverBuilt[property.label]?[type]?.contains(property) ?? false
-	}
-
-	/// Whether a required receive of `label` above some receive of it only if available pins that receive in the places
-	/// beneath it and in no other (`MockReceivesPassedNil.labelsPinnedFromAbove`).
-	func pinsFromAbove(label: String) -> Bool {
-		receivesPassedNil.labelsPinnedFromAbove.contains(label)
-	}
-
-	/// Whether `property` is that of a child the mock root promotes, whose tree production builds above the mocked type,
-	/// so that the mocked type's own required receives pin nothing in it (`MockReceivesPassedNil.promotedProperties`).
-	func promotes(_ property: Property) -> Bool {
-		receivesPassedNil.promotedProperties.contains(property)
-	}
-
 	private let receivesPassedNil: MockReceivesPassedNil
 
 	/// The name of the override `mock()` takes of `property`, one instantiated only if available that nothing fulfills,
@@ -230,13 +198,6 @@ struct MockRootNames: Sendable {
 
 	/// The edges between two types of a cycle that the module's configurations leave out (`NodeRecords+MockCycle.swift`).
 	let edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>
-
-	/// The name `mock()` binds the builder under that a call's leaf receives as `property`, and `nil` where `mock()` takes no
-	/// builder the leaf receives so. A call inside a fill passes its builder up as a flat received parameter of `mock()`,
-	/// which `mock()` takes under the leaf's label (`flatReceivedParameterNames`).
-	func passedUpBuilderName(of property: Property) -> String? {
-		passedUpBuilderNames[property] ?? flatReceivedParameterNames[property.asUnwrappedProperty].flatMap { $0 == property.label ? $0 : nil }
-	}
 
 	/// The name of each value of the root's level a node binds again under its label where it receives it, by label and
 	/// then type: each value the root names apart, and each builder a call passes up that `mock()` binds under another name
@@ -267,12 +228,6 @@ struct MockRootNames: Sendable {
 	/// that the mock cannot build, and `nil` where it takes none so.
 	func uncoveredParameterName(of property: Property) -> String? {
 		uncoveredParameterNames[property]
-	}
-
-	/// Whether a node's construction reads a dependency `mock()` takes under a name apart from its label
-	/// (`labelsOfUncoveredParametersNamedApart`).
-	var namesUncoveredParameterApart: Bool {
-		!labelsOfUncoveredParametersNamedApart.isEmpty
 	}
 
 	/// The labels of the dependencies `mock()` takes that a node's construction reads under names apart from their labels:

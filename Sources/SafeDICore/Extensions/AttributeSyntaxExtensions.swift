@@ -78,19 +78,6 @@ extension AttributeSyntax {
 		return firstLabeledExpression.expression
 	}
 
-	public var conformsElsewhere: ExprSyntax? {
-		guard let arguments,
-		      let labeledExpressionList = LabeledExprListSyntax(arguments),
-		      let firstLabeledExpression = labeledExpressionList.first(where: {
-		      	$0.label?.text == "conformsElsewhere"
-		      })
-		else {
-			return nil
-		}
-
-		return firstLabeledExpression.expression
-	}
-
 	public var mockAttributes: ExprSyntax? {
 		guard let arguments,
 		      let labeledExpressionList = LabeledExprListSyntax(arguments),

@@ -255,11 +255,6 @@ public enum MockLowering {
 		/// The mocked type's declaration, with its module, where SafeDI knows one.
 		var mockedTypeFulfiller: FulfillerImports.Fulfiller?
 
-		/// Replaces the root's configuration records, in place, with `configurations`.
-		mutating func replaceConfigurations(with configurations: [ConfigurationRecord]) {
-			lowered.configurations = configurations
-		}
-
 		/// The root's code, left empty here, so that the caller holds the only copy and appends to it in place.
 		mutating func takeCode() -> String {
 			var code = ""

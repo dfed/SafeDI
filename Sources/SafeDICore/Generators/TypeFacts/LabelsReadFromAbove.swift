@@ -53,15 +53,6 @@ struct LabelsReadFromAbove: Sendable {
 		reads.reads(of: index).map { labels[Int($0)] }
 	}
 
-	/// The words the fold holds and the words it read, for a test to count how each grows.
-	var wordCount: Int {
-		reads.rows.wordCount
-	}
-
-	var work: Int {
-		reads.work
-	}
-
 	private let reads: ReadsFromAbove
 	private let labels: [String]
 }

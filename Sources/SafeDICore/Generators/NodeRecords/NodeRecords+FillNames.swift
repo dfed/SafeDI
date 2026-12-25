@@ -107,11 +107,6 @@ struct FillNames: Sendable {
 		dispatcherIndexByKey[key].map { dispatchers[$0].functionName }
 	}
 
-	/// The parameter the fill of the case of `caseKey` takes its case's values under, `nil` for a case the call does not fill.
-	func scopeParameterName(ofFill caseKey: String) -> String? {
-		fillIndexByCaseKey[caseKey].map { fills[$0].scopeParameterName }
-	}
-
 	/// `scope`, with `_` appended while `labels` holds it: a fill's parameter is named apart from what its tree reads or
 	/// declares by name, which it would hide.
 	static func scopeParameterName(apartFrom labels: Set<String>) -> String {

@@ -36,107 +36,6 @@ struct MockWorldsCallParts: Sendable {
 	/// refusal of the call.
 	typealias Part = Result<PublicMockCallFillRecords, NodeRecordRefusal>
 
-	/// The part made for `key`, or `nil` where the driver made none.
-	func part(for key: PublicMockCallKey) -> Part? {
-		partsByKey[key]
-	}
-
-	/// Stores `part` for `key`: calls of one key, however many roots make them, share one part, made once for the module.
-	/// Called only in the driver's serial phase, once for each key.
-	mutating func store(_ part: Part, for key: PublicMockCallKey) {
-		partsByKey[key] = part
-	}
-
-	/// The key of the call `scope` makes of another module's public mock, `nil` where it makes none: the one the driver stored
-	/// for the call's record (`store(key:ofCallWithRecord:)`), else made from the scope. A key spells every site of the call's
-	/// places, so a root that asks for it at each of the call's records reads it, rather than making it each time.
-	func key(ofCallOf scope: ConstructionScope) -> PublicMockCallKey? {
-		if let stored = keysByCall[ObjectIdentifier(scope.identity)] {
-			stored.key
-		} else {
-			PublicMockCallKey(callOf: scope)
-		}
-	}
-
-	/// Stores `key` for the call of `record`, which every world's declaration of the call shares. The record is held, so no
-	/// other record takes its address while the store lives. Called only in the driver's serial phase. Memory: one key per
-	/// call record of the mock worlds' table, held as long as the mock worlds' graph.
-	mutating func store(key: PublicMockCallKey, ofCallWithRecord record: ScopeRecord) {
-		guard keysByCall[ObjectIdentifier(record)] == nil else { return }
-		keysByCall[ObjectIdentifier(record)] = (record, key)
-	}
-
-	/// The functions the fills of a call spell (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`)
-	/// where the call's root spelled them with `call`'s inputs, by each fill's own inputs; empty where no root did yet. A
-	/// root reads them once per call, so the call's key and its names in scope, which are large to hash, are hashed once
-	/// per root and not once per fill.
-	func spelledFills(of call: SpelledCallKey) -> [SpelledFillKey: GeneratedCode] {
-		spelledFillsByCall[call, default: [:]]
-	}
-
-	/// Stores the function a fill spelled with `call`'s and `fill`'s inputs, which every other root that spells the fill
-	/// with those inputs reads: the driver lowers the first root of each key shared by two or more roots in its serial
-	/// phase, before the others, and stores what that root's fills spelled (`SpelledFillRecording`). Called only in that
-	/// phase.
-	mutating func store(fillFunctionCode code: GeneratedCode, for fill: SpelledFillKey, of call: SpelledCallKey) {
-		spelledFillsByCall[call, default: [:]][fill] = code
-	}
-
-	/// Whether the store holds a part for `key` that two or more roots' calls share, whose root spelled first records the
-	/// functions its fills spell for the others.
-	func isShared(_ key: PublicMockCallKey) -> Bool {
-		partsByKey[key] != nil
-	}
-
-	/// The statements a call spelled in place declares before its guard (each fill's function, then its level functions'
-	/// declarations) where the call's root spelled them with `call`'s inputs, or `nil` where no root did yet. A root that
-	/// reads them lays out no fill of the call and spells no level function: its work for the call is one look-up.
-	func closedStatements(of call: ClosedCallKey) -> [GeneratedCode]? {
-		closedStatementsByCall[call]
-	}
-
-	/// Stores the statements a call declares before its guard, which every other root that makes the call with `call`'s
-	/// inputs reads whole. They are the statements the storing root wrote, whose fills' functions are the ones it stored
-	/// per fill (`store(fillFunctionCode:for:of:)`), so the two never disagree. Called only in the driver's serial phase.
-	/// Memory: one entry per shared call and set of names in scope, the text the module writes for the call once anyway,
-	/// held as long as the mock worlds' graph.
-	mutating func store(closedStatements statements: [GeneratedCode], for call: ClosedCallKey) {
-		closedStatementsByCall[call] = statements
-	}
-
-	/// The families of hole type a shared call fills places of, with its builders of each
-	/// (`FilledFamily.families(ofCallsFillingEveryBuilder:)`), and the builders `mock()` takes for them
-	/// (`SharedFilledCallBuilders`), where the driver listed them for the call's scope record and for whether
-	/// the call is made inside a `@Sendable` function, or `nil` where it did not. A root whose one filled call is such a
-	/// call holds the stored lists, so the list, each family's builders and `mock()`'s builders are made once for the
-	/// module, not once per root.
-	func filledCallBuilders(ofCallWithRecord record: ObjectIdentifier, isInsideSendableFunction: Bool) -> SharedFilledCallBuilders? {
-		filledFamiliesByCall[FilledFamiliesKey(record: record, isInsideSendableFunction: isInsideSendableFunction)]?.builders
-	}
-
-	/// Stores the families the call of `record` fills, inside a `@Sendable` function or outside one, with the builders
-	/// `mock()` takes for them. The record is held, so no other record takes its address while the store lives. Called
-	/// only in the driver's serial phase. Memory: two entries per shared call, each a family and a builder per builder
-	/// the call fills, held as long as the mock worlds' graph.
-	mutating func store(filledCallBuilders builders: SharedFilledCallBuilders, ofCallWithRecord record: ScopeRecord, isInsideSendableFunction: Bool) {
-		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, builders)
-	}
-
-	/// The record of a shared call's place where a root made it with `key`'s inputs, or `nil` where no root did yet
-	/// (`NodeRecords.publicMockFilledCallRecord`). A root that reads it makes no record of the call: its work for the call's
-	/// place is its key and one look-up.
-	func placeRecord(of key: FilledCallPlaceKey) -> AliasPlaceRecord? {
-		placeRecordsByKey[key]
-	}
-
-	/// Stores the record of a shared call's place that a root made with `key`'s inputs, which every other root that makes
-	/// the call with those inputs reads. Called only in the driver's serial phase. Memory: one record per shared call and
-	/// set of inputs, which holds the statements `closedStatements(of:)` holds for it, held as long as the mock worlds'
-	/// graph.
-	mutating func store(placeRecord record: AliasPlaceRecord, for key: FilledCallPlaceKey) {
-		placeRecordsByKey[key] = record
-	}
-
 	private struct FilledFamiliesKey: Hashable {
 		let record: ObjectIdentifier
 		let isInsideSendableFunction: Bool
@@ -189,10 +88,6 @@ struct FilledCallPlaceKey: Hashable, Sendable {
 /// and the call's own scope record, from which its fills' records, and so each fill's `SpelledFillKey`, follow. The
 /// record is held, so no other record takes its address while the store lives, and compared by identity.
 struct ClosedCallKey: Hashable, Sendable {
-	init(spelledCall: SpelledCallKey, callRecord: ScopeRecord) {
-		self.spelledCall = spelledCall
-		self.callRecord = callRecord
-	}
 
 	static func == (lhs: ClosedCallKey, rhs: ClosedCallKey) -> Bool {
 		lhs.callRecord === rhs.callRecord && lhs.spelledCall == rhs.spelledCall
@@ -223,11 +118,6 @@ struct SpelledCallKey: Hashable, Sendable {
 /// key, the scope record its place is built from, and the types its tree declares `@escaping`. The record is held, so no
 /// other record takes its address while the store lives, and compared by identity, never by a synthesized `==`.
 struct SpelledFillKey: Hashable, Sendable {
-	init(fill: String, fillRecord: ScopeRecord, typesDeclaredEscaping: Set<TypeDescription>) {
-		self.fill = fill
-		self.fillRecord = fillRecord
-		self.typesDeclaredEscaping = typesDeclaredEscaping
-	}
 
 	static func == (lhs: SpelledFillKey, rhs: SpelledFillKey) -> Bool {
 		lhs.fill == rhs.fill && lhs.fillRecord === rhs.fillRecord && lhs.typesDeclaredEscaping == rhs.typesDeclaredEscaping
@@ -244,34 +134,6 @@ struct SpelledFillKey: Hashable, Sendable {
 	private let typesDeclaredEscaping: Set<TypeDescription>
 }
 
-/// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
-/// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`): set only while those roots are lowered.
-enum SpelledFillRecording {
-	/// One thing a first root spelled: a fill's function, every statement its call declares before its guard, or the record
-	/// of its call's place.
-	enum Spelling: Sendable {
-		case fill(call: SpelledCallKey, fill: SpelledFillKey, code: GeneratedCode)
-		case closedCall(ClosedCallKey, statements: [GeneratedCode])
-		case placeRecord(FilledCallPlaceKey, record: AliasPlaceRecord)
-	}
-
-	@TaskLocal static var continuation: AsyncStream<Spelling>.Continuation?
-}
-
-extension MockWorldsCallParts {
-	/// Stores what a first root spelled (`SpelledFillRecording`).
-	mutating func store(_ spelling: SpelledFillRecording.Spelling) {
-		switch spelling {
-		case let .fill(call, fill, code):
-			store(fillFunctionCode: code, for: fill, of: call)
-		case let .closedCall(call, statements):
-			store(closedStatements: statements, for: call)
-		case let .placeRecord(key, record):
-			store(placeRecord: record, for: key)
-		}
-	}
-}
-
 /// What a call part reads of a call of another module's public mock, spelled so that two calls with equal keys make equal
 /// call parts whichever roots make them: the called mock's type, the call's fill arguments in their order (each fill's
 /// site and the declaration that fulfills it, each place passed up by its site), and the labels and forms the caller
@@ -279,29 +141,8 @@ extension MockWorldsCallParts {
 /// synthesized `==` of a type that carries diagnostic payload. Its contents are the fills lane's to extend: a part that
 /// reads more of the call adds it here in the same change.
 struct PublicMockCallKey: Hashable, Sendable {
-	/// The key of `scope`'s call, or `nil` for a scope that calls no public mock.
-	init?(callOf scope: ConstructionScope) {
-		guard let call = scope.publicMockCall else { return nil }
-		GenerationWork.record(scope.holeArguments.count, by: .makingPublicMockCallKey)
-		calledType = call.type.asSource
-		fillArguments = scope.holeArguments.map { argument in
-			switch argument {
-			case let .fill(hole, fill, _):
-				FillArgument(site: Site(hole.site), fulfillingType: fill.instantiable.concreteInstantiable.asSource)
-			case let .passUp(hole):
-				FillArgument(site: Site(hole.site), fulfillingType: nil)
-			}
-		}
-		handedParameters = call.passedParameters.map { parameter in
-			HandedParameter(name: parameter.name, type: parameter.type.asSource, property: parameter.dependency.property.asSource)
-		}
-	}
 
 	struct Site: Hashable, Sendable {
-		init(_ site: SeamSignature.Hole.Site) {
-			seamType = site.seamType.asSource
-			path = site.path.map(\.asSource)
-		}
 
 		let seamType: String
 		let path: [String]

@@ -51,11 +51,6 @@ struct ConstructionScope: Sendable {
 		table.interner
 	}
 
-	/// The aliases this scope generates that receive a label under that same label (`ScopeRecord.receivesOfOwnLabel`).
-	var receivesOfOwnLabel: Set<Property> {
-		record.receivesOfOwnLabel
-	}
-
 	/// The names every function that builds this scope spells `@escaping` (`ScopeRecord.typesDeclaredEscaping`).
 	var typesDeclaredEscaping: Set<TypeDescription> {
 		record.typesDeclaredEscaping
@@ -120,17 +115,8 @@ struct ConstructionScope: Sendable {
 		record.sortedDeclaredPropertyForms
 	}
 
-	var declaredLazilyInstantiatedInstanceProperties: Set<Property> {
-		record.declaredLazilyInstantiatedInstanceProperties
-	}
-
 	var forwardedLazilyInstantiatedInstanceProperties: [Property] {
 		record.forwardedLazilyInstantiatedInstanceProperties
-	}
-
-	/// `ScopeRecord.createdBinding(of:)`.
-	func createdBinding(of property: Property) -> Property? {
-		record.createdBinding(of: property)
 	}
 
 	/// `Scope.PropertyToGenerate`, with the scope built read from the table.
@@ -173,15 +159,6 @@ struct ConstructionScope: Sendable {
 			case let .passUp(hole):
 				.passUp(hole)
 			}
-		}
-	}
-
-	/// The hole the argument at `index` of `holeArguments` is passed for, read without making the scope of each fill,
-	/// which `holeArguments` makes: a call's fills are read one at a time, once per edge.
-	func hole(ofArgumentAt index: Int) -> SeamSignature.Hole {
-		switch record.holeArguments[index] {
-		case let .fill(hole, _, _), let .passUp(hole):
-			hole
 		}
 	}
 

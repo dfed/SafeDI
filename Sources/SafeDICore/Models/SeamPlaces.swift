@@ -355,12 +355,6 @@ extension SeamSignature {
 			public static let siteFunction = -1
 		}
 
-		/// A declaration a route reaches, or none: what a fill's field hides, or the nearest declaration of a label at all.
-		public enum Reached: Hashable, Sendable {
-			case declaration(level: Int, declaration: Int)
-			case none
-		}
-
 		/// The declaration at `level`, index `declaration`, as the level's scope binds it before its next property.
 		public func declaration(level: Int, declaration: Int) -> Declaration {
 			declarationLists[levels[level].declarationList][declaration].beforeNextProperty(of: levels[level])

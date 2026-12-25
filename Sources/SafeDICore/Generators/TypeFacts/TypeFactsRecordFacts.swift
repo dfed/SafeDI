@@ -209,14 +209,6 @@ struct TypeFactsRecordFacts {
 			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: [:])
 		}
 
-		/// The facts and the call dispatchers this store made, for the mock worlds' top graphs, which tasks build at once
-		/// (`MockWorldsSharedGraph`), with those of the store it reads.
-		func frozenWithFillSendabilityDispatchers() -> Frozen {
-			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
-			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }
-			return Frozen(factsByRecord: frozen().factsByRecord, dispatchersByRecord: dispatchersByRecord)
-		}
-
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
 		/// keeps this. The mock driver's lives until its last lowering task returns.
 		struct Frozen: Sendable {
@@ -571,10 +563,6 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		values.append(value)
 		globalIDs.append(global)
 		return id
-	}
-
-	func existingID(ofClass classID: Int32) -> Int32? {
-		idByClass[classID]
 	}
 
 	/// The ID of the value of class `classID`, when the world has given it one, by class or by value: a value given its ID

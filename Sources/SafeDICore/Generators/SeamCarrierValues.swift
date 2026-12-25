@@ -226,15 +226,6 @@ struct SeamCarrierValues: Sendable {
 			return names
 		}
 
-		/// The types of the parameters `parameterNames(of:inPayloadNamed:)` names, the struct's qualified by `seamType`.
-		func parameterTypes(of fields: [SeamSignature.Hole.Field], qualifiedBy seamType: TypeDescription?, typesDeclaredEscaping: Set<TypeDescription>) -> [TypeDescription] {
-			var types = structType(qualifiedBy: seamType).map { [$0] } ?? []
-			for field in fields[extras.clamped(to: 0..<fields.count)] {
-				types.append(field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping))
-			}
-			return types
-		}
-
 		/// What reads the value at `index` of `fields` from the parameters `parameterNames(of:inPayloadNamed:)` names: the
 		/// struct's field, through `previous` for a run before the struct's own, or the value's own parameter. A deferred
 		/// parameter's field holds its memo, whose instance is the value, unless `bindingMemo`.

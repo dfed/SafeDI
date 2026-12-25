@@ -71,36 +71,9 @@ struct GeneratedCode: Sendable {
 		GeneratedCode(storage: .children(Children(.lines, pieces)))
 	}
 
-	/// `code` with each of its lines that is not empty written after `indentation` (`Node.indented`).
-	static func indented(_ code: GeneratedCode, by indentation: String) -> GeneratedCode {
-		GeneratedCode(storage: .children(Children(.indented(indentation), [code])))
-	}
-
-	/// A place of the body's walk (`PlacePlan`), whose code is written as it is.
-	static func place(_ plan: PlacePlan) -> GeneratedCode {
-		GeneratedCode(storage: .children(Children(.place(laysOut: TypeKeyLayout.laysOut(placeRecordedAs: plan.record)), [plan.code], record: plan.record)))
-	}
-
-	/// A function the root may declare once at its top, written as the call declares it where the root does not
-	/// (`Node.rootFunction`).
-	static func rootFunction(_ record: RootFunctionRecord) -> GeneratedCode {
-		rootFunction(record, writtenInPlaceAsSendable: record.isSendable)
-	}
-
-	/// A function the root may declare once at its top, written as the call declares it, `@Sendable nonisolated` where
-	/// `writtenInPlaceAsSendable`, where the root does not (`Node.rootFunction`).
-	static func rootFunction(_ record: RootFunctionRecord, writtenInPlaceAsSendable: Bool) -> GeneratedCode {
-		GeneratedCode(storage: .children(Children(.rootFunction(record), [record.spelled(isSendable: writtenInPlaceAsSendable)])))
-	}
-
 	/// The body of a `@Sendable` function (`Node.sendableFunction`).
 	static func sendableFunction(_ code: GeneratedCode) -> GeneratedCode {
 		GeneratedCode(storage: .children(Children(.sendableFunction, [code])))
-	}
-
-	/// `code` without the root functions named `names` (`Node.omittingRootFunctions`).
-	static func omittingRootFunctions(_ code: GeneratedCode, named names: Set<String>) -> GeneratedCode {
-		GeneratedCode(storage: .children(Children(.omittingRootFunctions(names), [code])))
 	}
 
 	/// The empty code.
@@ -114,90 +87,6 @@ struct GeneratedCode: Sendable {
 		case let .children(children):
 			children.holdsRootFunction
 		}
-	}
-
-	/// Whether this level, under the indentations around it, is a place the type key can lay out with every place of its
-	/// tree (`TypeKeyLayout.laysOut(_:)`), which the place records as it is built.
-	var isPlaceTheTypeKeyLaysOut: Bool {
-		guard case let .children(children) = unindented.storage, case let .place(laysOut) = children.kind else { return false }
-		return laysOut
-	}
-
-	/// The record of the place this level is under the indentations around it, or `nil` for any other level: read from the
-	/// level's storage, with no `node` built, since a body's walk asks it of every statement.
-	var placeRecord: PlaceRecord? {
-		guard case let .children(children) = unindented.storage, case .place = children.kind else { return nil }
-		return children.placeRecord
-	}
-
-	/// Whether this level, under the indentations around it, is a sequence whose every piece is a place, each of which
-	/// records what the type key reads (`placeRecord`), asked without copying a record.
-	var isSequenceOfRecordedPlaces: Bool {
-		guard case let .children(children) = unindented.storage, case .sequence = children.kind else { return false }
-		return children.codes.allSatisfy(\.isPlace)
-	}
-
-	private var isPlace: Bool {
-		guard case let .children(children) = unindented.storage, case .place = children.kind else { return false }
-		return true
-	}
-
-	/// Whether the type key can lay out every statement this level stands for in a body, as `TypeKeyLayout.statementCodes(of:)`
-	/// reads it: the place it is, or each place of a sequence of places, from what each place recorded as it was built. It
-	/// reads the levels' storage, so asking it makes nothing: every place is built with it.
-	///
-	/// A level that is no sequence is one statement: a place, or a piece that is no place. A body's statements hold no other
-	/// node: `.lines` and `.sendableFunction` stand only inside a builder function's own code, beneath its place
-	/// (`BuilderFunctionGraph`), `.omittingRootFunctions` only around a root's body, and `.rootFunction` only among the
-	/// statements of a body that makes a seam call, whose place the type key never plans.
-	var statementsAreLaidOutByTypeKey: Bool {
-		guard case let .children(children) = unindented.storage, case .sequence = children.kind else { return isPlaceTheTypeKeyLaysOut }
-		// A sequence that holds anything but places is one statement, with no record, as a piece that is no place is.
-		return children.codes.allSatisfy(\.isPlaceTheTypeKeyLaysOut)
-	}
-
-	/// This level without the indentations around it.
-	private var unindented: GeneratedCode {
-		var code = self
-		while case let .children(children) = code.storage, case .indented = children.kind {
-			code = children.codes[0]
-		}
-		return code
-	}
-
-	/// The records of the places built by a function of their own in `codes`, in the order a walk of the code reads them,
-	/// whose nodes `numbered` holds no number of: read from the levels' storage, so a place's record is copied only where it
-	/// is returned and no `node` is built (`TypeKeyLayout.shapeNumber(of:)` asks it of each body it numbers).
-	static func builtPlaceRecords(in codes: [GeneratedCode], numberedOtherThan numbered: [PlanNode: Int]) -> [BuiltPlaceRecord] {
-		var pending = [BuiltPlaceRecord]()
-		var stack = Array(codes.reversed())
-		while let code = stack.popLast() {
-			switch code.storage {
-			case .text:
-				break
-			case let .children(children):
-				switch children.kind {
-				case .place:
-					if let node = children.builtNode {
-						if numbered[node] == nil, case let .built(built) = children.placeRecord {
-							pending.append(built)
-						}
-					} else {
-						stack.append(children.codes[0])
-					}
-				case .sequence, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
-					stack.append(contentsOf: children.codes.reversed())
-				}
-			}
-		}
-		return pending
-	}
-
-	/// The pieces of this level where it is a sequence (`Node.sequence`), else `nil`: read from its storage, with no
-	/// `node` built, since a place's `node` copies its record.
-	var sequencePieces: [GeneratedCode]? {
-		guard case let .children(children) = storage, case .sequence = children.kind else { return nil }
-		return children.codes
 	}
 
 	/// What this level of the plan is.
@@ -348,10 +237,6 @@ struct PlacePlan: Sendable {
 	/// What the type key reads of the place (`TypeKeyBody`).
 	let record: PlaceRecord
 
-	/// This plan, with `record`.
-	func with(record: PlaceRecord) -> PlacePlan {
-		PlacePlan(code: code, record: record)
-	}
 }
 
 /// Writes a plan's text, keeping for each level around the current piece whether its current line has begun, so each line

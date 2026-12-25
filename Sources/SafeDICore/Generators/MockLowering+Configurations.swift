@@ -246,39 +246,6 @@ extension MockLowering {
 	}
 }
 
-extension MockLowering {
-	/// The member of a configuration that configures a node bound as `bindingName` that closes a cycle on a node of
-	/// `concreteType`: that type's configuration, as the emitter nests the configuration of a node that repeats one around it
-	/// (`ScopeGenerator.configurationField`).
-	static func cycleClosingOverridesField(boundAs bindingName: String, concreteType: TypeDescription) -> OverridesField {
-		OverridesField(
-			name: bindingName,
-			typeSource: "\(concreteType.asSource).\(ScopeGenerator.mockConfigurationStructName)",
-			defaultValue: ".init()",
-			sendability: .whenConfigurationIsTypedSendable(concreteType.asSource),
-		)
-	}
-
-	/// The configured types around a node's children, which the walk restores when it leaves them.
-	struct ConfiguredNodeEntry {
-		/// Whether the node records its configuration: its type repeats no configured node around it, and it is beneath no
-		/// node that does.
-		let recordsConfiguration: Bool
-		/// The node's type, which the walk inserted among the configured types around it, unless one there has it.
-		fileprivate let insertedType: String?
-		fileprivate let wasBeneathRepeatedConfiguredAncestor: Bool
-		/// The order in which the walk entered the node's children, among every configured node's of the root.
-		let walkOrder: Int
-	}
-
-	/// A configured node whose children the walk finished, as its parent reads it: its property, and the index of its
-	/// record among the root's, `nil` where it records none.
-	struct FinishedConfiguredChild {
-		let property: Property
-		let recordIndex: Int?
-	}
-}
-
 extension MockLowering.ConfigurationRecord {
 	/// What `DependencyTreeGenerator.configurationsBeneathRepeatedAncestors` reads of a node beneath a node whose type
 	/// repeats one around it (`ScopeGenerator.ConfigurationTypes.nodesBeneathRepeatedAncestors`).

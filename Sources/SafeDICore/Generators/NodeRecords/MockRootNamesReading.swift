@@ -33,10 +33,6 @@ protocol MockRootNamesReading {
 	var wrapperBindingNames: [String: [TypeDescription: String]] { get }
 	var edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> { get }
 	var sendableConfigurationTypeNames: Set<String> { get }
-	/// A public mock's names, `nil` for any other root, whose configured nodes then record no public constructions. Asked
-	/// of every configured node, and logged by no row: a public mock's world is in no pre-pass of the mock worlds
-	/// (`generateMockCode` leaves it out), so every row answers `nil`.
-	var publicMock: PublicMockRootNames? { get }
 }
 
 extension MockRootNames: MockRootNamesReading {}
@@ -52,31 +48,6 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	case wrapperBindingNames
 	case edgesConfigurationsLeaveOut
 	case sendableConfigurationTypeNames
-
-	/// The question's name, as a report spells it.
-	var name: String {
-		switch self {
-		case .unavailableDependencyOverrideName: "unavailableDependencyOverrideName"
-		case .uncoveredParameterName: "uncoveredParameterName"
-		case .placeBuilderBinding: "placeBuilderBinding"
-		case .uncoveredAutoclosureBinding: "uncoveredAutoclosureBinding"
-		case .namesBoundAgain: "namesBoundAgain"
-		case .labelsOfUncoveredParametersNamedApart: "labelsOfUncoveredParametersNamedApart"
-		case .wrapperBindingNames: "wrapperBindingNames"
-		case .edgesConfigurationsLeaveOut: "edgesConfigurationsLeaveOut"
-		case .sendableConfigurationTypeNames: "sendableConfigurationTypeNames"
-		}
-	}
-
-	/// The question's argument, as a report spells it: empty for a question of the names as a whole.
-	var argument: String {
-		switch self {
-		case let .unavailableDependencyOverrideName(property), let .uncoveredParameterName(property), let .placeBuilderBinding(property), let .uncoveredAutoclosureBinding(property):
-			property.asSource
-		case .namesBoundAgain, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .sendableConfigurationTypeNames:
-			""
-		}
-	}
 
 	/// The answer `names` give the question, as text that two answers equal as values give alike: a dictionary's or a
 	/// set's entries sorted.
@@ -173,7 +144,4 @@ struct LoggedMockRootNames: MockRootNamesReading {
 		logged(.sendableConfigurationTypeNames, names.sendableConfigurationTypeNames)
 	}
 
-	var publicMock: PublicMockRootNames? {
-		names.publicMock
-	}
 }

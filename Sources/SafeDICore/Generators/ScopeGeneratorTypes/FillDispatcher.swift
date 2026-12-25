@@ -79,15 +79,6 @@ struct FillDispatcher: Sendable {
 			Set((values ?? []).filter { carriesDeferredFields || !$0.isDeferredParameter }.map(\.property.label))
 		}
 
-		/// Whether the case hands on, from its payload, `field`, a form a target takes of a label of `carriedLabels`: every
-		/// form but, for a deferred parameter's field, which holds the value and its memo, a wrapper a type further out
-		/// declares of the label, which a target that reads only that wrapper takes as the place's field
-		/// (`ScopeGenerator.fillLabelsReadOnlyAsPlaceField`), handed on from further out, as inline reads that declaration.
-		func handsOn(_ field: SeamSignature.Hole.Field) -> Bool {
-			guard let carried = values?.first(where: { $0.property.label == field.property.label }), carried.isDeferredParameter else { return true }
-			return field.bindsMemo || field.property.asUnwrappedProperty == carried.property.asUnwrappedProperty
-		}
-
 		struct Target: Sendable {
 			var name: String
 			let key: String
@@ -139,121 +130,6 @@ struct FillDispatcher: Sendable {
 		let name: String
 		let type: TypeDescription
 		let upName: String
-	}
-
-	/// What each level function an enclosing call declares, which a case of `dispatchers` reuses by name, takes from this
-	/// call, by its key: this call's struct of the type of each struct it takes, in its order, under the name the fills
-	/// take that struct under, so the level functions on the way to it take those structs in turn (`dispatcherParameters`).
-	static func reusedTargetReads(of dispatchers: [FillDispatcher]) -> [String: [SeamSignature.Hole.Field]] {
-		var reads = [String: [SeamSignature.Hole.Field]]()
-		for dispatcher in dispatchers {
-			for target in dispatcher.cases.compactMap(\.target) where !target.reusedCarriedInnerScopes.isEmpty {
-				reads[target.key] = target.reusedCarriedInnerScopes.compactMap { reused in
-					dispatcher.carriedInnerScopes.first { $0.type == reused.type }.map { carried in
-						SeamSignature.Hole.Field(property: Property(label: carried.name, typeDescription: carried.type), access: .public, declaringType: carried.type, declarationLocation: nil)
-					}
-				}
-			}
-		}
-		return reads
-	}
-
-	/// The parameters each dispatcher of `dispatchers` takes, by key, labeled and typed as the fields they pass on, in the
-	/// order of their labels, given the fields each fill reads that its case's payload may not carry, by the fill's key.
-	/// Found as a fixed point: a dispatcher takes each value a case's target reads that the case's payload does not
-	/// carry, and a root dispatcher takes none.
-	///
-	/// A dispatcher takes a label once per form its targets take of it, transitively, so each target is handed the label in
-	/// its own form, as the root dispatcher hands it (`ScopeGenerator.FillCallerReads`): two places of one hole type, one
-	/// beneath a type that binds the label lazily and one beneath a type that binds it by value, each take their own form
-	/// of a level that binds none above them. An optional form whose unwrapped form a target takes too is taken as that
-	/// form, since every route that reaches such a target hands it a value that is no optional. Nothing is chosen among
-	/// forms, so none depends on the order the enums are met in. A form some target takes as a deferred parameter's memo
-	/// (`Field.bindsMemo`) is taken as the memo (`handsForm(_:inPlaceOf:)`), which the dispatcher hands a target that takes
-	/// the value as its instance (`structDeclaration`). Two forms of one label are named apart (`parameterNames(of:)`).
-	static func dispatcherParameters(of dispatchers: [FillDispatcher], fillReads: [String: [SeamSignature.Hole.Field]]) -> [String: [SeamSignature.Hole.Field]] {
-		var formsByLabelByKey = [String: [String: [Property: SeamSignature.Hole.Field]]]()
-		for (key, fields) in fillReads {
-			for field in fields {
-				formsByLabelByKey[key, default: [:]][field.property.label, default: [:]][field.property] = field
-			}
-		}
-		var changed = true
-		while changed {
-			changed = false
-			for dispatcher in dispatchers where dispatcher.takesValuesOfOuterTypes {
-				for dispatcherCase in dispatcher.cases {
-					guard let target = dispatcherCase.target else { continue }
-					let carried = dispatcherCase.carriedLabels
-					for (label, forms) in formsByLabelByKey[target.key, default: [:]] {
-						for (property, field) in forms where !carried.contains(label) || !dispatcherCase.handsOn(field) {
-							guard Self.handsForm(field, inPlaceOf: formsByLabelByKey[dispatcher.key]?[label]?[property]) else { continue }
-							formsByLabelByKey[dispatcher.key, default: [:]][label, default: [:]][property] = field
-							changed = true
-						}
-					}
-				}
-			}
-		}
-		var parametersByKey = [String: [SeamSignature.Hole.Field]]()
-		for dispatcher in dispatchers where dispatcher.takesValuesOfOuterTypes {
-			guard let formsByLabel = formsByLabelByKey[dispatcher.key] else { continue }
-			parametersByKey[dispatcher.key] = formsByLabel.keys.sorted().flatMap { label in
-				let forms = formsByLabel[label, default: [:]]
-				return forms.keys.sorted().compactMap { property in
-					Self.unwrappedForm(of: property, among: forms) == nil ? forms[property] : nil
-				}
-			}
-		}
-		return parametersByKey
-	}
-
-	/// The form of `property`'s label among `forms` that a dispatcher takes in its place: the unwrapped form of an optional
-	/// `property`, where `forms` holds it, else `nil`.
-	private static func unwrappedForm(of property: Property, among forms: [Property: some Any]) -> Property? {
-		guard property.typeDescription.isOptional else { return nil }
-		let unwrapped = Property(label: property.label, typeDescription: property.typeDescription.unwrapped)
-		return forms[unwrapped] == nil ? nil : unwrapped
-	}
-
-	/// The parameter of `parameters`, a dispatcher's, that hands `parameter`, a target's: the one of its form, or of its
-	/// unwrapped form, which the dispatcher takes in place of an optional one (`dispatcherParameters(of:fillReads:)`).
-	static func parameter(handing parameter: SeamSignature.Hole.Field, among parameters: [SeamSignature.Hole.Field]) -> SeamSignature.Hole.Field? {
-		let formsOfLabel = Dictionary(parameters.filter { $0.property.label == parameter.property.label }.map { ($0.property, $0) }) { first, _ in first }
-		return formsOfLabel[Self.unwrappedForm(of: parameter.property, among: formsOfLabel) ?? parameter.property]
-	}
-
-	/// The name each of `parameters`, a function's, is declared and passed under, by its property: its label, where no
-	/// other parameter has that label, else the label and its type (`token_LazilyInstantiated__Token`), with `_` appended
-	/// while another parameter has that name.
-	static func parameterNames(of parameters: [SeamSignature.Hole.Field]) -> [Property: String] {
-		let labelCounts = Dictionary(parameters.map { ($0.property.label, 1) }, uniquingKeysWith: +)
-		var names = [Property: String]()
-		var usedNames = Set(parameters.map(\.property.label).filter { labelCounts[$0] == 1 })
-		for parameter in parameters {
-			if labelCounts[parameter.property.label] == 1 {
-				names[parameter.property] = parameter.property.label
-			} else {
-				var name = "\(parameter.property.label)_\(parameter.property.typeDescription.asIdentifier)"
-				while usedNames.contains(name) {
-					name += "_"
-				}
-				usedNames.insert(name)
-				names[parameter.property] = name
-			}
-		}
-		return names
-	}
-
-	/// Whether a dispatcher takes `field`, a form a target takes, in place of `existing`, the field of the same property it
-	/// takes so far: a memo in place of the value, and a `SendableLazilyInstantiated` in place of a `LazilyInstantiated`. A
-	/// target takes a `SendableLazilyInstantiated` only where every route that hands a memo hands it one, and another route
-	/// a value only where its tree reads that wrapper too (`memosHanded(toFillOf:labels:readingSendableWrapper:among:)`), so
-	/// a dispatcher on its routes is handed one too, or a value it makes one of, which it hands a target that takes the other
-	/// as a memo of its own (`structDeclaration`). The order makes the form independent of the order the targets are met in.
-	private static func handsForm(_ field: SeamSignature.Hole.Field, inPlaceOf existing: SeamSignature.Hole.Field?) -> Bool {
-		guard let existing else { return true }
-		return field.bindsMemo && (!existing.bindsMemo || (field.deferral == .deferred(isSendable: true) && existing.deferral != .deferred(isSendable: true)))
 	}
 
 	/// The memo a fill takes of a label some route hands it as the memo of a deferred parameter a level on a carried route
@@ -924,17 +800,4 @@ struct FillDispatcher: Sendable {
 		return dispatchers
 	}
 
-	/// The type a level's struct is generic over on a carried route, given `returnType`, what the level's function returns
-	/// its struct over: `carriedType`, the caller's struct of the fill's own level, in place of the built type, inside the
-	/// structs of the fills' levels a deeper seam's level returns its struct over.
-	static func carried(_ carriedType: TypeDescription, through returnType: TypeDescription) -> TypeDescription {
-		switch returnType {
-		case let .nested(name, parentType, generics) where ReservedName.namesLevelType(name) && generics.count == 1:
-			.nested(name: name, parentType: parentType, generics: [carried(carriedType, through: generics[0])])
-		// A level a route carries is always spelled qualified: a carrier by its seam, which another module fills, and a
-		// builder struct by its enum.
-		case .void, .simple, .nested, .composition, .optional, .implicitlyUnwrappedOptional, .some, .any, .metatype, .attributed, .array, .dictionary, .tuple, .closure, .variadic, .unknown:
-			carriedType
-		}
-	}
 }

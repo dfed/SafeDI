@@ -39,66 +39,12 @@
 /// arrays per shared declaration and the interned labels and sets, and dies with the shared graph's initializer; each top
 /// graph keeps the sets of its own frontiers.
 struct MockWorldsPinColumns: Sendable {
-	/// - Parameter shared: The mock worlds' shared graph.
-	init(shared: TypeFactsGraph) {
-		let graph = shared.graph
-		let nodes = graph.nodes
-		var labels = TypeFactsInterner<String>()
-		var sets = TypeFactsInterner<Set<Property>>()
-		// Each declaration's own required receives as keys, by ID, in node order; then the labels each declares, of those
-		// some required receive names, since a key of no other label meets the declaration.
-		let ownByNode = nodes.map { node in
-			let required = node.key.leaf == .none ? DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: node.scope.instantiable, publicMockCall: node.scope.publicMockCall) : []
-			return Self.sortedUnique(required.map { Self.key(label: labels.id(of: $0.label), set: sets.id(of: $0.propertiesRead)) })
-		}
-		let declaredByNode = nodes.map { node in
-			node.key.leaf == .none ? DependencyTreeGenerator.labelsDeclared(by: node.scope).compactMap(labels.existingID(of:)).sorted() : []
-		}
-
-		var nodesByComponent = [[Int]](repeating: [], count: graph.componentCount)
-		for node in nodes.indices {
-			nodesByComponent[graph.component(of: node)].append(node)
-		}
-		var withinByNode = [[Int64]](repeating: [], count: nodes.count)
-		var beneathByNode = [[Int64]](repeating: [], count: nodes.count)
-		var entriesWritten = 0
-		for node in nodesByComponent.joined() {
-			// The children a pin's walk enters: no fill and no leaf, as `TypeFactsMockRootPins` enters them.
-			let offset = graph.edgeOffset(of: node)
-			var beneath = [Int64]()
-			for (index, target) in graph.edges(from: node).enumerated() where !shared.edgeFacts[offset + index].isFill && nodes[Int(target)].key.leaf == .none {
-				beneath.append(contentsOf: withinByNode[Int(target)])
-			}
-			beneath = Self.sortedUnique(beneath)
-			let declared = declaredByNode[node]
-			var within = ownByNode[node]
-			for key in beneath where !declared.contains(Self.label(of: key)) {
-				within.append(key)
-			}
-			within = Self.sortedUnique(within)
-			entriesWritten += beneath.count + within.count
-			beneathByNode[node] = beneath
-			withinByNode[node] = within
-		}
-		GenerationWork.record(entriesWritten, by: .foldingMockRootPinColumns)
-		self.beneathByNode = beneathByNode
-		self.labels = labels.values
-		self.sets = sets.values
-	}
 
 	/// A label and the properties one required receive of it reads, which a pin's walk meets. A struct, never a tuple, in
 	/// the arrays a mock world's top graph keeps for its frontiers (`TypeFactsGraph.FrontierOnlyIfAvailable` says why).
 	struct RequiredSet: Sendable {
 		let label: String
 		let propertiesRead: Set<Property>
-	}
-
-	/// The labels and read sets of the required receives beneath the shared graph's declaration at `sharedNode`, in key
-	/// order: what a pin's walk meets beneath that declaration, down to a declaration of each label.
-	func requiredSetsBeneath(sharedNode: Int) -> [RequiredSet] {
-		beneathByNode[sharedNode].map { key in
-			RequiredSet(label: labels[Int(Self.label(of: key))], propertiesRead: sets[Int(key & 0xFFFFFFFF)])
-		}
 	}
 
 	/// Each declaration's sets beneath it, as sorted keys.
@@ -108,19 +54,4 @@ struct MockWorldsPinColumns: Sendable {
 	/// The sets of properties read by ID, in the order the fold interned them.
 	private let sets: [Set<Property>]
 
-	private static func key(label: Int32, set: Int32) -> Int64 {
-		Int64(label) << 32 | Int64(set)
-	}
-
-	private static func label(of key: Int64) -> Int32 {
-		Int32(key >> 32)
-	}
-
-	private static func sortedUnique(_ keys: [Int64]) -> [Int64] {
-		var unique = [Int64]()
-		for key in keys.sorted() where unique.last != key {
-			unique.append(key)
-		}
-		return unique
-	}
 }

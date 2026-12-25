@@ -160,10 +160,6 @@ struct MockTypeBodies: Sendable {
 
 	// MARK: What the bodies build
 
-	static func supports(_ declaration: TypeFactsDeclaration) -> Bool {
-		declaration.scope.seamCall == nil
-	}
-
 	/// The closure a mock holds of a value it takes for the types that instantiate it, under the name every mock without a
 	/// clash binds it.
 	private static func closure(of property: Property, isSendable: Bool = true) -> Property {

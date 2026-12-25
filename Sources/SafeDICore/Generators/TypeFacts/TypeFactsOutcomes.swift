@@ -267,36 +267,6 @@ struct TypeFactsOutcomes: Sendable {
 			rootSources = variants.rootSources
 		}
 
-		init(
-			readOffsets: [Int32],
-			cellRules: [CellRule],
-			families: [VariantFamily],
-			callOffsets: [Int32],
-			callees: [Int32],
-			callEdges: [Int32],
-			buildsInCallersBody: [Bool],
-			sourceOffsets: [Int32],
-			sources: [AnswerSource],
-			sourceIsBeingBuilt: [Bool],
-			rootSources: [AnswerSource],
-		) {
-			rootVariants = [0]
-			self.readOffsets = readOffsets
-			self.cellRules = cellRules
-			self.families = families
-			self.callOffsets = callOffsets
-			self.callees = callees
-			self.callEdges = callEdges
-			self.buildsInCallersBody = buildsInCallersBody
-			self.sourceOffsets = sourceOffsets
-			self.sources = sources
-			self.sourceIsBeingBuilt = sourceIsBeingBuilt
-			sourcePins = []
-			cellReadsOnlyIfAvailable = []
-			variantIsFill = []
-			self.rootSources = rootSources
-		}
-
 		/// How a read’s outcome is decided.
 		enum CellRule: UInt8, Sendable {
 			/// The read carries a value, which a function captures when every call passes one statement of the root’s body.
@@ -402,12 +372,6 @@ struct TypeFactsOutcomes: Sendable {
 	/// The form of each read of `variant`’s outcome, in its read order (`TypeFactsWorld.outcomes(of:)`).
 	func forms(of variant: Int32) -> ArraySlice<TypeFactsOutcome> {
 		forms[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
-	}
-
-	/// The declaration each read of `variant` reads, in its read order: the statement a `captured` or
-	/// `readBeforeSendableFunction` outcome reads, -1 for any other.
-	func declarations(of variant: Int32) -> ArraySlice<Int32> {
-		declarations[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
 	}
 
 	/// The edge each read of `variant` is bound before, in its read order (`TypeFactsWorld.boundBefore(of:)`).
@@ -517,22 +481,6 @@ struct TypeFactsOutcomes: Sendable {
 			logsChanges = true
 		}
 
-		/// Adds a cell of `rule`, unknown, whose statements are read before a `@Sendable` function where
-		/// `readsBeforeFunction` says so.
-		mutating func append(rule: Input.CellRule, readsBeforeFunction: Bool) {
-			self.readsBeforeFunction.append(readsBeforeFunction)
-			outcomes.append(rule == .keysVariant ? .keysVariant : .none)
-			rules.append(rule)
-			isKnown.append(rule == .keysVariant)
-			isQueued.append(false)
-		}
-
-		/// Each cell whose outcome changed since the last call, once or more, which the log then forgets.
-		mutating func takeChangedCells() -> [Int32] {
-			defer { changedCells = [] }
-			return changedCells
-		}
-
 		var count: Int {
 			rules.count
 		}
@@ -585,21 +533,6 @@ struct TypeFactsOutcomes: Sendable {
 		private var changedCells = [Int32]()
 	}
 
-	private init(readOffsets: [Int32], forms: [TypeFactsOutcome], declarations: [Int32], boundBefore: [Int32], joins: Int) {
-		self.readOffsets = readOffsets
-		self.forms = forms
-		self.declarations = declarations
-		self.boundBefore = boundBefore
-		callAnswers = []
-		cellReadsOnlyIfAvailable = []
-		hasRoot = true
-		rootTakesMockValues = true
-		sourcePins = []
-		pinnedCallOffsets = []
-		pinnedSourceOffsets = []
-		self.joins = joins
-	}
-
 	/// The fold of a graph with no root, the mock worlds' shared graph, over rounds of seeds: each round folds only the
 	/// variants no round before reached and the outcomes the round's seeds offer, and joins what changes into the cells
 	/// it feeds, old ones included. A join is commutative and each cell climbs its lattice at most twice, so the cells after
@@ -610,82 +543,6 @@ struct TypeFactsOutcomes: Sendable {
 	/// owner keeps it: the shared graph's rounds, which drop it with their other state once the last round is added.
 	struct Rounds: Sendable {
 		init() {}
-
-		/// Folds the variants from `variants.count` before this round on, with `cellRule` and `edgeOffset` as `Input`
-		/// takes them, then `seedOutcomes`, the outcomes this round's
-		/// seeds offer the variants they are, and joins each change into the cells it feeds.
-		/// - Returns: How many variants this round folded. Its other work is a constant per source of their calls and per
-		/// read of the seeds, and a constant per passed-through dependent each time a cell changes, which is at most twice
-		/// over every round.
-		mutating func add(
-			_ variants: TypeFactsVariants,
-			cellRule: (_ variant: Int, _ position: Int) -> Input.CellRule,
-			edgeOffset: (_ declaration: Int) -> Int,
-			seedOutcomes: [(variant: Int32, outcomes: [Outcome])],
-		) -> Int {
-			let firstNewVariant = readOffsets.count - 1
-			for variant in firstNewVariant..<variants.count {
-				let isSendable = variants.family(of: variant) == .sendable
-				for position in 0..<variants.keys(of: variant).count {
-					let rule = cellRule(variant, position)
-					cells.append(rule: rule, readsBeforeFunction: isSendable && rule == .valueOutsideSendableFunctions)
-					firstDependent.append(-1)
-					forms.append(rule == .keysVariant ? .keysVariant : .none)
-					declarations.append(-1)
-					boundBefore.append(-1)
-				}
-				readOffsets.append(Int32(cells.count))
-				edgeOffsets.append(edgeOffset(Int(variants.node(of: variant))))
-			}
-			// A graph with no root has no body that is the root's, so a bound source is a parameter (`init`'s `bodyIsRoot`).
-			for caller in firstNewVariant..<variants.count {
-				let firstEdge = edgeOffsets[caller]
-				for (edgeIndex, callee) in variants.callees(of: caller).enumerated() {
-					let edge = Int32(firstEdge + edgeIndex)
-					for (read, source) in variants.sources(ofCall: variants.callOffset(of: caller) + edgeIndex).enumerated() {
-						let cell = Int(readOffsets[Int(callee)]) + read
-						switch source.kind {
-						case .none:
-							cells.join(.none, into: cell, through: edge)
-						case .bound:
-							cells.join(.parameter, into: cell, through: edge)
-						case .passedThrough:
-							let callerCell = Int(readOffsets[caller] + source.payload)
-							dependentCells.append(Int32(cell))
-							dependentEdges.append(edge)
-							nextDependent.append(firstDependent[callerCell])
-							firstDependent[callerCell] = Int32(dependentCells.count - 1)
-							// The caller's cell is new too, so whatever it holds yet is queued and reaches this dependent below.
-						}
-					}
-				}
-			}
-			for (variant, offered) in seedOutcomes {
-				for (read, outcome) in offered.enumerated() {
-					cells.join(outcome, into: Int(readOffsets[Int(variant)]) + read, through: -1)
-				}
-			}
-			while let cell = cells.nextChanged() {
-				let outcome = cells.outcomes[cell]
-				var dependent = firstDependent[cell]
-				while dependent >= 0 {
-					cells.join(outcome, into: Int(dependentCells[Int(dependent)]), through: dependentEdges[Int(dependent)])
-					dependent = nextDependent[Int(dependent)]
-				}
-			}
-			for cell in cells.takeChangedCells() {
-				let outcome = cells.outcomes[Int(cell)]
-				forms[Int(cell)] = outcome.form
-				declarations[Int(cell)] = outcome.declaration
-				boundBefore[Int(cell)] = outcome.boundBefore
-			}
-			return variants.count - firstNewVariant
-		}
-
-		/// The outcomes after every round so far.
-		var outcomes: TypeFactsOutcomes {
-			TypeFactsOutcomes(readOffsets: readOffsets, forms: forms, declarations: declarations, boundBefore: boundBefore, joins: cells.joins)
-		}
 
 		private var cells = Cells(loggingChanges: ())
 		private var readOffsets: [Int32] = [0]

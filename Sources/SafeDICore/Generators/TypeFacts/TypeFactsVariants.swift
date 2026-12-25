@@ -183,15 +183,6 @@ struct TypeFactsVariants: Sendable {
 		work = worklist.work
 	}
 
-	/// The variants `worklist` found so far, between two rounds of seeds: every per-key fact, and no fact joined over the
-	/// calls into a variant, which a later round can add to (`isCalledOnce` is empty).
-	init(roundOf worklist: Worklist) {
-		isCalledOnce = []
-		seedVariants = worklist.seedVariants
-		columns = worklist.columns
-		work = worklist.work
-	}
-
 	/// The worklist that finds a graph's variants, kept between rounds of seeds: a round interns its seeds after every
 	/// variant found before it and walks on from where the last round stopped, so every variant and call found before keeps
 	/// its ID, and a variant a later seed's key equals is the one found before. A variant's keys, callees and sources are

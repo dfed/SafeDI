@@ -18,21 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What a test observes of sharing between a module's mock worlds, where it sets `observer`. The declarations several
-/// mock roots reach live in one module-wide shared graph; the record of each of its variants a world reaches (a row) is
-/// made once, and every world that reaches the row takes that one record, building only its own top graph's records.
-/// A world that cannot take rows is built whole, as it is with no sharing.
-///
-/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:worldsWalkedForImports:sharedDeclarationsVisitedForImports:)`), once per module's mock
-/// generation, after every mock root is lowered: a root whose world the pre-pass decides clean is laid out from its top
-/// graph and its rows, and where `observer` is set its world is built whole too, by the oracle of its lowering
-/// (`CleanLoweringOracle`), so that each clean world's records, and its lowering, are compared with those of the same
-/// world built whole (`MockWorldSharingReport.differences`). Only a test sets it.
-public enum MockWorldSharingObservation {
-	/// Handed the sharing report of each module's mock generation, where set. Only a test sets it.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockWorldSharingReport) -> Void>?
-}
-
 /// The rows a module's mock worlds share, what each world built and took, and every way sharing changed a world's records
 /// (`MockWorldSharingObservation`). Made only by the mock worlds' pre-pass.
 public struct MockWorldSharingReport: Equatable, Sendable {

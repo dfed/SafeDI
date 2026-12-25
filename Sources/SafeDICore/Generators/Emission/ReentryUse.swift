@@ -28,9 +28,6 @@ struct ReentryUse: Sendable {
 		/// What the re-entry is handed, where it is a closure (`LoopReentryPlan.labelsHanded`).
 		var labelsHanded = [HandedLabel]()
 
-		var reads: [PlaceRead] {
-			[PlaceRead(reentryValueNamed: name)] + labelsHanded.compactMap(\.read)
-		}
 	}
 
 	/// A label a re-entry is handed.
@@ -48,18 +45,6 @@ struct ReentryUse: Sendable {
 		/// Where the body's value of this name, which says it lacks several, holds.
 		case holds(String)
 
-		var spelled: String {
-			switch self {
-			case let .missing(name): "\(name) == nil"
-			case let .holds(name): name
-			}
-		}
-
-		var name: String {
-			switch self {
-			case let .missing(name), let .holds(name): name
-			}
-		}
 	}
 
 	/// The re-entry the binding tries first.
@@ -80,29 +65,6 @@ struct ReentryUse: Sendable {
 	/// closure that makes the wrapper.
 	var labelsReentryTakes: [Property]?
 
-	/// What the place reads besides what it hands the function.
-	var reads: [PlaceRead] {
-		let names = [valueOfSecondFunction, bindsWhereMissing].compactMap(\.self) + bindsWhereHeld + conditions.sorted { $0.key < $1.key }.map(\.value.name)
-		return (tried?.reads ?? []) + names.map(PlaceRead.init(reentryValueNamed:))
-	}
-
-	/// What tells two uses apart, as their places' classes are told apart (`TypeKeyLayout.statementPart(_:parts:)`).
-	var structuralKey: String {
-		let labelsHanded = tried?.labelsHanded.map { "\($0.read?.label ?? "nil") as \($0.type.asSource)" } ?? []
-		let conditions = conditions.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.spelled)" }
-		let labelsReentryTakes = labelsReentryTakes.map { ["binds"] + $0.map(\.asSource) } ?? []
-		let names = [tried?.name ?? "", valueOfSecondFunction ?? "", bindsWhereMissing ?? ""]
-		return ([names, labelsHanded, bindsWhereHeld, conditions, labelsUnneeded.sorted(), labelsReentryTakes] as [[String]])
-			.map { $0.joined(separator: ",") }
-			.joined(separator: "|")
-	}
-}
-
-extension PlaceRead {
-	/// The read of a re-entry, or of a value made of the re-entries a body holds, by its name.
-	init(reentryValueNamed name: String) {
-		self.init(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .optional(.simple(name: name))), source: .binding(label: name))
-	}
 }
 
 /// A value the body of a public mock's function binds only for the calls of its loop's functions that read it.

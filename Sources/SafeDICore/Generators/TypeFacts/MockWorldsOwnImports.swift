@@ -30,49 +30,6 @@
 /// the shared graph (`MockWorldsSharedGraph`), for one run's mock generation; the clean roots' imports and the names
 /// oracle read it.
 struct MockWorldsOwnImports: Sendable {
-	/// - Parameter graph: The mock worlds' shared graph's declarations.
-	init(graph: OrderedGraph<TypeFactsDeclaration>) {
-		var interner = TypeFactsInterner<FulfillerImports.Fulfiller>()
-		var offsets = [Int32(0)]
-		var column = [Int32]()
-		offsets.reserveCapacity(graph.nodes.count + 1)
-		for declaration in graph.nodes {
-			column.append(contentsOf: Self.fulfillers(of: declaration).sorted { $0.line < $1.line }.map { interner.id(of: $0) })
-			offsets.append(Int32(column.count))
-		}
-		fulfillers = interner.values
-		self.offsets = offsets
-		self.column = column
-	}
-
-	/// The fulfillers the declaration at `node` of the shared graph needs imported itself.
-	func fulfillers(ofNode node: Int32) -> some Sequence<FulfillerImports.Fulfiller> {
-		column[Int(offsets[Int(node)])..<Int(offsets[Int(node) + 1])].lazy.map { fulfillers[Int($0)] }
-	}
-
-	/// How many fulfillers the column holds, a declaration's each once: what it grows with.
-	var heldCount: Int {
-		column.count
-	}
-
-	/// What a mock world's `declaration` needs imported itself for the type it builds as a mock builds it
-	/// (`TypeFactsImports.fulfillers(of:buildingMock:)`): nothing for an alias or a hole, which builds no type. A clean root's
-	/// own declarations read it too.
-	static func fulfillers(of declaration: TypeFactsDeclaration) -> Set<FulfillerImports.Fulfiller> {
-		switch declaration.key.leaf {
-		case .none:
-			TypeFactsImports.fulfillers(of: declaration, buildingMock: true)
-		case .alias, .hole:
-			[]
-		}
-	}
-
-	/// What a call of the home that builds `declaration` needs imported in the calling file: the home is called on the type
-	/// it builds (`Type.__safeDI_mock(…)`), so the module of that type where the property does not name it, but not the
-	/// module that writes a hand-written mock the home calls, which only the home's own text names.
-	static func callFulfillers(of declaration: TypeFactsDeclaration) -> Set<FulfillerImports.Fulfiller> {
-		TypeFactsImports.fulfillers(of: declaration, buildingMock: false)
-	}
 
 	/// The module's fulfillers, interned in node order, each node's sorted by line.
 	private let fulfillers: [FulfillerImports.Fulfiller]

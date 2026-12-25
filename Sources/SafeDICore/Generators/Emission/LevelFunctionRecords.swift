@@ -29,64 +29,6 @@ struct LevelFunctionRecords: Hashable, Sendable {
 	/// The name of each fill a member calls, by the fill's key.
 	let fillNames: [String: String]
 
-	/// Each function, indented by `indent`: a member of a fill in `inlinedFillBodies`, by the fill's key, holds that body.
-	func declarations(indent: String, inlinedFillBodies: [String: [String]]) -> [String] {
-		let memberIndent = indent + ScopeGenerator.standardIndent
-		return functions.enumerated().map { index, function in
-			var names = GeneratedNameAllocator(reserving: Set(function.parameters.map(\.label) + function.carriedInnerScopes.map(\.label)))
-			let valuesName = names.claim("values")
-			let scopeName = names.claim("scope")
-			var members = [[String]]()
-			for member in function.members {
-				switch member {
-				case let .fill(caseName, fillKey, arguments, form):
-					switch form {
-					case let .inlined(bindsScope):
-						members.append(["\(caseName.spelledAsArgumentLabel): { \(bindsScope ? "scope" : "_") in"] + (inlinedFillBodies[fillKey] ?? []).map { String($0.dropFirst(memberIndent.count)) } + ["}"])
-					case let .takesPayloadFields(payloadLabels):
-						let payloadArguments = payloadLabels.map { "\($0.spelledAsArgumentLabel): \(valuesName).\($0.spelledAsMemberReference)" }
-						let allArguments = payloadArguments + arguments.map { $0.spelled(payloadName: valuesName, caseName: caseName) }
-						let readsValues = !payloadLabels.isEmpty || arguments.contains { $0.carriedUpName != nil }
-						members.append(["\(caseName.spelledAsArgumentLabel): { \(readsValues ? valuesName : "_") in \(fillNames[fillKey] ?? fillKey)(\(allArguments.joined(separator: ", "))) }"])
-					case let .called(carriesPayload):
-						let bound = carriesPayload ? [scopeName] : []
-						let allArguments = bound + arguments.map { $0.spelled(payloadName: scopeName, caseName: caseName) }
-						let readsScope = carriesPayload || arguments.contains { $0.carriedUpName != nil }
-						members.append(["\(caseName.spelledAsArgumentLabel): { \(readsScope ? scopeName : "_") in \(fillNames[fillKey] ?? fillKey)(\(allArguments.joined(separator: ", "))) }"])
-					}
-				case let .level(caseName, functionIndex, arguments):
-					let allArguments = arguments.map { $0.spelled(payloadName: valuesName, caseName: caseName) }
-					let readsValues = arguments.contains(where: \.readsPayload)
-					members.append(["\(caseName.spelledAsArgumentLabel): { \(readsValues ? valuesName : "_") in \(functionNames[functionIndex])(\(allArguments.joined(separator: ", "))) }"])
-				case let .reentry(caseName, functionName, spelledArguments, carriedArguments):
-					let allArguments = carriedArguments.map { $0.spelled(payloadName: valuesName, caseName: caseName) } + spelledArguments
-					members.append(["\(caseName.spelledAsArgumentLabel): { \(carriedArguments.isEmpty ? "_" : valuesName) in \(functionName)(\(allArguments.joined(separator: ", "))) }"])
-				}
-			}
-			var parameterList = function.carriedInnerScopes.map { "\($0.label.spelledAsArgumentLabel): \($0.type.asSource)" }
-			parameterList += function.parameters.map { "\($0.label.spelledAsArgumentLabel): \($0.type.asSource)" }
-			var lines = ["\(indent)\(ScopeGenerator.localFunctionPrefix(isSendable: function.isSendable))func \(functionNames[index])(\(parameterList.joined(separator: ", "))) -> \(function.builderType.asSource) {"]
-			// Laid out as a seam's caller lays out a level function (`FillDispatcher.structDeclaration`).
-			if members.allSatisfy({ $0.count == 1 }) {
-				lines.append("\(memberIndent).init(\(members.map { $0[0] }.joined(separator: ", ")))")
-			} else if members.count == 1 {
-				let memberLines = members[0]
-				lines.append("\(memberIndent).init(\(memberLines[0])")
-				lines += memberLines.dropFirst().dropLast().map { "\(memberIndent)\($0)" }
-				lines.append("\(memberIndent)\(memberLines[memberLines.count - 1]))")
-			} else {
-				lines.append("\(memberIndent).init(")
-				for (memberIndex, member) in members.enumerated() {
-					let separator = memberIndex == members.count - 1 ? "" : ","
-					lines += member.dropLast().map { "\(memberIndent)\(ScopeGenerator.standardIndent)\($0)" }
-					lines.append("\(memberIndent)\(ScopeGenerator.standardIndent)\(member[member.count - 1])\(separator)")
-				}
-				lines.append("\(memberIndent))")
-			}
-			lines.append("\(indent)}")
-			return lines.joined(separator: "\n")
-		}
-	}
 }
 
 /// One level function: the level's builder struct it returns, what it takes, and a member per case of its level.
@@ -144,16 +86,5 @@ struct LevelArgument: Hashable, Sendable {
 	/// the struct of its own level under, whose member for the case returns it.
 	let carriedUpName: String?
 
-	/// `label: value`, read of the payload bound as `payloadName`, for the case `caseName`.
-	func spelled(payloadName: String, caseName: String) -> String {
-		if let carriedUpName {
-			return "\(label.spelledAsArgumentLabel): \(carriedUpName).\(caseName.spelledAsMemberReference)(\(payloadName))"
-		}
-		let source = readsPayload ? "\(payloadName).\(label.spelledAsMemberReference)" : label
-		return "\(label.spelledAsArgumentLabel): \(readsInstance ? "\(source).\(Dependency.lazilyInstantiatedInstancePropertyName)" : source)"
-	}
 }
 
-/// Where node records decide whether a fill of a call of another module's public mock reads a value of the caller's own
-/// (`readsCallersOwnValue(_:places:in:)`).
-enum LevelFunctionRecordsObservation {}
