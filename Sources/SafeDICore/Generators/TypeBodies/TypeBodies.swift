@@ -189,7 +189,7 @@ struct TypeBodies: Sendable {
 		var bindingsByLabel = [String: [Binding]]()
 		/// The bindings of each label the body binds more than once, by each property that a read of them may ask for. A mock
 		/// root binds a label once for each type its types ask for, so a read that tried them all would grow with those types.
-		/// At most three elements for each binding, or five where the body makes lazy wrappers of its label.
+		/// At most three elements for each binding.
 		var bindingsByProperty = [Property: [Binding]]()
 		/// The reads of what the type instantiates and nothing in the module builds, by label. A mock takes these values.
 		var readsOfTakenValues = [String: Int]()
@@ -1377,21 +1377,14 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// The properties a read may ask for that `binding` of `body` gives, as `form(of:givenBy:)` and
-	/// `form(of:givenByForwarded:in:)` find them: its own, the one it wraps in an optional, and the instance of a lazy wrapper.
+	/// The properties a read may ask for that `binding` of `body` gives, as `form(of:givenBy:)` finds them: its own, the one it
+	/// wraps in an optional, and the instance of a lazy wrapper.
 	private func properties(givenBy binding: Binding, in body: TypeBody) -> Set<Property> {
-		func given(by property: Property) -> [Property] {
-			[property, property.asUnwrappedProperty] + instance(of: property)
+		let property = switch binding {
+		case let .item(item): body.items[Int(item)].property
+		case let .forwarded(position): body.forwarded[Int(position)]
 		}
-		func instance(of property: Property) -> [Property] {
-			property.typeDescription.lazilyInstantiatedInstanceType.map { [Property(label: property.label, typeDescription: $0)] } ?? []
-		}
-		return switch binding {
-		case let .item(item):
-			Set(given(by: body.items[Int(item)].property))
-		case let .forwarded(position):
-			Set(given(by: body.forwarded[Int(position)]) + (body.labelsOfMemos.contains(body.forwarded[Int(position)].label) ? instance(of: body.forwarded[Int(position)]).flatMap(given(by:)) : []))
-		}
+		return Set([property, property.asUnwrappedProperty] + (property.typeDescription.lazilyInstantiatedInstanceType.map { [Property(label: property.label, typeDescription: $0)] } ?? []))
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
