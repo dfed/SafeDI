@@ -29,15 +29,10 @@ extension MockLowering {
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let form = MockTypeCodeForm(of: types)
-		var lines = [String]()
-		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
-		if !formsOfPlaces.isEmpty {
-			var use = types.places.use(in: module)
-			use.forms = formsOfPlaces
-			moduleEnteredPlacesUse = use
-			lines = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
-		}
+		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
+		moduleEnteredPlacesUse?.forms = formsOfPlaces
+		var lines = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		let statements = try RootCode(of: reads, in: module, writtenAs: form).statements()
 		if !statements.isEmpty {
 			lines.append(GeneratedCode.lines(statements).spelled())

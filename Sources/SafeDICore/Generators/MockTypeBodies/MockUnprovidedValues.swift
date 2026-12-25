@@ -116,7 +116,7 @@ struct MockUnprovidedValues: Sendable {
 		var walkedRecords = Set<ObjectIdentifier>()
 		for (sendable, body) in builtInSendableFunctions {
 			let calls = module.bodies[body].calls
-			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !calls.contains(where: { buildsInFunction($0.body, in: module) }) else { return false }
+			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !Set(calls.map(\.body)).contains(where: { buildsInFunction($0, in: module) }) else { return false }
 			// The mocked type’s own record is on a loop of calls, which its records lay out.
 			guard sendable.record != rootRecord else { continue }
 			if buildsLoop {
