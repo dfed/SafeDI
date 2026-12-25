@@ -277,6 +277,10 @@ public struct GenerationWork: Sendable {
 		/// each seam. Each place that walk gives no
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
+		/// Presenting the places the calls of a seam pass up (`DependencyTreeGenerator.presentations(of:…)`): what the fills
+		/// around each call hide from a fill inside them, gathered once for the call, and each place the call passes up, with
+		/// what its own list holds of the kind.
+		case presentingPassedUpPlaces
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
