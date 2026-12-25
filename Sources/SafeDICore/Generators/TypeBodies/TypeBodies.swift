@@ -810,8 +810,9 @@ struct TypeBodies: Sendable {
 			let positions = body.placesOfChildren.isEmpty
 				? Dictionary(declarations.children(of: declaration).enumerated().compactMap { position, child in declarations.graph.nodes[child.declaration].property.map { ($0, position) } }, uniquingKeysWith: { first, _ in first })
 				: body.placesOfChildren.mapValues { Int($0.inlinePosition) }
+			// A child without a position comes last, as it is built (`children(of:boundBy:in:)`).
 			body.reorderedCalls = body.calls.indices.sorted { [body] in
-				positions[body.items[Int(body.calls[$0].spot)].property, default: 0] < positions[body.items[Int(body.calls[$1].spot)].property, default: 0]
+				(positions[body.items[Int(body.calls[$0].spot)].property] ?? .max, $0) < (positions[body.items[Int(body.calls[$1].spot)].property] ?? .max, $1)
 			}
 		}
 		if bindsForTypesBeneath {
