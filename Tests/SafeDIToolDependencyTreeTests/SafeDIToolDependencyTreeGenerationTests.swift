@@ -6153,6 +6153,58 @@ struct SafeDIToolDependencyTreeGenerationTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsTheFirstRootsErasedInstantiatorMismatchOnEveryTaskCount_whenEveryRootDeclaresOne() async {
+		// Each of the sixty-four roots builds `Detail`, which forwards `id`, through an `ErasedInstantiator<(), AnyDetail>`.
+		// The error stops the root that declares it, and the roots are written in several tasks at once.
+		let roots = (10..<74).map { index in
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root\(index): Instantiable {
+			    public init(detailBuilder: ErasedInstantiator<(), AnyDetail>) {
+			        self.detailBuilder = detailBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Detail", erasedToConcreteExistential: true) let detailBuilder: ErasedInstantiator<(), AnyDetail>
+			}
+			"""
+		}
+		for taskCount in [1, 2, 4] {
+			await assertThrowsError(diagnostics: { fixtures in
+				"""
+				\(fixtures["Root10.swift"]):7:5: error: The first generic argument of `detailBuilder: ErasedInstantiator<(), AnyDetail>` on `Root10` must be the @Forwarded properties of `Detail`, which it builds. Declare it as `ErasedInstantiator<String, AnyDetail>`.
+				"""
+			}) {
+				try await SeamSignatureObservation.$width.withValue(taskCount) {
+					try await executeSafeDIToolTest(
+						// The first root in the types' order is the last in the files'.
+						swiftFileContent: roots.reversed() + [
+							"""
+							@Instantiable
+							public struct Detail: Instantiable, DetailProtocol {
+							    public init(id: String) {
+							        self.id = id
+							    }
+
+							    @Forwarded let id: String
+							}
+
+							public protocol DetailProtocol {}
+
+							public struct AnyDetail: DetailProtocol {
+							    public init(_ detail: some DetailProtocol) {}
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+	}
+
 	/// `Screen`, a public seam, instantiates `Hidden.Detail`, which receives `token` only if available and is nested
 	/// in an enum declared at `enclosingAccess`, which caps its initializer there.
 	private static func receiverNestedInNarrowTypeFixture(enclosingAccess: String) -> [String] {

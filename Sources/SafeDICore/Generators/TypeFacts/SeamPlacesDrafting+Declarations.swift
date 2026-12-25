@@ -27,7 +27,7 @@ struct SeamPlacesDeclarationDrafter {
 		self.access = access
 		self.cycleParameters = cycleParameters
 		let world = drafts.world
-		rootVariant = world.rootVariant(0)
+		rootVariant = drafts.tree.rootVariant
 		let rootForwardedLabels = world.worldBindings(of: Int(world.declaration(of: rootVariant))).filter(\.isForwarded).map { world.propertyTable[Int($0.property)].label }
 		// The labels the seam's caller holds: its parameters but the ones the seam forwards.
 		receivedLabels = Set(parameters.map(\.property.label)).subtracting(rootForwardedLabels)
@@ -128,7 +128,7 @@ struct SeamPlacesDeclarationDrafter {
 	func childFacts(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.ChildFacts? {
 		let declaration = world.declaration(of: variant)
 		let targets = world.edges(from: declaration)
-		let edgeFacts = world.edgeFacts(from: Int(declaration))
+		let edgeFacts = drafts.tree.edgeFacts(from: declaration, in: world)
 		guard let edge = siblings.edgeIndexByProperty[property] else { return nil }
 		let child = targets[edge]
 		let node = world.graph.nodes[Int(child)]
@@ -159,10 +159,10 @@ struct SeamPlacesDeclarationDrafter {
 	/// What the children of one variant's scope are found by, made once for the scope rather than once per binding:
 	/// each edge by its child's property, and the children that are no fill by their property and its unwrapped form.
 	struct Siblings {
-		init(of variant: VariantID, in world: TypeFactsGraph) {
+		init(of variant: VariantID, in tree: TypeFactsTree, of world: TypeFactsGraph) {
 			let declaration = world.declaration(of: variant)
 			let targets = world.edges(from: declaration)
-			let edgeFacts = world.edgeFacts(from: Int(declaration))
+			let edgeFacts = tree.edgeFacts(from: declaration, in: world)
 			for (offset, (target, facts)) in zip(targets, edgeFacts).enumerated() {
 				guard let property = world.graph.nodes[Int(target)].property else { continue }
 				let edge = targets.startIndex + offset
@@ -197,7 +197,7 @@ struct SeamPlacesDeclarationDrafter {
 
 	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property, with the places of its
 	/// buildability, which the cases the graph assembles name. The rows the facts do not give yet keep the walk's defaults.
-	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:)`), which a caller drafting each binding of
+	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:of:)`), which a caller drafting each binding of
 	///   one scope makes once.
 	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
 		let boundProperty = world.propertyTable[Int(binding.property)]

@@ -69,11 +69,11 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift",
 			code: ".notLaidOut(.mockBuiltAfterRecordsRefused(lowering.refusal), root: instantiable)",
 		),
-		// Never reported: a seam whose places the facts do not read is read from its tree instead, which a test observes as
-		// the tree's reason (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
+		// A seam whose places the facts do not read is refused for the reason they give
+		// (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
 		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
-			code: "treeFallback = notRead?.reason ?? treeFallback",
+			code: "throw Self.errorOfSeamNotReadFromFacts(reading.seam, rootedAt: reading.constructionScope, reason: error.reason, declaredTypeNames: declaredTypeNames)",
 		),
 		// The `@Instantiable` macro reports it as diagnostics. Generation builds a type only with an initializer that
 		// fulfills its dependencies, so generation never throws it.

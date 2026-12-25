@@ -141,8 +141,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		// On the way through each call the walk holds the form of every label `Garage` declares, so its work grows with the calls
-		// squared: 22 times the calls squared and 56 for each call.
-		#expect(stepsThatGrowFaster.filter { $0 != .answeringReadsFromAbove && $0 != .orderingRowsOfTypeBodies } == [.comparingFormsOfSeamWays])
+		// squared: 22 times the calls squared and 56 for each call. The place beneath each call also says of every builder bound
+		// on the way to the call that a caller can’t read it.
+		#expect(stepsThatGrowFaster.filter { $0 != .answeringReadsFromAbove && $0 != .orderingRowsOfTypeBodies } == [.comparingFormsOfSeamWays, .presentingPassedUpPlaces])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == Self.lengths.map { 22 * $0 * $0 + 56 * $0 })
 		withKnownIssue("`Garage` hands each of its places every value bound before it, one by one, as its `.safedi` lists them, until a place stores its position among its type’s declarations (piece 3’s head 4).") {
 			#expect(!stepsThatGrowFaster.contains(.answeringReadsFromAbove))

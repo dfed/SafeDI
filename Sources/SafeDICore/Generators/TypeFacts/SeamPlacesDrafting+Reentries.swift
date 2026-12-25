@@ -27,7 +27,7 @@ extension SeamPlacesDrafts {
 	/// edges in order.
 	func closedOnEntries() -> [(level: SeamPlacesLevelID, entry: SeamSignature.Places.StackEntry)] {
 		var entries = [(level: SeamPlacesLevelID, entry: SeamSignature.Places.StackEntry)]()
-		for variant in 0..<VariantID(world.variantCount) {
+		for variant in tree.variants.ids {
 			for (index, target) in world.edges(from: world.declaration(of: variant)).enumerated() {
 				let level = SeamPlacesLevelID(variant: variant, edge: Int32(index))
 				guard closesCycle(level), let property = world.graph.nodes[Int(target)].property else { continue }

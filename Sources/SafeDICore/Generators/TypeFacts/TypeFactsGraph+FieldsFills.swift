@@ -33,8 +33,7 @@ extension TypeFactsGraph {
 	}
 
 	/// The fills each call of a world passes, with their fill paths, fields, refusals and handed memos, and whether each
-	/// fill and each node builds in a `@Sendable` function: `fillSendability` where a fold of the same walk found it
-	/// (`SeamSignatureFolds`), which depends on the walk alone.
+	/// fill and each node builds in a `@Sendable` function.
 	static func fillColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
@@ -42,7 +41,6 @@ extension TypeFactsGraph {
 		handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]],
 		fillKeys: inout TypeFactsInterner<String>,
 		ids: inout TypeFactsWorldIDs,
-		fillSendability: TypeFactsFillSendability.Columns?,
 	) -> FillColumns {
 		let graph = walk.graph
 		let nodes = graph.nodes
@@ -53,7 +51,7 @@ extension TypeFactsGraph {
 
 		// The fills each call passes, with their fill paths and whether each builds in a `@Sendable` function, and whether
 		// each node does.
-		let sendability = fillSendability ?? TypeFactsFillSendability.buildsInSendableFunction(
+		let sendability = TypeFactsFillSendability.buildsInSendableFunction(
 			in: graph,
 			edgeIsFill: edgeIsFill,
 			opensSendableFunction: nodes.map { node in
