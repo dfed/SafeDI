@@ -51,7 +51,7 @@
 /// (`GraphFuzzerTemplateOracle`).
 enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 	/// "LoopLibr" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4C6F_6F70_4C69_6272
+	static let randomSeedMask: UInt64 = 0x4C6F6F704C696272
 
 	/// The type besides `House` that makes a `Lamp`.
 	enum MakerOfLamp: CaseIterable, Equatable {

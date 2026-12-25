@@ -249,8 +249,14 @@ struct TypeBodies: Sendable {
 		var binding = [RowOfBody]()
 		while let row = toVisit.popLast() {
 			let body = bodies[row.body]
-			let isType = if case .type = body.kind { true } else { false }
-			if isType, body.scope.instantiable.concreteInstantiable == readingType { continue }
+			let isType = if case .type = body.kind {
+				true
+			} else {
+				false
+			}
+			if isType, body.scope.instantiable.concreteInstantiable == readingType {
+				continue
+			}
 			let rowsRead = rowsReadByBody[row.body] ?? whatIsRead(ofBody: row.body, countingStepsIn: &steps)
 			rowsReadByBody[row.body] = rowsRead
 			steps += labels.count
@@ -1582,7 +1588,8 @@ struct TypeBodies: Sendable {
 				} else if bodies[index].isRoot || levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]),
 				          // A loop comes back to the type through a library that another type of the module fills, so that its own level goes
 				          // to the library's places (`handNoLevelOfAnEarlierRound()`).
-				          let library = bodies[index].library, let ownLevel = libraries[library]?.ownLevel(of: bodies[index].isRoot ? nil : bodies[index].scope.instantiable.concreteInstantiable, heldAtPlacesOf: level), ownLevel.keys[0].isSendable || !item.property.propertyType.isSendable {
+				          let library = bodies[index].library, let ownLevel = libraries[library]?.ownLevel(of: bodies[index].isRoot ? nil : bodies[index].scope.instantiable.concreteInstantiable, heldAtPlacesOf: level), ownLevel.keys[0].isSendable || !item.property.propertyType.isSendable
+				{
 					use = TypeBody.LevelUse(level: self.index(ofLevel: ownLevel, of: library), levelMadeAround: level, spot: made.spot)
 				} else if bodies[index].isRoot, levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]), let typeOfLibrary = bodies[index].library, let library = libraries[typeOfLibrary] {
 					// The first round of a loop reads a place of a library that the loop begins with, and the later ones the level that
