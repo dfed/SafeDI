@@ -2986,6 +2986,109 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenFillOfPlaceInCalledMockCallsAnotherPublicMockWithThatFill() async throws {
+		// `Outer` and `Inner` are of one module, and only their public mocks can build them elsewhere. `Outer`'s passes up the
+		// place `Inner` leaves open. `App` fills it with a type beneath which `Inner` is built again, so that call takes the
+		// fill it stands in: each function it names has to be declared where the call can read it.
+		let feature = [
+			"public protocol Service {}",
+			Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let service: any Service"]),
+			Self.publicMockType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"]),
+		]
+		let app = [
+			Self.fulfillingType(named: "LiveService", fulfilling: "Service", declarations: ["@Instantiated public let screen: Screen"]),
+			seamFixtureType(named: "Screen", declarations: ["@Instantiated public let innerBuilder: Instantiator<Inner>"]),
+			Self.mockedRoot(declarations: ["@Instantiated public let outer: Outer"]),
+		]
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            outer: Outer.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                outer: outer
+		            )
+		        }
+
+		        var outer: Outer.SafeDIOverrides { __safeDI_storage.outer }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                outer: Outer.SafeDIOverrides
+		            ) {
+		                self.outer = outer
+		            }
+
+		            let outer: Outer.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> any Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_serviceBuilder() -> Outer.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(inner: { _ in __safeDI_inner() })
+		        }
+		        func __safeDI_inner() -> Outer.SafeDIMockScope_Service.Inner_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
+		        }
+		        func __safeDI_service() -> LiveService {
+		            let screen: Screen = __safeDI_screen()
+		            return LiveService(screen: screen)
+		        }
+		        func __safeDI_screen() -> Screen {
+		            let innerBuilder = Instantiator<Inner>(__safeDI_innerBuilder)
+		            return Screen(innerBuilder: innerBuilder)
+		        }
+		        func __safeDI_innerBuilder() -> Inner {
+		            _ = Inner.__safeDI_Inner_mock_E789692848368FB8.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_())
+		        }
+		        func __safeDI_serviceBuilder_() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(service: { _ in __safeDI_service() })
+		        }
+		        func __safeDI_outer(safeDIOverrides: Outer.SafeDIOverrides) -> Outer {
+		            _ = Outer.__safeDI_Outer_mock_639BDD4E0E655AD6.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
+		        return Root(outer: outer)
+		    }
+		}
+		#endif
+		"""])
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = [ModuleFixture(
+			name: "Feature",
+			packageName: "Shop",
+			swiftFileContent: (feature + app).map { $0.replacingOccurrences(of: "generateMock: .public", with: "generateMock: true") },
+		)]
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: inlineOutput, modules: inlineModules),
+			probes: [Self.probe(".outer")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
