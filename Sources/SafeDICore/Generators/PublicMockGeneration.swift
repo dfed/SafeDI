@@ -116,6 +116,19 @@ struct PublicStructMember {
 	/// Whether SafeDI proves the member's type `Sendable` (`ConfigurationStorage.Field.isProvenSendable`): a `@Sendable`
 	/// closure, or a module-level configuration declared `Sendable`.
 	var isProvenSendable = false
+	/// How the member tells whether a test set it.
+	let settingTest: SettingTest
+
+	/// How a member tells whether a test set it.
+	enum SettingTest {
+		/// It is `nil` where no test set it.
+		case isNotNil
+		/// It is a configuration that tells itself.
+		case ofConfiguration
+		/// It can't tell: it holds the declaration's own default where no test set it, or a closure that evaluates what the
+		/// test wrote.
+		case none
+	}
 
 	/// The type the struct's storage (`ConfigurationStorage`) takes the member as: its stored type, or, where the
 	/// initializer takes the member as an `@autoclosure` of its stored function type, that type `@escaping`.
@@ -137,10 +150,16 @@ extension ScopeGenerator {
 	/// which is `Sendable` where every member is proven `Sendable`: a public struct is not `Sendable` unless it declares
 	/// it, which only a module-level configuration whose every member is proven so does
 	/// (`MockLowering.publicConfigurationDeclarations(of:context:sendableConfigurationTypeNames:)`).
-	static func publicStructBody(members: [PublicStructMember], indent: String) -> [String] {
+	///
+	/// A configuration that tells whether a test set it (`tellsWhetherSet`) reads that from its members. Where a member can't
+	/// tell, each level has an initializer without such members too, which Swift picks for a call that names none of them,
+	/// and the configuration holds whether it was made with one that takes them.
+	static func publicStructBody(members: [PublicStructMember], tellsWhetherSet: Bool = false, indent: String) -> [String] {
 		// A mock's `SafeDIOverrides` whose only member was a closure its call cannot be handed keeps its initializer.
 		guard !members.isEmpty else { return ["\(indent)public init() {}"] }
 		let memberIndent = "\(indent)\(standardIndent)"
+		let mayHoldSetValue = ReservedName.mockConfigurationMayHoldSetValuePropertyName
+		let holdsMemberThatCannotTell = tellsWhetherSet && members.contains { $0.settingTest == .none }
 		let storage = ConfigurationStorage(fields: members.map { member in
 			ConfigurationStorage.Field(
 				name: member.name,
@@ -150,10 +169,14 @@ extension ScopeGenerator {
 				documentation: member.documentation,
 				isProvenSendable: member.isProvenSendable,
 			)
-		})
+		} + (holdsMemberThatCannotTell ? [ConfigurationStorage.Field(name: mayHoldSetValue, typeSource: "Bool", parameterTypeSource: "Bool", accessPrefix: "private ", documentation: nil, isProvenSendable: true)] : []))
 		var lines = [String]()
-		for level in publicInitializerLevels(of: members) {
-			let takenMembers = members.filter { $0.access >= level }
+		var namesTakenByInitializers = Set<[String]>()
+		let levels = publicInitializerLevels(of: members)
+		for (level, takesMembersThatCannotTell) in levels.flatMap({ level in holdsMemberThatCannotTell ? [(level, false), (level, true)] : [(level, true)] }) {
+			let takenMembers = members.filter { $0.access >= level && (takesMembersThatCannotTell || $0.settingTest != .none) }
+			guard namesTakenByInitializers.insert(takenMembers.map(\.name)).inserted else { continue }
+			let takenNames = Set(takenMembers.map(\.name))
 			let levelPrefix = level == .internal ? "" : "\(level.spelledOnGeneratedDeclaration) "
 			if takenMembers.isEmpty {
 				lines.append("\(indent)\(levelPrefix)init() {")
@@ -165,7 +188,8 @@ extension ScopeGenerator {
 				lines.append("\(indent)) {")
 			}
 			lines.append(contentsOf: storage.initialization(
-				to: members.map { $0.access >= level ? $0.name : $0.omittedValue },
+				to: members.map { takenNames.contains($0.name) ? $0.name : $0.omittedValue }
+					+ (holdsMemberThatCannotTell ? ["\(takenMembers.contains { $0.settingTest == .none })"] : []),
 				indent: memberIndent,
 			))
 			lines.append("\(indent)}")
@@ -174,6 +198,20 @@ extension ScopeGenerator {
 		// A public struct always has a member: a module-level configuration has its builder, and a public mock declares its
 		// `SafeDIOverrides` only for a tree with a node.
 		lines.append(contentsOf: storage.readers(indent: indent))
+		if tellsWhetherSet {
+			let tests = members.compactMap { member in
+				switch member.settingTest {
+				case .isNotNil:
+					"\(member.name) == nil"
+				case .ofConfiguration:
+					"\(member.name).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
+				case .none:
+					nil
+				}
+			} + (holdsMemberThatCannotTell ? ["!\(mayHoldSetValue)"] : [])
+			lines.append("\(indent)/// Whether it overrides nothing, as where a test leaves it out.")
+			lines.append("\(indent)var \(ReservedName.mockConfigurationIsUnsetPropertyName): Bool { \(tests.joined(separator: " && ")) }")
+		}
 		lines.append("")
 		lines.append(contentsOf: storage.declarations(indent: indent))
 		return lines
@@ -182,6 +220,7 @@ extension ScopeGenerator {
 	/// A member holding a default-valued parameter's value of `valueType`. A struct a `@Sendable` builder function reads
 	/// holds a `@Sendable` closure that returns the value, which its initializer takes as an autoclosure, so that the
 	/// function captures no value whose type may not be `Sendable`.
+	/// - Parameter isNilWhereUnset: Whether the member is `nil` where no test set it.
 	static func publicDefaultMember(
 		name: String,
 		valueType: TypeDescription,
@@ -189,6 +228,7 @@ extension ScopeGenerator {
 		defaultExpression: String,
 		omittedValue: String,
 		requiresSendable: Bool,
+		isNilWhereUnset: Bool,
 		documentation: String,
 	) -> PublicStructMember {
 		if requiresSendable {
@@ -202,6 +242,7 @@ extension ScopeGenerator {
 				isUnlabeled: false,
 				documentation: documentation,
 				isProvenSendable: true,
+				settingTest: .none,
 			)
 		} else {
 			PublicStructMember(
@@ -213,6 +254,7 @@ extension ScopeGenerator {
 				omittedValue: omittedValue,
 				isUnlabeled: false,
 				documentation: documentation,
+				settingTest: isNilWhereUnset ? .isNotNil : .none,
 			)
 		}
 	}

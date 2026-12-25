@@ -280,7 +280,7 @@ struct MockParameterPins {
 			level.offeredUnread = level.passedNil.intersection((beneathOwnLabelRows?.columns(inRow: root) ?? []).map { properties[Int($0)].asUnwrappedProperty })
 			rootLevels[root] = level
 		}
-		Self.findTypesHeldTwice(in: &rootLevels, graph: graph, edgeIsFill: edgeIsFill)
+		Self.findOffersBesideLoops(in: &rootLevels, graph: graph, edgeIsFill: edgeIsFill)
 		self.rootLevels = rootLevels
 	}
 
@@ -294,71 +294,40 @@ struct MockParameterPins {
 		/// Those of `passedNil` that a declaration of their label in another form leaves `nil` at some place. `mock()` offers
 		/// such a value, as 2.4.6 does, though nothing reads it.
 		fileprivate(set) var offeredUnread = Set<Property>()
-		/// Those of `offeredUnread` whose label's builder in the mock builds a type that two or more types beneath the mock hold
-		/// as a value (`TypeFactsReceives.offeredUnreadOfTypeHeldTwice`).
-		fileprivate(set) var offeredUnreadOfTypeHeldTwice = Set<Property>()
+		/// Those of `offeredUnread` that the mock offers for a loop beside them (`TypeFactsReceives.offeredUnreadBesideLoop`).
+		fileprivate(set) var offeredUnreadBesideLoop = Set<Property>()
 	}
 
-	/// Finds `RootLevel.offeredUnreadOfTypeHeldTwice` of each level. One pass over the graph for the module, children first; none
-	/// where no mock offers a value that nothing reads. A group of types that build one another keeps, for each type that such
-	/// a mock builds under the value’s label, the first two places beneath it that hold the type, so the work grows with the
-	/// graph times those types, and a mock reads only what its own children keep.
-	private static func findTypesHeldTwice(in rootLevels: inout [Int: RootLevel], graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool]) {
+	/// Finds `RootLevel.offeredUnreadBesideLoop` of each level. One pass over the graph for the module, children first; none
+	/// where no mock offers a value that nothing reads.
+	private static func findOffersBesideLoops(in rootLevels: inout [Int: RootLevel], graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool]) {
+		guard rootLevels.values.contains(where: { !$0.offeredUnread.isEmpty }) else { return }
 		let nodes = graph.nodes
-		var typesByLabelOfRoot = [Int: [String: Set<TypeDescription>]]()
-		for (root, level) in rootLevels where !level.offeredUnread.isEmpty {
-			let labels = Set(level.offeredUnread.map(\.label))
-			for edge in graph.edgeIndices(from: root) where !edgeIsFill[edge] {
-				let child = nodes[Int(graph.edgeTargets[edge])]
-				guard child.key.leaf == .none, let label = child.property?.label, labels.contains(label) else { continue }
-				typesByLabelOfRoot[root, default: [:]][label, default: []].insert(child.scope.instantiable.concreteInstantiable)
-			}
-			GenerationWork.record(graph.edgeIndices(from: root).count, by: .workingOutMockParameters)
-		}
-		guard !typesByLabelOfRoot.isEmpty else { return }
-		let typesBuilt = typesByLabelOfRoot.values.reduce(into: Set<TypeDescription>()) { types, typesByLabel in
-			typesByLabel.values.forEach { types.formUnion($0) }
-		}
-		var steps = nodes.count + graph.edgeTargets.count
-		/// The first two places, by edge, that hold each type of `typesBuilt`.
-		typealias Holders = [TypeDescription: [Int]]
-		func add(_ places: [Int], of type: TypeDescription, to holders: inout Holders) {
-			steps += places.count
-			holders[type] = Array(Set(holders[type, default: []] + places).sorted().prefix(2))
-		}
-		var holdersByComponent = [Holders](repeating: [:], count: graph.componentCount)
+		var typesOnLoops = Set<TypeDescription>()
+		var reachesLoopByComponent = [Bool](repeating: false, count: graph.componentCount)
 		for node in nodes.indices.sorted(by: { (graph.componentByNode[$0], $0) < (graph.componentByNode[$1], $1) }) {
 			let component = Int(graph.componentByNode[node])
-			for edge in graph.edgeIndices(from: node) {
-				let target = Int(graph.edgeTargets[edge])
-				let targetComponent = Int(graph.componentByNode[target])
-				if targetComponent != component {
-					for (type, places) in holdersByComponent[targetComponent] {
-						add(places, of: type, to: &holdersByComponent[component])
-					}
-				}
-				let held = nodes[target]
-				if !edgeIsFill[edge], held.key.leaf == .none, held.property?.propertyType.isConstant == true, typesBuilt.contains(held.scope.instantiable.concreteInstantiable) {
-					add([edge], of: held.scope.instantiable.concreteInstantiable, to: &holdersByComponent[component])
-				}
+			if graph.isOnCycle(node) {
+				typesOnLoops.insert(nodes[node].scope.instantiable.concreteInstantiable)
+				reachesLoopByComponent[component] = true
+			} else {
+				reachesLoopByComponent[component] = graph.edgeIndices(from: node).contains { !edgeIsFill[$0] && reachesLoopByComponent[Int(graph.componentByNode[Int(graph.edgeTargets[$0])])] }
 			}
 		}
-		for (root, typesByLabel) in typesByLabelOfRoot {
-			var holders = Holders()
-			for target in graph.edges(from: root) {
-				let beneath = holdersByComponent[Int(graph.componentByNode[Int(target)])]
-				for type in typesByLabel.values.joined() {
-					if let places = beneath[type] {
-						add(places, of: type, to: &holders)
-					}
+		GenerationWork.record(nodes.count + graph.edgeTargets.count, by: .workingOutMockParameters)
+		for (root, var level) in rootLevels where !level.offeredUnread.isEmpty {
+			let mockReachesLoop = reachesLoopByComponent[Int(graph.componentByNode[root])]
+			var labels = Set<String>()
+			for edge in graph.edgeIndices(from: root) where !edgeIsFill[edge] {
+				let child = nodes[Int(graph.edgeTargets[edge])]
+				if let builder = child.property, TypeFactsReceives.offersUnreadBesideLoop(ofLabelOf: builder, isOnLoop: typesOnLoops.contains(child.scope.instantiable.concreteInstantiable), mockReachesLoop: mockReachesLoop) {
+					labels.insert(builder.label)
 				}
 			}
-			let offeredUnread = rootLevels[root]?.offeredUnread ?? []
-			rootLevels[root]?.offeredUnreadOfTypeHeldTwice = offeredUnread.filter { property in
-				typesByLabel[property.label, default: []].contains { holders[$0, default: []].count > 1 }
-			}
+			GenerationWork.record(graph.edgeIndices(from: root).count, by: .workingOutMockParameters)
+			level.offeredUnreadBesideLoop = level.offeredUnread.filter { labels.contains($0.label) }
+			rootLevels[root] = level
 		}
-		GenerationWork.record(steps, by: .workingOutMockParameters)
 	}
 
 	/// The level of each root that binds a label in several forms, some receive of which may be passed `nil`.

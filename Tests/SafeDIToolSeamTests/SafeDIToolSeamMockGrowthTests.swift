@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// How the work of mocks grows in the steps that only mocks still record. Production roots and the initializers of library
-/// types are written from the bodies of their types and record none of them.
+/// How the work of mocks grows in the steps that only mocks laid out from node records still record. Production roots, the
+/// initializers of library types and every other mock are written from the bodies of their types and record none of them.
 struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	// MARK: Initialization
 
@@ -41,7 +41,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheCalls_whenMockCallsPublicMocksWhosePlacesTheAppFills() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCalls, by: Self.stepsOfFilledCalls)
@@ -55,7 +55,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheCalls_whenTypesThatFillThePlacesReadValueOfTheMockedType() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCallsThatReadCaller, by: Self.stepsOfFilledCalls)
@@ -69,7 +69,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheDepth_whenEachTypeThatFillsPlaceCallsTheNextPublicMock() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfNestedFills, by: Self.stepsOfFilledCalls)
@@ -83,7 +83,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLoops_whenEachLoopOfPublicMockHoldsPlaceTwice() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfTanglesBesidePlace, by: [.placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .foldingEdgeBindingParameters])
@@ -95,7 +95,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_placesEachPlaceOfPublicMockOnce_whenLayersHoldItOnSeveralPaths() async throws {
 		// A mock asks for a builder per place, and three, four and six layers hold 13, 40 and 364 of them.
@@ -107,7 +107,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLoops_whenTypeOfEachLoopReadsLazyValueOnlyIfAvailable() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfCyclesThatSeeLazyValue, by: [.foldingOnlyIfAvailableCallContexts])

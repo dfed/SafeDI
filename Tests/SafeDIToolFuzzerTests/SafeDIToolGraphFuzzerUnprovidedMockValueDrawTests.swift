@@ -44,7 +44,7 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 			#expect(draws.count { $0.hallMockIsPublic == hallMockIsPublic && $0.mocksTakeTheValueInTwoForms } >= Self.floor, "value taken in two forms, public mock \(hallMockIsPublic)")
 		}
 		for loftReceivesValue in [false, true] {
-			#expect(draws.count { $0.attic.edge == .sendableInstantiator && $0.attic.loftReceivesValue == loftReceivesValue } >= 4, "`Attic` built in a `@Sendable` function, a value above \(loftReceivesValue)")
+			#expect(draws.count { $0.attic.edge == .sendableInstantiator && $0.attic.loftReceivesValue == loftReceivesValue } >= 5, "`Attic` built in a `@Sendable` function, a value above \(loftReceivesValue)")
 			#expect(draws.count { $0.attic.loftReceivesValue == loftReceivesValue } >= Self.floor, "a value above \(loftReceivesValue)")
 		}
 	}
@@ -78,6 +78,6 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<60)
+	private static let seeds = Array(UInt64(0)..<65)
 	private static let floor = 10
 }

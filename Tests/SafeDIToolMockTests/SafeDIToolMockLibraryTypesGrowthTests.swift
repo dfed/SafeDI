@@ -133,7 +133,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [277, 389, 613])
+		#expect(steps == [271, 383, 607])
 	}
 
 	/// Mocks that each build the next stand above types without a mock, the last of which are `Orchard`, `Bough` and `Picker`.
