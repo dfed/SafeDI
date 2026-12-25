@@ -43,6 +43,42 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 
 	// MARK: Tests
 
+	/// `LiveApi` reads the label in the form the loop takes it, so the app builds, and each round’s `LiveApi` gets the value
+	/// the library hands to its place.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLabelToFillOnce_whenFillReadsItInTheFormTheLoopTakes() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: [
+			Self.feature(tagOfB: "SendableLazilyInstantiated<Tag>"),
+			Self.app(root: ["@Instantiated let tag: Tag", "@Instantiated let hub: Hub"], fill: [App.Read.instance.declaration]),
+		], integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public convenience init() {
+			        let tag = Tag()
+			        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+			            .init(aBuilder: { __safeDI_aBuilder() })
+			        }
+			        @Sendable nonisolated func __safeDI_aBuilder() -> Hub.__safeDI_ApiCarrier_A<any Api> {
+			            .init(api: { values_tag, values_reader, values_bBuilder in LiveApi(tag: values_tag) })
+			        }
+			        func __safeDI_hub() -> Hub {
+			            _ = Hub.__safeDI_Hub_59DB0B64ACF8ABE7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+			        }
+			        let hub: Hub = __safeDI_hub()
+			        self.init(tag: tag, hub: hub)
+			    }
+			}
+			""",
+		])
+	}
+
 	@Test(arguments: App.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenFillReadsWrapperOfLabelLibrarysLoopHandsAsInstance(app: App) async {

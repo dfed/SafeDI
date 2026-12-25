@@ -83,7 +83,7 @@ import Foundation
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
 ///
-/// Cost: the ordinary suite judges 200 seeds (`SafeDIToolGraphFuzzerInventedNameDrawTests`), with its other tests
+/// Cost: the ordinary suite judges 260 seeds (`SafeDIToolGraphFuzzerInventedNameDrawTests`), with its other tests
 /// about 175 s of processor time in a debug build.
 enum GraphFuzzerInventedNameDraw {
 	/// "Invented" in ASCII.
