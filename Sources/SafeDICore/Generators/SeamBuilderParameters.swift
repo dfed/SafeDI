@@ -2121,14 +2121,29 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// names is declared, then where each declaration of the path to that place is, then by kind, so the order of two at one
 		/// location never depends on a name; it chooses nothing, and follows the file of each place. A seam that builds one type
 		/// under two parents reaches one place through two paths that differ only in the declarations along them, so the
-		/// path orders them. Their messages break only a tie between findings that print the same.
+		/// path orders them, and of two that close one cycle the one with the shorter way beneath the fill comes first
+		/// (`fillWayRank`). Their messages break only a tie between findings that print the same.
 		func precedesInSourceOrder(_ other: FillFinding) -> Bool {
 			let (diagnostics, otherDiagnostics) = (sourceDiagnostics, other.sourceDiagnostics)
 			let (locations, otherLocations) = (orderingLocations, other.orderingLocations)
 			guard locations.elementsEqual(otherLocations) else {
 				return locations.lexicographicallyPrecedes(otherLocations, by: Dependency.DeclarationLocation.precedesInSourceOrder)
 			}
-			return kindName == other.kindName ? SourceDiagnostic.precedesInSourceOrder(diagnostics, otherDiagnostics) : kindName < other.kindName
+			guard kindName == other.kindName else { return kindName < other.kindName }
+			let (rank, otherRank) = (fillWayRank, other.fillWayRank)
+			guard rank == otherRank else { return rank.lexicographicallyPrecedes(otherRank) }
+			return SourceDiagnostic.precedesInSourceOrder(diagnostics, otherDiagnostics)
+		}
+
+		/// For a cycle a fill closes, whether types on its way beneath the fill are left out and then how many it names, so of
+		/// two findings of one cycle the one that names the shortest way comes first: a fill's tree can build the declaration
+		/// that closes the cycle twice, once as the fill and once beneath it. Empty for a finding of another kind.
+		private var fillWayRank: [Int] {
+			if case let .closesCycleInSeamTree(_, _, _, fillAncestors, _, _, _) = kind {
+				[fillAncestors.contains(where: \.isBeneathUnnamedTypes) ? 1 : 0, fillAncestors.count]
+			} else {
+				[]
+			}
 		}
 
 		/// Where each diagnostic of the finding is reported, then where its place and each declaration of the path to that
