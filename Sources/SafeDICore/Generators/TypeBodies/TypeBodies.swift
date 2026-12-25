@@ -389,7 +389,8 @@ struct TypeBodies: Sendable {
 
 	/// Leaves the calls out whose fills take something of the called module's that the called mock doesn't take itself, or a
 	/// level that the called module hands on: no closure in place of such a call can be handed a function over the fill
-	/// (`NodeRecords.overrideFillKeys(of:…)`). What a place offers and its fill takes nothing of doesn't matter.
+	/// (`NodeRecords.overrideFillKeys(of:…)`). What a place offers and its fill takes nothing of doesn't matter. A place
+	/// that the mock publishes itself doesn't either where the fill is `@Sendable`.
 	///
 	/// The work grows with what the fills of the calls take.
 	private mutating func leaveOutClosuresInPlaceOfCallsMissingValues() {
@@ -401,6 +402,11 @@ struct TypeBodies: Sendable {
 			let handsEveryValue = body.calls.allSatisfy { made in
 				let level = bodies[Int(made.body)]
 				steps += level.calls.reduce(1) { $0 + $1.answers.count }
+				let handsPublishedPlace = if case let .level(key) = level.kind {
+					key.isSendable
+				} else {
+					false
+				}
 				return level.calls.flatMap(\.answers).allSatisfy { answer in
 					switch answer {
 					case let .field(member, field):
@@ -408,7 +414,11 @@ struct TypeBodies: Sendable {
 						return parameters[field.label] == field.typeDescription
 					case .row, .nothing:
 						return true
-					case .item, .made, .forwarded, .handed, .level, .notBoundYet:
+					case let .level(use):
+						// A place that the mock publishes itself: a `@Sendable` fill reads the mock's own builder for it, as in
+						// 2.4.6, which hands a plain fill that builder at the call.
+						return handsPublishedPlace && level.levelUses[Int(use)].isReadFromAbove
+					case .item, .made, .forwarded, .handed, .notBoundYet:
 						return false
 					}
 				}
