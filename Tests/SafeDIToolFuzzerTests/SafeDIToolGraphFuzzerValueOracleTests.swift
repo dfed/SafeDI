@@ -994,6 +994,75 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(buildingWithoutService, Self.seed1633ReadingDrawnMock))
 	}
 
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_matches_whenCorpusSeed3559sValueOracleRunHandsTheSharedFunctionTheMocksOwnValue() {
+		// Base corpus seed 3559: the value-oracle run's `mock()` of `S3559_ActorClassHost` hands `actorClassToken` to the
+		// function that builds the leaf at two places of one label, where the corpus run's function reads it from around it.
+		#expect(Self.seed3559HandingValueOracleMock != Self.seed3559ReadingDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed3559HandingValueOracleMock, Self.seed3559ReadingDrawnMock))
+		#expect(GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed3559HandingValueOracleMock, Self.seed3559ReadingDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenTheSharedFunctionIsHandedAnotherValueAtOnePlace() {
+		let handed = "__safeDI_S3559_ActorClassLeaf(actorClassToken: actorClassToken, safeDIOverrides: safeDIOverrides.actorClassShelf."
+		let anotherTokenOnTheShelf = Self.seed3559HandingValueOracleMock.replacingOccurrences(of: handed, with: handed.replacingOccurrences(of: ": actorClassToken,", with: ": S3559_ActorClassToken(),"))
+		#expect(anotherTokenOnTheShelf != Self.seed3559HandingValueOracleMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(anotherTokenOnTheShelf, Self.seed3559ReadingDrawnMock))
+	}
+
+	private static let seed3559HandingValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S3559_ActorClassHost {
+	        func __safeDI_S3559_ActorClassLeaf(actorClassToken: S3559_ActorClassToken, safeDIOverrides: S3559_ActorClassLeaf.SafeDIMockConfiguration) -> S3559_ActorClassLeaf {
+	            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorClassToken, safeDIOverrides.name) } else { S3559_ActorClassLeaf(actorClassToken: actorClassToken, name: safeDIOverrides.name) }
+	        }
+	        let actorClassToken = if let safeDIBuilder = safeDIOverrides.actorClassToken { safeDIBuilder() } else { S3559_ActorClassToken() }
+	        func __safeDI_actorClassStore() -> S3559_ActorClassStore {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_S3559_ActorClassLeaf(actorClassToken: actorClassToken, safeDIOverrides: safeDIOverrides.actorClassStore.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassStore.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassStore(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassStore: S3559_ActorClassStore = __safeDI_actorClassStore()
+	        func __safeDI_actorClassShelf() -> S3559_ActorClassShelf {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_S3559_ActorClassLeaf(actorClassToken: actorClassToken, safeDIOverrides: safeDIOverrides.actorClassShelf.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassShelf.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassShelf(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassShelf: S3559_ActorClassShelf = __safeDI_actorClassShelf()
+	        return S3559_ActorClassHost(actorClassToken: actorClassToken, actorClassStore: actorClassStore, actorClassShelf: actorClassShelf)
+	    }
+	"""
+
+	private static let seed3559ReadingDrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S3559_ActorClassHost {
+	        let actorClassToken = if let safeDIBuilder = safeDIOverrides.actorClassToken { safeDIBuilder() } else { S3559_ActorClassToken() }
+	        func __safeDI_actorClassLeafBuilder(safeDIOverrides: S3559_ActorClassLeaf.SafeDIMockConfiguration) -> S3559_ActorClassLeaf {
+	            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorClassToken, safeDIOverrides.name) } else { S3559_ActorClassLeaf(actorClassToken: actorClassToken, name: safeDIOverrides.name) }
+	        }
+	        func __safeDI_actorClassStore() -> S3559_ActorClassStore {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_actorClassLeafBuilder(safeDIOverrides: safeDIOverrides.actorClassStore.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassStore.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassStore(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassStore: S3559_ActorClassStore = __safeDI_actorClassStore()
+	        func __safeDI_actorClassShelf() -> S3559_ActorClassShelf {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_actorClassLeafBuilder(safeDIOverrides: safeDIOverrides.actorClassShelf.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassShelf.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassShelf(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassShelf: S3559_ActorClassShelf = __safeDI_actorClassShelf()
+	        return S3559_ActorClassHost(actorClassToken: actorClassToken, actorClassStore: actorClassStore, actorClassShelf: actorClassShelf)
+	    }
+	"""
+
 	private static let seed1544PerPlaceDrawnMock = """
 	    static func mock(
 	        safeDIOverrides: SafeDIOverrides = .init()

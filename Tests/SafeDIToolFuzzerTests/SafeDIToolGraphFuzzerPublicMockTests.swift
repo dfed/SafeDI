@@ -1040,6 +1040,17 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func leafCalls_labelLeafByEraserLabel_whenConsumerWrapsTheLabelsFunctionInEraser() {
+		// A consumer that calls `T0`'s mock in the function it declares for `anyT0` wraps that function's call in the eraser
+		// (`generateMockPublic` seed 464).
+		let mock = "import FuzzFeature\n\nextension S1_T8 {\n    static func mock() -> S1_T8 {\n        func __safeDI_anyT0(safeDIOverrides: S1_T0.SafeDIOverrides) -> S1_T0 {\n            return S1_T0.__safeDI_mock(token: token, safeDIOverrides: safeDIOverrides)\n        }\n        let anyT0 = S1_AnyT0(__safeDI_anyT0(safeDIOverrides: safeDIOverrides.anyT0))\n        return S1_T8(anyT0: anyT0)\n    }\n}\n"
+		#expect(GraphFuzzerOracle.leafCalls(ofMockedType: "S1_T8", in: ["FuzzOther/S1_T8+SafeDIMock.swift": mock], prefix: "S1_") == [
+			GraphFuzzerOracle.PublicMockLeafCall(leafLabel: "anyT0", passedLabels: ["token"], instanceLabels: []),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func leafCalls_readCallOfGeneratedOnlyMockFunction_whenCalledMockTakesBuilders() {
 		// A consumer calls a public mock that takes builders through its function only generated code calls, directly
 		// (`t6`) or inside the leaf's eraser (`anyT0`), handing it a wrapper's instance as `mock(` would.
