@@ -68,8 +68,11 @@ final class SeamFactsNode: SeamShapingNode {
 	let reboundProperties: [Property]
 	/// The properties every receiver in the scope's tree, and in what fills a place in it, receives only if available,
 	/// unwrapped, from the facts' receives (`TypeFactsGraph.receives`); empty for a scope whose builder function rebinds
-	/// nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)` is the one reader).
+	/// nothing and that no fill builds, which can carry what the call around it rebinds (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)` is the one reader).
 	let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
+	/// The labels the scope's tree receives, its fills' included, where a fill builds the scope; empty for any other, whose
+	/// labels nothing asks for (`DependencyTreeGenerator.levelsInsideFills(ofCall:carrying:)`, the one reader).
+	let labelsReceivedByFill: Set<String>
 
 	var fillKey: String? {
 		fillHole.map(ScopeGenerator.fillKey(of:))
@@ -111,6 +114,7 @@ final class SeamFactsNode: SeamShapingNode {
 		calledBuilders: CalledBuilders? = nil,
 		enclosingFillsPassed: [(key: String, calledHole: SeamSignature.Hole)] = [],
 		builderFunction: BuilderFunction = BuilderFunction(),
+		labelsReceivedByFill: Set<String> = [],
 	) {
 		childrenSlot = DeferredReleaseSlot(children)
 		self.childIndicesInBuildOrder = childIndicesInBuildOrder
@@ -130,6 +134,7 @@ final class SeamFactsNode: SeamShapingNode {
 		levelCycleParameters = builderFunction.cycleParameters
 		reboundProperties = builderFunction.reboundProperties
 		onlyIfAvailableUnwrappedReceivedProperties = builderFunction.onlyIfAvailableUnwrappedReceivedProperties
+		self.labelsReceivedByFill = labelsReceivedByFill
 		containsBuildSite = holeSite != nil || children.contains(where: \.containsBuildSite)
 		passesUpBuilder = !passedUpHoles.isEmpty || children.contains(where: \.passesUpBuilder)
 		holdsCallReenteringEnclosingFill = !enclosingFillsPassed.isEmpty || children.contains(where: \.holdsCallReenteringEnclosingFill)
@@ -212,14 +217,16 @@ final class SeamFactsNode: SeamShapingNode {
 				enclosingFillsPassed: walk.reenteredFills(of: key).compactMap { reentered in
 					reentered.hole.map { (key: walk.keyOfFillPassed(for: reentered.reusedFill), calledHole: $0) }
 				},
-				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false),
+				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false, isBuiltByFill: step?.kind == .filled),
+				labelsReceivedByFill: step?.kind == .filled ? Set(world.receives.receivedIncludingFills(inRow: Int(declaration)).map { world.propertyTable[Int($0)].label }) : [],
 			)
 		}
 
 		/// What the builder function of a property's scope that builds `variant` beneath `declarationsAbove` binds at its top:
 		/// the parameters its place's function takes where a lazy cycle closes on it, and the members of loops it makes
-		/// again. A scope that closes a cycle declares no function.
-		func builderFunction(of variant: VariantID, closesCycle: Bool) -> BuilderFunction {
+		/// again. A scope that closes a cycle declares no function. What a fill builds can carry what the call around it makes
+		/// again, so what it receives only if available is read though it makes nothing again itself.
+		func builderFunction(of variant: VariantID, closesCycle: Bool, isBuiltByFill: Bool = false) -> BuilderFunction {
 			guard !closesCycle else { return BuilderFunction(closesCycle: true) }
 			let declaration = world.declaration(of: variant)
 			let parameters = cycleParameters.solved.map { solved in
@@ -231,7 +238,7 @@ final class SeamFactsNode: SeamShapingNode {
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
 				},
 				reboundProperties: reboundProperties,
-				onlyIfAvailableUnwrappedReceivedProperties: reboundProperties.isEmpty ? [] : world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(declaration), properties: world.propertyTable),
+				onlyIfAvailableUnwrappedReceivedProperties: reboundProperties.isEmpty && !isBuiltByFill ? [] : world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(declaration), properties: world.propertyTable),
 			)
 		}
 
