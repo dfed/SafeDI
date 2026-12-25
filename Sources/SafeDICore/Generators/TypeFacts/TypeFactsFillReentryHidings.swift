@@ -30,43 +30,6 @@ extension TypeFactsGraph {
 		let target: DeclarationID
 	}
 
-	/// What each fill of `call` that `enclosingKeys` does not hold declares for the scopes beneath it, by the fill's key,
-	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
-	/// places' structs do not carry, each label once, then the fields it binds from its struct.
-	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
-		let scope = scope(of: call)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: scope.holeArguments,
-			callPath: [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
-			// Made once for the call's record (`callDispatchers(ofCall:)`).
-			madeDispatchers: callDispatchers(ofCall: call),
-		)
-		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
-		for (fill, _, _) in callFills.fills {
-			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
-			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
-			var seenLabels = Set<String>()
-			for place in boundFill.caseHoles {
-				for declaration in place.uncarriedDeclarations where seenLabels.insert(declaration.property.label).inserted {
-					declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other))
-				}
-			}
-			for field in boundFields {
-				declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType, builtAfter: nil, reason: .other))
-			}
-			declarationsByKey[fill.key] = declarations
-		}
-		return declarationsByKey
-	}
-
 	/// What folding one call's fills over the world comes to.
 	enum ReentryHidingsFold {
 		/// What the calls inside the call's fills hide from each of its own fills, by the fill's key.
