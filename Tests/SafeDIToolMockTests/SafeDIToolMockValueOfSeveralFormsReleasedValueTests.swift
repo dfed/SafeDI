@@ -637,6 +637,68 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Screen` receives the label as a builder or as another type, and `Page` in the folder requires a `Mark`, which the mock
+	/// builds. The folder reads that `Mark`, which a test can set.
+	@Test(arguments: [false, true], ["Instantiator<Mark>", "Stamp"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadValueItBuilds_whenMockedTypeReceivesAnotherFormOfItsLabel(reversesProperties: Bool, formOfScreen: String) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Received", "mark", formOfScreen),
+					("@Instantiated", "folderBuilder", "Instantiator<Folder>"),
+				]),
+				FixtureType("Folder", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+					("@Received", "page", "Page"),
+				]),
+				FixtureType("Page", properties: [
+					("@Received", "mark", "Mark"),
+				]),
+				FixtureType("Mark", properties: []),
+				FixtureType("Stamp", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for screen in [Screen.mock(), Screen.mock(safeDIOverrides: .init(mark_Mark: .init(name: "set")))] {
+			    let folder = screen.folderBuilder.instantiate()
+			    print(folder.page.mark.name, folder.mark === folder.page.mark)
+			}
+			""",
+			printed: """
+			own true
+			set true
+			""",
+		)
+	}
+
+	/// `Screen` instantiates a lamp only if available, and nothing provides it. The lamp that `mock()` takes is for `Shelf`,
+	/// so `Screen` gets none. Published SafeDI 2.4.6’s mock compiles in one of the two orders.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsMockedTypeNil_whenItsUnprovidedValueHasLabelTypeBeneathRequires(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "cabinetBuilder", "Instantiator<Cabinet>"),
+				]),
+				FixtureType("Cabinet", properties: [
+					("@Received", "shelf", "Shelf"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received", "lamp", "Lamp"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let screen = Screen.mock(lamp: Lamp("shelf"))
+			print(screen.lamp?.name ?? "nil", screen.cabinetBuilder.instantiate().shelf.lamp.name)
+			""",
+			printed: "nil shelf",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
