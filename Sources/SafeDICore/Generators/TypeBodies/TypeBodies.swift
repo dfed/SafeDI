@@ -2044,7 +2044,9 @@ struct TypeBodies: Sendable {
 			guard case .type = bodies[index].kind else { continue }
 			for read in bodies[index].reads.indices where instantiatesUnbuilt(bodies[index].reads[read], in: bodies[index], forMockGeneration: true) {
 				var value = values[Int(bodies[index].reads[read].value)]
-				guard instances.contains(value.property) else { continue }
+				// At a place that a public mock leaves open, the type also reads for its caller what the place may read.
+				let taken = bodies[index].scope.instantiable.dependencies[Int(bodies[index].reads[read].dependency)].property
+				guard value.property.label == taken.label, instances.contains(value.property) else { continue }
 				value.isTakenForItself = true
 				bodies[index].reads[read].value = self.index(of: value)
 			}

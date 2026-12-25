@@ -6299,7 +6299,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let leafBuilder = SendableInstantiator<Leaf> {
 		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides, __safeDI_isLeftOut: __safeDI_leafBuilder__isLeftOut)
 		            }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leafBuilder) } else { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) }
+		            return if __safeDI_entered.isLeftOut { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leafBuilder) } else { Screen(screenBuilder: screenBuilder, leafBuilder: leafBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_isLeftOut: Bool) -> Leaf {
 		            if __safeDI_isLeftOut { Leaf() } else if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count()) } else { Leaf(count: safeDIOverrides.count()) }
@@ -6563,7 +6563,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            }
 		            let plug: Plug = __safeDI_plug()
 		            let ringBuilder = SendableInstantiator<Ring> { __safeDI_ringBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Ring.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(plug, ringBuilder) } else { Ring(plug: plug, ringBuilder: ringBuilder) }
+		            return if __safeDI_entered.isLeftOut { Ring(plug: plug, ringBuilder: ringBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(plug, ringBuilder) } else { Ring(plug: plug, ringBuilder: ringBuilder) }
 		        }
 		        func __safeDI_ring(__safeDI_entered: __safeDI_Entered<Ring.SafeDIMockConfiguration>) -> Ring {
 		            func __safeDI_plug() -> Plug {
