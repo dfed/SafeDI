@@ -195,8 +195,10 @@ extension TypeBodies {
 		return overridesRead
 	}
 
-	/// The rows of `body` that its type reads under a rename. The work grows with what the body reads.
+	/// The rows of `body` that its type reads under a rename: none where the body is a call of another module’s type, whose
+	/// module settles what that type reads. The work grows with what the body reads.
 	private func rowsRenamed(by body: TypeBody) -> [Int] {
+		guard case .type = body.kind else { return [] }
 		let dependencies = body.scope.instantiable.dependencies
 		return body.reads.compactMap { read in
 			guard case let .row(row) = read.answer, !values[Int(read.value)].isUnprovidedInSendableFunction, dependencies.indices.contains(Int(read.dependency)), case .aliased = dependencies[Int(read.dependency)].source else { return nil }
