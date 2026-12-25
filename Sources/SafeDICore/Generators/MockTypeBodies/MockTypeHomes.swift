@@ -124,8 +124,12 @@ struct MockTypeHomes: Sendable {
 	/// The types among `types` that the mocks build as one property beneath their roots’ own children, whatever each root
 	/// and its children build of it themselves.
 	///
-	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, and per
-	/// root with the edges among its own children.
+	/// Beneath its own children a root builds a type that the mocks share where one of them, or a type that no two mocks
+	/// share, builds it and the root doesn’t. Those are `MockWorldsTable.frontierDeclarations(ofWorld:)` of every root,
+	/// found without a walk per root.
+	///
+	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, per
+	/// root with the edges among its own children, and with what `childrenBuiltWithoutRoot` visits.
 	private static func typesBuiltAsOnePropertyBeneathChildren(among types: Set<TypeDescription>, in table: MockWorldsTable) -> Set<TypeDescription> {
 		guard !types.isEmpty else { return [] }
 		var visitCount = table.declarationCount
@@ -137,18 +141,24 @@ struct MockTypeHomes: Sendable {
 				rootsByChild[child, default: []].append(root)
 			}
 		}
+		var unsharedParentsByChild = [Int32: [Int32]]()
 		var pending = [Int32]()
 		for parent in 0..<Int32(table.declarationCount) where childrenByRoot[parent] == nil {
 			let roots = rootsByChild[parent, default: []]
 			for child in table.edges(of: parent) where table.shareableByDeclaration[Int(child)] {
-				let rootWithoutChild = roots.firstIndex { childrenByRoot[$0]?.contains(child) != true }
-				visitCount += rootWithoutChild ?? roots.count
-				// What a shareable parent beneath a root’s children builds is found from the parent.
-				if rootWithoutChild != nil || roots.isEmpty && !table.shareableByDeclaration[Int(parent)] {
-					pending.append(child)
+				if table.shareableByDeclaration[Int(parent)] {
+					// What a shared parent beneath a root’s children builds is found from the parent.
+					let rootWithoutChild = roots.firstIndex { childrenByRoot[$0]?.contains(child) != true }
+					visitCount += rootWithoutChild ?? roots.count
+					if rootWithoutChild != nil {
+						pending.append(child)
+					}
+				} else {
+					unsharedParentsByChild[child, default: []].append(parent)
 				}
 			}
 		}
+		pending += childrenBuiltWithoutRoot(unsharedParentsByChild, childrenByRoot: childrenByRoot, rootsByChild: rootsByChild, in: table, visitCount: &visitCount)
 		var isBuiltBeneathChildren = [Bool](repeating: false, count: table.declarationCount)
 		var countByType = [TypeDescription: Int]()
 		while let declaration = pending.popLast() {
@@ -162,6 +172,43 @@ struct MockTypeHomes: Sendable {
 		}
 		GenerationWork.record(visitCount, by: .findingHomesOfMockTypes)
 		return Set(countByType.lazy.filter { $0.value == 1 }.map(\.key))
+	}
+
+	/// The types among the keys of `parentsByChild`, each with the unshared types that build it, that a root which doesn’t
+	/// build the type itself leads to through one of them.
+	///
+	/// The walk goes up from the parents of a type and ends at the first such root. Types that the same roots build
+	/// themselves share what it visited, so the work grows with the declarations and the edges between them for each group
+	/// of such types that no other root leads to.
+	private static func childrenBuiltWithoutRoot(_ parentsByChild: [Int32: [Int32]], childrenByRoot: [Int32: Set<Int32>], rootsByChild: [Int32: [Int32]], in table: MockWorldsTable, visitCount: inout Int) -> [Int32] {
+		guard !parentsByChild.isEmpty else { return [] }
+		var parents = [[Int32]](repeating: [], count: table.declarationCount)
+		for parent in 0..<Int32(table.declarationCount) {
+			for child in table.edges(of: parent) {
+				visitCount += 1
+				parents[Int(child)].append(parent)
+			}
+		}
+		// By the roots that build a type themselves: the declarations that no other root leads to.
+		var reachedByNoOtherRoot = [[Int32]: Set<Int32>]()
+		return parentsByChild.keys.sorted().filter { child in
+			let builders = rootsByChild[child, default: []]
+			var known = reachedByNoOtherRoot.removeValue(forKey: builders) ?? []
+			var visited = Set<Int32>()
+			var pending = parentsByChild[child, default: []]
+			var isReachedByOtherRoot = false
+			while !isReachedByOtherRoot, let next = pending.popLast() {
+				guard !known.contains(next), visited.insert(next).inserted else { continue }
+				visitCount += 1
+				isReachedByOtherRoot = childrenByRoot[next].map { !$0.contains(child) } ?? false
+				pending += parents[Int(next)]
+			}
+			if !isReachedByOtherRoot {
+				known.formUnion(visited)
+			}
+			reachedByNoOtherRoot[builders] = known
+			return isReachedByOtherRoot
+		}
 	}
 
 	/// By body: whether each mock writes its function, since it, or a body it calls, renames a property, builds one that
@@ -241,7 +288,7 @@ extension MockTypeBodies {
 		let sharesFunctions = !module.bodies[body].isPublicMockRoot
 		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
-		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, countedAs: .settlingReadsOfMock, shared: shared)
+		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValues.handed(besideForwardedValuesOf: module.bodies[body]), countedAs: .settlingReadsOfMock, shared: shared)
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.

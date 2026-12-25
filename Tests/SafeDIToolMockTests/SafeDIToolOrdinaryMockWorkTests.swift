@@ -216,8 +216,47 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			]
 			try await steps.append(cost(ofFiles: ["Room.swift": Self.file(types)]).work[.readingForwardedValuesOfOverrides, default: 0])
 		}
-		// Each lamp is one forwarded value and one override, and a mock is asked twice: for its bodies and for its text.
-		#expect(steps == [40, 80, 160])
+		// Each lamp is one forwarded value and one override. A mock is asked three times: for its bodies, for its text, and
+		// for the overrides its text binds alone, where a lamp is also one answer of the call that builds the desk.
+		#expect(steps == [70, 140, 280])
+	}
+
+	/// Each cabinet reads the lamp, builds a type that needs the label as another type, and builds the next cabinet, so
+	/// `Screen`'s mock leaves each cabinet without a lamp and hands one to the holder in it. Each has a shelf of its own that
+	/// reads a badge past the cabinet’s, which the mock binds a second time in front of it.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeNeedsTheLabelsInAnotherForm(closesLoop: Bool) async throws {
+		var costs = [Cost]()
+		for cabinetCount in [20, 40, 80] {
+			let cabinets = 100..<100 + cabinetCount
+			let types = [
+				Self.type("Lamp"),
+				Self.type("Badge"),
+				Self.type("Gauge", ["@Received lamp: Instantiator<Lamp>"]),
+				Self.type("Meter", ["@Received(onlyIfAvailable:true) badge: Lamp?"]),
+				Self.type("Holder", ["@Received(onlyIfAvailable:true) lamp: Lamp?"]),
+				Self.type("Shelf", ["@Received(onlyIfAvailable:true) badge: Badge?"]),
+				Self.type("Screen", ["@Instantiated cabinet: Cabinet100", "@Instantiated holder: Holder", "@Instantiated shelf: Shelf", "@Instantiated meter: Meter"], hasMock: true),
+			] + cabinets.map { cabinet in
+				Self.type("Cabinet\(cabinet)", [
+					"@Received(onlyIfAvailable:true) lamp: Lamp?",
+					"@Instantiated(onlyIfAvailable:true) badge: Badge?",
+					"@Instantiated gauge: Gauge",
+					"@Instantiated holder: Holder",
+					"@Instantiated shelf: Shelf",
+				] + (cabinet + 1 < cabinets.upperBound ? ["@Instantiated next: Cabinet\(cabinet + 1)"] : closesLoop ? ["@Instantiated next: Instantiator<Cabinet100>"] : []))
+			}
+			try await costs.append(cost(ofFiles: ["Screen.swift": Self.file(types)]))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = costs.map { $0.work[step, default: 0] }
+			return 100 * (counts[2] - counts[1]) > 202 * (counts[1] - counts[0])
+		}
+		#expect(stepsThatGrowFaster.map { step in "\(step.rawValue): \(costs.map { $0.work[step, default: 0] })" } == [])
+		// A number that tells names of one label apart gains a digit now and then.
+		#expect(100 * (costs[2].text.bytes - costs[1].text.bytes) <= 202 * (costs[1].text.bytes - costs[0].text.bytes))
+		#expect(costs[0].work[.answeringReadsFromAbove, default: 0] > 0)
 	}
 
 	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
@@ -243,6 +282,47 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		for screenCount in [10, 20, 40] {
 			let types = [session, Self.type("Client"), Self.type("Store", ["@Instantiated session: Session"], hasMock: true)] + (0..<screenCount).map { screen in
 				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated store: Store"], hasMock: true)
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// No two mocks share `Store`, whose `Badge` reads a `Theme` that only `Page` has, so the mocks that lead to it are looked for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheMocks_whenMocksBuildActorInTypeTheyDoNotShare() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		let badge = """
+		@Instantiable
+		public final class Badge: Instantiable {
+			public init(theme: Theme?) {
+				self.theme = theme
+			}
+
+			@Received(onlyIfAvailable: true) let theme: Theme?
+		}
+
+		"""
+		var steps = [Int]()
+		for screenCount in [10, 20, 40] {
+			let types = [session, Self.type("Client"), Self.type("Theme"), badge, Self.type("Footer", ["@Received theme: Theme"]), Self.type("Page", ["@Instantiated theme: Theme", "@Instantiated footer: Footer"], hasMock: true), Self.type("Store", ["@Instantiated session: Session", "@Instantiated badge: Badge"]), Self.type("Panel", ["@Instantiated store: Store"])] + (0..<screenCount).map { screen in
+				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated store: Store", "@Instantiated panel: Panel"], hasMock: true)
 			}
 			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
 		}

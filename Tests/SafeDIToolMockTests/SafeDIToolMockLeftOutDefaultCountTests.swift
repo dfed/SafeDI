@@ -1816,6 +1816,50 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenLeftOutTypeTakesSendableAutoclosureDefaultBesideItsOwn() async throws {
+		// The configurations leave out whichever of the two names sorts first. The type that takes both defaults reads the
+		// `@Sendable` `@autoclosure` one of its configuration into a local, which it may do only where it isn’t left out.
+		for (entry, holder) in [("Alpha", "Bravo"), ("Bravo", "Alpha")] {
+			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+				fixtureFiles: [
+					"Counter.swift": Self.counter,
+					"Root.swift": Self.root(entry: entry),
+					"Entry.swift": Self.link(entry, next: holder, buildsBadge: false),
+					"Holder.swift": """
+					@Instantiable
+					public final class \(holder): Instantiable {
+					    public init(nextBuilder: Instantiator<\(entry)>, leafBuilder: Instantiator<Leaf>, serial: Int = DefaultCount.next(), limit: @autoclosure @escaping @Sendable () -> Int = 5) {
+					        self.nextBuilder = nextBuilder
+					        self.leafBuilder = leafBuilder
+					        self.serial = serial
+					        self.limit = limit()
+					    }
+
+					    @Instantiated public let nextBuilder: Instantiator<\(entry)>
+					    @Instantiated public let leafBuilder: Instantiator<Leaf>
+					    public let serial: Int
+					    public let limit: Int
+					}
+					""",
+					"Leaf.swift": """
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				probes: [
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate()"),
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate()"),
+					DifferentialValueProbe(name: "limit in the second round", expression: "Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().limit"),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

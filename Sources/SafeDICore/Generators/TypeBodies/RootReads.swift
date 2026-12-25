@@ -95,15 +95,16 @@ struct RootReads {
 	///     takes from one value of the root's, rather than taking it.
 	///   - handsUnprovidedValues: Whether a type built in a `@Sendable` function gets the root's override of a value that the
 	///     type declares and nothing provides (`TypeBody.ReadValue.isUnprovidedInSendableFunction`).
+	///   - unprovidedValuesHanded: Those among them that such a type gets also where the others are not handed.
 	///   - step: What the work counts as.
 	///   - shared: The function the module declares for a body outside every root, where the root may call it.
-	init(root: Int, in module: TypeBodies, handsUnprovidedValues: Bool = false, countedAs step: GenerationWork.Step = .settlingReadsOfRoot, shared: (_ body: Int) -> SharedFunction? = { _ in nil }) {
-		self.init(roots: [root], in: module, capturesRootValues: true, handsUnprovidedValues: handsUnprovidedValues, countedAs: step, shared: shared)
+	init(root: Int, in module: TypeBodies, handsUnprovidedValues: Bool = false, unprovidedValuesHanded: UnprovidedValuesHanded = .init(), countedAs step: GenerationWork.Step = .settlingReadsOfRoot, shared: (_ body: Int) -> SharedFunction? = { _ in nil }) {
+		self.init(roots: [root], in: module, capturesRootValues: true, handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValuesHanded, countedAs: step, shared: shared)
 	}
 
 	/// The reads of every root of `module` together, whose rows are in every form some root's calls hand over.
 	init(everyRootOf module: TypeBodies, countedAs step: GenerationWork.Step = .settlingReadsOfRoot) {
-		self.init(roots: module.roots, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: step) { _ in nil }
+		self.init(roots: module.roots, in: module, capturesRootValues: false, handsUnprovidedValues: false, unprovidedValuesHanded: .init(), countedAs: step) { _ in nil }
 	}
 
 	/// What the functions the module declares once, for every root, hand one another (`TypeBody.isDeclaredOncePerModule`):
@@ -111,10 +112,10 @@ struct RootReads {
 	init?(functionsDeclaredOnceIn module: TypeBodies) {
 		let functions = module.bodies.indices.filter { module.bodies[$0].isDeclaredOncePerModule }
 		guard !functions.isEmpty else { return nil }
-		self.init(roots: functions, in: module, capturesRootValues: false, handsUnprovidedValues: false, countedAs: .settlingReadsOfRoot) { _ in nil }
+		self.init(roots: functions, in: module, capturesRootValues: false, handsUnprovidedValues: false, unprovidedValuesHanded: .init(), countedAs: .settlingReadsOfRoot) { _ in nil }
 	}
 
-	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
+	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, unprovidedValuesHanded: UnprovidedValuesHanded, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
 		var functionByBody = [Int: Int]()
@@ -151,7 +152,7 @@ struct RootReads {
 		for (function, shared) in sharedRows {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
-		answerRows(handsUnprovidedValues: handsUnprovidedValues)
+		answerRows(handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValuesHanded)
 		if capturesRootValues {
 			findRootValues()
 		}
@@ -255,11 +256,11 @@ struct RootReads {
 	}
 
 	/// Joins, for each row, the forms its calls' values are in.
-	private mutating func answerRows(handsUnprovidedValues: Bool) {
+	private mutating func answerRows(handsUnprovidedValues: Bool, unprovidedValuesHanded: UnprovidedValuesHanded) {
 		settle { reads, caller, call, row, called in
 			let held = reads.bodies[Int(call.body)].rows[row]
 			let value = reads.values[Int(held.value)]
-			guard handsUnprovidedValues || !value.isUnprovidedInSendableFunction else { return false }
+			guard handsUnprovidedValues || !value.isUnprovidedInSendableFunction || unprovidedValuesHanded.contains(value.property, atRow: row, ofBody: Int(call.body)) else { return false }
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
 			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
@@ -355,7 +356,7 @@ struct RootReads {
 				let value = Int(rows[row].rootValue)
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
-				let name = isForwarded ? root.name(ofForwarded: property, isHandedOn: true) : root.nameHandedOn(of: property)
+				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.nameHandedOn(of: property)
 				guard isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 			}

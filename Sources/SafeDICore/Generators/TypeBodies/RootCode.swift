@@ -53,7 +53,15 @@ struct RootCode {
 			}
 		}
 		spotsHandingValuesOn = reads.functions.map { Set(module.bodies[$0.body].levelUses.lazy.filter { $0.member != nil }.map(\.spot)) }
-		rowNames = Self.rowNames(of: reads, in: module)
+		let rootItemsReadIfOverridden = reads.functions.first.map { Self.itemsReadOnlyIfOverridden(in: module.bodies[$0.body]) } ?? []
+		nearestNames = reads.functions.enumerated().map { index, function in
+			module.bodies[function.body].items.enumerated().map { spot, item in
+				item.rowInFront >= 0 || index == 0 && rootItemsReadIfOverridden.contains(spot)
+					? allocator.claim(InventedName(.nearest, of: item.property.label), apartFrom: form)
+					: ""
+			}
+		}
+		rowNames = Self.rowNames(of: reads, in: module, whereRootItemsAreNamed: nearestNames.first ?? [])
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
@@ -79,6 +87,10 @@ struct RootCode {
 	/// The items of each function that hand values on to a member of a level the function reads, by function. Each place of a
 	/// level's function asks it, so it is made once.
 	private let spotsHandingValuesOn: [Set<Int32>]
+	/// The name of what the types beneath each item read of it only if available, where a mock binds a value in front of the
+	/// item (`TypeBody.Item.rowInFront`), and of what a read finds of an item of the root’s only where a test overrides it
+	/// (`ReadForm.isOnlyIfOverridden`), by function and item; empty for any other item.
+	private let nearestNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
 	/// The name the closures of each level's function take their cases' values under, by function
@@ -90,15 +102,35 @@ struct RootCode {
 	/// Whether the type of `body`, one of its calls or an alias reads the constant of each item. A mock root binds members of
 	/// a loop that only their mates read, which make each again. The work grows with what the body's calls hand over, which
 	/// the root writes.
+	///
+	/// The type reads the item of exactly the property a dependency declares, or, where there is none, the item of the
+	/// property's other form (`UnbuiltMockRoot.loopMembersBoundNowhere(of:inWorld:)`). A label alone doesn't tell: a mock may
+	/// take `x: X` and build a loop member `x: Instantiator<X>`.
 	private static func areItemsReadByName(in body: TypeBody) -> [Bool] {
-		let dependencyCount = body.scope.instantiable.dependencies.count
-		var areRead = body.items.map { $0.dependency < dependencyCount }
+		let dependencies = body.scope.instantiable.dependencies
+		let properties = Set(body.items.map(\.property))
+		var areRead = body.items.map { item in
+			guard item.dependency < dependencies.count else { return false }
+			let declared = dependencies[Int(item.dependency)].property
+			return properties.contains(declared) ? item.property == declared : item.property.asUnwrappedProperty == declared.asUnwrappedProperty
+		}
 		for answer in body.calls.flatMap(\.answers) + body.reads.map(\.answer) {
 			if case let .item(item) = answer {
 				areRead[Int(item)] = true
 			}
 		}
 		return areRead
+	}
+
+	/// The items of `body` that a call finds only where a test overrides them. The work grows as `areItemsReadByName(in:)`’s.
+	private static func itemsReadOnlyIfOverridden(in body: TypeBody) -> Set<Int> {
+		Set(body.calls.lazy.flatMap { zip($0.answers, $0.forms) }.compactMap { answer, form in
+			if case let .item(item) = answer, form.contains(.isOnlyIfOverridden) {
+				Int(item)
+			} else {
+				nil
+			}
+		})
 	}
 
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
@@ -386,18 +418,22 @@ struct RootCode {
 	/// takes the plain label wherever it can, in the parameters' order: `GeneratedNameAllocator` claims names for one scope
 	/// before any is written and would hold a table of the body's own names, which the module has (`TypeBody.ownNames`), for
 	/// every function of every root.
-	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
+	///
+	/// - Parameter nearestNames: The name of what a read finds of each item of the root’s only where a test overrides it.
+	private static func rowNames(of reads: RootReads, in module: TypeBodies, whereRootItemsAreNamed nearestNames: [String]) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let namesOfRootValues = reads.functions.first.map { root in
-			(module.bodies[root.body].items.map(\.property) + module.bodies[root.body].forwarded).map(module.bodies[root.body].nameHandedOn(of:))
+			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].nameHandedOn(of:))
+				+ module.bodies[root.body].forwarded.indices.map(module.bodies[root.body].nameHandedOn(ofForwarded:))
 		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			var taken = Set<String>()
 			for row in body.rows.indices {
 				if let value = reads.rows[function.firstRow + row].capturedValue {
-					names[function.firstRow + row] = namesOfRootValues[value]
-					taken.insert(namesOfRootValues[value])
+					let name = reads.rows[function.firstRow + row].form.contains(.isOnlyIfOverridden) ? nearestNames[value] : namesOfRootValues[value]
+					names[function.firstRow + row] = name
+					taken.insert(name)
 				}
 			}
 			for row in body.rowsInParameterOrder {
@@ -550,11 +586,11 @@ struct RootCode {
 			}
 			lines += try itemLines(at: spot, in: index)
 		}
-		lines += form.linesBeforeConstruction(ofBody: function.body)
-		let construction = construction(of: function.body, inPlaceAt: nil, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
+		let (linesBefore, value) = form.returning(construction(of: function.body, erasedTo: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
-		}
-		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
+		}, fromFunctionOfBody: function.body)
+		lines += linesBefore
+		lines.append((lines.isEmpty ? value : "return \(value)") + Self.comment(onConstructionOf: body))
 		return (parameters, lines)
 	}
 
@@ -586,9 +622,9 @@ struct RootCode {
 		} else {
 			.initializer(instantiable.concreteInstantiable)
 		}
-		let construction = form.spelled(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), ofBody: function.body, inPlaceAt: nil)
+		let (linesBefore, value) = form.returning(TypeConstruction(target: target, arguments: arguments, erasedType: body.mockConstruction.isErasedToBuiltAs ? body.mockConstruction.builtAs : nil), fromFunctionOfBody: function.body)
 		let guardLines = body.scope.seamCall.map { [$0.callGuard(for: instantiable.concreteInstantiable).spelled] } ?? [target.leadingLine].compactMap(\.self)
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + form.linesBeforeConstruction(ofBody: function.body) + ["return \(construction)"])
+		return Self.function(named: functionNames[index], taking: parameters, isSendable: body.isSendable, returning: body.returnedType, writing: guardLines + linesBefore + ["return \(value)"])
 	}
 
 	/// The argument that hands a public mock `builder`, a closure `mock()` takes for the mock's places. A closure in place of
@@ -631,10 +667,10 @@ struct RootCode {
 		let place = TypeCodeCall(caller: Int(level), call: call)
 		let value: String
 		if callOfFill.isInPlace {
-			value = construction(of: Int(built), inPlaceAt: place, erasedTo: isErased ? erasedType : nil) { read in
+			value = form.spelled(construction(of: Int(built), erasedTo: isErased ? erasedType : nil) { read in
 				guard case let .row(row) = filling.reads[Int(read)].answer else { return Source() }
 				return source(ofRow: row)
-			}
+			}, ofBody: Int(built), inPlaceAt: place)
 		} else {
 			let called = reads.function(ofBody: built)
 			let handed = filling.rowsInParameterOrder.compactMap { row in argument(ofRow: Int(row), calling: called, from: source(ofRow: row))?.spelled }
@@ -894,7 +930,7 @@ struct RootCode {
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
+		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] + nearestValueLines(at: spot, in: function) }
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
@@ -998,10 +1034,10 @@ struct RootCode {
 			let call = body.calls[Int(call)]
 			guard !call.isInPlace else {
 				let constructed = module.bodies[Int(built)]
-				return construction(of: Int(built), inPlaceAt: place, erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
+				return form.spelled(construction(of: Int(built), erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
 					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
-					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
-				}
+					return sourceHandedOn(atRow: row, of: call, in: function)
+				}, ofBody: Int(built), inPlaceAt: place)
 			}
 			let called = reads.function(ofBody: built)
 			let arguments = arguments(of: call, at: place, calling: called, in: function).map(\.spelled)
@@ -1017,7 +1053,7 @@ struct RootCode {
 	}
 
 	/// The construction of the type of the body `built`, each read of its construction function handed what `source` finds.
-	private func construction(of built: Int, inPlaceAt call: TypeCodeCall?, erasedTo erasedType: TypeDescription?, reading source: (_ read: Int32) -> Source) -> String {
+	private func construction(of built: Int, erasedTo erasedType: TypeDescription?, reading source: (_ read: Int32) -> Source) -> TypeConstruction {
 		let body = module.bodies[built]
 		let instantiable = body.scope.instantiable
 		let target: ConstructionTarget = if body.usesHandWrittenMock {
@@ -1037,8 +1073,7 @@ struct RootCode {
 				TypeConstruction.Argument(label: label, value: value)
 			}
 		}
-		let construction = TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
-		return form.spelled(construction, ofBody: built, inPlaceAt: call)
+		return TypeConstruction(target: body.constructionFunction == nil ? .incorrectlyConfigured(target) : target, arguments: arguments, erasedType: erasedType)
 	}
 
 	/// What `call`, made at `place`, of the function `called` hands each parameter that is a row of its body, then what the
@@ -1052,7 +1087,7 @@ struct RootCode {
 		case .placeBuilder: []
 		}
 		return body.rowsInParameterOrder.compactMap { row in
-			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
+			let found = sourceHandedOn(atRow: row, of: call, in: function)
 			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
 		} + added
 	}
@@ -1151,6 +1186,46 @@ struct RootCode {
 	private func source(ofField field: Int32, ofMember member: Int32, readsWrapper: Bool, given form: ReadForm, in function: Int) -> Source {
 		let read = fieldRead(field, ofMember: member, readsWrapper: readsWrapper, in: function)
 		return Source(expression: read.expression, form: form, nameInsideClosure: read.nameInsideClosure)
+	}
+
+	/// What `call`, made in the function `function`, hands the row `row` of the body it calls.
+	private func sourceHandedOn(atRow row: Int32, of call: TypeBody.Call, in function: Int) -> Source {
+		let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
+		return if case let .item(item) = call.answers[Int(row)], !module.bodies[Int(call.body)].rows[Int(row)].isRequired, valueInFront(ofItem: Int(item), in: function).exists {
+			Source(expression: nearestNames[function][Int(item)], form: source.form)
+		} else {
+			source
+		}
+	}
+
+	/// What the mock binds in front of the item at `spot`, which its type declares only if available (`TypeBody.Item.rowInFront`).
+	private func valueInFront(ofItem spot: Int, in function: Int) -> Source {
+		let row = module.bodies[reads.functions[function].body].items[spot].rowInFront
+		return row < 0 ? Source() : source(of: .row(row), given: [], in: function)
+	}
+
+	/// The line that binds what the types built beneath the item at `spot` read of it only if available, where the mock binds
+	/// such a value in front of it: the item where a test overrides it, then that value, and the item where there is none. Or
+	/// the line that binds an item of the root’s that a read finds only where a test overrides it.
+	private func nearestValueLines(at spot: Int, in function: Int) -> [String] {
+		let caller = reads.functions[function].body
+		let body = module.bodies[caller]
+		let inFront = valueInFront(ofItem: spot, in: function)
+		guard !nearestNames[function][spot].isEmpty, body.items[spot].rowInFront < 0 || inFront.exists else { return [] }
+		let item = body.items[spot]
+		let name = body.name(of: item.property)
+		let otherwise = if !inFront.exists {
+			"nil"
+		} else if inFront.form.contains(.mayBeNil) {
+			"\(inFront.expression) ?? \(name)"
+		} else {
+			inFront.expression
+		}
+		let isOverridden: String? = switch item.kind {
+		case let .built(_, call, _): form.isOverridden(at: TypeCodeCall(caller: caller, call: call))
+		case .alias, .evaluated, .unavailable, .place: nil
+		}
+		return ["let \(Property(label: nearestNames[function][spot], typeDescription: item.property.typeDescription).asUnwrappedProperty.asOptionalProperty.asSource) = \(isOverridden.map { "\($0) ? \(name) : \(otherwise)" } ?? otherwise)"]
 	}
 
 	/// What the use `use` of a level by the body of `function` hands on: the level the body is handed, what the member of it
@@ -1295,11 +1370,11 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
 		case let .item(item):
-			Source(expression: body.name(of: body.items[Int(item)].property), form: form)
+			Source(expression: form.contains(.isOnlyIfOverridden) ? nearestNames[function][Int(item)] : body.name(of: body.items[Int(item)].property), form: form)
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)], isHandedOn: isHandedOn), form: form)
+			Source(expression: body.name(ofForwarded: Int(position), isHandedOn: isHandedOn), form: form)
 		case let .row(row):
 			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):
@@ -1332,6 +1407,6 @@ public struct FunctionDeclaredOncePerModule: Sendable {
 extension GeneratedNameAllocator {
 	/// Claims `name`, from its second spelling where `form` may give a local the first, which then ends as no local’s does.
 	fileprivate mutating func claim(_ name: InventedName, apartFrom form: any TypeCodeForm) -> String {
-		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1)) : claim(name)
+		form.mayNameLocal(name.spelling(0)) ? claim(name.spelling(1), spelling: { name.spelling($0 + 1) }) : claim(name)
 	}
 }

@@ -259,6 +259,257 @@ struct SafeDIToolNodeRecordsMockRootLoopMemberTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsNoLoopMember_whenRootReceivesValueOfTheMembersLabel() async throws {
+		// `Root` takes a `Screen`, while the loop of builders beneath it makes `Instantiator<Screen>`s under the same label. Only
+		// `Row`, the builder’s mate, reads such a builder, so `mock()` binds none: a constant nothing reads would warn.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: [
+				"Card.swift": """
+				@Instantiable
+				public final class Card: Instantiable {
+				    public init(rowBuilder: Instantiator<Row>) {
+				        self.rowBuilder = rowBuilder
+				    }
+
+				    @Received let rowBuilder: Instantiator<Row>
+				}
+				""",
+				"Root.swift": """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(screen: Screen, card: Card) {
+				        self.screen = screen
+				        self.card = card
+				    }
+
+				    @Received let screen: Screen
+				    @Instantiated let card: Card
+				}
+				""",
+				"Row.swift": """
+				@Instantiable
+				public final class Row: Instantiable {
+				    public init(screen: Instantiator<Screen>) {
+				        self.screen = screen
+				    }
+
+				    @Received let screen: Instantiator<Screen>
+				}
+				""",
+				"Screen.swift": """
+				@Instantiable
+				public final class Screen: Instantiable {
+				    public init(id: String, rowBuilder: Instantiator<Row>) {
+				        self.id = id
+				        self.rowBuilder = rowBuilder
+				    }
+
+				    @Forwarded let id: String
+				    @Received let rowBuilder: Instantiator<Row>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            rowBuilder: ((Instantiator<Screen>) -> Row)? = nil,
+		            screen: ((String, Instantiator<Row>) -> Screen)? = nil,
+		            card: ((Instantiator<Row>) -> Card)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                rowBuilder: rowBuilder,
+		                screen: screen,
+		                card: card
+		            )
+		        }
+
+		        var rowBuilder: ((Instantiator<Screen>) -> Row)? { __safeDI_storage.rowBuilder }
+		        var screen: ((String, Instantiator<Row>) -> Screen)? { __safeDI_storage.screen }
+		        var card: ((Instantiator<Row>) -> Card)? { __safeDI_storage.card }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                rowBuilder: ((Instantiator<Screen>) -> Row)?,
+		                screen: ((String, Instantiator<Row>) -> Screen)?,
+		                card: ((Instantiator<Row>) -> Card)?
+		            ) {
+		                self.rowBuilder = rowBuilder
+		                self.screen = screen
+		                self.card = card
+		            }
+
+		            let rowBuilder: ((Instantiator<Screen>) -> Row)?
+		            let screen: ((String, Instantiator<Row>) -> Screen)?
+		            let card: ((Instantiator<Row>) -> Card)?
+		        }
+		    }
+
+		    static func mock(
+		        screen_Screen: Screen,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_screen(id: String, rowBuilder: Instantiator<Row>, safeDIBuilder: ((String, Instantiator<Row>) -> Screen)?) -> Screen {
+		            if let safeDIBuilder { safeDIBuilder(id, rowBuilder) } else { Screen(id: id, rowBuilder: rowBuilder) }
+		        }
+		        func __safeDI_rowBuilder(screen: Instantiator<Screen>, safeDIBuilder: ((Instantiator<Screen>) -> Row)?) -> Row {
+		            if let safeDIBuilder { safeDIBuilder(screen) } else { Row(screen: screen) }
+		        }
+		        func __safeDI_make_rowBuilder() -> Instantiator<Row> {
+		            Instantiator<Row> {
+		                __safeDI_rowBuilder(screen: __safeDI_make_screen(), safeDIBuilder: safeDIOverrides.rowBuilder)
+		            }
+		        }
+		        func __safeDI_make_screen() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screen(id: $0, rowBuilder: __safeDI_make_rowBuilder(), safeDIBuilder: safeDIOverrides.screen)
+		            }
+		        }
+		        let rowBuilder = __safeDI_make_rowBuilder()
+		        let card = if let safeDIBuilder = safeDIOverrides.card { safeDIBuilder(rowBuilder) } else { Card(rowBuilder: rowBuilder) }
+		        return Root(screen: screen_Screen, card: card)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsNoLoopMember_whenRootReceivesValueOfTheMembersLabelAfterItsChild() async throws {
+		// The same with the dependencies of each type declared the other way round.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: [
+				"Card.swift": """
+				@Instantiable
+				public final class Card: Instantiable {
+				    public init(rowBuilder: Instantiator<Row>) {
+				        self.rowBuilder = rowBuilder
+				    }
+
+				    @Received let rowBuilder: Instantiator<Row>
+				}
+				""",
+				"Root.swift": """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(card: Card, screen: Screen) {
+				        self.card = card
+				        self.screen = screen
+				    }
+
+				    @Instantiated let card: Card
+				    @Received let screen: Screen
+				}
+				""",
+				"Row.swift": """
+				@Instantiable
+				public final class Row: Instantiable {
+				    public init(screen: Instantiator<Screen>) {
+				        self.screen = screen
+				    }
+
+				    @Received let screen: Instantiator<Screen>
+				}
+				""",
+				"Screen.swift": """
+				@Instantiable
+				public final class Screen: Instantiable {
+				    public init(rowBuilder: Instantiator<Row>, id: String) {
+				        self.rowBuilder = rowBuilder
+				        self.id = id
+				    }
+
+				    @Received let rowBuilder: Instantiator<Row>
+				    @Forwarded let id: String
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            rowBuilder: ((Instantiator<Screen>) -> Row)? = nil,
+		            screen: ((Instantiator<Row>, String) -> Screen)? = nil,
+		            card: ((Instantiator<Row>) -> Card)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                rowBuilder: rowBuilder,
+		                screen: screen,
+		                card: card
+		            )
+		        }
+
+		        var rowBuilder: ((Instantiator<Screen>) -> Row)? { __safeDI_storage.rowBuilder }
+		        var screen: ((Instantiator<Row>, String) -> Screen)? { __safeDI_storage.screen }
+		        var card: ((Instantiator<Row>) -> Card)? { __safeDI_storage.card }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                rowBuilder: ((Instantiator<Screen>) -> Row)?,
+		                screen: ((Instantiator<Row>, String) -> Screen)?,
+		                card: ((Instantiator<Row>) -> Card)?
+		            ) {
+		                self.rowBuilder = rowBuilder
+		                self.screen = screen
+		                self.card = card
+		            }
+
+		            let rowBuilder: ((Instantiator<Screen>) -> Row)?
+		            let screen: ((Instantiator<Row>, String) -> Screen)?
+		            let card: ((Instantiator<Row>) -> Card)?
+		        }
+		    }
+
+		    static func mock(
+		        screen_Screen: Screen,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_screen(id: String, rowBuilder: Instantiator<Row>, safeDIBuilder: ((Instantiator<Row>, String) -> Screen)?) -> Screen {
+		            if let safeDIBuilder { safeDIBuilder(rowBuilder, id) } else { Screen(rowBuilder: rowBuilder, id: id) }
+		        }
+		        func __safeDI_rowBuilder(screen: Instantiator<Screen>, safeDIBuilder: ((Instantiator<Screen>) -> Row)?) -> Row {
+		            if let safeDIBuilder { safeDIBuilder(screen) } else { Row(screen: screen) }
+		        }
+		        func __safeDI_make_rowBuilder() -> Instantiator<Row> {
+		            Instantiator<Row> {
+		                __safeDI_rowBuilder(screen: __safeDI_make_screen(), safeDIBuilder: safeDIOverrides.rowBuilder)
+		            }
+		        }
+		        func __safeDI_make_screen() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screen(id: $0, rowBuilder: __safeDI_make_rowBuilder(), safeDIBuilder: safeDIOverrides.screen)
+		            }
+		        }
+		        let rowBuilder = __safeDI_make_rowBuilder()
+		        let card = if let safeDIBuilder = safeDIOverrides.card { safeDIBuilder(rowBuilder) } else { Card(rowBuilder: rowBuilder) }
+		        return Root(card: card, screen: screen_Screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
