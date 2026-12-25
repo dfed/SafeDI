@@ -559,6 +559,12 @@ enum GraphFuzzerTemplateOracle {
 		} catch let error as SafeDIToolMultiModuleTestError {
 			return .rejected(causeLine: causeLine(of: error.description))
 		}
+		// A module may import what its dependencies depend on, as the build systems let it, listed or not.
+		var modulesBeneath = [String: [String]]()
+		for module in graph.modules {
+			let beneath = module.dependencies + module.dependencies.flatMap { modulesBeneath[$0, default: []] }
+			modulesBeneath[module.name] = graph.modules.map(\.name).filter(beneath.contains)
+		}
 		return try .accepted(graph.modules.map { module in
 			let sourceDirectory = output.fixtureRoot.appendingPathComponent(module.packageName).appendingPathComponent("Sources").appendingPathComponent(module.name)
 			var fixtureFiles = [String: String]()
@@ -568,7 +574,7 @@ enum GraphFuzzerTemplateOracle {
 			return GeneratedModule(
 				name: module.name,
 				packageName: module.packageName,
-				dependencies: module.dependencies,
+				dependencies: modulesBeneath[module.name, default: []],
 				fixtureFiles: fixtureFiles,
 				generatedFiles: (output.modules[module.name]?.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
 			)
