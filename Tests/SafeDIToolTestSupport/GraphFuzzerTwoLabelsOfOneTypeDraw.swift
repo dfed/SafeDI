@@ -41,6 +41,7 @@ import Foundation
 /// - Declaration order: drawn as each permutation of `Page`'s properties that the tool accepts, with `route` beneath both
 ///   labels, the others' as listed or reversed.
 /// - Integrations: both are drawn.
+/// - A type under two parents: `Page`, which `Root` holds and `PageRoute` builds, in each loop.
 ///
 /// Cells not drawn, each with its reason:
 /// - Two builders of one type: the root's two builders of one type are drawn by the cross-module matrix.

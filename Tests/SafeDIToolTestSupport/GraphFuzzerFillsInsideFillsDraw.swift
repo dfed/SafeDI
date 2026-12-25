@@ -39,6 +39,7 @@ import Foundation
 /// - `Holder` also holds `Fill1` beside `Shelf`, so that the same libraries stand twice: drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 /// - Integrations: both are drawn.
+/// - A type under two parents: `Fill1` where `Holder` holds it too.
 ///
 /// Cells not drawn, each with its reason:
 /// - Forms that differ between the places of one graph: each place's form decides its own code alone.

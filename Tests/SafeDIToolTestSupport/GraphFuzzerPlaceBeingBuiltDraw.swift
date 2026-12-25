@@ -41,6 +41,7 @@ import Foundation
 /// - A library between `Library` and `App`: drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed, `Page`'s apart from the others'.
 /// - Integrations: both are drawn.
+/// - A type under two parents: `Page`, which `Root` holds and `PageRoute` builds, in each loop.
 ///
 /// Cells not drawn, each with its reason:
 /// - A read that is required: the graph is refused, since the place still being built can't give it.

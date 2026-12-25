@@ -30,6 +30,10 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
+/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isFalse_onlyForTheSeedsThatAreRefusedToday` asks more, that no other
+///   seed is refused.
+/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: every one of the floor's seeds is judged and has to pass unless
+///   `knownIssues` lists it, so none is named apart.
 struct SafeDIToolGraphFuzzerPlaceBeingBuiltDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {

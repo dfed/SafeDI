@@ -37,6 +37,7 @@ import Foundation
 /// - Whether the actor itself takes the builder or a child it builds does: drawn.
 /// - Whether a library declares every type but `Root`: drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
+/// - A type under two parents: `Screen`, which `Root` and `Service` build, in every graph.
 ///
 /// Cells not drawn, each with its reason:
 /// - A lazy value of `Service` in the builder's place: the tool rejects the loop it closes as a dependency cycle.
@@ -46,6 +47,9 @@ import Foundation
 ///   2.4.6's code, which captures the builder in a function inside another.
 /// - An erased builder: it differs in its type's spelling alone.
 /// - A type on the main actor or on another global actor: a generated function of that isolation calls its initializer.
+/// - A builder received only if available: every graph has the builder, and an actor that gets `nil` takes none.
+/// - Both integrations: they differ in how a library's types reach the app's run of the tool, which other draws of a library
+///   draw, and not in the functions of a loop.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

@@ -39,6 +39,7 @@ import Foundation
 /// - Two lists in one app: drawn.
 /// - Declaration order: drawn, the library types' and the app types' properties each as listed or reversed.
 /// - Integrations: both are drawn.
+/// - A type under two parents: `Detail`, which the list and, where it has a builder of its own, `Editor` build.
 ///
 /// Cells not drawn, each with its reason:
 /// - A library between: `GraphFuzzerPlaceBeingBuiltDraw` draws it.

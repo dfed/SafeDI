@@ -35,11 +35,16 @@ import Foundation
 /// - `lazyHandedThroughSendable`: a lazy value handed through `@Sendable` functions beside a plain one.
 ///
 /// `selection` picks the apps the suite judges: for each family, enough that each pair of values of its axes that some app
-/// holds, or each three (`Family.coverage`), is held by one it judges. The order in which types declare their properties (`Order`) and the way the tool is run
-/// (`MultiModuleIntegration`) are two of those axes.
+/// holds, or each three (`Family.coverage`), is held by one it judges. The declaration order of a type's properties
+/// (`Order`) and the way the tool is run (`MultiModuleIntegration`) are two of those axes.
 ///
 /// What an app must read follows the Manual: a receive holds the object of its label's nearest declaration above it, a lazy
 /// value's instance is its holder's instance, and a receive only if available is `nil` where nothing above gives its type.
+///
+/// Cells not drawn, each with its reason:
+/// - A library between two others: `GraphFuzzerPassedPlaceDraw` and `GraphFuzzerPlaceBeingBuiltDraw` draw it.
+/// - Two places filled one inside the other: `GraphFuzzerFillsInsideFillsDraw` draws them.
+/// - A public mock's own values: `GraphFuzzerMockValueInTwoFormsDraw` draws them.
 enum GraphFuzzerSpellingDraw {
 	/// "Spelling" in ASCII.
 	static let randomSeedMask: UInt64 = 0x5370656C6C696E67

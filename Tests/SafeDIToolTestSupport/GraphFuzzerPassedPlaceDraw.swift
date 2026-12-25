@@ -43,6 +43,7 @@ import Foundation
 ///   type beneath it.
 /// - A chain of two middle libraries: drawn.
 /// - Integrations: both are drawn.
+/// - A type under two parents: `Courier`, which `Mixer` and, in a loop, `Cache` build.
 ///
 /// Cells not drawn, each with its reason:
 /// - Both places filled in one module, or both passed up: a library then hands over all of a type's places or none, which

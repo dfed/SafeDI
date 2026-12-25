@@ -60,6 +60,8 @@ import Foundation
 /// - Other global actors, and attributes a closure type cannot take: they pass through the same code as `@MainActor`, which
 ///   reads an attribute's spelling and never its meaning.
 /// - Production: only a mock has builders that a caller replaces.
+/// - A `Leaf` received only if available: a builder's type takes its attributes from `Leaf`, never from the receive;
+///   `GraphFuzzerMockValueInTwoFormsDraw` draws a mock's value that is only if available.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

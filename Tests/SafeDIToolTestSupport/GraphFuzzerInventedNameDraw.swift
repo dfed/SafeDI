@@ -60,6 +60,7 @@ import Foundation
 /// - A loop in production: drawn, with each label a library's or a mock's code invents. `Screen` declares the label again or
 ///   leaves it to `Root`, and the label is read by `Row` alone, as a required value or only if available, or by `Row` and a
 ///   `Badge` beneath it, both only if available. The builders are plain or `Sendable`.
+/// - A type under two parents: `Screen`, which `Root` and `Row` build, in each loop.
 ///
 /// Cells not drawn, each with its reason:
 /// - One module: a place is filled only where the library is another module.

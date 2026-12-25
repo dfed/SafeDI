@@ -44,6 +44,7 @@ import Foundation
 /// - Whether `Home` is called in its own module's place or from the app's root: the probes stand in a module of their own,
 ///   and `App`, above `Feature`, is generated beside it.
 /// - Integrations: both are drawn.
+/// - A type under two parents: `Page`, which `Home` and, in a loop, `Section` and `Loader` build.
 ///
 /// Cells not drawn, each with its reason:
 /// - A value in one form alone: the public mock corpus draws it.

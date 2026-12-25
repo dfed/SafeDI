@@ -1652,7 +1652,7 @@ extension GraphFuzzerLoopMatrixSource {
 		/// its sample, named `place`, which tells it alone; or `nil` where it has no sample. A class made on a route tells
 		/// `place` alone too.
 		func builtValue(ofTypeNamed prefixedName: String, place: String, parameterCount: Int) -> String? {
-			if routeTypeNames.contains(bareName(of: prefixedName)) {
+			guard !routeTypeNames.contains(bareName(of: prefixedName)) else {
 				return Self.closure(takingUnused: parameterCount, returning: "\(prefixedName)(route: \(place))")
 			}
 			guard GraphFuzzerLoopMatrixSource.builtTypeNames.contains(bareName(of: prefixedName)), placeRecordingTypeNames.contains(bareName(of: prefixedName)) else {
@@ -1711,7 +1711,7 @@ extension GraphFuzzerLoopMatrixSource {
 				let outerName = bareName(of: member.baseType.trimmedDescription)
 				let nestedName = bareName(of: member.name.text)
 				// A structure a class nests, which a listed app's own text declares, beside a type of its name outside it.
-				if supportingTypeNames.contains("\(outerName).\(nestedName)") {
+				guard !supportingTypeNames.contains("\(outerName).\(nestedName)") else {
 					let built = "\(typeNamePrefix)\(outerName).\(typeNamePrefix)\(nestedName)()"
 					return Self.marked(built, naming: naming)
 				}
@@ -1729,22 +1729,22 @@ extension GraphFuzzerLoopMatrixSource {
 			if let genericArguments {
 				if let aliased = aliasedType(named: bareName(of: prefixedName), genericArguments: genericArguments.arguments.map(\.argument.trimmedDescription)) {
 					return expression(of: type(aliased), naming: naming, visiting: visiting)
+				} else {
+					return wrapperExpression(named: prefixedName, genericArguments: genericArguments.arguments.compactMap { argument in
+						switch argument.argument {
+						case let .type(type):
+							type
+						default:
+							nil
+						}
+					}, naming: naming, visiting: visiting)
 				}
-				return wrapperExpression(named: prefixedName, genericArguments: genericArguments.arguments.compactMap { argument in
-					switch argument.argument {
-					case let .type(type):
-						type
-					default:
-						nil
-					}
-				}, naming: naming, visiting: visiting)
 			}
 			let name = bareName(of: prefixedName)
 			let built: String
 			if let value = Self.standardLibraryValue(ofTypeNamed: name, naming: naming) {
 				return value
-			}
-			if let aliased = typeAliases[name] {
+			} else if let aliased = typeAliases[name] {
 				return expression(of: type(aliased), naming: naming, visiting: visiting.union([name]))
 			} else if let fulfillingTypeName = fulfillingTypeNames[name] {
 				return expression(ofTypeNamed: typeNamePrefix + fulfillingTypeName, genericArguments: nil, naming: naming, visiting: visiting)

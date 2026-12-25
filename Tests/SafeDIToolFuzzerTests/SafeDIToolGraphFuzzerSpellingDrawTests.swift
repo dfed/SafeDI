@@ -29,8 +29,19 @@ import Testing
 /// holds every value of every axis an accepted app holds. All of them are compiled and judged where
 /// `SAFEDI_SPELLING_DRAW_EVERY_APP` is set, which release acceptance's run before a release cut does.
 ///
-/// The draw names no fix, so it has no re-finding seeds; what fails today is in `knownRefusals` and `knownFailures`,
-/// and an entry that no longer fails fails its test.
+/// What fails today is in `knownRefusals` and `knownFailures`, and an entry that no longer fails fails its test.
+///
+/// The template's tests this suite does without, since the draw lists its apps and takes no seed:
+/// - `draw_isTheSameGraph…`: `apps_areTheSame_whenListedTwice` takes its place.
+/// - `isAccepted_accepts…` and `outcomes_judgeAtLeastTheFloor…`: `refusals_areTheOnesListed_inEverySelectedApp` asks more,
+///   that no other app is refused.
+/// - `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: `outcomes_failOnlyAsKnown_inAcceptedAppsThatHoldEveryValue` and
+///   `outcomes_failOnlyAsKnown_inEverySelectedApp` take their place.
+/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the draw names no fix.
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each app has checks.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerSpellingDrawTests {
 	@Test
 	func apps_areTheSame_whenListedTwice() {

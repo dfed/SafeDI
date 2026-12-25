@@ -30,6 +30,7 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
+/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isTrue_forEachOfTheFloorsSeeds` asks more, that every seed is accepted.
 /// - The fix's own graph: the line this draw was written on does not have the fault, which came later and has its own
 ///   tests.
 struct SafeDIToolGraphFuzzerInventedNameDrawTests {

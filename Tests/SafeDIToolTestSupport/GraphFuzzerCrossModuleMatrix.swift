@@ -338,15 +338,15 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 	/// The property through which a type holds `name` in `form`, with an erased builder boxing it.
 	private mutating func hold(_ name: String, as form: String, label: String? = nil, forwardedType: String? = nil) -> Property {
 		let label = label ?? Self.lowercasingFirst(name) + Self.labelSuffix(ofForm: form)
-		if form == "E" || form == "SE" {
-			boxedTypeNames.insert(name)
-			var type = Self.form(form, of: "Any\(name)")
-			if let forwardedType {
-				type = type.replacingOccurrences(of: "<()", with: "<\(forwardedType)")
-			}
-			return Property(attribute: "@Instantiated(fulfilledByType: \"\(name)\", erasedToConcreteExistential: true)", label: label, type: type)
+		guard form == "E" || form == "SE" else {
+			return Property(attribute: "@Instantiated", label: label, type: Self.form(form, of: name))
 		}
-		return Property(attribute: "@Instantiated", label: label, type: Self.form(form, of: name))
+		boxedTypeNames.insert(name)
+		var type = Self.form(form, of: "Any\(name)")
+		if let forwardedType {
+			type = type.replacingOccurrences(of: "<()", with: "<\(forwardedType)")
+		}
+		return Property(attribute: "@Instantiated(fulfilledByType: \"\(name)\", erasedToConcreteExistential: true)", label: label, type: type)
 	}
 
 	// MARK: filled
@@ -354,19 +354,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 	/// Builds a `filled` graph, or returns `false` when its properties contradict each other.
 	mutating func buildFilled() -> Bool {
 		let hasMiddle = self["middle"] != "none"
-		if !hasMiddle, ["holder", "backTo", "top", "top2"].contains(where: { self[$0] == "M" }) || self["absent"].contains("M") || self["reader"].contains("M") || self["inner"] != "none" || self["seams"] == "S+M" {
-			return false
-		}
-		if self["carried"] == "none", self["top"] == "x" || [self["form"], self["provider"], self["reader"], self["read"]] != ["V", "top", "S", "oia"] {
-			return false
-		}
-		if self["absent"] == "none", self["absentForm"] != "V" {
-			return false
-		}
-		if self["top2"] == "none", self["top2Form"] != "I" {
-			return false
-		}
-		if self["top"] == "x", self["topForm"] != "V" {
+		guard !(!hasMiddle && (["holder", "backTo", "top", "top2"].contains(where: { self[$0] == "M" }) || self["absent"].contains("M") || self["reader"].contains("M") || self["inner"] != "none" || self["seams"] == "S+M")), !(self["carried"] == "none" && (self["top"] == "x" || [self["form"], self["provider"], self["reader"], self["read"]] != ["V", "top", "S", "oia"])), !(self["absent"] == "none" && self["absentForm"] != "V"), !(self["top2"] == "none" && self["top2Form"] != "I"), !(self["top"] == "x" && self["topForm"] != "V") else {
 			return false
 		}
 		let forwardsInt = self["forwards"] == "Int"
@@ -407,7 +395,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 			let carried = self["carried"]
 			let form = self["form"]
 			let carriedType = ["Fill": "any V", "S": "S", "Leaf": "Leaf", "nobody": "Token"][carried] ?? ""
-			if ["E", "SE"].contains(form) && carried != "Fill" || ["I", "SI"].contains(form) && ["Fill", "nobody"].contains(carried) || carried == "S" && forwardsInt && ["V", "L", "SL"].contains(form) {
+			guard !(["E", "SE"].contains(form) && carried != "Fill" || ["I", "SI"].contains(form) && ["Fill", "nobody"].contains(carried) || carried == "S" && forwardsInt && ["V", "L", "SL"].contains(form)) else {
 				return false
 			}
 			let type = Self.form(form, of: carriedType)
@@ -443,7 +431,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 		}
 		let holdsTop = declares("Mid") ? "Mid" : "Top"
 		for (name, form) in [(self["top"], self["topForm"]), (self["top2"], self["top2Form"])] where name != "none" && name != "x" {
-			if name == "S", forwardsInt, ["V", "L"].contains(form) {
+			guard !(name == "S" && forwardsInt && ["V", "L"].contains(form)) else {
 				return false
 			}
 			let property = hold(name, as: form)
@@ -487,46 +475,25 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 	/// Builds a `fills` graph, or returns `false` when its properties contradict each other.
 	mutating func buildFills() -> Bool {
 		let hasMiddle = self["middle"] != "none"
-		if !hasMiddle, ["pAt", "q", "leaf", "user", "open", "opensP", "opensQ", "xOpens", "top", "top2"].contains(where: { self[$0] == "M" }) || self["m"] != "none" || self["seams"] == "S+M" {
+		guard !(!hasMiddle && (["pAt", "q", "leaf", "user", "open", "opensP", "opensQ", "xOpens", "top", "top2"].contains(where: { self[$0] == "M" }) || self["m"] != "none" || self["seams"] == "S+M")) else {
 			return false
 		}
 		let hasX = self["opensP"] == "X" || self["opensQ"] == "X"
 		let hasQ = self["q"] != "none"
-		if !hasX, self["x"] != "none" || self["xMan"] != "oia" || self["xOpens"] != "S" {
-			return false
-		}
-		if !hasQ, self["opensP"] == "Q" || self["opensQ"] != "none" || self["readQ"] != "none" || [self["readP"], self["readP2"], self["x"], self["m"]].contains("other") || self["top2"] == "fillQ" || self["qForm"] != "V" || self["qBy"] != "listed" {
-			return false
-		}
-		if hasX, self["x"] == "none", self["xOpens"] == "none" {
+		guard !(!hasX && (self["x"] != "none" || self["xMan"] != "oia" || self["xOpens"] != "S")), !(!hasQ && (self["opensP"] == "Q" || self["opensQ"] != "none" || self["readQ"] != "none" || [self["readP"], self["readP2"], self["x"], self["m"]].contains("other") || self["top2"] == "fillQ" || self["qForm"] != "V" || self["qBy"] != "listed")), !(hasX && self["x"] == "none" && self["xOpens"] == "none") else {
 			return false
 		}
 		for (read, manner) in [("readP", "manP"), ("readP2", "manP2"), ("readQ", "manQ")] where self[read] == "none" && self[manner] != "oia" {
 			return false
 		}
-		if self["readP2"] != "none", self["readP2"] == self["readP"] {
-			return false
-		}
-		if self["readP"] == "none", self["readP2"] == "none", self["whereP"] != "self" {
-			return false
-		}
-		if self["readQ"] == "none", self["whereQ"] != "self" {
-			return false
-		}
-		if self["opensP"] == "none", self["opensPForm"] != "I" {
-			return false
-		}
-		if self["opensQ"] == "none", self["opensQForm"] != "I" {
-			return false
-		}
-		if self["leaf"] == "none", self["leafForm"] != "V" {
+		guard !(self["readP2"] != "none" && self["readP2"] == self["readP"]), !(self["readP"] == "none" && self["readP2"] == "none" && self["whereP"] != "self"), !(self["readQ"] == "none" && self["whereQ"] != "self"), !(self["opensP"] == "none" && self["opensPForm"] != "I"), !(self["opensQ"] == "none" && self["opensQForm"] != "I"), !(self["leaf"] == "none" && self["leafForm"] != "V") else {
 			return false
 		}
 		let forwardingTypeName = self["user"]
 		/// The property through which a type holds `name`, or `nil` where `name` forwards a value and `form` builds it.
 		func hold(_ name: String, as form: String, label: String? = nil) -> Property? {
 			let forwards = name == forwardingTypeName
-			if ["V", "L", "SL"].contains(form), forwards {
+			guard !(["V", "L", "SL"].contains(form) && forwards) else {
 				return nil
 			}
 			return self.hold(name, as: form, label: label, forwardedType: forwards ? "User" : nil)
@@ -537,11 +504,11 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 			let label = protocolName.lowercased() + "Place"
 			if form == "O" {
 				return Property(attribute: "@Instantiated(\(by == "named" ? "fulfilledByType: \"\(fillingTypeName)\", " : "")onlyIfAvailable: true)", label: label, type: "(\(type))?")
-			}
-			if ["E", "SE"].contains(form), by == "listed" {
+			} else if ["E", "SE"].contains(form), by == "listed" {
 				return nil
+			} else {
+				return Property(attribute: by == "named" ? "@Instantiated(fulfilledByType: \"\(fillingTypeName)\")" : "@Instantiated", label: label, type: Self.form(form, of: type))
 			}
-			return Property(attribute: by == "named" ? "@Instantiated(fulfilledByType: \"\(fillingTypeName)\")" : "@Instantiated", label: label, type: Self.form(form, of: type))
 		}
 		var isValid = true
 		func append(_ property: Property?, to name: String) {
@@ -648,7 +615,7 @@ private struct GraphFuzzerCrossModuleMatrixDraft {
 				return false
 			}
 		}
-		if self["top"] == self["top2"] {
+		guard self["top"] != self["top2"] else {
 			return false
 		}
 		for (name, form) in [(self["top"], self["topForm"]), (self["top2"], "I")] where name != "none" {
