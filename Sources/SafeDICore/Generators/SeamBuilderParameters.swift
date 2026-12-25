@@ -451,11 +451,11 @@ extension DependencyTreeGenerator {
 		var hole = additions.presenting(siteHole)
 		hole = hole.addingUncarriedDeclarations(contents.calledCopyDeclarations.filter { declaration in !hole.uncarriedDeclarations.contains { $0.property.label == declaration.property.label } }, isSendable: hole.isSendable)
 		// Each field set copies all of the hole’s, and nearly every place has none of these, as a new hole has none.
-		let reenteringCallDeclarations = DistinctReenterings(insideFills.reenteringCallDeclarations + additions.distinctCallDeclarations.reenterings).inSourceOrder()
+		let reenteringCallDeclarations = ReenteringList.inSourceOrder([insideFills.reenteringCallDeclarations] + additions.reenteringCallDeclarations.lists)
 		if !reenteringCallDeclarations.isEmpty {
 			hole.reenteringCallDeclarations = reenteringCallDeclarations
 		}
-		let reenteringPlaceFields = DistinctReenterings(insideFills.reenteringPlaceFields + additions.distinctPlaceFields.reenterings).inSourceOrder()
+		let reenteringPlaceFields = ReenteringList.inSourceOrder([insideFills.reenteringPlaceFields] + additions.reenteringPlaceFields.lists)
 		if !reenteringPlaceFields.isEmpty {
 			hole.reenteringPlaceFields = reenteringPlaceFields
 		}
@@ -601,7 +601,7 @@ extension DependencyTreeGenerator {
 					return (context, hidden)
 				}
 			})
-			work += unreadableInsideFills.reenteringCallDeclarations.count + unreadableInsideFills.reenteringPlaceFields.count
+			work += unreadableInsideFills.count
 			let labelsBoundInsideFunctions = call.closedOnScopes.map { Set(call.pathDeclarations[$0.firstDeclarationInside...].map(\.property.label)) }
 			for hole in call.passedUpHoles {
 				if takenSites.insert(hole.site).inserted {
@@ -624,11 +624,12 @@ extension DependencyTreeGenerator {
 					work += 1
 					// What the place itself holds is the same whichever call presents it.
 					if presentedBefore == nil {
-						work += presentedWay.reenteringCallDeclarations.count + presentedWay.reenteringPlaceFields.count
+						work += presentedWay.reenteringCallDeclarations.reenterings.count + presentedWay.reenteringPlaceFields.reenterings.count
 						additions[index].add(reenteringCallDeclarations: presentedWay.reenteringCallDeclarations, reenteringPlaceFields: presentedWay.reenteringPlaceFields)
 					}
 					// The visible build's fill of the place binds the place's fields.
-					let insideFills = unreadableInsideFills.leavingOut(labels: presentedWay.fieldLabels)
+					let insideFills = unreadableInsideFills.leavingOut(labels: presentedWay.fieldLabels, work: &work)
+					work += call.pathDeclarations.count + insideFills.calledCopyDeclarations.count + fieldsHandedOn.count
 					// The call captures the builder when it is made in a `@Sendable` builder function, and takes it `@Sendable`
 					// when the presented copy is.
 					additions[index].add(
@@ -648,6 +649,7 @@ extension DependencyTreeGenerator {
 					// seam's own is (`fields(of:)`). A label the path binds inside the function is bound again at each level, and
 					// one the called seam's tree binds for the place is the same at every level inline too.
 					for (closedOnScope, labelsBoundInsideFunction) in zip(call.closedOnScopes, labelsBoundInsideFunctions) {
+						work += closedOnScope.declarationsBetween.count
 						additions[index].add(cycleReentryDeclarations: closedOnScope.declarationsBetween.compactMap { between in
 							guard between.property.label != hole.property.label,
 							      !labelsBoundInsideFunction.contains(between.property.label),
@@ -670,18 +672,21 @@ extension DependencyTreeGenerator {
 				additionsBySite[hole.site] = additions
 			}
 		}
-		GenerationWork.record(work, by: .presentingPassedUpPlaces)
 		var ownSiteAdditions = [[Property]: SiteAdditions]()
 		for path in ownSitePaths {
 			ownSiteAdditions[path] = additionsBySite[SeamSignature.Hole.Site(seamType: seamType, path: path)]?.first
 		}
+		// The places one call passes up are told the same, so what several lists hold together is put in order once.
+		var callDeclarationsInOrder = ReenteringsInOrder<SeamSignature.Hole.ReenteringCallDeclaration>()
+		var placeFieldsInOrder = ReenteringsInOrder<SeamSignature.Hole.ReenteringPlaceField>()
+		defer { GenerationWork.record(work, by: .presentingPassedUpPlaces) }
 		return (
 			passedUpHoles.map { innerSeamType, typesToCall, route, hole, declaringSeamLabel in
 				let holeOfEachWay = zip(presentedPlaces[hole.identity]?.ways ?? [], additionsBySite[hole.site] ?? []).map { presentedWay, additions in
 					let way = presentedWay.hole
 					var passedUpHole = additions.presenting(way)
-					passedUpHole.reenteringCallDeclarations = additions.reenteringCallDeclarations
-					passedUpHole.reenteringPlaceFields = additions.reenteringPlaceFields
+					passedUpHole.reenteringCallDeclarations = callDeclarationsInOrder.declarations(of: additions.reenteringCallDeclarations, work: &work)
+					passedUpHole.reenteringPlaceFields = placeFieldsInOrder.declarations(of: additions.reenteringPlaceFields, work: &work)
 					// The first of each label: the called seam's own cycles, then this seam's around its calls.
 					passedUpHole.cycleReentryDeclarations += additions.cycleReentryDeclarations.filter { declaration in
 						!way.cycleReentryDeclarations.contains { $0.property.label == declaration.property.label }
@@ -707,27 +712,32 @@ extension DependencyTreeGenerator {
 					hidden[keyPath: declarations].flatMap { context.declaredLabels.contains($0.label) ? [] : $0.declarations }
 				}
 			}
-			reenteringCallDeclarations = DistinctReenterings(unhidden(\.reenteringCallDeclarations)).reenterings
-			reenteringPlaceFields = DistinctReenterings(unhidden(\.reenteringPlaceFields)).reenterings
+			reenteringCallDeclarations = ReenteringList(unhidden(\.reenteringCallDeclarations))
+			reenteringPlaceFields = ReenteringList(unhidden(\.reenteringPlaceFields))
 			calledCopyDeclarations = unhidden(\.calledCopyDeclarations)
 		}
 
-		private init(reenteringCallDeclarations: [Reentering<SeamSignature.Hole.ReenteringCallDeclaration>], reenteringPlaceFields: [Reentering<SeamSignature.Hole.ReenteringPlaceField>], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]) {
+		private init(reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>, reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>, calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]) {
 			self.reenteringCallDeclarations = reenteringCallDeclarations
 			self.reenteringPlaceFields = reenteringPlaceFields
 			self.calledCopyDeclarations = calledCopyDeclarations
 		}
 
-		fileprivate let reenteringCallDeclarations: [Reentering<SeamSignature.Hole.ReenteringCallDeclaration>]
-		fileprivate let reenteringPlaceFields: [Reentering<SeamSignature.Hole.ReenteringPlaceField>]
+		fileprivate let reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>
+		fileprivate let reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>
 		fileprivate let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+
+		/// How many declarations this holds.
+		fileprivate var count: Int {
+			reenteringCallDeclarations.reenterings.count + reenteringPlaceFields.reenterings.count + calledCopyDeclarations.count
+		}
 
 		/// This without what has one of `labels`, those of the fields of the place, which the visible build's fill of the place
 		/// binds.
-		fileprivate func leavingOut(labels: Set<String>) -> UnreadableInsideFills {
+		fileprivate func leavingOut(labels: Set<String>, work: inout Int) -> UnreadableInsideFills {
 			UnreadableInsideFills(
-				reenteringCallDeclarations: reenteringCallDeclarations.filter { !labels.contains($0.declaration.property.label) },
-				reenteringPlaceFields: reenteringPlaceFields.filter { !labels.contains($0.declaration.carried.field.property.label) },
+				reenteringCallDeclarations: reenteringCallDeclarations.leavingOut(labels: labels, work: &work),
+				reenteringPlaceFields: reenteringPlaceFields.leavingOut(labels: labels, work: &work),
 				calledCopyDeclarations: calledCopyDeclarations.filter { !labels.contains($0.property.label) },
 			)
 		}
@@ -801,14 +811,14 @@ extension DependencyTreeGenerator {
 			init(_ hole: SeamSignature.Hole) {
 				self.hole = hole
 				fieldLabels = Set(hole.fields.map(\.property.label))
-				reenteringCallDeclarations = hole.reenteringCallDeclarations.map(Reentering.init)
-				reenteringPlaceFields = hole.reenteringPlaceFields.map(Reentering.init)
+				reenteringCallDeclarations = ReenteringList(hole.reenteringCallDeclarations.map(Reentering.init))
+				reenteringPlaceFields = ReenteringList(hole.reenteringPlaceFields.map(Reentering.init))
 			}
 
 			let hole: SeamSignature.Hole
 			let fieldLabels: Set<String>
-			let reenteringCallDeclarations: [Reentering<SeamSignature.Hole.ReenteringCallDeclaration>]
-			let reenteringPlaceFields: [Reentering<SeamSignature.Hole.ReenteringPlaceField>]
+			let reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>
+			let reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>
 		}
 	}
 
@@ -839,34 +849,68 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// What several calls that build a filled seam again pass on, each once. It lives as long as the presentation of one
-	/// seam's places.
-	fileprivate struct DistinctReenterings<Declaration: ReenteringDeclaration> {
-		init(_ reenterings: [Reentering<Declaration>] = []) {
-			insert(reenterings)
+	/// What calls that build a filled seam again pass on. Every place a call passes up refers to the call's one list, since a
+	/// list for each place grew with the places times what the call hides. It lives as long as the presentation of one seam's
+	/// places.
+	fileprivate final class ReenteringList<Declaration: ReenteringDeclaration> {
+		init(_ reenterings: [Reentering<Declaration>]) {
+			self.reenterings = reenterings
+			labels = Set(reenterings.map(\.declaration.label))
 		}
 
-		mutating func insert(_ newReenterings: [Reentering<Declaration>]) {
-			for reentering in newReenterings where identities.insert(reentering.identity).inserted {
-				reenterings.append(reentering)
+		let reenterings: [Reentering<Declaration>]
+
+		/// This without what has one of `labels`: this list itself where it holds none of them.
+		func leavingOut(labels: Set<String>, work: inout Int) -> ReenteringList {
+			guard !labels.isDisjoint(with: self.labels) else { return self }
+			work += reenterings.count
+			return ReenteringList(reenterings.filter { !labels.contains($0.declaration.label) })
+		}
+
+		/// What `lists` hold, each once, in the order of where each is declared, then of what tells two apart, so no walk's
+		/// order decides it. No message reads this order, since each re-sorts what it names by name; it keeps the stored list
+		/// deterministic.
+		static func inSourceOrder(_ lists: [ReenteringList]) -> [Declaration] {
+			var identities = Set<Reentering<Declaration>.Identity>()
+			return lists.flatMap { list in list.reenterings.filter { identities.insert($0.identity).inserted } }
+				.sorted { first, second in
+					if first.declaration.declaredAt != second.declaration.declaredAt {
+						Dependency.DeclarationLocation.precedesInSourceOrder(first.declaration.declaredAt, second.declaration.declaredAt)
+					} else {
+						first.identity.parts.lexicographicallyPrecedes(second.identity.parts)
+					}
+				}.map(\.declaration)
+		}
+
+		private let labels: Set<String>
+	}
+
+	/// The lists of what the calls that present one site pass on, each once, in the order the calls present the site.
+	fileprivate struct ReenteringLists<Declaration: ReenteringDeclaration> {
+		mutating func insert(_ list: ReenteringList<Declaration>) {
+			guard !list.reenterings.isEmpty, identifiers.insert(ObjectIdentifier(list)).inserted else { return }
+			lists.append(list)
+		}
+
+		private(set) var lists = [ReenteringList<Declaration>]()
+		private var identifiers = Set<ObjectIdentifier>()
+	}
+
+	/// What the lists of the sites of one seam hold in source order, made once for all the sites told by the same lists.
+	private struct ReenteringsInOrder<Declaration: ReenteringDeclaration> {
+		mutating func declarations(of lists: ReenteringLists<Declaration>, work: inout Int) -> [Declaration] {
+			let key = lists.lists.map { ObjectIdentifier($0) }
+			if let declarations = declarationsByLists[key] {
+				return declarations
+			} else {
+				work += lists.lists.reduce(0) { $0 + $1.reenterings.count }
+				let declarations = ReenteringList.inSourceOrder(lists.lists)
+				declarationsByLists[key] = declarations
+				return declarations
 			}
 		}
 
-		/// In the order of where each is declared, then of what tells two apart, so no walk's order decides it. No message
-		/// reads this order, since each re-sorts what it names by name; it keeps the stored list deterministic.
-		func inSourceOrder() -> [Declaration] {
-			reenterings.sorted { first, second in
-				if first.declaration.declaredAt != second.declaration.declaredAt {
-					Dependency.DeclarationLocation.precedesInSourceOrder(first.declaration.declaredAt, second.declaration.declaredAt)
-				} else {
-					first.identity.parts.lexicographicallyPrecedes(second.identity.parts)
-				}
-			}.map(\.declaration)
-		}
-
-		/// In the order they were inserted.
-		private(set) var reenterings = [Reentering<Declaration>]()
-		private var identities = Set<Reentering<Declaration>.Identity>()
+		private var declarationsByLists = [[ObjectIdentifier]: [Declaration]]()
 	}
 
 	/// What the calls a seam's tree makes that present one site add to the builder the seam takes for it.
@@ -877,17 +921,9 @@ extension DependencyTreeGenerator {
 		private var labels = Set<String>()
 		/// The re-entering call declarations of every call that presents the site, each once: every one of a label, which the
 		/// message names, beside `declarations`, which keeps the first.
-		var reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration] {
-			distinctCallDeclarations.inSourceOrder()
-		}
-
+		fileprivate private(set) var reenteringCallDeclarations = ReenteringLists<SeamSignature.Hole.ReenteringCallDeclaration>()
 		/// The re-entering place fields of every call that presents the site, each once.
-		var reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField] {
-			distinctPlaceFields.inSourceOrder()
-		}
-
-		fileprivate private(set) var distinctCallDeclarations = DistinctReenterings<SeamSignature.Hole.ReenteringCallDeclaration>()
-		fileprivate private(set) var distinctPlaceFields = DistinctReenterings<SeamSignature.Hole.ReenteringPlaceField>()
+		fileprivate private(set) var reenteringPlaceFields = ReenteringLists<SeamSignature.Hole.ReenteringPlaceField>()
 		/// Whether a call that presents the site is made in a `@Sendable` function, a fill's included, or takes the builder
 		/// `@Sendable`.
 		private(set) var isSendable = false
@@ -922,13 +958,18 @@ extension DependencyTreeGenerator {
 				declarationsBoundOnPathsToCalls[declaration.property.label] = declaration
 			}
 			self.isSendable = self.isSendable || isSendable
-			fieldsHandedOn = fieldsHandedOn?.filter { field in newFieldsHandedOn.contains { $0.property == field.property } } ?? newFieldsHandedOn
+			if let fieldsHandedOnBefore = fieldsHandedOn, !fieldsHandedOnBefore.isEmpty {
+				let newProperties = Set(newFieldsHandedOn.map(\.property))
+				fieldsHandedOn = fieldsHandedOnBefore.filter { newProperties.contains($0.property) }
+			} else {
+				fieldsHandedOn = fieldsHandedOn ?? newFieldsHandedOn
+			}
 		}
 
 		/// Adds those of `reenteringCallDeclarations` and `reenteringPlaceFields` not yet added.
-		fileprivate mutating func add(reenteringCallDeclarations: [Reentering<SeamSignature.Hole.ReenteringCallDeclaration>], reenteringPlaceFields: [Reentering<SeamSignature.Hole.ReenteringPlaceField>]) {
-			distinctCallDeclarations.insert(reenteringCallDeclarations)
-			distinctPlaceFields.insert(reenteringPlaceFields)
+		fileprivate mutating func add(reenteringCallDeclarations: ReenteringList<SeamSignature.Hole.ReenteringCallDeclaration>, reenteringPlaceFields: ReenteringList<SeamSignature.Hole.ReenteringPlaceField>) {
+			self.reenteringCallDeclarations.insert(reenteringCallDeclarations)
+			self.reenteringPlaceFields.insert(reenteringPlaceFields)
 		}
 
 		/// What the cycles of the passing-up seam's tree around the calls that present the site declare again, the first of
@@ -2948,9 +2989,15 @@ private protocol ReenteringDeclaration {
 	/// Everything that tells two apart, which a place's list holds once each.
 	var identity: [String] { get }
 	var declaredAt: Dependency.DeclarationLocation? { get }
+	/// The label a fill cannot read because of it.
+	var label: String { get }
 }
 
 extension SeamSignature.Hole.ReenteringCallDeclaration: ReenteringDeclaration {
+	fileprivate var label: String {
+		property.label
+	}
+
 	fileprivate var declaredAt: Dependency.DeclarationLocation? {
 		declarationLocation
 	}
@@ -2972,6 +3019,10 @@ extension SeamSignature.Hole.ReenteringCallDeclaration: ReenteringDeclaration {
 }
 
 extension SeamSignature.Hole.ReenteringPlaceField: ReenteringDeclaration {
+	fileprivate var label: String {
+		carried.field.property.label
+	}
+
 	fileprivate var declaredAt: Dependency.DeclarationLocation? {
 		carried.field.declarationLocation
 	}

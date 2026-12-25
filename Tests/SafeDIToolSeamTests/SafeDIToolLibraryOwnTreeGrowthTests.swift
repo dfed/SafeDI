@@ -51,9 +51,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.libraryOfLayers(layers)]))
 		}
 		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(work)
-		withKnownIssue("A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more labels, until the list of places is written once per type (piece 3’s landing 4b).") {
-			#expect(stepsThatGrowFaster == [])
-		}
+		// A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more
+		// labels, as long as a place’s fields are read per way and not per declaring type.
+		#expect(stepsThatGrowFaster == [.findingSeamWays])
 	}
 
 	@Test
@@ -98,12 +98,12 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
-	/// (`DependencyTreeGenerator.settledTogether`), so each size is a whole number of groups on the one task that settles them.
-	@Test
+	/// (`DependencyTreeGenerator.settledTogether`) on the one task that settles them: the first sizes grow inside one group, the
+	/// others are whole groups.
+	@Test(arguments: [[16, 32, 64], [64, 128, 256]])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace() async throws {
+	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace(counts: [Int]) async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let counts = [64, 128, 256]
 		for count in counts {
 			try await work.append(SeamSignatureObservation.$width.withValue(1) {
 				try await countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)])
@@ -128,7 +128,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.presentingPassedUpPlaces])
+		// `Home` calls each room, on a path that declares all the rooms.
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
@@ -155,7 +157,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for count in libraryCounts {
 			try await work.append(countedWork(of: Self.libraryFillingPlacesOfOtherLibraries(count: count)))
 		}
-		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
+		#expect(work.allSatisfy { $0[.readingFillTrees, default: 0] > 0 })
 		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
 		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels } == [])

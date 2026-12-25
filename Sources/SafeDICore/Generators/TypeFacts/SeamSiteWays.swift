@@ -219,6 +219,9 @@ struct SeamSiteWays {
 		/// The graph's scopes, then those only a later visit's route builds.
 		private(set) var numberByScope: [SeamRouteScope: Int]
 		private(set) var visitsByScope: [[Int]]
+		/// By scope, what its visits after the first bring that the first does not, kept so that routes met later compare no
+		/// earlier visit again.
+		private var broughtByScope = [Int: Set<Brought>]()
 		/// Whether several routes lead to a scope beneath each scope, itself included: only then are the forms its labels take
 		/// on the way to it compared.
 		private let leadsToSharedScope: [Bool]
@@ -378,24 +381,28 @@ struct SeamSiteWays {
 					candidates.append(arriving)
 				}
 			}
-			let earlierVisits = visitsByScope[scope]
 			if let first {
 				_ = enter(first, of: &walk)
 			}
 			guard !candidates.isEmpty else { return }
 			let firstVisit = visits[firstVisitByScope[scope]]
-			let broughtEarlier = earlierVisits.dropFirst().reduce(into: Set<Brought>()) { $0.formUnion(broughtUnlike(firstVisit, by: visits[$1])) }
+			// Taken out while it grows, so that it is changed in place.
+			var broughtBefore = broughtByScope.removeValue(forKey: scope) ?? []
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
-			var remaining = candidates.map { (candidate: $0, brings: broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtEarlier)) }
+			var remaining = candidates.map { (candidate: $0, brings: broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtBefore)) }
 			remaining.removeAll { $0.brings.isEmpty }
 			while let count = remaining.map(\.brings.count).max(), let next = remaining.firstIndex(where: { $0.brings.count == count }) {
 				let (candidate, brought) = remaining.remove(at: next)
 				_ = enter(candidate, of: &walk)
+				broughtBefore.formUnion(brought)
 				for index in remaining.indices {
 					remaining[index].brings.subtract(brought)
 				}
 				remaining.removeAll { $0.brings.isEmpty }
+			}
+			if !broughtBefore.isEmpty {
+				broughtByScope[scope] = broughtBefore
 			}
 		}
 

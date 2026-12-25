@@ -538,19 +538,21 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsWhatFillsAroundCallHideOnce_whenHiddenLabelsAndPlacesCallPassesUpGrow() async throws {
 		// `Outer`'s fill of `Inner`'s second place calls `Deep`, which passes up N places. The fill of `Inner`'s first place
 		// declares N labels and builds `Inner` again, so each of `Deep`'s places is told of N labels it cannot read. Reading
-		// them again for each place made it grow with N².
+		// them again for each place made it grow with N². Each place also reads what the path to the call declares, which is
+		// the same few properties whatever N is.
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.callInsideFillBesideReenteringFill(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [18, 34, 66, 130])
+		#expect(steps == [60, 116, 228, 452])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_readsWhatPlaceHoldsOnce_whenCallsOfItsLibraryAndHiddenLabelsGrow() async throws {
 		// `Frame` builds N screens, each of which builds `Outer`, whose one place is told of N labels it cannot read. Reading
-		// them again for each screen made it grow with N².
+		// them again for each screen made it grow with N². The path to each of the N calls starts at `Frame`, which declares the
+		// N screens, so what the paths declare is N² of the steps (2N² + 12N + 18).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
 			let screens = (0..<count).map { seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated public let outer: Outer"]) }
@@ -560,7 +562,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			modules[3] = ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: modules[3].swiftFileContent.map { "import Shell\n\($0)" }, dependencies: ["Core", "Session", "Shell"])
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: modules, under: .moduleInfo))
 		}
-		#expect(steps == [30, 54, 102, 198])
+		#expect(steps == [98, 242, 722, 2_450])
 	}
 
 	@Test(arguments: [true, false])

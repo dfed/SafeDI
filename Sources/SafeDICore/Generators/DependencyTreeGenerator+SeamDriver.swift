@@ -947,11 +947,19 @@ extension DependencyTreeGenerator {
 	private static func groups(of inputs: [SeamComponentInput], context: SeamComponentContext) -> [[SeamComponentInput]] {
 		var groups = [[SeamComponentInput]]()
 		var group = [SeamComponentInput]()
+		// The types that fill the places of each library type reached, found once for all the components that reach it.
+		var fulfillersBySeamType = [TypeDescription: [Instantiable]]()
 		for input in inputs {
 			let passesOnWhatAnotherFills = input.plan.reachedSeamTypes.contains { seamType in
-				(input.knownSeamRoots[seamType] ?? nil)?.signature.holes.contains { hole in
-					fulfillingInstantiable(of: hole, in: context.instantiables).map { input.plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) } ?? false
-				} ?? false
+				let fulfillers = fulfillersBySeamType[seamType] ?? {
+					var typesMet = Set<TypeDescription>()
+					let holes = (input.knownSeamRoots[seamType] ?? nil)?.signature.holes ?? []
+					let fulfillers = holes.compactMap { fulfillingInstantiable(of: $0, in: context.instantiables) }
+						.filter { typesMet.insert($0.concreteInstantiable).inserted }
+					fulfillersBySeamType[seamType] = fulfillers
+					return fulfillers
+				}()
+				return fulfillers.contains { input.plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
 			}
 			if passesOnWhatAnotherFills {
 				groups.append([input])

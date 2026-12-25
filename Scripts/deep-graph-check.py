@@ -133,6 +133,15 @@ def graph_seam_under_seam(depth):
     return [("App", [], source)]
 
 
+def graph_place_beneath_chain(depth):
+    """A seam above a chain of `depth` features built by value, the last of which holds a place no declaration fills."""
+    source = "import SafeDI\n\npublic protocol Place {}\n" + declaration("@Instantiable(generateDependencyTree: true)", "Hub", [("@Instantiated", "feature0", "Feature0")])
+    for feature in range(depth):
+        following = ("@Instantiated", f"feature{feature + 1}", f"Feature{feature + 1}") if feature + 1 < depth else ("@Instantiated", "place", "any Place")
+        source += declaration("@Instantiable", f"Feature{feature}", [following])
+    return [("App", [], source)]
+
+
 def graph_mock_of_mock(depth):
     """A chain of `depth` features that each have a generated mock and instantiate the next, so each mock's tree is the
     mocked types beneath it."""
@@ -201,6 +210,7 @@ GRAPHS = {
     "nested builders": graph_nested_builders,
     "long cycle": graph_long_cycle,
     "seam under a seam": graph_seam_under_seam,
+    "place beneath a chain": graph_place_beneath_chain,
     "mock of a mock": graph_mock_of_mock,
     "chain beneath a Sendable builder": graph_chain_beneath_sendable_builder,
     "nested types": graph_nested_types,

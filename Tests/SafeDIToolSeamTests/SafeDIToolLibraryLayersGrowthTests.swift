@@ -54,11 +54,15 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
-		withKnownIssue("Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields take above it, and a further layer adds forms.") {
-			#expect(stepsThatGrowFaster == [])
-		} when: {
-			library == .leadingBackToTheFirstLayer
+		// Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields
+		// take above it, and a further layer adds forms. It ends once a place’s fields are read per declaring type, not per way.
+		let stepsThatCountForms: [GenerationWork.Step] = switch library {
+		case .underTwoLibraryTypes:
+			[]
+		case .leadingBackToTheFirstLayer:
+			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
+		#expect(stepsThatGrowFaster == stepsThatCountForms)
 	}
 
 	@Test(arguments: LayeredLibrary.allCases)
@@ -93,6 +97,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for layers in [8, 12, 16, 20] {
 			try await work.append(countedWork(of: [moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)]))
 		}
+		#expect(work.allSatisfy { $0[.walkingTreeForBuilders, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
 			let growth = zip(counts.dropFirst(), counts).map { $0 - $1 }

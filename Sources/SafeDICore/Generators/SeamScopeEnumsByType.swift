@@ -1472,6 +1472,10 @@ extension DependencyTreeGenerator {
 	/// a fixed point, so a chain of re-entries leads there too.
 	static func emittingFillsByKey<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> [String: Node] {
 		var candidatesByKey = [String: Node]()
+		// The scopes that pass a fill by name, by its key, and the scopes a scope that holds such a call stands in: the answer
+		// spreads from the calls to the fills around them, where asking each fill's tree again walked it once per round.
+		var scopesPassingByKey = [String: [ObjectIdentifier]]()
+		var scopesAround = [ObjectIdentifier: [ObjectIdentifier]]()
 		var generatorsToVisit = [root]
 		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
 		var generatorsMet = Set<ObjectIdentifier>()
@@ -1482,31 +1486,33 @@ extension DependencyTreeGenerator {
 			if let key = generator.fillKey, generator.fillEmitsCode {
 				candidatesByKey[key] = generator
 			}
-			generatorsToVisit += generator.children
+			for fill in generator.enclosingFillsPassed {
+				scopesPassingByKey[fill.key, default: []].append(ObjectIdentifier(generator))
+			}
+			let children = generator.children
+			for child in children where child.holdsCallReenteringEnclosingFill {
+				scopesAround[ObjectIdentifier(child), default: []].append(ObjectIdentifier(generator))
+			}
+			generatorsToVisit += children
 		}
 		var fillsByKey = candidatesByKey.filter { $0.value.containsBuildSite || $0.value.passesUpBuilder }
-		var foundFill = true
-		while foundFill {
-			foundFill = false
-			for (key, fill) in candidatesByKey where fillsByKey[key] == nil && Self.holdsCallReentering(fillsByKey, in: fill) {
-				fillsByKey[key] = fill
-				foundFill = true
+		guard fillsByKey.count < candidatesByKey.count, !scopesPassingByKey.isEmpty else { return fillsByKey }
+		var keysByFill = [ObjectIdentifier: [String]]()
+		for (key, fill) in candidatesByKey where fillsByKey[key] == nil {
+			keysByFill[ObjectIdentifier(fill), default: []].append(key)
+		}
+		var scopesLeadingOn = fillsByKey.keys.flatMap { scopesPassingByKey[$0] ?? [] }
+		var scopesMet = Set<ObjectIdentifier>()
+		while let scope = scopesLeadingOn.popLast() {
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
+			guard scopesMet.insert(scope).inserted else { continue }
+			scopesLeadingOn += scopesAround[scope] ?? []
+			for key in keysByFill[scope] ?? [] {
+				fillsByKey[key] = candidatesByKey[key]
+				scopesLeadingOn += scopesPassingByKey[key] ?? []
 			}
 		}
 		return fillsByKey
-	}
-
-	/// Whether the tree of `generator` holds a call that passes one of `fillsByKey` by name.
-	private static func holdsCallReentering<Node: SeamShapingNode>(_ fillsByKey: [String: Node], in generator: Node) -> Bool {
-		var generatorsToVisit = [generator]
-		var generatorsMet = Set<ObjectIdentifier>()
-		while let visited = generatorsToVisit.popLast() {
-			guard generatorsMet.insert(ObjectIdentifier(visited)).inserted else { continue }
-			GenerationWork.record(1, by: .walkingTreeForBuilders)
-			guard reenteredFills(by: visited, in: fillsByKey).isEmpty else { return true }
-			generatorsToVisit += visited.children.filter(\.holdsCallReenteringEnclosingFill)
-		}
-		return false
 	}
 
 	/// The fills of `fillsByKey` that `call`, a call inside a fill of an enclosing call, passes by name and so re-enters, in the

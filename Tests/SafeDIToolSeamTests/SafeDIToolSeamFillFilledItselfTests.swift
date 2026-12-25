@@ -218,6 +218,12 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		let first = Root().caller.outer.first
 		return [1, 2].map { ((first.instantiate(Value($0)) as! FirstFill).second.instantiate() as! SecondFill).place }
 		"""),
+		// The innermost value reads what the outer fill builds, or receives from the caller, and the inner fill receives too:
+		// without that receive SafeDI refuses the app and asks for it.
+		app("building-a-stamp", outer: [builder("first", of: "FirstFill", as: "First")], firstFill: ["@Instantiated public let stamp: Stamp", builder("second", of: "SecondFill", as: "Second")], secondFill: ["@Received public let stamp: Stamp", optionalPlace], live: ["@Received public let stamp: Stamp"], opened: stampedPlaces),
+		app("building-a-stamp-read-only-if-available", outer: [builder("first", of: "FirstFill", as: "First")], firstFill: ["@Instantiated public let stamp: Stamp", builder("second", of: "SecondFill", as: "Second")], secondFill: ["@Received public let stamp: Stamp", optionalPlace], live: ["@Received(onlyIfAvailable: true) public let stamp: Stamp?"], opened: stampedPlaces),
+		app("receiving-a-stamp", caller: ["@Instantiated public let stamp: Stamp", "@Instantiated public let outer: Outer"], outer: [builder("first", of: "FirstFill", as: "First")], firstFill: ["@Received public let stamp: Stamp", builder("second", of: "SecondFill", as: "Second")], secondFill: ["@Received public let stamp: Stamp", optionalPlace], live: ["@Received public let stamp: Stamp"], opened: stampedPlaces),
+		app("receiving-a-stamp-read-only-if-available", caller: ["@Instantiated public let stamp: Stamp", "@Instantiated public let outer: Outer"], outer: [builder("first", of: "FirstFill", as: "First")], firstFill: ["@Received public let stamp: Stamp", builder("second", of: "SecondFill", as: "Second")], secondFill: ["@Received public let stamp: Stamp", optionalPlace], live: ["@Received(onlyIfAvailable: true) public let stamp: Stamp?"], opened: stampedPlaces),
 		// Two of three fills are forwarded a value of one label: the nearest is the one to read.
 		app("forwarding-one-label-twice", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, builder("second", of: "SecondFill", forwarding: "Value", as: "Second")], secondFill: [forwardedValue, "@Instantiated public let third: any Third"], thirdFill: [optionalPlace], live: [receivedValue], opened: """
 		let first = Root().caller.outer.first
@@ -296,6 +302,11 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		"""),
 	]
 
+	/// The places of the inner fill of two outer ones.
+	private static let stampedPlaces = """
+	let first = Root().caller.outer.first
+	return [1, 2].map { _ in ((first.instantiate() as! FirstFill).second.instantiate() as! SecondFill).place }
+	"""
 	private static let forwardedValue = "@Forwarded public let value: Value"
 	private static let forwardedTag = "@Forwarded public let tag: Tag"
 	private static let receivedTag = "@Received public let tag: Tag"
@@ -325,6 +336,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			"// module: Base package: Shop\npublic protocol Place: Sendable {}\npublic struct Value: Sendable { public let number: Int; public init(_ number: Int = 0) { self.number = number } }",
 			"public struct Tag: Sendable { public let number: Int; public init(_ number: Int) { self.number = number } }\npublic struct Badge: Sendable { public let number: Int; public init(_ number: Int) { self.number = number } }\npublic final class Session { public init() {} }",
 			fills.map { "public protocol \($0.0): Sendable {}" }.joined(separator: "\n"),
+			type("Stamp", []),
 			type("Outer", isLibraryType: true, outer),
 		] + fills.map { name, declarations in
 			"// module: \(name)Module package: Shop\nimport Base\n" + type("\(name)Fill", isLibraryType: true, fulfilling: name, declarations)

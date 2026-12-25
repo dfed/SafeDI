@@ -292,7 +292,9 @@ public struct GenerationWork: Sendable {
 		case presentingPassedUpPlacesByTreeWalk
 		/// Presenting the places the calls of a seam pass up (`DependencyTreeGenerator.presentations(of:…)`): what the fills
 		/// around each call hide from a fill inside them, gathered once for the call, and each place the call passes up, with
-		/// what its own list holds of the kind.
+		/// what its own list holds of the kind and what the path to the call declares. A type that declares N calls is on the
+		/// path to each of them, so its calls read N² declarations. For a call beneath a filled library, also the declarations
+		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`).
 		case presentingPassedUpPlaces
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
@@ -577,7 +579,8 @@ public struct GenerationWork: Sendable {
 		/// parameters and wrappers of each type's functions, and for the places and calls (`placesAndCalls(in:)`). Scopes that
 		/// build one type alike share its children, and each walk visits such a scope once, the last one again only on the way
 		/// to a place that holds a hole. So where each layer of a library builds both types of the next, they grow with the
-		/// layers; visiting a scope along every way to it, they doubled with each layer.
+		/// layers; visiting a scope along every way to it, they doubled with each layer. The walk for places and calls counts
+		/// each child it asks whether to enter, entered or not.
 		case walkingTreeForBuilders
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many

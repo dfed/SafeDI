@@ -332,7 +332,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		}
 		// `App` walks the bodies once, for the hole of the seam it calls, and `Feature` once for its seam `Hub` in each pass
 		// that settles it: the one the tool runs, and the one a test adds to confirm it (`SkippedConfirmingPassChecks`). Each
-		// walks 27, 35, 43 and 51.
+		// walks 27, 35, 43 and 51. `Feature`’s walks ran before too, with the observer switched off, so only `App`’s counted.
 		#expect(workByLayerCount == [81, 105, 129, 153])
 	}
 
