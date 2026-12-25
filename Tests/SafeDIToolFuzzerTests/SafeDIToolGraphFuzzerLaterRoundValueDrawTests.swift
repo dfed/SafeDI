@@ -56,11 +56,21 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 				#expect(draws.contains { $0.opener == opener && $0.openerIsSendable == isDrawn }, "\(opener) `Sendable` \(isDrawn)")
 				#expect(draws.contains { $0.opener == opener && $0.holderReads == isDrawn }, "\(opener) holder \(isDrawn)")
 				#expect(draws.contains { $0.opener == opener && $0.userIsDeclaredFirst == isDrawn }, "\(opener) first \(isDrawn)")
+				#expect(draws.contains { $0.opener == opener && $0.readIsOnlyIfAvailable == isDrawn }, "\(opener) only if available \(isDrawn)")
 				#expect(draws.contains { $0.opener == opener && ($0.forwardedBeside.count >= 8) == isDrawn }, "\(opener) more than eight forwarded values \(isDrawn)")
 			}
 		}
-		for readIsOnlyIfAvailable in [false, true] {
-			#expect(draws.contains { $0.opener == .libraryTypeOfTheRoot && $0.readIsOnlyIfAvailable == readIsOnlyIfAvailable }, "only if available \(readIsOnlyIfAvailable)")
+		for isDrawn in [false, true] {
+			#expect(draws.count { $0.detailIsLazy == isDrawn } >= 10, "lazy \(isDrawn)")
+			#expect(draws.count { $0.openerIsSendable == isDrawn } >= 10, "`Sendable` \(isDrawn)")
+			#expect(draws.count { $0.holderReads == isDrawn } >= 10, "holder \(isDrawn)")
+			#expect(draws.count { $0.userIsDeclaredFirst == isDrawn } >= 10, "first \(isDrawn)")
+			#expect(draws.count { $0.opener.closesLoop && $0.readIsOnlyIfAvailable == isDrawn } >= 10, "only if available in a loop \(isDrawn)")
+			#expect(draws.count { ($0.passedOnFill != nil) == isDrawn } >= 10, "a fill passed on \(isDrawn)")
+			#expect(draws.count { ($0.forwardedBeside.count >= 8) == isDrawn } >= 10, "more than eight forwarded values \(isDrawn)")
+		}
+		for count in [7, 8, 16] {
+			#expect(draws.contains { $0.forwardedBeside.count == count }, "\(count) forwarded values beside the user")
 		}
 		for userIsDeclaredFirst in [false, true] {
 			#expect(draws.contains { $0.valuesBeside ?? 0 >= 8 && $0.userIsDeclaredFirst == userIsDeclaredFirst }, "more than eight values, the forwarded one first \(userIsDeclaredFirst)")
