@@ -203,10 +203,15 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 	mutating func publicMockPlans_resolveWhatEachModuleSeesOnce_whenLibrariesAreStacked() async throws {
 		var resolutions = [Int]()
 		for librariesBeneath in [4, 8, 12] {
-			try await resolutions.append(workOfOtherModulesGenerators(by: "Library\(librariesBeneath)", of: Self.stackedLibraries(Array(0...librariesBeneath)), step: .resolvingWhatAPublicMocksModuleSees))
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.stackedLibraries(Array(0...librariesBeneath)), integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			resolutions.append(workTotals.recorded.filter { $0.step == .resolvingWhatAPublicMocksModuleSees }.map(\.elementCount).reduce(0, +))
 		}
-		// Each library's generator resolved what every library beneath it sees again.
-		#expect(resolutions == [4, 8, 12])
+		// Each library's own run asks once for each library beneath it, so the runs of a stack of n ask n * (n + 1) / 2 times.
+		// Each library's generator once asked again for every library beneath it.
+		#expect(resolutions == [10, 36, 78])
 	}
 
 	@Test
