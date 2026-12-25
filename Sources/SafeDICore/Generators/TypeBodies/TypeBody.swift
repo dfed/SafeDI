@@ -324,6 +324,9 @@ struct TypeBody: Sendable {
 		/// Whether the value is a level that goes to the initializer of an `actor`, the body's own or one beneath it, and that
 		/// every caller can give away (`TypeBodies.markLevelsSentToActors()`).
 		var isSentToActor = false
+		/// Whether the value is such a level that some caller can’t give away, since the member that returns it is handed values
+		/// that may not be `Sendable`: the function takes a closure that reads the level, and calls it for each read.
+		var isReadByClosureForActor = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
