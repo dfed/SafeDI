@@ -312,10 +312,12 @@ struct MockParameterPins {
 		}
 		GenerationWork.record(2 * nodes.count + graph.edgeTargets.count, by: .workingOutMockParameters)
 		for (root, var level) in rootLevels where !level.offeredUnread.isEmpty {
-			let labels = graph.edgeIndices(from: root).filter { !edgeIsFill[$0] }.compactMap { edge in
+			let mockReachesLoop = reachesLoopByComponent[Int(graph.componentByNode[root])]
+			var labels = Set<String>()
+			for edge in graph.edgeIndices(from: root) where !edgeIsFill[edge] {
 				let child = nodes[Int(graph.edgeTargets[edge])]
-				return child.property.flatMap { builder in
-					TypeFactsReceives.offersUnreadBesideLoop(ofLabelOf: builder, isOnLoop: typesOnLoops.contains(child.scope.instantiable.concreteInstantiable), mockReachesLoop: reachesLoopByComponent[Int(graph.componentByNode[root])]) ? builder.label : nil
+				if let builder = child.property, TypeFactsReceives.offersUnreadBesideLoop(ofLabelOf: builder, isOnLoop: typesOnLoops.contains(child.scope.instantiable.concreteInstantiable), mockReachesLoop: mockReachesLoop) {
+					labels.insert(builder.label)
 				}
 			}
 			GenerationWork.record(graph.edgeIndices(from: root).count, by: .workingOutMockParameters)
