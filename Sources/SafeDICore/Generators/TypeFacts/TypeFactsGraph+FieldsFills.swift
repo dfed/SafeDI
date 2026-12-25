@@ -129,7 +129,7 @@ extension TypeFactsGraph {
 				.mockWorld
 			} else if pathEntries?.closesCycleOnItsPath(fillAt: Int(edge), hole: hole, in: graph) == true {
 				.closer
-			} else if hole.ways.contains(where: { !$0.cycleReentryDeclarations.isEmpty || !$0.reenteringCallDeclarations.isEmpty || !$0.reenteringPlaceFields.isEmpty }) || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
+			} else if hole.isBuiltAgainOnAnyWay || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
 				.cycleReentry
 			} else {
 				nil

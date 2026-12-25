@@ -1186,7 +1186,7 @@ struct BinaryReader {
 	}
 
 	/// Reads a list ``BinaryWriter/writeDifference(of:in:writingElement:)`` wrote without a part of each element, and
-	/// then what `readSuffix` reads of that part, given the list's count, which `apply` sets in every element of the
+	/// then what `readSuffix` reads of that part, given the list, which `apply` sets in every element of the
 	/// list: a list's elements come from the list it differs from, so each holds that list's part until then.
 	///
 	/// The list read is changed in place where nothing else holds it, so its elements are held once, and the list made
@@ -1198,12 +1198,12 @@ struct BinaryReader {
 	mutating func readDifference<Element, Suffix>(
 		in slot: BinaryDifferenceSlot,
 		readingElement readElement: (inout BinaryReader) throws(BinaryDecodingError) -> Element,
-		readingSuffix readSuffix: (inout BinaryReader, Int) throws(BinaryDecodingError) -> Suffix,
+		readingSuffix readSuffix: (inout BinaryReader, [Element]) throws(BinaryDecodingError) -> Suffix,
 		applying apply: (Suffix, inout [Element]) -> Void,
 	) throws(BinaryDecodingError) -> [Element] {
 		var list = try readDifferenceNotYetKept(in: slot, sharingStorageOfRepeats: false, readingElement: readElement)
 		let suffixOffset = offset
-		let suffix = try readSuffix(&self, list.count)
+		let suffix = try readSuffix(&self, list)
 		// The lists read as differences are held as long as the reader, so an address names one list.
 		let suffixBytes = [UInt8](UnsafeRawBufferPointer(rebasing: bytes[suffixOffset..<offset]))
 		let key = ListWithSuffixKey(storage: list.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }, suffixBytes: suffixBytes)
@@ -1681,6 +1681,8 @@ enum BinaryDifferenceSlot: Hashable {
 	case fields
 	/// `SeamSignature.Hole.uncarriedDeclarations`, each without `builtAfter`.
 	case uncarriedDeclarations
+	/// `SeamSignature.Hole.factsOfOtherWays`, their uncarried declarations each without `builtAfter`.
+	case factsOfOtherWays
 	/// `SeamSignature.ScopeEnum.Values.labelsBoundLater`, sorted.
 	case labelsBoundLater
 }
