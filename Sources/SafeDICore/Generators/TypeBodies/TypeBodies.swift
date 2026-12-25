@@ -2210,8 +2210,8 @@ struct TypeBodies: Sendable {
 			let label = values[Int(body.rows[row].value)].property.label
 			var handed = ways[index][row]
 			handed.isBeneathActor = handed.isBeneathActor || body.constructsActor
-			handed.isReachedPastNoDeclaration = handed.isReachedPastNoDeclaration && !body.items.contains { $0.property.label == label } && !body.forwarded.contains { $0.label == label }
-			steps += 1 + takers[index][row].count + body.items.count + body.forwarded.count
+			handed.isReachedPastNoDeclaration = handed.isReachedPastNoDeclaration && !body.ownNames.contains(label)
+			steps += 1 + takers[index][row].count
 			for taker in takers[index][row] {
 				let known = ways[taker.body][taker.row]
 				let joined = known.joined(with: handed)

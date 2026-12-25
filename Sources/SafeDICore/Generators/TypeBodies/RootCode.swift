@@ -50,6 +50,7 @@ struct RootCode {
 				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
 			}
 		}
+		spotsHandingValuesOn = reads.functions.map { Set(module.bodies[$0.body].levelUses.lazy.filter { $0.member != nil }.map(\.spot)) }
 		rowNames = Self.rowNames(of: reads, in: module)
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
@@ -73,6 +74,9 @@ struct RootCode {
 	private let functionNames: [String]
 	/// The name of the function that makes each member of a loop of builders, by function and item.
 	private let makerNames: [[String]]
+	/// The items of each function that hand values on to a member of a level the function reads, by function. Each place of a
+	/// level's function asks it, so it is made once.
+	private let spotsHandingValuesOn: [Set<Int32>]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
 	/// The name the closures of each level's function take their cases' values under, by function
@@ -598,7 +602,7 @@ struct RootCode {
 			// Where the level is made of one that this function is handed, its member returns a builder of that one too, which
 			// the closure calls with what the library forwards.
 			if enumCase.isHeldInInstantiator, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
-				let opensHandedLevel = body.levelUses.contains { $0.spot == Int32(spot) && $0.member != nil }
+				let opensHandedLevel = spotsHandingValuesOn[index].contains(Int32(spot))
 				let formsLevelFirst = !opensHandedLevel && ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst
 					? "{ [level = \(levelCall(at: spot, in: index))] _ in level }"
@@ -751,7 +755,7 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], spot < carrier.cases.count else { return [] }
 		let fields = carrier.cases[spot].values?.fields ?? []
-		let handsValuesOn = body.levelUses.contains { $0.spot == Int32(spot) && $0.member != nil }
+		let handsValuesOn = spotsHandingValuesOn[function].contains(Int32(spot))
 		// A member of a builder struct whose case names a struct of values takes it, also with no field; a carrier's member
 		// takes its values one by one.
 		if Self.takesPayloadStruct(carrier.cases[spot], of: carrier) {
