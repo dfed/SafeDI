@@ -52,6 +52,7 @@ paths:
 - `GraphFuzzerTwoPlacesOfOneLabelDraw`: one library fills two places of one label.
 - `GraphFuzzerLoopThroughAnotherLibraryDraw`: a loop of two libraries.
 - `GraphFuzzerPlaceNothingCanFillDraw`: a place left `nil`.
+- `GraphFuzzerPlaceOverSeveralWaysDraw`: a library’s place that several ways lead to.
 - **Modules beneath the seam's module** are in `fuzzer-seam-dependencies.md`.
 
 ## A run prints the pins it derives

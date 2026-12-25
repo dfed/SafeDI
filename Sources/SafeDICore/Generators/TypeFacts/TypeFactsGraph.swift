@@ -4228,15 +4228,14 @@ struct FillsOfCall {
 		if calledBuilders != nil {
 			// Every place of a case nested by type is filled by one fill, the first place's, which takes every field any
 			// place of the case carries (`ScopeGenerator.caseFields(of:)`).
-			var placesByCaseKey = [String: [SeamSignature.Hole]]()
+			var placeFieldsByCaseKey = [String: [SeamSignature.Hole.Field]]()
 			for (_, hole) in fillEdges where hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
+				placeFieldsByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.fieldsOfEveryWay
 			}
 			var emittedCaseKeys = Set<String>()
 			for (edge, hole) in fillEdges {
 				let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 				guard hole.enumPlace == nil || emittedCaseKeys.insert(caseKey).inserted else { continue }
-				let places = placesByCaseKey[caseKey] ?? [hole]
 				var fields = hole.fields
 				if hole.enumPlace != nil {
 					// The tree's rule, read over every route to the case, which one fill edge of a type reached on two
@@ -4245,7 +4244,7 @@ struct FillsOfCall {
 					fields = caseFields.fields
 					callerReadLabelsByCaseKey[caseKey] = caseFields.callerReadLabels
 				}
-				emittedFills.append((ScopeGenerator.FillDispatcher.EmittedFill(key: ScopeGenerator.fillKey(of: hole), hole: hole, fields: fields), edge, places.flatMap(\.fields)))
+				emittedFills.append((ScopeGenerator.FillDispatcher.EmittedFill(key: ScopeGenerator.fillKey(of: hole), hole: hole, fields: fields), edge, placeFieldsByCaseKey[caseKey] ?? hole.fields))
 			}
 			func memosHanded(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper: [String: [String: Property]]) -> [String: ScopeGenerator.FillDispatcher.HandedMemos] {
 				ScopeGenerator.FillDispatcher.memosHanded(toFills: emittedFills.map(\.fill), ofPublicMockCall: false, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField, readingSendableWrapper: readingSendableWrapper, among: dispatchers)

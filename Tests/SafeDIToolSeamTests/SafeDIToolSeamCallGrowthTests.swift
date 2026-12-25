@@ -362,9 +362,15 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		withKnownIssue("A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the app reads all of it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
-			#expect(stepsThatGrowFaster == [])
+		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
+		// app reads all of it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c). So these
+		// steps, and no other, grow with the layers squared.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingFillTrees, .bindingTypeBodies])
+		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
+			let counts = appWork.map { $0[step, default: 0] }
+			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
 		}
+		#expect(stepsThatGrowFasterThanTheSquare == [])
 	}
 
 	/// The app may work for each way to a library's places, but never for a way once more for another: four times the ways are
@@ -374,8 +380,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheWays_whenManyWaysLeadToTheLibrarysPlaces() async throws {
 		var appWork = [[GenerationWork.Step: Int]]()
 		var ways = [Int]()
-		let layerCounts = [6, 8, 10, 12]
-		for layers in layerCounts {
+		for layers in [6, 8, 10, 12] {
 			let modules = Self.libraryOfLayers(layers)
 			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
 			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
@@ -384,8 +389,6 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
-			// Finding the ways copies what each leaves uncarried too, up to one declaration for each layer above the place.
-			let ways = step == .findingSeamWays ? zip(ways, layerCounts).map(*) : ways
 			return (1..<3).contains { index in
 				let counted = (from: counts[index] - counts[index - 1], to: counts[index + 1] - counts[index])
 				let led = (from: ways[index] - ways[index - 1], to: ways[index + 1] - ways[index])
@@ -393,7 +396,10 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		#expect(stepsThatGrowFaster == [])
+		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
+		// (the test above), which over the first layers is more than the ways grow by.
+		#expect(stepsThatGrowFaster == [.findingSeamWays])
+		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [32, 180, 544, 1_236])
 	}
 
 	// MARK: Shapes

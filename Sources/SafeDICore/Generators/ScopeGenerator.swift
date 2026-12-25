@@ -643,6 +643,17 @@ actor ScopeGenerator: Sendable {
 		let ownEnums = scopeEnums.filter { $0.key.seamType == ownType }
 		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums)
 		let valuesStructs = carrierValues.declarations(typesDeclaredEscaping: typesDeclaredEscaping, indent: standardIndent)
+		// Each type is judged once: the cases of every root name the same few types, once for each place.
+		var namesUnreadTypeByType = [TypeDescription: Bool]()
+		func namesUnreadType(_ type: TypeDescription, in unreadTypeComment: UnreadTypeComment) -> Bool {
+			if let namesUnreadType = namesUnreadTypeByType[type] {
+				return namesUnreadType
+			} else {
+				let namesUnreadType = unreadTypeComment.namesUnreadType(type)
+				namesUnreadTypeByType[type] = namesUnreadType
+				return namesUnreadType
+			}
+		}
 		return valuesStructs + ownEnums.filter { $0.rootTypeName == nil }.map { scopeEnum in
 			let key = scopeEnum.key
 			// A root enum declares the enums of its family's types other than the seam's own, nested inside it; a case spells the
@@ -665,7 +676,7 @@ actor ScopeGenerator: Sendable {
 			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsOfHoleType)
 			let declaration = scopeEnumDeclaration(of: scopeEnum, nestedEnums: nestedEnums, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues)
 			levelFormsByHoleType[key.holeType] = levelForms
-			guard let marker = unreadTypeComment?.markerLine(namedBy: namedTypes, indent: standardIndent) else { return declaration }
+			guard let unreadTypeComment, let marker = unreadTypeComment.markerLine(namedBy: namedTypes.filter { namesUnreadType($0, in: unreadTypeComment) }, indent: standardIndent) else { return declaration }
 			return "\(marker)\n\(declaration)"
 		}
 	}

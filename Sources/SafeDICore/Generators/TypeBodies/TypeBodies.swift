@@ -412,9 +412,9 @@ struct TypeBodies: Sendable {
 			enumCase.placeSites.lazy.compactMap { fillsBySite[$0] }.first
 		}
 
-		/// The places of `enumCase` the call fills, each once for every way it tells apart (`SeamSignature.Hole.ways`).
-		func everyPlace(of enumCase: SeamSignature.ScopeEnum.Case) -> [SeamSignature.Hole] {
-			enumCase.placeSites.compactMap { fillsBySite[$0]?.hole }.flatMap(\.ways)
+		/// The places of `enumCase` the call fills.
+		func filledPlaces(of enumCase: SeamSignature.ScopeEnum.Case) -> [SeamSignature.Hole] {
+			enumCase.placeSites.compactMap { fillsBySite[$0]?.hole }
 		}
 	}
 
@@ -966,10 +966,12 @@ struct TypeBodies: Sendable {
 				var labelsTakingWrappers = Set<String>()
 				var loopParametersOfCase = Set<TypeBody.LoopParameter>()
 				var valuesLoopsTake = Set<Property>()
-				let everyPlace = labelsHandedInLibrarysWrappers.isEmpty && labelsReadAsLazyWrappers.isEmpty ? [] : places.everyPlace(of: enumCase)
-				for place in everyPlace {
-					steps += place.fields.count
-					for field in place.fields {
+				let filledPlaces = labelsHandedInLibrarysWrappers.isEmpty && labelsReadAsLazyWrappers.isEmpty ? [] : places.filledPlaces(of: enumCase)
+				for place in filledPlaces {
+					let fields = place.fieldsOfEveryWay
+					let typesOnTheWay = place.typesOfEveryWay
+					steps += fields.count
+					for field in fields {
 						if labelsHandedInLibrarysWrappers.contains(field.property.label) {
 							if Self.passesWrappers(field, ofPlaceIn: level.key, inCallOf: calledType) {
 								labelsPassingWrappers.insert(field.property.label)
@@ -978,9 +980,9 @@ struct TypeBodies: Sendable {
 							}
 						}
 						if let takingType = field.parameterTakingType, labelsReadAsLazyWrappers.contains(field.property.label) {
-							steps += place.typesToOwner.count
+							steps += typesOnTheWay.count
 							valuesLoopsTake.insert(field.property)
-							for takingType in typesNamed(takingType, onTheWayTo: place, inCallOf: calledType) {
+							for takingType in typesNamed(takingType, among: typesOnTheWay, inCallOf: calledType) {
 								loopParametersOfCase.insert(TypeBody.LoopParameter(property: field.property, takingType: takingType))
 							}
 						}
@@ -1066,9 +1068,9 @@ struct TypeBodies: Sendable {
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				let fields = enumCase.values?.fields ?? []
-				let placesOfCase = places.everyPlace(of: enumCase)
-				bodies[index].members[member].declarationsOfFields = Self.declarations(of: fields, above: placesOfCase, steps: &steps)
-				bodies[index].members[member].fieldsAreParameters = Self.areParameters(fields, of: key.seamType, above: placesOfCase, labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label))
+				let fieldsOfPlaces = places.filledPlaces(of: enumCase).flatMap(\.fieldsOfEveryWay)
+				bodies[index].members[member].declarationsOfFields = Self.declarations(of: fields, above: fieldsOfPlaces, steps: &steps)
+				bodies[index].members[member].fieldsAreParameters = Self.areParameters(fields, of: key.seamType, above: fieldsOfPlaces, labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label))
 			}
 			for (member, loopParameters) in (calls.loopParametersByLevel[LibraryLevel(key: key, takesPlaceBuilder: bodies[index].placeBuilder >= 0, levelsHeldAtPlaces: levelsHeldAtPlaces)] ?? []).enumerated() where member < bodies[index].members.count {
 				steps += loopParameters.count
@@ -1079,17 +1081,14 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Where each of `handed` is declared (`TypeBody.Member.declarationsOfFields`).
-	private static func declarations(of handed: [SeamSignature.Hole.Field], above places: [SeamSignature.Hole], steps: inout Int) -> [[TypeBody.FieldDeclaration]] {
+	private static func declarations(of handed: [SeamSignature.Hole.Field], above fieldsOfPlaces: [SeamSignature.Hole.Field], steps: inout Int) -> [[TypeBody.FieldDeclaration]] {
 		var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
 		var seen = Set<TypeBody.FieldDeclaration>()
-		steps += handed.count
-		for place in places {
-			steps += place.fields.count
-			for field in place.fields {
-				let declaration = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
-				if seen.insert(declaration).inserted {
-					declarationsByLabel[field.property.label, default: []].append(declaration)
-				}
+		steps += handed.count + fieldsOfPlaces.count
+		for field in fieldsOfPlaces {
+			let declaration = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
+			if seen.insert(declaration).inserted {
+				declarationsByLabel[field.property.label, default: []].append(declaration)
 			}
 		}
 		return handed.map { field in
@@ -1098,14 +1097,14 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Whether each of `handed`, the fields of a case with `places`, is a parameter of `library` at every place
-	/// (`TypeBody.Member.fieldsAreParameters`). A function of a loop in the library's tree takes a label of
-	/// `labelsHandedByLoops` from more than one declaration. It visits the fields that `declarations(of:above:steps:)` does.
-	private static func areParameters(_ handed: [SeamSignature.Hole.Field], of library: TypeDescription, above places: [SeamSignature.Hole], labelsHandedByLoops: [String]) -> [Bool] {
+	/// Whether each of `handed`, the fields of a case, is a parameter of `library` at every place
+	/// (`TypeBody.Member.fieldsAreParameters`), of which `fieldsOfPlaces` are the fields. A function of a loop in the library's
+	/// tree takes a label of `labelsHandedByLoops` from more than one declaration. It visits the fields that `declarations(of:above:steps:)` does.
+	private static func areParameters(_ handed: [SeamSignature.Hole.Field], of library: TypeDescription, above fieldsOfPlaces: [SeamSignature.Hole.Field], labelsHandedByLoops: [String]) -> [Bool] {
 		func isParameter(_ field: SeamSignature.Hole.Field) -> Bool {
 			field.seamParameterOrigin?.seamType == library
 		}
-		let labelsDeclaredInTree = Set(places.lazy.flatMap(\.fields).filter { !isParameter($0) }.map(\.property.label) + labelsHandedByLoops)
+		let labelsDeclaredInTree = Set(fieldsOfPlaces.lazy.filter { !isParameter($0) }.map(\.property.label) + labelsHandedByLoops)
 		return handed.map { isParameter($0) && !labelsDeclaredInTree.contains($0.property.label) }
 	}
 
@@ -1312,11 +1311,11 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// The types that `type`, which a library's file names without its module as one whose function encloses `hole`, may be: the
-	/// called type and each type on the way of that name. Two libraries may each keep one, and the file doesn't say which it
+	/// The types that `type`, which a library's file names without its module as one whose function encloses a place, may be: the
+	/// called type and each type of that name among `typesOnTheWay`, those on a way to the place. Two libraries may each keep one, and the file doesn't say which it
 	/// means, so a label it takes counts as one that each takes: a type in no loop takes none.
-	private func typesNamed(_ type: TypeDescription, onTheWayTo hole: SeamSignature.Hole, inCallOf calledType: TypeDescription) -> [TypeDescription] {
-		(calledType == type ? [calledType] : []) + hole.typesToOwner.filter { $0.type == type }.compactMap { instantiables.declaration(of: $0)?.concreteInstantiable }
+	private func typesNamed(_ type: TypeDescription, among typesOnTheWay: [SeamSignature.Hole.PathType], inCallOf calledType: TypeDescription) -> [TypeDescription] {
+		(calledType == type ? [calledType] : []) + typesOnTheWay.filter { $0.type == type }.compactMap { instantiables.declaration(of: $0)?.concreteInstantiable }
 	}
 
 	/// The levels `enumCase` of `level` leads to, the outermost first, each as its function is called: the places of a level of
@@ -1571,17 +1570,21 @@ struct TypeBodies: Sendable {
 			switch bodies[index].kind {
 			case .type:
 				var caller = bodies[index]
+				// The caller alone holds its reads while it makes more, and hands them back: shared with the body, each call
+				// copied the reads of every call before it.
+				let firstRead = bodies[index].reads.count
+				bodies[index].reads = []
 				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay
 				// The place's hole type is the innermost level's.
 				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
+				swap(&bodies[index].reads, &caller.reads)
 				if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
 					// A `@Sendable` closure can't capture the type's plain level, so the type hands on the closure it is handed.
 					use = nil
+					bodies[index].reads.removeSubrange(firstRead...)
 				} else if use != nil {
 					use?.isMadeInClosure = level.isReturnedByClosure
-					let firstRead = bodies[index].reads.count
-					bodies[index].reads = caller.reads
-					for read in firstRead..<caller.reads.count {
+					for read in firstRead..<bodies[index].reads.count {
 						answer(read: read, in: index)
 					}
 				} else if bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable, level.keys.count == 1,

@@ -695,10 +695,10 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		// The body `moduleInfoData` wrote of copies of these signatures with every position `nil`, captured when SafeDITool
 		// still made those copies, and captured again when format version 3 moved the signatures into an encoding of their
 		// own; the public mock plans that follow the signatures were added by hand, as were the two fields a cycle re-entry
-		// declaration gained (no called seam, and a place in no further `@Sendable` function), and format version 4 doubled the count of each list of siblings written whole (`writeDifference(of:in:)`). The bytes each signature ends with, its place graph and the case of each hole, were captured when the graph joined the signature: nothing before them changed but the encoding's length. They were captured again when the graph came to hold each list of declarations once: the encoding's length and the graph's own bytes alone changed. When a level and a case came to write an empty list as a flag alone, the graph lost ten counts of zero, the level's six empty lists and the case's four, and the encoding's length went from 256 to 246, and the cycle re-entry declaration's two fields made it 248. When a hole's field took field flags, the one field these signatures write in full lost seven bytes, its four absent optionals and four false Booleans becoming one byte of flags. When a signature stopped holding its seam's call routes, the signature these write in full lost the byte of its empty list of them. With both, the encoding's length is 240. When a hole came to hold what it holds on the other ways to its place, one way's label and six empty lists after their count made it 248. When a hole took field flags, two bytes of them replaced its five optionals' presence and two Booleans, which made it 243. The comparison leaves out the header, whose schema fingerprint every layout change moves.
+		// declaration gained (no called seam, and a place in no further `@Sendable` function), and format version 4 doubled the count of each list of siblings written whole (`writeDifference(of:in:)`). The bytes each signature ends with, its place graph and the case of each hole, were captured when the graph joined the signature: nothing before them changed but the encoding's length. They were captured again when the graph came to hold each list of declarations once: the encoding's length and the graph's own bytes alone changed. When a level and a case came to write an empty list as a flag alone, the graph lost ten counts of zero, the level's six empty lists and the case's four, and the encoding's length went from 256 to 246, and the cycle re-entry declaration's two fields made it 248. When a hole's field took field flags, the one field these signatures write in full lost seven bytes, its four absent optionals and four false Booleans becoming one byte of flags. When a signature stopped holding its seam's call routes, the signature these write in full lost the byte of its empty list of them. With both, the encoding's length is 240. When a hole came to hold what it holds on the other ways to its place, one way's label and six empty lists after their count made it 248. When a hole took field flags, two bytes of them replaced its five optionals' presence and two Booleans, which made it 243. When a way came to name the types that take a parameter, two bytes more made it 245. The comparison leaves out the header, whose schema fingerprint every layout change moves.
 		let bodyWithoutPositions: [UInt8] = [
 			0x02, 0x06, 0x4D, 0x6F, 0x64, 0x75, 0x6C, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xF3, 0x01, 0x03, 0x00, 0x08,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xF5, 0x01, 0x03, 0x00, 0x08,
 			0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x11, 0x5F, 0x5F, 0x73, 0x61, 0x66, 0x65, 0x44,
 			0x49, 0x5F, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01,
 			0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01,
@@ -712,8 +712,8 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 			0x00, 0x00, 0x02, 0x00, 0x02, 0x02, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
 			0x00, 0x00, 0x01, 0x03, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x02, 0x02,
 			0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00,
-			0x02, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+			0x02, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x00, 0x02,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
 			0x02, 0x00,
 			// No public mock plans: no mocked type, `compilesGeneratedMocks` false, and an encoding of no plan.
 			0x00, 0x00, 0x02, 0x00, 0x00,
@@ -2132,6 +2132,57 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	@Test
+	func factsOfOtherWays_readBackEveryField_whenPlacesFactsAreWrittenAsDifferencesFromOneAnother() throws {
+		// Facts for each field, distinct from the rest in that field alone, and facts of a declaration for each of a
+		// declaration's fields, one of which is built after a place.
+		typealias Declaration = SeamSignature.Hole.UncarriedDeclaration
+		typealias Facts = SeamSignature.Hole.FactsOfOtherWay
+		guard case let .structure(declarationFields, _) = Declaration.binaryLayout, case let .structure(factsFields, _) = Facts.binaryLayout else {
+			Issue.record("The layout of a declaration or of another way's facts lists cases")
+			return
+		}
+		let declarations: [Declaration] = try declarationFields.map { distinctField in
+			var writer = BinaryWriter()
+			try writeFieldSamples(of: Declaration.self, fields: declarationFields, to: &writer) { $0.name == distinctField.name }
+			return try read(writer.encoded)
+		}
+		#expect(declarations.count { $0.builtAfter != nil } == 1)
+		var facts: [Facts] = try factsFields.map { distinctField in
+			var writer = BinaryWriter()
+			try writeFieldSamples(of: Facts.self, fields: factsFields, to: &writer) { $0.name == distinctField.name }
+			return try read(writer.encoded)
+		}
+		#expect(Set(facts.map(Self.encoded)).count == factsFields.count)
+		for held in [declarations, declarations.reversed(), declarations.filter { $0.builtAfter == nil }] {
+			var factsOfDeclarations = facts[0]
+			factsOfDeclarations.uncarriedDeclarations = held
+			facts.append(factsOfDeclarations)
+		}
+		// Each list a place writes: all the facts, all of them reversed, the lists that drop some from either end, and the
+		// first again.
+		var lists = [FactsWrittenAsDifference(facts: facts), FactsWrittenAsDifference(facts: facts.reversed())]
+		lists += facts.indices.map { FactsWrittenAsDifference(facts: Array(facts[$0...])) }
+		lists += facts.indices.map { FactsWrittenAsDifference(facts: Array(facts[..<$0])) }
+		lists.append(FactsWrittenAsDifference(facts: facts))
+
+		var sharingWriter = BinaryWriter()
+		sharingWriter.write(BinarySharingSignatureValues(lists))
+		let readLists = try sharingWriter.encoded.withUnsafeBytes { bytes in
+			var reader = try BinaryReader(bytes: bytes)
+			let readLists: BinarySharingSignatureValues<[FactsWrittenAsDifference]> = try reader.read()
+			try reader.finish()
+			return readLists.value
+		}
+		#expect(readLists.map { $0.facts.map(Self.encoded) } == lists.map { $0.facts.map(Self.encoded) })
+
+		// Outside a signature's shared values each list is written whole.
+		var writer = BinaryWriter()
+		writer.write(lists)
+		let listsReadWhole: [FactsWrittenAsDifference] = try read(writer.encoded)
+		#expect(listsReadWhole.map { $0.facts.map(Self.encoded) } == lists.map { $0.facts.map(Self.encoded) })
+	}
+
+	@Test
 	func uncarriedDeclarations_areOneStorage_whenPlacesHoldSameDeclarationsBuiltAfterSamePlaces() throws {
 		// A seam's places come again in every signature that reaches them, each with the same declarations built after
 		// the same place, and a declaration is some 460 bytes: such lists are one storage once read, as they were when
@@ -3377,6 +3428,23 @@ extension TypeAccessProof.Prover: BinarySample {}
 extension TypeAccessProof.MemberKind: BinarySample {}
 extension ModuleIdentity: BinarySample {}
 extension AccessRequirement: BinarySample {}
+
+/// The facts of a place's other ways, written as a hole writes them.
+private struct FactsWrittenAsDifference: BinaryCodable {
+	init(facts: [SeamSignature.Hole.FactsOfOtherWay]) {
+		self.facts = facts
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		facts = try SeamSignature.Hole.FactsOfOtherWay.listReadAsDifference(from: &reader)
+	}
+
+	let facts: [SeamSignature.Hole.FactsOfOtherWay]
+
+	func write(to writer: inout BinaryWriter) {
+		SeamSignature.Hole.FactsOfOtherWay.writeAsDifference(facts, to: &writer)
+	}
+}
 
 /// A place's uncarried declarations, written as a seam signature writes them.
 private struct DeclarationsWrittenAsDifference: BinaryCodable {
