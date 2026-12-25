@@ -1361,6 +1361,31 @@ struct TypeBodies: Sendable {
 			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, spelledAs: spelling(ofLevel: level), in: index).0
 		}
 		var waysByStart = [TypeBody.LevelWays.Start: TypeBody.LevelWays]()
+		/// How what the library is handed itself gives the level `level` to the property `label` at `spot`, or `nil` where every
+		/// way there takes values.
+		///
+		/// Beneath a loop's first type, a way around the loop needs a level that only members further around it return. A
+		/// `@Sendable` function can't capture the plain level that a loop's closing call hands on, so it captures what the
+		/// library is handed itself, whose members of the `Sendable` family return the level (`onlyThroughSendable`).
+		///
+		/// Everything else reads the plain family wherever that leads to what the level is read for, if by a level made of it:
+		/// a caller can pass a plain builder and another `Sendable` one, and which of them code that isn't `@Sendable` gets may
+		/// not follow the order of the library's properties.
+		func useOfHandedLevel(_ level: TypeBody.Level, for label: String, at spot: Int32, onlyThroughSendable: Bool, in library: TypeBody.Library) -> TypeBody.LevelUse? {
+			for isSendable in onlyThroughSendable || level.keys[0].isSendable ? [true] : [false, true] {
+				let handedKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: isSendable, describedType: nil)
+				if let way = library.wayFromHandedLevel(handedKey, to: level.keys[0], for: label, sharing: &waysByStart), let last = way.last {
+					return TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [handedKey]), of: library.type), member: last, way: way.dropLast(), spot: spot)
+				}
+				if !isSendable {
+					let start = TypeBody.LevelWays.Start(key: handedKey, leadsThroughFills: false)
+					if let madeLevel = library.level(level.keys[0], madeFrom: handedKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]) {
+						return TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [handedKey]), of: library.type), made: madeLevel, spot: spot)
+					}
+				}
+			}
+			return nil
+		}
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
 		///
 		/// A type hands what the member of its own level for the call returns. A loop's closing call has no such member: the
@@ -1388,19 +1413,16 @@ struct TypeBodies: Sendable {
 					}
 				} else if bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable, level.keys.count == 1,
 				          let library = bodies[index].library.flatMap({ libraries[$0] }),
-				          let way = library.wayFromHandedLevel(to: level.keys[0], for: item.property.label, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure, sharing: &waysByStart), let last = way.last
+				          let read = useOfHandedLevel(level, for: item.property.label, at: made.spot, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure, in: library)
 				{
-					// Beneath a loop's first type, a way around the loop needs a level that only members further around it return.
-					// A `@Sendable` function can't capture the plain level that a loop's closing call hands on, so it captures what
-					// the library is handed itself, whose members of the `Sendable` family return the level.
-					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [way[0].scopeEnum.key]), of: library.type), member: last, way: way.dropLast(), spot: made.spot)
+					use = read
 					use?.isMadeInClosure = level.isReturnedByClosure
 				} else if level.keys.count == 1, librariesMakingLevels.contains(level.keys[0].seamType), let library = bodies[index].library.flatMap({ libraries[$0] }) {
 					let describedType = bodies[index].isRoot ? nil : bodies[index].scope.instantiable.concreteInstantiable
 					// A `@Sendable` function, as a closure that returns a level is, captures the type's level only in its `Sendable` family.
 					for isSendable in item.property.propertyType.isSendable || level.isReturnedByClosure ? [true] : [false, true] where use == nil {
 						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: isSendable, describedType: describedType)
-						let start = TypeBody.LevelWays.Start(keys: [ownKey], leadsThroughFills: false)
+						let start = TypeBody.LevelWays.Start(key: ownKey, leadsThroughFills: false)
 						if let way = waysByStart[start, default: TypeBody.LevelWays(from: start)].way(to: level.keys[0], in: library) {
 							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), member: way.last, way: way.dropLast(), spot: made.spot)
 						} else {

@@ -104,8 +104,8 @@ struct TypeBody: Sendable {
 	/// shares one search, which goes only as far as the ways asked for. It lives while the levels of one module are answered.
 	struct LevelWays {
 		struct Start: Hashable {
-			/// The levels the ways start from, the first preferred.
-			let keys: [SeamSignature.ScopeEnum.Key]
+			/// The level the ways start from.
+			let key: SeamSignature.ScopeEnum.Key
 			/// Whether a way leads through the fills of other libraries' places.
 			let leadsThroughFills: Bool
 		}
@@ -117,10 +117,8 @@ struct TypeBody: Sendable {
 
 		init(from start: Start) {
 			leadsThroughFills = start.leadsThroughFills
-			reached = start.keys.map { ($0, 0, nil) }
-			for (position, key) in start.keys.enumerated() {
-				positionByKey[key] = position
-			}
+			reached = [(start.key, 0, nil)]
+			positionByKey[start.key] = 0
 		}
 
 		/// The way to the level `key`, or `nil` where every way takes values. Levels further than `distance` aren't searched for.
@@ -155,7 +153,7 @@ struct TypeBody: Sendable {
 		/// The enum of that level and the case of it that is read; `nil` where the level itself is.
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
 		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
-		/// root finds what a loop needs beneath the loop's first types (`Library.wayFromHandedLevel(to:for:onlyThroughSendable:sharing:)`).
+		/// root finds what a loop needs beneath the loop's first types (`Library.wayFromHandedLevel(_:to:for:sharing:)`).
 		var way = [LevelStep]()
 		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
@@ -407,20 +405,17 @@ struct TypeBody: Sendable {
 			return position.map { (scopeEnum, $0) }
 		}
 
-		/// The shortest way from what the library is handed itself to the level `key`, through members that take no values: the
-		/// first found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out.
-		/// `nil` where every way takes some.
+		/// The shortest way from `handedKey`, which the library is handed itself, to the level `key`, through members that take no
+		/// values: the first found in the order of the enums' cases. `nil` where every way takes some.
 		///
 		/// Among equally short ways, one that starts at the property `label`, which the level is for, comes first. Otherwise the
 		/// order the library declares its properties in would decide whether a loop's first round is built around the loop. Only
 		/// levels no further from the property's than `key` is from the library's are looked at for one.
-		func wayFromHandedLevel(to key: SeamSignature.ScopeEnum.Key, for label: String, onlyThroughSendable: Bool, sharing waysByStart: inout [LevelWays.Start: LevelWays]) -> [LevelStep]? {
-			let start = LevelWays.Start(keys: (onlyThroughSendable ? [true] : [false, true]).map { isSendable in
-				SeamSignature.ScopeEnum.Key(seamType: type, holeType: key.holeType, isSendable: isSendable, describedType: nil)
-			}, leadsThroughFills: true)
+		func wayFromHandedLevel(_ handedKey: SeamSignature.ScopeEnum.Key, to key: SeamSignature.ScopeEnum.Key, for label: String, sharing waysByStart: inout [LevelWays.Start: LevelWays]) -> [LevelStep]? {
+			let start = LevelWays.Start(key: handedKey, leadsThroughFills: true)
 			guard let way = waysByStart[start, default: LevelWays(from: start)].way(to: key, in: self), let first = way.first else { return nil }
 			for (heldKey, step) in levels(returnedAt: casesByLabel[LabelInEnum(key: first.scopeEnum.key, label: label)] ?? [], of: first.scopeEnum, leadsThroughFills: true) {
-				let startOfProperty = LevelWays.Start(keys: [heldKey], leadsThroughFills: true)
+				let startOfProperty = LevelWays.Start(key: heldKey, leadsThroughFills: true)
 				if let rest = waysByStart[startOfProperty, default: LevelWays(from: startOfProperty)].way(to: key, within: way.count - 1, in: self), rest.count == way.count - 1 {
 					return [step] + rest
 				}
