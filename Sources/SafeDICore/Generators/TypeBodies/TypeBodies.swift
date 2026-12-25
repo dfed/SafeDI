@@ -1341,12 +1341,12 @@ struct TypeBodies: Sendable {
 		return secondRows
 	}
 
-	/// Hands what the mocked type instantiates, and the root builds before an item it also takes a parameter for, that
-	/// parameter, where the type or one beneath it reads the item's value only if available: the caller passes in what
-	/// production builds above the mocked type. A type the root builds in place of one above the mocked type still gets
-	/// `nil`, with all it builds: production builds the two side by side, and binds the item later.
+	/// Hands what a mock root builds before an item it also takes a parameter for that parameter, where a type beneath reads
+	/// the item's value only if available: the caller passes in what production builds above the mocked type, which such a
+	/// type reads. So does what the mocked type instantiates. A type the root builds for one above it, which itself reads the
+	/// value, still gets `nil`: production builds the two side by side, and binds the item later.
 	///
-	/// The work grows with what each such root's own calls hand.
+	/// The work grows with what each such root's own calls hand, and with the reads of the types it calls.
 	private mutating func readParametersOfItemsBoundLater() {
 		var steps = 0
 		for root in roots where !bodies[root].parametersOfItems.isEmpty {
@@ -1357,10 +1357,15 @@ struct TypeBodies: Sendable {
 				let called = bodies[Int(call.body)]
 				let ownParameter = ScopeGenerator.publicMockParameterProperty(of: bodies[root].items[Int(call.spot)].property)
 				let dependency = Int(bodies[root].items[Int(call.spot)].dependency)
-				steps += 1
-				guard dependencies.indices.contains(dependency), dependencies[dependency].isInstantiated else { continue }
-				steps += call.answers.count
-				for (row, answer) in call.answers.enumerated() where answer == .nothing {
+				let isInstantiatedByType = dependencies.indices.contains(dependency) && dependencies[dependency].isInstantiated
+				var isReadByType = [Bool](repeating: false, count: called.rows.count)
+				if !isInstantiatedByType {
+					for case let .row(row) in called.reads.map(\.answer) {
+						isReadByType[Int(row)] = true
+					}
+				}
+				steps += called.reads.count + call.answers.count
+				for (row, answer) in call.answers.enumerated() where answer == .nothing && !isReadByType[row] {
 					let value = values[Int(called.rows[row].value)]
 					for parameter in positionsByLabel[value.property.label, default: []] {
 						// An item is built only where its own parameter is `nil`.

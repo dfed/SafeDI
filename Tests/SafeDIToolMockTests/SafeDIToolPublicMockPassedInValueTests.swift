@@ -102,20 +102,21 @@ struct SafeDIToolPublicMockPassedInValueTests: ~Copyable {
 		)
 	}
 
-	/// `Detail` is built with `screen`, before `holder`, whether or not `Screen` reads `holder` itself.
+	/// `Detail` gets the answer `Screen` gets, `nil` as in production and in 2.4.6. Where `Screen` doesn’t read `holder`, `Detail`
+	/// gets the value passed in (`SafeDIToolMockPassedNilByPlaceTests`).
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsNilToTypeBeneathReceivedTypeThatReadsTheValuePassedIn_whenPublicMockBuildsThatValueAfterIt() async throws {
+	mutating func mock_handsNilToTypeBeneathReceivedTypeThatAlsoReadsTheValuePassedIn_whenPublicMockBuildsThatValueAfterIt() async throws {
 		try await expectMockAgreesWithProduction(
 			fixture: [
 				Self.typeDeclaration("Holder", dependencies: [("@Received", "screen", "Screen")]),
 				Self.typeDeclaration("Detail", dependencies: [("@Received(onlyIfAvailable: true)", "holder", "Holder?")]),
-				Self.typeDeclaration("Screen", dependencies: [("@Instantiated", "detail", "Detail")]),
+				Self.typeDeclaration("Screen", dependencies: [("@Instantiated", "detail", "Detail"), ("@Received(onlyIfAvailable: true)", "holder", "Holder?")]),
 				Self.typeDeclaration("Flow", attributeArguments: "(generateMock: .public)", dependencies: [("@Received", "screen", "Screen"), ("@Received", "holder", "Holder")]),
 				Self.typeDeclaration("Root", attributeArguments: "(isRoot: true)", dependencies: [("@Instantiated", "screen", "Screen"), ("@Instantiated", "holder", "Holder"), ("@Instantiated", "flowBuilder", "Instantiator<Flow>")]),
 			],
 			passing: "holder: Root().holder",
-			probes: ["flow.screen.detail.holder == nil"],
+			probes: ["flow.screen.holder == nil", "flow.screen.detail.holder == nil"],
 			agreeingOn: "Bool true",
 		)
 	}
