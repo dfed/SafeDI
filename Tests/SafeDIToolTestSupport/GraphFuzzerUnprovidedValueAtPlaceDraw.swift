@@ -46,7 +46,7 @@ import Testing
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GraphFuzzerUnprovidedValueAtPlaceDraw {
 	/// "AtPlaces" in ASCII.
-	static let randomSeedMask: UInt64 = 0x4174_506C_6163_6573
+	static let randomSeedMask: UInt64 = 0x4174506C61636573
 
 	/// How a type in the place declares the bulb.
 	enum Reading: String, CaseIterable, Equatable {
