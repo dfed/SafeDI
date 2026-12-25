@@ -2041,39 +2041,39 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		import Middle
 		#endif
 
+		nonisolated func __safeDI_level_Top_13455DFFCEDBD935<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Top.__safeDI_FirstCarrier<__safeDI_Built> {
+		    .init(subA: __safeDI_level_SubA_536EAB9F68B18277(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
+		nonisolated func __safeDI_level_SubA_536EAB9F68B18277<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> SubA.__safeDI_FirstCarrier<__safeDI_Built> {
+		    .init(first: { __safeDI_placeBuilder() })
+		}
+
+		nonisolated func __safeDI_level_SubB_165E57D8CEE9302A<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> SubB.__safeDI_SecondCarrier<__safeDI_Built> {
+		    .init(second: { __safeDI_placeBuilder() })
+		}
+
+		nonisolated func __safeDI_level_Top_666994786B0C541B<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Top.__safeDI_SecondCarrier<__safeDI_Built> {
+		    .init(subB: __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_placeBuilder() }))
+		}
+
 		extension Root {
 		    public init() {
-		        func __safeDI_gizmoBuilder_Host() -> Host.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		            .init(top_firstBuilder: { _ in __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_First() }, top_secondBuilder: { _ in __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_Second() })
+		        func __safeDI_gizmoBuilder() -> Host.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(top_firstBuilder: { _ in __safeDI_level_Top_13455DFFCEDBD935(__safeDI_placeBuilder: { __safeDI_top_firstBuilder() }) }, top_secondBuilder: { _ in __safeDI_level_Top_666994786B0C541B(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
 		        }
-		        func __safeDI_gizmoBuilder_Host_DefaultFirst_Scope() -> Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo> {
-		            .init(subB_secondBuilder: { _ in __safeDI_gizmoBuilder_Host_SubB() })
+		        func __safeDI_top_firstBuilder() -> Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(subB_secondBuilder: { values in __safeDI_level_SubB_165E57D8CEE9302A(__safeDI_placeBuilder: { __safeDI_subB_secondBuilder() }) })
 		        }
-		        func __safeDI_gizmoBuilder_Host_DefaultSecond_Scope() -> Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo> {
-		            .init(inner: { _ in __safeDI_gizmoBuilder_Inner() })
+		        func __safeDI_subB_secondBuilder() -> Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(inner: { _ in __safeDI_inner() })
 		        }
-		        func __safeDI_gizmoBuilder_Inner() -> Inner.__safeDI_GizmoCarrier<any Gizmo> {
-		            .init(gizmo: { scope_x in
-		                let x = scope_x
-		                let gizmo: any Gizmo = DefaultGizmo(x: x)
-		                return gizmo
-		            })
-		        }
-		        func __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_First() -> Top.__safeDI_FirstCarrier<Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(subA: __safeDI_gizmoBuilder_Host_SubA())
-		        }
-		        func __safeDI_gizmoBuilder_Host_SubA() -> SubA.__safeDI_FirstCarrier<Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(first: { __safeDI_gizmoBuilder_Host_DefaultFirst_Scope() })
-		        }
-		        func __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_Second() -> Top.__safeDI_SecondCarrier<Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(subB: __safeDI_gizmoBuilder_Host_SubB())
-		        }
-		        func __safeDI_gizmoBuilder_Host_SubB() -> SubB.__safeDI_SecondCarrier<Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>> {
-		            .init(second: { __safeDI_gizmoBuilder_Host_DefaultSecond_Scope() })
+		        func __safeDI_inner() -> Inner.__safeDI_GizmoCarrier<any Gizmo> {
+		            .init(gizmo: { values_x in DefaultGizmo(x: values_x) })
 		        }
 		        func __safeDI_host() -> Host {
 		            _ = Host.__safeDI_Host_0DE83D65F9FB4BF9.self\(seamCallComment(seam: "Host", module: "Middle"))
-		            return Host(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Host())
+		            return Host(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
 		        }
 		        let host: Host = __safeDI_host()
 		        self.init(host: host)
