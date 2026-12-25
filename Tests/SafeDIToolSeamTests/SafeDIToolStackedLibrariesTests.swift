@@ -61,17 +61,25 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 	}
 
 	/// The type that fills a place of the lowest library, passed up through the two above it, belongs to the tree of each
-	/// library type that fills the place. Its facts are made once for all of them, and so are those of the middle library's
-	/// type, which they all call: they settle together (`settle(together:context:baseFrozenScopeMap:)`). Each further one adds
-	/// the 3 facts of its own.
-	@Test
+	/// library type that fills the place. Its facts are made once for all of them, and each further library type adds the 3
+	/// facts of its own. The library types that one task settles (`settle(together:context:baseFrozenScopeMap:)`) share the
+	/// facts of the call they all make too; a further task freezes that call in a record of its own, one fact more. The tool
+	/// runs as many tasks as the machine has processors, so the test says how many.
+	@Test(arguments: [
+		(taskCount: 1, expected: [32, 44, 68]),
+		(taskCount: 4, expected: [35, 47, 71]),
+	])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_makesFactsOfFillOnce_whenManyLibraryTypesFillPlacePassedUpThroughTwoLibraries() async throws {
+	mutating func generate_makesFactsOfFillOnce_whenManyLibraryTypesFillPlacePassedUpThroughTwoLibraries(taskCount: Int, expected: [Int]) async throws {
 		var made = [Int]()
 		for libraryTypeCount in [4, 8, 16] {
-			try await made.append(factsMade(for: Self.app(topLibraryTypeCount: libraryTypeCount, fillsInTopLibrary: true).modules(reversed: false), integration: .moduleInfo))
+			let modules = Self.app(topLibraryTypeCount: libraryTypeCount, fillsInTopLibrary: true).modules(reversed: false)
+			let factsMadeForAll = try await SeamSignatureObservation.$width.withValue(taskCount) {
+				try await factsMade(for: modules, integration: .moduleInfo)
+			}
+			made.append(factsMadeForAll)
 		}
-		#expect(made == [35, 47, 71])
+		#expect(made == expected)
 	}
 
 	@Test(arguments: [false, true], [false, true])
