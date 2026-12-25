@@ -248,24 +248,24 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	/// a library type of `Session` that reaches them through a binary tree of types and fills each place with a type that
 	/// opens a place for the app.
 	private static func libraryFillingPlacesOfOtherLibraries(count: Int) -> [ModuleFixture] {
-		[
-			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: (0..<count).flatMap { index in
-				[
-					"public typealias Event\(index) = () -> Void\npublic protocol Service\(index) {}\npublic protocol Gadget\(index) {}",
-					seamFixtureType(named: "Page\(index)", isFinalClass: true, declarations: ["@Forwarded let onEvent\(index): Event\(index)", "@Instantiated let model\(index)Builder: Instantiator<Model\(index)>"]),
-					seamFixtureType(named: "Model\(index)", isFinalClass: true, declarations: ["@Instantiated let service\(index): any Service\(index)"]),
-					seamFixtureType(named: "Inner\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page\(index)Builder: Instantiator<Page\(index)>", "@Instantiated let model\(index)Builder: Instantiator<Model\(index)>"]),
-				]
-			}),
-			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: ([
-				seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let node0: Node0"]),
-			] + (0..<count).map { index in
-				seamFixtureType(named: "LocalService\(index)", isFinalClass: true, declarations: ["@Instantiated let gadget\(index): any Gadget\(index)"], conformances: ", Service\(index)").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Service\(index).self])")
-			} + (0..<2 * count - 1).map { node in
-				seamFixtureType(named: "Node\(node)", isFinalClass: true, declarations: node < count - 1
-					? ["@Instantiated let node\(2 * node + 1): Node\(2 * node + 1)", "@Instantiated let node\(2 * node + 2): Node\(2 * node + 2)"]
-					: ["@Instantiated let inner\(node - count + 1): Inner\(node - count + 1)"])
-			}).map { "import Core\n\n" + $0 }, dependencies: ["Core"]),
+		var core = [String]()
+		var session = [seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let node0: Node0"])]
+		for index in 0..<count {
+			core.append("public typealias Event\(index) = () -> Void\npublic protocol Service\(index) {}\npublic protocol Gadget\(index) {}")
+			let modelBuilder = "@Instantiated let model\(index)Builder: Instantiator<Model\(index)>"
+			core.append(seamFixtureType(named: "Page\(index)", isFinalClass: true, declarations: ["@Forwarded let onEvent\(index): Event\(index)", modelBuilder]))
+			core.append(seamFixtureType(named: "Model\(index)", isFinalClass: true, declarations: ["@Instantiated let service\(index): any Service\(index)"]))
+			core.append(seamFixtureType(named: "Inner\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page\(index)Builder: Instantiator<Page\(index)>", modelBuilder]))
+			let localService = seamFixtureType(named: "LocalService\(index)", isFinalClass: true, declarations: ["@Instantiated let gadget\(index): any Gadget\(index)"], conformances: ", Service\(index)")
+			session.append(localService.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Service\(index).self])"))
+		}
+		for node in 0..<2 * count - 1 {
+			let childNames = node < count - 1 ? ["Node\(2 * node + 1)", "Node\(2 * node + 2)"] : ["Inner\(node - count + 1)"]
+			session.append(seamFixtureType(named: "Node\(node)", isFinalClass: true, declarations: childNames.map { "@Instantiated let \($0.lowercased()): \($0)" }))
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core),
+			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\n\n" + $0 }, dependencies: ["Core"]),
 		]
 	}
 
