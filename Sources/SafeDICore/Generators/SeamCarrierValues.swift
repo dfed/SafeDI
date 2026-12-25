@@ -125,9 +125,10 @@ struct SeamCarrierValues: Sendable {
 	}
 
 	/// Whether a case of a `@Sendable` enum that takes `fields` takes them in the one struct of what the library type it leads
-	/// to is forwarded.
+	/// to is forwarded. A case inside a fill that is filled itself, which also takes what the fill around it is forwarded, takes
+	/// them in a struct of its own.
 	static func takesForwardedValuesInStruct(_ fields: [SeamSignature.Hole.Field]) -> Bool {
-		fields.count > maximumPositionalValues
+		fields.count > maximumPositionalValues && fields.allSatisfy { $0.declaringType == fields.first?.declaringType }
 	}
 
 	/// Values that cases of a level of a seam's plain carriers take, each case's a prefix of the longest: what the type binds

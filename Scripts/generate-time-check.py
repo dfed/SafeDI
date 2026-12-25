@@ -1636,6 +1636,20 @@ def shape_library_fills_filled_themselves(fills):
     ]
 
 
+def shape_layers_building_both_of_the_next(layers):
+    """Module `Library`: `Home`, a seam over `layers` layers of two types, each of which builds both types of the next layer,
+    so the ways to the last layer double with each layer. Each type of the last layer holds the place, `any Glow` only if
+    available, that only `App` fulfills. Module `App`: the root, which instantiates `Home`, and the only `Glow`."""
+    both = lambda layer: [("@Instantiated", f"screen{layer}x{position}", f"Screen{layer}x{position}") for position in range(2)]
+    library = "import SafeDI\n\npublic protocol Glow {}\n\n" + declaration("@Instantiable(generateDependencyTree: true)", "Home", both(0))
+    for layer in range(layers):
+        properties = both(layer + 1) if layer + 1 < layers else [("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?")]
+        library += "".join(declaration("@Instantiable", f"Screen{layer}x{position}", properties) for position in range(2))
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances="Instantiable, Glow")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "home", "Home")])
+    return [("Library", [], library), ("App", ["Library"], "import SafeDI\nimport Library\n\n" + app)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -2182,6 +2196,10 @@ GROWTH_ROWS = {
     # LFF: a chain of libraries, each filling the place of the one before it, whose last place only the app's module fills.
     # `Shell`, the caller that makes every fill, has a level for each: one member, whose type names the next level's.
     "LFF-library-fills-filled-themselves": (lambda fills: shape_library_fills_filled_themselves(fills), (8, 16), {}, lambda fills: "Shell"),
+    # LBB: a library whose layers each build both types of the next, at 8 and 16 and at 12 and 20 layers. The walks that
+    # shape the library's builders followed every way to a type, so their time doubled with each layer.
+    "LBB-library-layers-building-both-of-the-next": (lambda layers: shape_layers_building_both_of_the_next(layers), (8, 16), {}),
+    "LBD-library-layers-building-both-of-the-next-deeper": (lambda layers: shape_layers_building_both_of_the_next(layers), (12, 20), {}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The

@@ -84,14 +84,14 @@ extension DependencyTreeGenerator {
 			builtInstantiables: MockTreeNamesFromWorld.builtInstantiables(ofWorld: world),
 			context: publicMockContext,
 		)
-		let factsView = SeamFactsView(ofSeamWorld: world)
+		let factsView = SeamFactsView(world: world, tree: world.tree(ofRoot: 0))
 		// Made once, for the root's node and its own sites' holes: a copy shares its tables.
 		let siteWalk = SeamSiteWalk(view: factsView)
 		// Solved once, for the root's node and the places its sites are read in.
 		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: true)
 		let factsRoot = SeamFactsNode.root(of: factsView, walk: siteWalk, cycleParameters: cycleParameters)
 		let rootFields = rootLevel.parameters.map(\.property)
-		let assembledPlaces = SeamPlacesDrafts(world: factsView.world).assembledPlaces(
+		let assembledPlaces = SeamPlacesDrafts(world: factsView.world, tree: factsView.tree).assembledPlaces(
 			parameters: rootLevel.parameters,
 			access: SeamPlacesFieldAccess(
 				proof: publicMockContext.proof,
@@ -105,10 +105,10 @@ extension DependencyTreeGenerator {
 			),
 			cycleParameters: cycleParameters,
 		)
-		let builderFunctionNames = world.builderFunctionNamesOfRoot
+		let builderFunctionNames = world.builderFunctionNames(of: factsView.tree)
 		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every
 		// reason they give is a site or a passed-up place they do not read.
-		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap) }
+		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), fulfillersHaveLevels: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap) }
 		guard case let .success(holes) = readHoles else { throw DependencyTreeGeneratorError.notLaidOut(.mockPublicMockHolesDeclined(.siteNotInFacts), root: instantiable) }
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {

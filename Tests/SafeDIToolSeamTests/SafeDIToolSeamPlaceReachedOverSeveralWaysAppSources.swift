@@ -4212,4 +4212,101 @@ let placeReachedOverSeveralWaysAppSources: [String: String] = [
 		@Instantiated public let screen: Screen
 	}
 	"""#,
+	"value-declared-outside-sendable-builder-on-the-way-that-meets-the-loop-last": #"""
+	// module: Library package: shop
+
+	public protocol Api: AnyObject {}
+
+	@Instantiable
+	public final class Session: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Avatar: Instantiable {
+		public init(api: any Api) {
+			self.api = api
+		}
+
+		@Instantiated(fulfilledByType: "LiveApi") public let api: any Api
+	}
+
+	@Instantiable
+	public final class Album: Instantiable {
+		public init(avatar: Avatar, photoBuilder: SendableInstantiator<Photo>) {
+			self.avatar = avatar
+			self.photoBuilder = photoBuilder
+		}
+
+		@Instantiated public let avatar: Avatar
+
+		@Instantiated public let photoBuilder: SendableInstantiator<Photo>
+	}
+
+	@Instantiable
+	public final class Photo: Instantiable {
+		public init(albumBuilder: Instantiator<Album>) {
+			self.albumBuilder = albumBuilder
+		}
+
+		@Instantiated public let albumBuilder: Instantiator<Album>
+	}
+
+	@Instantiable
+	public final class Settings: Instantiable {
+		public init(session: Session, photoBuilder: SendableInstantiator<Photo>) {
+			self.session = session
+			self.photoBuilder = photoBuilder
+		}
+
+		@Instantiated public let session: Session
+
+		@Instantiated public let photoBuilder: SendableInstantiator<Photo>
+	}
+
+	@Instantiable
+	public final class Widget: Instantiable {
+		public init(avatar: Avatar) {
+			self.avatar = avatar
+		}
+
+		@Instantiated public let avatar: Avatar
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(albumBuilder: Instantiator<Album>, settings: Settings, widgetBuilder: SendableInstantiator<Widget>) {
+			self.albumBuilder = albumBuilder
+			self.settings = settings
+			self.widgetBuilder = widgetBuilder
+		}
+
+		@Instantiated public let albumBuilder: Instantiator<Album>
+
+		@Instantiated public let settings: Settings
+
+		@Instantiated public let widgetBuilder: SendableInstantiator<Widget>
+	}
+
+	// module: App package: shop
+	import Library
+
+	@Instantiable
+	public final class LiveApi: Instantiable, Api {
+		public init(session: Session?) {
+			self.session = session
+		}
+
+		@Received(onlyIfAvailable: true) public let session: Session?
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
 ]

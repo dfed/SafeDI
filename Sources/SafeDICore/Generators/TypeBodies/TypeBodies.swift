@@ -747,7 +747,7 @@ struct TypeBodies: Sendable {
 				} else {
 					[]
 				}
-				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded), of: library), callsWithForwarded: !forwarded.isEmpty, structOfForwarded: structOfForwarded, spot: spot))
+				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded, valuesInForwardedStruct: structOfForwarded?.end ?? 0, isFunctionOfForwardedSendable: !forwarded.isEmpty && body.isSendable), of: library), callsWithForwarded: !forwarded.isEmpty, structOfForwarded: structOfForwarded, spot: spot))
 				continue
 			}
 			let level = self.index(ofLevel: LibraryLevel(key: builder.enumKey, takesPlaceBuilder: false), inCall: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, library: body.library, pending: &pending)
@@ -1068,9 +1068,9 @@ struct TypeBodies: Sendable {
 			bodies[index].levelPosition = (firstPositionByCall[calls.widest.declaration] ?? 0) + (places.positionByLevel[key] ?? -1)
 			for (member, enumCase) in scopeEnum.cases.enumerated() where member < bodies[index].members.count {
 				let fields = enumCase.values?.fields ?? []
-				let fieldsOfPlaces = places.filledPlaces(of: enumCase).flatMap(\.fieldsOfEveryWay)
-				bodies[index].members[member].declarationsOfFields = Self.declarations(of: fields, above: fieldsOfPlaces, steps: &steps)
-				bodies[index].members[member].fieldsAreParameters = Self.areParameters(fields, of: key.seamType, above: fieldsOfPlaces, labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label))
+				let placesOfCase = places.filledPlaces(of: enumCase)
+				bodies[index].members[member].declarationsOfFields = Self.declarations(of: fields, above: placesOfCase, steps: &steps)
+				bodies[index].members[member].fieldsAreParameters = Self.areParameters(fields, of: key.seamType, above: placesOfCase, labelsHandedByLoops: bodies[index].members[member].loopParameters.map(\.property.label))
 			}
 			for (member, loopParameters) in (calls.loopParametersByLevel[LibraryLevel(key: key, takesPlaceBuilder: bodies[index].placeBuilder >= 0, levelsHeldAtPlaces: levelsHeldAtPlaces)] ?? []).enumerated() where member < bodies[index].members.count {
 				steps += loopParameters.count
@@ -1081,14 +1081,18 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Where each of `handed` is declared (`TypeBody.Member.declarationsOfFields`).
-	private static func declarations(of handed: [SeamSignature.Hole.Field], above fieldsOfPlaces: [SeamSignature.Hole.Field], steps: inout Int) -> [[TypeBody.FieldDeclaration]] {
+	private static func declarations(of handed: [SeamSignature.Hole.Field], above places: [SeamSignature.Hole], steps: inout Int) -> [[TypeBody.FieldDeclaration]] {
 		var declarationsByLabel = [String: [TypeBody.FieldDeclaration]]()
 		var seen = Set<TypeBody.FieldDeclaration>()
-		steps += handed.count + fieldsOfPlaces.count
-		for field in fieldsOfPlaces {
-			let declaration = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
-			if seen.insert(declaration).inserted {
-				declarationsByLabel[field.property.label, default: []].append(declaration)
+		steps += handed.count
+		for place in places {
+			let fields = place.fieldsOfEveryWay
+			steps += fields.count
+			for field in fields {
+				let declaration = TypeBody.FieldDeclaration(declaringType: field.declaringType, declarationLocation: field.declarationLocation)
+				if seen.insert(declaration).inserted {
+					declarationsByLabel[field.property.label, default: []].append(declaration)
+				}
 			}
 		}
 		return handed.map { field in
@@ -1097,14 +1101,14 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Whether each of `handed`, the fields of a case, is a parameter of `library` at every place
-	/// (`TypeBody.Member.fieldsAreParameters`), of which `fieldsOfPlaces` are the fields. A function of a loop in the library's
-	/// tree takes a label of `labelsHandedByLoops` from more than one declaration. It visits the fields that `declarations(of:above:steps:)` does.
-	private static func areParameters(_ handed: [SeamSignature.Hole.Field], of library: TypeDescription, above fieldsOfPlaces: [SeamSignature.Hole.Field], labelsHandedByLoops: [String]) -> [Bool] {
+	/// Whether each of `handed`, the fields of a case with `places`, is a parameter of `library` at every place
+	/// (`TypeBody.Member.fieldsAreParameters`). A function of a loop in the library's tree takes a label of
+	/// `labelsHandedByLoops` from more than one declaration. It visits the fields that `declarations(of:above:steps:)` does.
+	private static func areParameters(_ handed: [SeamSignature.Hole.Field], of library: TypeDescription, above places: [SeamSignature.Hole], labelsHandedByLoops: [String]) -> [Bool] {
 		func isParameter(_ field: SeamSignature.Hole.Field) -> Bool {
 			field.seamParameterOrigin?.seamType == library
 		}
-		let labelsDeclaredInTree = Set(fieldsOfPlaces.lazy.filter { !isParameter($0) }.map(\.property.label) + labelsHandedByLoops)
+		let labelsDeclaredInTree = Set(places.lazy.flatMap(\.fieldsOfEveryWay).filter { !isParameter($0) }.map(\.property.label) + labelsHandedByLoops)
 		return handed.map { isParameter($0) && !labelsDeclaredInTree.contains($0.property.label) }
 	}
 
@@ -1162,12 +1166,14 @@ struct TypeBodies: Sendable {
 			firstPathByHoleType[hole.holeType] = path
 		}
 		GenerationWork.record(steps, by: .bindingTypeBodies)
-		return calledBuilders.builders.enumerated()
-			.map { position, builder in (path: firstPathByHoleType[builder.enumKey.holeType] ?? [], position: position, builder: builder) }
-			.sorted { first, second in
-				first.path == second.path ? first.position < second.position : first.path.lexicographicallyPrecedes(second.path)
-			}
-			.map(\.builder)
+		// One chain of calls over the enumerated builders takes Swift 6.2 four seconds to check, near “the compiler is unable
+		// to type-check this expression in reasonable time”.
+		let builders = calledBuilders.builders
+		let paths = builders.map { firstPathByHoleType[$0.enumKey.holeType] ?? [] }
+		let positions = builders.indices.sorted { first, second in
+			paths[first] == paths[second] ? first < second : paths[first].lexicographicallyPrecedes(paths[second])
+		}
+		return positions.map { builders[$0] }
 	}
 
 	/// The order of the cases of each enum with several cases of filled calls (`SeamSignature.ScopeEnum.Case.Kind.fill`). An
@@ -1530,6 +1536,9 @@ struct TypeBodies: Sendable {
 			let level = bodies[index].levelUses[use].level
 			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, spelledAs: spelling(ofLevel: level), in: index).0
 		}
+		/// Whether some body hands on a function of a level that can't be `@Sendable`, for each level, by its index among the
+		/// values, that a body hands on a function of.
+		var functionOfLevelIsPlain = [Int32: Bool]()
 		var waysByStart = [TypeBody.LevelWays.Start: TypeBody.LevelWays]()
 		/// One entry for each level of a library's own root that a call hands on through fills, dropped when this function returns.
 		var waysThroughFillsByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
@@ -1640,7 +1649,7 @@ struct TypeBodies: Sendable {
 				let isReturnedByClosure = level.isReturnedByClosure
 				var level = level
 				if let memberOfFillersLevel {
-					level = TypeBody.Level(keys: [memberOfFillersLevel.scopeEnum.key], forwarded: level.forwarded)
+					level = TypeBody.Level(keys: [memberOfFillersLevel.scopeEnum.key], forwarded: level.forwarded, valuesInForwardedStruct: level.valuesInForwardedStruct)
 					// A `@Sendable` closure can't capture a plain level, so it calls one that returns the level.
 					let callsClosure = isReturnedByClosure && !memberOfFillersLevel.scopeEnum.key.isSendable
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: callsClosure), of: library), spot: made.spot, callsClosure: callsClosure)
@@ -1675,7 +1684,12 @@ struct TypeBodies: Sendable {
 				}
 			}
 			if var use {
-				use.isFunctionOfForwarded = !level.forwarded.isEmpty
+				use.isFunctionOfStruct = level.valuesInForwardedStruct > 0
+				use.valuesOfFunction = use.isFunctionOfStruct ? level.valuesInForwardedStruct : level.forwarded.count
+				if use.valuesOfFunction > 0 {
+					let value = bodies[body].rows[Int(row)].value
+					functionOfLevelIsPlain[value] = functionOfLevelIsPlain[value] == true || capturesMoreThanSendableLevel(use)
+				}
 				bodies[index].levelUses.append(use)
 				answer(levelUse: bodies[index].levelUses.count - 1, in: index)
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)
@@ -1725,6 +1739,31 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
+		// Spelled once every function handed on is known. An actor's initializer takes only a level that is `Sendable`, or that
+		// nothing else holds, and a level that captures a function is `Sendable` only if the function is.
+		for (value, isPlain) in functionOfLevelIsPlain where !isPlain {
+			spellFunctionOfLevelSendable(value)
+		}
+	}
+
+	/// Whether the function of a level that a body hands on by `use` captures more than a level that is `Sendable`: a level that
+	/// isn't, or what the library that fills the use's place is forwarded, which doesn't have to be.
+	private func capturesMoreThanSendableLevel(_ use: TypeBody.LevelUse) -> Bool {
+		if let filler = use.memberOfFillersLevel, let fields = filler.scopeEnum.cases[filler.position].values?.fields, fields.count > use.valuesOfFunction {
+			true
+		} else {
+			values[Int(use.level)].holdsPlainLevel
+		}
+	}
+
+	/// Spells the function of the level of the index `index` among the values `@Sendable`, where nothing did.
+	private mutating func spellFunctionOfLevelSendable(_ index: Int32) {
+		guard let level = values[Int(index)].level, !level.isReturnedByClosure, !level.isFunctionOfForwardedSendable else { return }
+		let value = TypeBody.ReadValue(level: level, type: .attributed(values[Int(index)].property.typeDescription, specifiers: [], attributes: ["Sendable"]))
+		values[Int(index)] = value
+		if let spelling = indexBySpelling[Spelling(value: index, type: "")] {
+			spellings[Int(spelling)] = value.property
+		}
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.

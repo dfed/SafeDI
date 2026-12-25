@@ -226,7 +226,8 @@ final class Scope: Hashable {
 	/// The created property that provides each form, for `ScopeRecord.createdBinding(of:)`. A type's labels are distinct, so no two
 	/// of its created properties provide one form.
 	private(set) lazy var createdBindings: [Property: Property] = {
-		var createdBindings = [Property: Property]()
+		// Most created properties provide two forms: the property and its optional form.
+		var createdBindings = [Property: Property](minimumCapacity: 2 * instantiable.dependencies.count { !$0.source.isReceived })
 		for dependency in instantiable.dependencies where !dependency.source.isReceived {
 			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
 				createdBindings[form] = dependency.property
@@ -249,7 +250,7 @@ final class Scope: Hashable {
 	private(set) lazy var instantiatedDependenciesNotGenerated: [Dependency] = {
 		// A mock root can generate the dependency as the `LazilyInstantiated` its tree receives. One set, not a scan of the
 		// children per dependency: a record freezes this for every scope of its map, a root of a thousand children included.
-		var generatedProperties = Set<Property>()
+		var generatedProperties = Set<Property>(minimumCapacity: propertiesToGenerate.count)
 		for propertyToGenerate in propertiesToGenerate {
 			generatedProperties.insert(propertyToGenerate.property)
 			if let instanceProperty = propertyToGenerate.lazilyInstantiatedInstanceProperty {

@@ -161,6 +161,38 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameModuleInfo_whenALibrarysTreeReachesASeamOfAProjectionThatTakesABuilder() async throws {
+		// `Upper` is a library over `Middle`’s seam, which passes the place of `Feature`’s up, and passes it up once more.
+		let modules = Self.modulesFillingTheSeamsBuilder(appDeclarations: Self.appDeclarations).filter { $0.name != "App" } + [
+			ModuleFixture(name: "Upper", packageName: "Upper", swiftFileContent: ["import Middle\n\n" + seamFixtureType(named: "UpperFlow", isSeam: true, declarations: ["@Instantiated let middleFlow: MiddleFlow"])], dependencies: ["Middle"]),
+		]
+		let directoryName = UUID().uuidString
+		var filesByRun = [[Data]]()
+		var unusedInputs = [String]()
+		for writesModuleProjections in [false, true] {
+			let output = try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				modulesBeneath: { $0 },
+				viewsReferToModules: true,
+				writesModuleTypes: true,
+				writesModuleProjections: writesModuleProjections,
+				fixtureDirectoryName: directoryName,
+				filesToDelete: &filesToDelete,
+			)
+			let upper = try #require(output.modules["Upper"])
+			let moduleInfoPath = try #require(upper.moduleInfoOutputPath)
+			let code = try #require(upper.generatedFiles["Upper.swift"])
+			try filesByRun.append([Data(contentsOf: URL(fileURLWithPath: moduleInfoPath)), Data(contentsOf: URL(fileURLWithPath: moduleInfoPath + "_types")), Data(code.utf8)])
+			unusedInputs = try #require(upper.unusedInputs).map { URL(fileURLWithPath: $0).lastPathComponent }
+		}
+		#expect(filesByRun[1] == filesByRun[0])
+		// The second run gave the projections up.
+		#expect(unusedInputs.contains("Feature.safedi_projection"))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenARunReadingAProjectionThrows() async {
 		// `App`'s run reads `Feature`'s projection and then finds nothing that fulfills `Missing`: it runs again reading
 		// the files whole, whose error can name a declaration the projection leaves out.

@@ -148,18 +148,21 @@ enum TypeFactsFillSendability {
 		for (index, call) in calls.enumerated() {
 			callByNode[Int(call.node)] = Int32(index)
 		}
-		// How many calls have each key: a key no other call has is dropped where its call resolves it.
+		// How many calls of the tree at hand have each key: a key no other call has is dropped where its call resolves it.
 		var callCountByKey = [Int32](repeating: 0, count: keyCount)
-		for call in calls {
-			var keys = Set<Int32>()
-			for fill in call.fills {
-				keys.insert(fill.key)
-			}
-			for dispatcher in call.dispatchers {
-				keys.insert(dispatcher.key)
-			}
-			for key in keys {
-				callCountByKey[Int(key)] += 1
+		/// Adds `count` for each key of the calls of `tree`.
+		func countKeys(ofCallsIn tree: ArraySlice<Call>, adding count: Int32) {
+			for call in tree {
+				var keys = Set<Int32>()
+				for fill in call.fills {
+					keys.insert(fill.key)
+				}
+				for dispatcher in call.dispatchers {
+					keys.insert(dispatcher.key)
+				}
+				for key in keys {
+					callCountByKey[Int(key)] += count
+				}
 			}
 		}
 		var column = [Bool](repeating: false, count: graph.edgeCount)
@@ -216,7 +219,14 @@ enum TypeFactsFillSendability {
 
 		// Each root starts a walk: a world's graph has one, the mock worlds' shared graph one per declaration the worlds call
 		// into, each the first node no earlier walk reached.
+		var callsOfTree = calls[..<0]
 		for start in 0..<nodeCount where state[start] == 0 {
+			let tree = graph.nodes[start].key.tree
+			if start == 0 || tree != graph.nodes[start - 1].key.tree {
+				countKeys(ofCallsIn: callsOfTree, adding: -1)
+				callsOfTree = calls[callsOfTree.endIndex...].prefix { graph.nodes[Int($0.node)].key.tree == tree }
+				countKeys(ofCallsIn: callsOfTree, adding: 1)
+			}
 			var frames = [Frame(node: start, nextEdge: graph.edgeOffset(of: start))]
 			open(start)
 			while let frame = frames.last {

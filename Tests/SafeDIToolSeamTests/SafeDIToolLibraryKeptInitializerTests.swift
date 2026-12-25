@@ -249,9 +249,8 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		            _ = Car.__safeDI_Car_F4A6D0BBB9A45049.self // If this line does not compile, compile the code SafeDI generates for module Cars into Cars: under Bazel, add Cars’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            return Car(__safeDI_driveBuilder: __safeDI_driveBuilder(up: up))
 		        }
-		        let __safeDI_oilOptionalBuilder_carBuilder_driveBuilder = __safeDI_oilOptionalBuilder.carBuilder_driveBuilder(SafeDIScope_OilOptional.carBuilder_driveBuilder_Values())
 		        let carBuilder = Instantiator<Car> {
-		            __safeDI_carBuilder(up: __safeDI_oilOptionalBuilder_carBuilder_driveBuilder)
+		            __safeDI_carBuilder(up: __safeDI_oilOptionalBuilder.carBuilder_driveBuilder(SafeDIScope_OilOptional.carBuilder_driveBuilder_Values()))
 		        }
 		        self.init(carBuilder: carBuilder)
 		    }

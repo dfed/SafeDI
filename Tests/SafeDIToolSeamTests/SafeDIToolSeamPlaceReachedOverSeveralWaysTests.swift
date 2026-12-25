@@ -101,6 +101,19 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		""")
 	}
 
+	/// `Album` and `Photo` build each other. `Settings` enters their loop at `Photo`, whose first way, through `Album`, closes
+	/// the loop there, so only the way through `Settings` builds an `Album` in a `@Sendable` function. `Widget` builds the
+	/// `Avatar` such a function builds too, beside the loop.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenOnlyALaterWayIntoTheLoopDeclaresIt(reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app("value-declared-outside-sendable-builder-on-the-way-that-meets-the-loop-last"), reversed: reversed)
+		#expect(diagnostics == """
+		App.swift:9:2: error: `LiveApi` receives `session: Session?`, which `Settings` declares outside the `@Sendable` function that builds `photoBuilder: SendableInstantiator<Photo>`, and SafeDI hands the builder for `Avatar`’s `api: any Api` (`api` of `liveApi_ApiSendableBuilder`) only what that function binds. Declare `@Forwarded let session: Session` on `Photo`, so that function binds it, or declare an @Instantiable type that fulfills `LiveApi` in module `Library` or a module it lists among its SafeDI dependencies.
+		Library.swift:\(reversed ? 48 : 46):2: note: `Settings` declares `session: Session` here.
+		""")
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFieldFormsDiffer_whenOneWayDeclaresValueLazilyAndTheOtherLazilyAsSendable(reversed: Bool) async throws {

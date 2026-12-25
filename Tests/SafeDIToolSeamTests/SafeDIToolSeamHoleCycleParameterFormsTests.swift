@@ -330,10 +330,10 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			}
 			workByLayerCount.append(work)
 		}
-		// Only `App` walks the bodies, once, for the hole of the seam it calls: `Feature` sees no fill, so no label of its
-		// seam `Hub`'s own world can be one no parameter passes (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and each
-		// function's body once, not once per pass of the solve.
-		#expect(workByLayerCount == [27, 35, 43, 51])
+		// `App` walks the bodies once, for the hole of the seam it calls, and `Feature` once for its seam `Hub` in each pass
+		// that settles it: the one the tool runs, and the one a test adds to confirm it (`SkippedConfirmingPassChecks`). Each
+		// walks 27, 35, 43 and 51. `Feature`’s walks ran before too, with the observer switched off, so only `App`’s counted.
+		#expect(workByLayerCount == [81, 105, 129, 153])
 	}
 
 	@Test
@@ -345,7 +345,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		// sites enters each route through the layers, and each layer's cycle identity recurs beneath every layer below it,
 		// so the route keys the seam's builders are shaped from are one per route too: the work doubled with each layer.
 		let workByLayerCount = try await workByLayerCount(of: .findingSeamRouteChildren)
-		#expect(workByLayerCount == [88, 120, 152, 184])
+		#expect(workByLayerCount == [44, 60, 76, 92])
 	}
 
 	@Test

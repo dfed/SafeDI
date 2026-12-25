@@ -147,8 +147,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// `Garage` hands each of its places every value bound before it, one by one and in order, as its `.safedi` lists them,
 		// until a place stores its position among its type’s declarations (piece 3’s head 4). So these two grow with the pairs of
 		// calls, and are held to the exact counts. On the way through each call the walk holds the form of every label `Garage`
-		// declares, so that step is 22 times the calls squared and 56 for each call.
-		#expect(Set(stepsThatGrowFaster) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays])
+		// declares, so that step is 22 times the calls squared and 56 for each call. The place
+		// beneath each call also says of every builder bound on the way to the call that a caller can’t read it.
+		#expect(Set(stepsThatGrowFaster) == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies, .comparingFormsOfSeamWays, .presentingPassedUpPlaces])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == Self.lengths.map { 22 * $0 * $0 + 56 * $0 })
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [27, 61, 177])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [34, 72, 196])
@@ -180,8 +181,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
 		// `Home` hands each list the lists bound before it, so the steps that list what a place is handed grow with the pairs of
 		// lists, as they do with the calls above, and are held to the exact counts. So does the form of every label `Home`
-		// declares, which the walk of the ways to the places holds on the way to each list.
-		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		// declares, which the walk of the ways to the places holds on the way to each list, and each place says of every list
+		// bound on the way to it that a caller can’t read it.
+		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .presentingPassedUpPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [48, 160, 576])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [418, 1_354, 4_762])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
@@ -204,7 +207,6 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
 			.readingInnerRoutes: [54, 202, 786],
 			.comparingFormsOfSeamWays: [652, 1_836, 5_932],
-			.findingPropertiesFillsBind: [360, 1_080, 3_672],
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
 			.bindingTypeBodies: [190, 386, 970],
 			.comparingLibraryLevels: [26, 64, 188],
@@ -224,9 +226,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryThatAsksForPlaces(places, access: access)))
 		}
 		#expect(work.map { $0[.listingPlacesLeftNil, default: 0] } == (access == "package" ? [16, 32, 64] : [0, 0, 0]))
-		// `Garage` hands each place every value bound before it, so these three grow with the pairs of places, whether or not the
+		// `Garage` hands each place every value bound before it, so these four grow with the pairs of places, whether or not the
 		// initializer asks for them, and are held to the exact counts.
-		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.keepingHiddenValuesOfPlaces, .bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [230, 430, 1_022] : [123, 223, 519]))
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
