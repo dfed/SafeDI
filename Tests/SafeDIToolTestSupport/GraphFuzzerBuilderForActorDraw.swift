@@ -49,6 +49,7 @@ import Foundation
 ///   two loops): drawn for a plain builder.
 /// - Whether the loop stands beneath a type that forwards a value: drawn, with the builder that is forwarded.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
+/// - A type reached beneath two parents: drawn, as a loop whose `Screen` two types make a builder of (`LoopOwners.two`).
 ///
 /// Cells not drawn, each with its reason:
 /// - A lazy value of `Service` in the builder's place: the tool rejects the loop it closes as a dependency cycle.
@@ -58,7 +59,11 @@ import Foundation
 ///   `Sendable` can take it from a function's plain parameter, and SafeDI doesn't judge what is.
 /// - A plain builder that holds an instance of a plain class or a forwarded builder, for a child that isn't `Sendable`: Swift 6
 ///   refuses 2.4.6's code too.
+/// - An optional builder, one read only if available: `SafeDIToolBuilderMadeForActorTests` compares the whole text and compiles it,
+///   for the actor itself, for an actor in loops of two types and for a type beside the actor.
 /// - An erased builder: it differs in its type's spelling alone.
+/// - The second module integration: both generate the same functions of a root, and the library tests of
+///   `SafeDIToolBuilderMadeForActorTests` run for each integration.
 /// - A type on the main actor or on another global actor: a generated function of that isolation calls its initializer.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's

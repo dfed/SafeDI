@@ -26,6 +26,9 @@ import Testing
 /// (`GraphFuzzerBuilderForActorDraw`), judged by the template's oracle (`GraphFuzzerTemplateOracle`).
 ///
 /// The template's tests this suite does without:
+/// - `isAccepted_accepts…`: `isAccepted_isFalse_onlyForTheSeedsThatAreRefusedToday` asks it of every seed of the floor.
+/// - `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds` judges every seed of
+///   the floor, and those that find the defect again are among them.
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
