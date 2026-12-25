@@ -70,6 +70,9 @@ final class SeamFactsNode: SeamShapingNode {
 	/// (`TypeFactsGraph.receives`), as the tree's generator holds them; empty for a scope that declares no builder function,
 	/// whose level rebinds nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)`, the one reader).
 	let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
+	/// The labels the scope's tree receives, its fills' included, where a fill builds the scope; empty for any other, whose
+	/// labels nothing asks for (`DependencyTreeGenerator.levelsInsideFills(ofCall:carrying:)`, the one reader).
+	let labelsReceivedByFill: Set<String>
 
 	var fillKey: String? {
 		fillHole.map(ScopeGenerator.fillKey(of:))
@@ -111,6 +114,7 @@ final class SeamFactsNode: SeamShapingNode {
 		calledBuilders: CalledBuilders? = nil,
 		enclosingFillsPassed: [(key: String, calledHole: SeamSignature.Hole)] = [],
 		builderFunction: BuilderFunction = BuilderFunction(),
+		labelsReceivedByFill: Set<String> = [],
 	) {
 		childrenSlot = DeferredReleaseSlot(children)
 		self.childIndicesInBuildOrder = childIndicesInBuildOrder
@@ -130,6 +134,7 @@ final class SeamFactsNode: SeamShapingNode {
 		levelCycleParameters = builderFunction.cycleParameters
 		reboundProperties = builderFunction.reboundProperties
 		onlyIfAvailableUnwrappedReceivedProperties = builderFunction.onlyIfAvailableUnwrappedReceivedProperties
+		self.labelsReceivedByFill = labelsReceivedByFill
 		containsBuildSite = holeSite != nil || children.contains(where: \.containsBuildSite)
 		passesUpBuilder = !passedUpHoles.isEmpty || children.contains(where: \.passesUpBuilder)
 		holdsCallReenteringEnclosingFill = !enclosingFillsPassed.isEmpty || children.contains(where: \.holdsCallReenteringEnclosingFill)
@@ -213,6 +218,7 @@ final class SeamFactsNode: SeamShapingNode {
 					reentered.hole.map { (key: walk.keyOfFillPassed(for: reentered.reusedFill), calledHole: $0) }
 				},
 				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false),
+				labelsReceivedByFill: step?.kind == .filled ? Set(world.receives.receivedIncludingFills(inRow: Int(declaration)).map { world.propertyTable[Int($0)].label }) : [],
 			)
 		}
 
