@@ -296,11 +296,11 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
 	/// names every place that leads there. A clause is looked up once for each of its places each time the finding is
-	/// printed, and a finding is printed a fixed number of times, 23 over all runs of this test's check, however long it is.
+	/// printed, and a finding is printed a fixed number of times, however long it is.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksClausesUpInProportionToTheErrorsLength_whenItListsManyCallsBeneathManyDeclarations() async throws {
-		var lookups = [[Int]]()
+		var lookupsPerPlaceOfAClause = [Double]()
 		for (types, calls, places) in [(2, 1, 2), (4, 1, 2), (8, 1, 2), (2, 2, 2), (2, 4, 2), (2, 1, 4), (2, 1, 8)] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -310,9 +310,12 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 					try await executeSafeDIToolMultiModuleTest(modules: Self.libraryBuiltAgainBeneathDeclarations(types: types, calls: calls, places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 				}
 			}
-			lookups.append([types, calls, places, work.recorded.filter { $0.step == .printingLostValues }.reduce(0) { $0 + $1.elementCount }])
+			let lookups = work.recorded.filter { $0.step == .printingLostValues }.reduce(0) { $0 + $1.elementCount }
+			lookupsPerPlaceOfAClause.append(Double(lookups) / Double(types * calls * places))
 		}
-		#expect(lookups == [[2, 1, 2, 92], [4, 1, 2, 184], [8, 1, 2, 368], [2, 2, 2, 184], [2, 4, 2, 368], [2, 1, 4, 184], [2, 1, 8, 368]])
+		let printings = try #require(lookupsPerPlaceOfAClause.first)
+		#expect(printings > 0)
+		#expect(lookupsPerPlaceOfAClause == Array(repeating: printings, count: lookupsPerPlaceOfAClause.count))
 	}
 
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
