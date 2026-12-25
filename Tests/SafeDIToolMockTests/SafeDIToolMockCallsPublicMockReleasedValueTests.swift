@@ -1434,6 +1434,54 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A fill that calls the public mock again beneath a loop of thread-safe builders is built once more in each round.
+	///
+	/// No time limit, though a walk over the fill’s calls never ended here once; see
+	/// `mock_generatesWithinTimeLimit_whenReceivedDependenciesFormDeepChainOfDiamonds`.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsCalledPublicMockAgainInEachRound_whenItsFillCallsItBeneathThreadSafeLoop(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillCallsPublicMockAgainBeneathThreadSafeLoop,
+			order: order,
+			printed: #"""
+			House.mock: House 1 name=house
+			  roomBuilder(): Room 2 color=white
+			    lamp(): Lamp 3
+			      shade: Shade 4
+			        tint: Paint 5 ink=red
+			          lampBuilder(): Lamp 6
+			            shade: Shade 7
+			              tint: Paint 8 ink=red
+			    nextRoomBuilder(): Room 9 color=white
+			      lamp(): Lamp 10
+			        shade: Shade 11
+			          tint: Paint 12 ink=red
+			      nextRoomBuilder(): Room 13 color=white
+			House.mock, blue dye, green rooms: House 1 name=house
+			  roomBuilder(): Room 2 color=green
+			    lamp(): Lamp 3
+			      shade: Shade 4
+			        tint: Dye 5 ink=blue
+			    nextRoomBuilder(): Room 6 color=green
+			      lamp(): Lamp 7
+			        shade: Shade 8
+			          tint: Dye 9 ink=blue in a thread-safe builder
+			      nextRoomBuilder(): Room 10 color=green
+			House.mock, blue dye alone: House 1 name=house
+			  roomBuilder(): Room 2 color=white
+			    lamp(): Lamp 3
+			      shade: Shade 4
+			        tint: Dye 5 ink=blue
+			    nextRoomBuilder(): Room 6 color=white
+			      lamp(): Lamp 7
+			        shade: Shade 8
+			          tint: Paint 9 ink=red
+			      nextRoomBuilder(): Room 10 color=white
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

@@ -409,6 +409,81 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A type that fills a public mock’s place calls that mock again, beneath a loop of thread-safe builders. A walk of the
+	/// mock code this one replaced never ended on this app, but only with `Plug`, whose initializer isn’t public.
+	static let fillCallsPublicMockAgainBeneathThreadSafeLoop = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Tint {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    public init(shade: Shade) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: Shade
+			}
+
+			@Instantiable
+			public final class Shade: Instantiable {
+			    public init(tint: any Tint) {
+			        self.tint = tint
+			    }
+			    @Instantiated let tint: any Tint
+			}
+
+			@Instantiable
+			public final class Plug: Instantiable {
+			    init() {}
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: .public)
+			public final class House: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>, name: String = "house") {
+			        self.roomBuilder = roomBuilder
+			        self.name = name
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(lamp: LazilyInstantiated<Lamp>, nextRoomBuilder: SendableInstantiator<Room>, color: String = "white") {
+			        self.lamp = lamp
+			        self.nextRoomBuilder = nextRoomBuilder
+			        self.color = color
+			    }
+			    @Instantiated let lamp: LazilyInstantiated<Lamp>
+			    @Instantiated let nextRoomBuilder: SendableInstantiator<Room>
+			    let color: String
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Tint.self])
+			public final class Paint: Instantiable, Tint {
+			    public init(lampBuilder: Instantiator<Lamp>, ink: String = "red") {
+			        self.lampBuilder = lampBuilder
+			        self.ink = ink
+			    }
+			    @Instantiated let lampBuilder: Instantiator<Lamp>
+			    let ink: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Dye: Tint {
+		    init(ink: String) { self.ink = ink }
+		    let ink: String
+		}
+		describe("House.mock", House.mock())
+		describe("House.mock, blue dye, green rooms", House.mock(tintBuilder: { Dye(ink: "blue") }, tintSendableBuilder: { Dye(ink: "blue in a thread-safe builder") }, safeDIOverrides: .init(roomBuilder: .init(color: "green"))))
+		describe("House.mock, blue dye alone", House.mock(tintBuilder: { Dye(ink: "blue") }))
+		"""# },
+	)
+
 	/// Only the fill of a public mock’s place reads a closure that nothing above it provides, under the closure’s own name.
 	/// The generator’s own random app `roots-111` has this shape.
 	static let fillReadsClosure = Self(
