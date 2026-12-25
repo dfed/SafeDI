@@ -2184,7 +2184,34 @@ enum DifferentialValueOracle {
 					remaining = remaining.dropFirst()
 				}
 			}
-			return result
+			return orderingCompositions(in: result)
+		}
+
+		/// `name` with the protocols of each composition in alphabetical order: the runtime lists them by the modules that
+		/// declare them, so one composition reads `Zebra & Apple` where the app is split and `Apple & Zebra` in one module.
+		private func orderingCompositions(in name: String) -> String {
+			guard name.contains("&") else { return name }
+			var result = ""
+			var protocols = [String]()
+			var word = ""
+			var remaining = Substring(name)
+			while let character = remaining.first {
+				if character.isLetter || character.isNumber || character == "_" || character == "." {
+					word.append(character)
+					remaining = remaining.dropFirst()
+				} else if !word.isEmpty, remaining.hasPrefix(" & ") {
+					protocols.append(word)
+					word = ""
+					remaining = remaining.dropFirst(3)
+				} else {
+					result += (protocols + [word]).sorted().joined(separator: " & ")
+					protocols = []
+					word = ""
+					result.append(character)
+					remaining = remaining.dropFirst()
+				}
+			}
+			return result + (protocols + [word]).sorted().joined(separator: " & ")
 		}
 
 		/// The names Foundation's `Data` has: on Apple platforms, and in swift-foundation, which Linux's Foundation
