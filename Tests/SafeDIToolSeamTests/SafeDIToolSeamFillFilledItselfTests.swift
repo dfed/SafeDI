@@ -158,7 +158,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 			live: [isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) public let stamp: Stamp?" : "@Received public let stamp: Stamp"],
 		)
 		let receive = isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let stamp: Stamp?" : "@Received let stamp: Stamp"
-		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds on the path where `Caller` calls `SecondFill`"
+		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds above `Caller`’s call of `SecondFill`"
 		let notHandedOn = isReceivedFromCaller ? "`Caller`’s values" : "that value"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let declaration = isReceivedFromCaller ? "\(fixtures["Upper"]!["Upper.swift"]):12:5: note: `Caller`" : "\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill`"
