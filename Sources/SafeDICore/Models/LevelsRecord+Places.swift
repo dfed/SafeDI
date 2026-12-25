@@ -29,30 +29,47 @@ extension LevelsRecord {
 	///
 	/// Work: each level's members once for each time what reaches the level changes, which each label a level is handed does
 	/// at most once for each form of it, and the way to each place.
-	func placesHandedToCallers() -> (holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum]) {
-		var reader = LevelsRecordReader(self)
+	/// - Parameter signaturesBeneath: The signatures of at least the libraries the record names (`librariesBeneath`), by type.
+	func placesHandedToCallers(signaturesBeneath: [TypeDescription: SeamSignature]) -> (holes: [SeamSignature.Hole], scopeEnums: [SeamSignature.ScopeEnum]) {
+		var reader = LevelsRecordReader(self, signaturesBeneath: signaturesBeneath)
 		let holes = reader.holes()
 		return (holes, reader.scopeEnums(holding: holes))
+	}
+
+	/// The labels out of reach at each place the builders reach, by its case (`SeamSignature.Hole.fillCaseKey`), as the levels
+	/// on the ways there and the libraries beneath say, and what the record lists at the place.
+	func labelsOutOfReach(signaturesBeneath: [TypeDescription: SeamSignature]) -> [String: (withheld: Set<String>, replaced: Set<String>)] {
+		var reader = LevelsRecordReader(self, signaturesBeneath: signaturesBeneath)
+		return reader.labelsOutOfReach()
 	}
 }
 
 /// Reads the places a record's levels lead to (`LevelsRecord.placesHandedToCallers()`).
 private struct LevelsRecordReader {
-	init(_ record: LevelsRecord) {
+	init(_ record: LevelsRecord, signaturesBeneath: [TypeDescription: SeamSignature]) {
 		self.record = record
 		var indexByKey = [SeamSignature.ScopeEnum.Key: Int]()
 		for (index, level) in record.levels.enumerated() where indexByKey[level.key] == nil {
 			indexByKey[level.key] = index
 		}
 		self.indexByKey = indexByKey
+		for library in record.librariesBeneath {
+			guard let signature = signaturesBeneath[library] else { continue }
+			let keyByLabel = Dictionary(signature.builders.map { ($0.label, $0.enumKey) }, uniquingKeysWith: { first, _ in first })
+			for hole in signature.holes {
+				let labels = LabelsBeneath(of: hole)
+				GenerationWork.record(1 + labels.withheld.count + labels.replaced.count, by: .readingLevelsRecords)
+				labelsBeneathByCase[hole.fillCaseKey, default: LabelsBeneath()].formUnion(labels)
+				if let key = keyByLabel[hole.builderLabel] {
+					labelsBeneathByKey[key, default: LabelsBeneath()].formUnion(labels)
+				}
+			}
+		}
 	}
 
 	/// The holes of the places the builders reach.
 	mutating func holes() -> [SeamSignature.Hole] {
-		let starts = record.builders.enumerated().compactMap { builder, taken in
-			indexByKey[taken.enumKey].map { Opening(level: $0, isSendable: taken.enumKey.isSendable, builder: builder) }
-		}
-		let reached = levelsReached(from: starts)
+		let reached = reachedFromBuilders()
 		var holes = [SeamSignature.Hole]()
 		for index in reached.levels.indices {
 			let level = record.levels[reached.levels[index].opening.level]
@@ -63,6 +80,22 @@ private struct LevelsRecordReader {
 			}
 		}
 		return holes
+	}
+
+	/// See `LevelsRecord.labelsOutOfReach(signaturesBeneath:)`.
+	mutating func labelsOutOfReach() -> [String: (withheld: Set<String>, replaced: Set<String>)] {
+		var labels = [String: (withheld: Set<String>, replaced: Set<String>)]()
+		for reachedLevel in reachedFromBuilders().levels {
+			let level = record.levels[reachedLevel.opening.level]
+			for member in level.members {
+				guard case let .place(place?) = member.kind else { continue }
+				let key = level.fillCaseKey(of: member)
+				labels[key, default: ([], [])].withheld.formUnion(forms(at: member, of: level, beneath: reachedLevel).filter(\.value.isHidden).keys)
+				labels[key, default: ([], [])].withheld.formUnion(place.labelsWithheld)
+				labels[key, default: ([], [])].replaced.formUnion(labelsReplaced(at: place, caseKey: key))
+			}
+		}
+		return labels
 	}
 
 	/// The levels as a call reads them, each place's case with the sites of its `holes`, or, where the library's own tree fills
@@ -82,7 +115,7 @@ private struct LevelsRecordReader {
 					let kind: SeamSignature.ScopeEnum.Case.Kind
 					switch member.kind {
 					case .place:
-						let sites = sitesByMember["\(level.key.seamType.asSource) \(SeamSignature.ScopeEnum.nestedType(named: level.typeName, in: level.rootTypeName).asSource) \(member.name)"]
+						let sites = sitesByMember[level.fillCaseKey(of: member)]
 						kind = .place(sites: sites ?? [siteOfFilledPlace[MemberOfLevel(level: index, member: position)] ?? SeamSignature.Hole.Site(seamType: level.key.seamType, path: [member.property])])
 					case let .nested(key, type, isIndirect):
 						kind = .nested(enumKey: key, enumType: type, isIndirect: isIndirect)
@@ -165,10 +198,48 @@ private struct LevelsRecordReader {
 		let member: Int
 	}
 
+	/// What a library beneath says of a place, or of every place one of its builders fills.
+	fileprivate struct LabelsBeneath {
+		init() {}
+
+		init(of hole: SeamSignature.Hole) {
+			for way in hole.ways {
+				withheld.formUnion(way.uncarriedDeclarations.map(\.property.label))
+				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
+				replaced.formUnion(way.reenteringCallDeclarations.map(\.property.label))
+				replaced.formUnion(way.reenteringPlaceFields.map(\.carried.field.property.label))
+				replaced.formUnion(way.declarationsHiddenByFields.map(\.property.label))
+				handed.formUnion(way.fields.map(\.property.label))
+			}
+		}
+
+		/// The labels some way there keeps out of reach, and those it hands another value of than one module's.
+		private(set) var withheld = Set<String>()
+		private(set) var replaced = Set<String>()
+		/// The labels some way there hands a value of.
+		private(set) var handed = Set<String>()
+
+		mutating func formUnion(_ other: Self) {
+			withheld.formUnion(other.withheld)
+			replaced.formUnion(other.replaced)
+			handed.formUnion(other.handed)
+		}
+	}
+
 	private let record: LevelsRecord
+	/// By the case of the place, for a place a library beneath hands up.
+	private var labelsBeneathByCase = [String: LabelsBeneath]()
+	/// By the builder, for a place of a library beneath that a type of the record's library fills.
+	private var labelsBeneathByKey = [SeamSignature.ScopeEnum.Key: LabelsBeneath]()
 	private let indexByKey: [SeamSignature.ScopeEnum.Key: Int]
 	private var throughCalledLibraryByKey = [SeamSignature.ScopeEnum.Key: ThroughCalledLibrary]()
 	private var siteOfFilledPlace = [MemberOfLevel: SeamSignature.Hole.Site]()
+
+	private mutating func reachedFromBuilders() -> ReachedLevels {
+		levelsReached(from: record.builders.enumerated().compactMap { builder, taken in
+			indexByKey[taken.enumKey].map { Opening(level: $0, isSendable: taken.enumKey.isSendable, builder: builder) }
+		})
+	}
 
 	/// The levels `starts` lead to, `starts` first, each once for each root level of its library that leads there.
 	private mutating func levelsReached(from starts: [Opening]) -> ReachedLevels {
@@ -191,11 +262,16 @@ private struct LevelsRecordReader {
 			let opening = reached.levels[index].opening
 			for (position, member) in record.levels[opening.level].members.enumerated() {
 				guard let key = member.kind.levelHeld, let level = indexByKey[key] else { continue }
-				var forms = Self.adding(member.values, to: reached.levels[index].formsByLabel)
+				var forms = Self.adding(member, of: record.levels[opening.level], to: reached.levels[index].formsByLabel)
 				var through: ThroughCalledLibrary?
 				if case let .fill(innerKey, innerType, _, _, _) = member.kind, innerType != nil {
 					through = throughCalledLibrary(of: innerKey)
 					forms = Self.adding(through?.formsByLabel ?? [:], to: forms)
+				}
+				var labelsBeneath: LabelsBeneath?
+				if case let .fill(innerKey, _, _, _, _) = member.kind {
+					labelsBeneath = labelsBeneathByKey[innerKey]
+					forms = Self.adding(labelsBeneath, to: forms)
 				}
 				GenerationWork.record(1 + forms.count, by: .readingLevelsRecords)
 				let isSendable = if case .inner = member.kind {
@@ -210,8 +286,9 @@ private struct LevelsRecordReader {
 						pending.append(known)
 					}
 				} else {
-					var fields = Self.adding(member.values, to: reached.levels[index].fieldsOnShortestWay)
+					var fields = Self.adding(member, of: record.levels[opening.level], to: reached.levels[index].fieldsOnShortestWay)
 					fields = through.map { Self.adding($0.fieldsOnShortestWay, to: fields) } ?? fields
+					fields = Self.adding(labelsBeneath, to: fields)
 					indexByOpening[number(of: held)] = reached.levels.count
 					pending.append(reached.levels.count)
 					isPending.append(true)
@@ -236,11 +313,11 @@ private struct LevelsRecordReader {
 			for (index, reachedLevel) in reached.levels.enumerated() {
 				for (position, member) in record.levels[reachedLevel.opening.level].members.enumerated() {
 					guard case .place = member.kind else { continue }
-					let forms = Self.adding(member.values, to: reachedLevel.formsByLabel)
+					let forms = Self.adding(member, of: record.levels[reachedLevel.opening.level], to: reachedLevel.formsByLabel)
 					GenerationWork.record(1 + forms.count, by: .readingLevelsRecords)
 					if nearest == nil {
 						nearest = (index, position)
-						fieldsOnShortestWay = Self.adding(member.values, to: reachedLevel.fieldsOnShortestWay)
+						fieldsOnShortestWay = Self.adding(member, of: record.levels[reachedLevel.opening.level], to: reachedLevel.fieldsOnShortestWay)
 					}
 					formsByLabel = formsByLabel.map { Self.joining($0, forms).joined } ?? forms
 					let memberOfLevel = MemberOfLevel(level: reachedLevel.opening.level, member: position)
@@ -271,14 +348,16 @@ private struct LevelsRecordReader {
 		}
 	}
 
-	/// `forms` beneath a member that hands `values`.
-	private static func adding(_ values: SeamSignature.ScopeEnum.Values?, to forms: [String: Forms]) -> [String: Forms] {
-		guard let values else { return forms }
+	/// `forms` beneath `member` of `level`.
+	private static func adding(_ member: LevelsRecord.Member, of level: LevelsRecord.Level, to forms: [String: Forms]) -> [String: Forms] {
 		var forms = forms
-		for label in values.labelsBoundLater {
+		for label in level.labelsWithheld {
 			forms[label] = Forms(isHidden: true)
 		}
-		for field in values.fields {
+		for label in member.values?.labelsBoundLater ?? [] {
+			forms[label] = Forms(isHidden: true)
+		}
+		for field in member.values?.fields ?? [] {
 			forms[field.property.label] = Forms(fields: [field.boundFromParameter(field.seamParameterOrigin != nil)])
 		}
 		return forms
@@ -298,6 +377,35 @@ private struct LevelsRecordReader {
 		return beneath
 	}
 
+	/// `forms` beneath a place of which a library beneath says `labels`.
+	private static func adding(_ labels: LabelsBeneath?, to forms: [String: Forms]) -> [String: Forms] {
+		var forms = forms
+		for label in labels?.withheld ?? [] {
+			if labels?.handed.contains(label) == true {
+				forms[label, default: Forms()].isHidden = true
+			} else {
+				forms[label] = Forms(isHidden: true)
+			}
+		}
+		return forms
+	}
+
+	/// `fields` beneath a place of which a library beneath says `labels`.
+	private static func adding(_ labels: LabelsBeneath?, to fields: [Field]) -> [Field] {
+		guard let labels, !labels.withheld.isEmpty else { return fields }
+		return fields.filter { !labels.withheld.contains($0.property.label) || labels.handed.contains($0.property.label) }
+	}
+
+	/// What some way to `member`, a place of `level`, hands on of each label.
+	private func forms(at member: LevelsRecord.Member, of level: LevelsRecord.Level, beneath reachedLevel: ReachedLevel) -> [String: Forms] {
+		Self.adding(labelsBeneathByCase[level.fillCaseKey(of: member)], to: Self.adding(member, of: level, to: reachedLevel.formsByLabel))
+	}
+
+	/// The labels replaced at `place`, whose case is `caseKey`, sorted.
+	private func labelsReplaced(at place: LevelsRecord.Place, caseKey: String) -> [String] {
+		(labelsBeneathByCase[caseKey]?.replaced ?? []).union(place.labelsReplaced).sorted()
+	}
+
 	/// The forms of two ways, and whether `other` adds any to `forms`.
 	fileprivate static func joining(_ forms: [String: Forms], _ other: [String: Forms]) -> (joined: [String: Forms], isChanged: Bool) {
 		var joined = forms
@@ -311,11 +419,10 @@ private struct LevelsRecordReader {
 		return (joined, isChanged)
 	}
 
-	/// `fields` beneath a member that hands `values`: the nearest declaration of each label, in the order of the declarations.
-	private static func adding(_ values: SeamSignature.ScopeEnum.Values?, to fields: [Field]) -> [Field] {
-		guard let values else { return fields }
-		let bound = values.fields.map { $0.boundFromParameter($0.seamParameterOrigin != nil) }
-		let boundLabels = Set(bound.map(\.property.label)).union(values.labelsBoundLater)
+	/// `fields` beneath `member` of `level`: the nearest declaration of each label, in the order of the declarations.
+	private static func adding(_ member: LevelsRecord.Member, of level: LevelsRecord.Level, to fields: [Field]) -> [Field] {
+		let bound = member.values?.fields.map { $0.boundFromParameter($0.seamParameterOrigin != nil) } ?? []
+		let boundLabels = Set(bound.map(\.property.label)).union(member.values?.labelsBoundLater ?? []).union(level.labelsWithheld)
 		return fields.filter { !boundLabels.contains($0.property.label) } + bound
 	}
 
@@ -392,8 +499,10 @@ private struct LevelsRecordReader {
 		let member = level.members[position]
 		let builder = record.builders[reachedLevel.opening.builder]
 		let way = way(toMember: position, ofLevelAt: index, in: reached)
-		let fields = Self.adding(member.values, to: reachedLevel.fieldsOnShortestWay)
-		let forms = Self.adding(member.values, to: reachedLevel.formsByLabel)
+		let caseKey = level.fillCaseKey(of: member)
+		let fields = Self.adding(labelsBeneathByCase[caseKey], to: Self.adding(member, of: level, to: reachedLevel.fieldsOnShortestWay))
+		let forms = forms(at: member, of: level, beneath: reachedLevel)
+		let labelsReplaced = labelsReplaced(at: place, caseKey: caseKey)
 		GenerationWork.record(1 + forms.count + way.passedUpRoute.count + way.declaredPath.count, by: .readingLevelsRecords)
 		let stack = way.stack.reversed().flatMap { entry in
 			(entry.property.asLazilyInstantiatedInstanceProperty.map { [(property: $0, concreteType: entry.concreteType)] } ?? []) + [entry]
@@ -432,11 +541,11 @@ private struct LevelsRecordReader {
 			tierAccess: place.tierAccess,
 			accessCause: place.accessCause,
 			uncarriedDeclarations: labelsNotHanded.sorted().map { SeamSignature.Hole.UncarriedDeclaration(ofLabel: $0, at: place) },
-			cycleReentryDeclarations: place.labelsReplaced.map { SeamSignature.Hole.CycleReentryDeclaration(ofLabel: $0, at: place) },
+			cycleReentryDeclarations: labelsReplaced.map { SeamSignature.Hole.CycleReentryDeclaration(ofLabel: $0, at: place) },
 			reenteringCallDeclarations: [],
 			reenteringPlaceFields: [],
 			declarationsHiddenByFields: [],
-			factsOfOtherWays: Self.factsOfOtherWays(among: forms, besides: fields, labelsNotHanded: labelsNotHanded, at: place),
+			factsOfOtherWays: Self.factsOfOtherWays(among: forms, besides: fields, labelsNotHanded: labelsNotHanded, labelsReplaced: Set(labelsReplaced), at: place),
 			innerSeamType: way.firstLibrary,
 			passedUpRoute: way.passedUpRoute,
 			isSendable: builder.enumKey.isSendable,
@@ -444,9 +553,9 @@ private struct LevelsRecordReader {
 	}
 
 	/// What `forms` hold of each label that the shortest way, which hands `fields`, doesn't, the labels in their order: a
-	/// dictionary has none. Each of these tells of its label whether it is replaced at `place`, or, where the way hands
+	/// dictionary has none. Each of these tells of its label whether it is one of `labelsReplaced`, or, where the way hands
 	/// nothing under it, one of `labelsNotHanded`, as the place's hole does.
-	private static func factsOfOtherWays(among forms: [String: Forms], besides fields: [Field], labelsNotHanded: Set<String>, at place: LevelsRecord.Place) -> [SeamSignature.Hole.FactsOfOtherWay] {
+	private static func factsOfOtherWays(among forms: [String: Forms], besides fields: [Field], labelsNotHanded: Set<String>, labelsReplaced: Set<String>, at place: LevelsRecord.Place) -> [SeamSignature.Hole.FactsOfOtherWay] {
 		let fieldByLabel = Dictionary(fields.map { ($0.property.label, $0) }, uniquingKeysWith: { _, last in last })
 		return forms.sorted { $0.key < $1.key }.flatMap { label, ofLabel in
 			let onShortestWay = fieldByLabel[label]
@@ -456,7 +565,7 @@ private struct LevelsRecordReader {
 					label: label,
 					fields: field.map { [$0] } ?? [],
 					uncarriedDeclarations: field == nil && labelsNotHanded.contains(label) ? [SeamSignature.Hole.UncarriedDeclaration(ofLabel: label, at: place)] : [],
-					cycleReentryDeclarations: place.labelsReplaced.contains(label) ? [SeamSignature.Hole.CycleReentryDeclaration(ofLabel: label, at: place)] : [],
+					cycleReentryDeclarations: labelsReplaced.contains(label) ? [SeamSignature.Hole.CycleReentryDeclaration(ofLabel: label, at: place)] : [],
 					reenteringCallDeclarations: [],
 					reenteringPlaceFields: [],
 					declarationsHiddenByFields: [],
@@ -492,6 +601,11 @@ extension LevelsRecord.Level {
 	/// The type the level describes: the library's own for a root level.
 	var describedType: TypeDescription {
 		key.describedType ?? key.seamType
+	}
+
+	/// The key of `member`'s case, as a place's hole spells it (`SeamSignature.Hole.fillCaseKey`).
+	func fillCaseKey(of member: LevelsRecord.Member) -> String {
+		"\(key.seamType.asSource) \(SeamSignature.ScopeEnum.nestedType(named: typeName, in: rootTypeName).asSource) \(member.name)"
 	}
 }
 
