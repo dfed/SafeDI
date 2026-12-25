@@ -51,9 +51,15 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.libraryOfLayers(layers)]))
 		}
 		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(work)
-		withKnownIssue("A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more labels, until the list of places is written once per type (piece 3’s landing 4b).") {
-			#expect(stepsThatGrowFaster == [])
+		// A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more
+		// labels, until the list of places is written once per type (piece 3’s landing 4b). So these steps, and no other, grow
+		// with the layers squared.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .comparingFormsOfSeamWays])
+		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMost(2, times: counts[1] - counts[0])
 		}
+		#expect(stepsThatGrowFasterThanTheSquare == [])
 	}
 
 	@Test
@@ -68,6 +74,8 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		withKnownIssue("A library’s `.safedi` lists each place with the whole way to it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
 			#expect(moduleInfoGrowsByAsMuch)
 		}
+		// Until then two further layers add at most half as much again as the two before them, as a square does.
+		#expect((2 * (sizes[2].moduleInfoBytes - sizes[1].moduleInfoBytes)).isAtMost(3, times: sizes[1].moduleInfoBytes - sizes[0].moduleInfoBytes))
 		#expect(codeGrowsByAsMuch)
 	}
 

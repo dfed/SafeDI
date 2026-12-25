@@ -463,6 +463,9 @@ struct SeamSiteWalk {
 		/// Where the walk met the place before on another route, that first site's index among the sites: this one is the same
 		/// place, named by the first's path, with what its own route binds.
 		var firstSite: Int?
+		/// The labels `contents` tells of, where another route to the place told every other label before
+		/// (`SeamLabelsToldAnew`), or `nil` for every label.
+		var labelsToldAnew: Set<String>?
 	}
 
 	/// A fill of a call on a site's route: the world's fill, by its index; the call, with the keys of the fills of the calls
@@ -564,6 +567,7 @@ struct SeamSiteWalk {
 		/// For each site, by its position in `sites`, the child of a scope on its route whose tree each uncarried declaration
 		/// a type above the seam could build is built in, by the declaration's position.
 		var buildableTreesBySite = [Int: [(declaration: Int, child: ChildOfScope)]]()
+		var labelsToldAnew = walk.ways.map(SeamLabelsToldAnew.init(on:))
 		// The keys of the fills each call passes, read once per call.
 		var fillKeysByCall = [DeclarationID: [String]]()
 		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
@@ -698,11 +702,12 @@ struct SeamSiteWalk {
 					siteByPlace[PlaceInScope(scope: ways.scope(ofVisit: walk.visit), edge: hole.level.edge)] = sites.count
 				}
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
+				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
 				let contents = route.flatMap { route in
 					caseIndex.map { caseIndex in
 						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
 						var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
-						for answer in answers.uncarried {
+						for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
 							let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)
 							// The route holds one level per scope on it, root first, as `scopesOnRoute` holds the scopes: the nearest
 							// scope of the answer's level declares it.
@@ -715,7 +720,7 @@ struct SeamSiteWalk {
 							declaredPathToOwner: query.declaredPathToOwner(along: route),
 							typesToOwner: query.typesToOwner(along: route),
 							stack: query.stack(along: route),
-							fields: answers.fields,
+							fields: labelsTold.map { labels in answers.fields.filter { labels.contains($0.property.label) } } ?? answers.fields,
 							uncarriedDeclarations: uncarriedDeclarations,
 							declarationsHiddenByFields: answers.hiddenByFields,
 							calledCopyDeclarations: [],
@@ -732,7 +737,7 @@ struct SeamSiteWalk {
 					nodeByChild[ChildOfScope(scope: owner, property: property)] = placeNodes.count
 				}
 				placeNodes.append(PlaceNode(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
-				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, firstSite: firstSite)
+				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, firstSite: firstSite, labelsToldAnew: labelsTold)
 				sites.append((placed, contents, fillContexts(along: walk.route)))
 			case .enter:
 				if let step = walk.route.last {
@@ -826,6 +831,7 @@ struct SeamSiteWalk {
 				),
 				fillsAround: fillContexts,
 				firstSite: placed.firstSite,
+				labelsToldAnew: placed.labelsToldAnew,
 			)
 		}
 	}

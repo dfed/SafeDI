@@ -208,6 +208,15 @@ extension SeamSignature {
 				return declaration
 			}
 
+			/// Whether `level`'s scope binds the declaration before its next property.
+			func isBoundBeforeNextProperty(of level: Level) -> Bool {
+				if let child, let next = level.nextPosition {
+					child.placement(before: next, of: level) == .bound
+				} else {
+					isBoundBeforeNextProperty
+				}
+			}
+
 			/// The declaration as `level`'s scope binds it before its next property, as the per-site walk decides it for a child
 			/// of the scope on a site's path (`SeamBuilderParameters`): a child is bound before the next property where it is
 			/// built before it and is no member of the next property's loop of builders; a builder at the next property, or a
@@ -215,27 +224,23 @@ extension SeamSignature {
 			/// property, and a later child that builds a type is so for the reason its receives give.
 			func beforeNextProperty(of level: Level) -> Self {
 				guard let child, let next = level.nextPosition else { return self }
-				let isLoopMember = child.position < next && child.loop != nil && child.loop == level.nextLoop
-				var builtAfter: Property?
-				var reason = reason
-				if child.position == next && child.isBuilder || isLoopMember {
-					reason = .instantiatorBuildingSite
-				} else if child.position > next, let nextProperty = level.key.nextProperty {
-					if let builtType = child.builtType {
-						builtAfter = nextProperty
-						if child.receivesOnlyIfAvailable.contains(nextProperty) {
-							reason = .receivesPathScopeOnlyIfAvailable(type: builtType)
-						} else if let carrier = child.carriers.first(where: { $0 != nextProperty }) {
-							reason = .requiresOtherCarrier(type: builtType, carrier: carrier)
-						}
-					} else if child.isPlace {
-						builtAfter = nextProperty
-					}
+				let placement = child.placement(before: next, of: level)
+				let reason = switch (placement, child.builtType) {
+				case (.instantiatorBuildingSite, _):
+					Hole.UncarriedDeclaration.Reason.instantiatorBuildingSite
+				case let (.receivesNextPropertyOnlyIfAvailable, .some(builtType)):
+					Hole.UncarriedDeclaration.Reason.receivesPathScopeOnlyIfAvailable(type: builtType)
+				case let (.requiresFirstCarrier, .some(builtType)):
+					Hole.UncarriedDeclaration.Reason.requiresOtherCarrier(type: builtType, carrier: child.carriers[0])
+				case let (.requiresSecondCarrier, .some(builtType)):
+					Hole.UncarriedDeclaration.Reason.requiresOtherCarrier(type: builtType, carrier: child.carriers[1])
+				case (.bound, _), (.laterAsDeclared, _), (.receivesNextPropertyOnlyIfAvailable, .none), (.requiresFirstCarrier, .none), (.requiresSecondCarrier, .none):
+					reason
 				}
 				return Self(
 					field: field,
-					isBoundBeforeNextProperty: child.position < next && !isLoopMember,
-					builtAfter: builtAfter,
+					isBoundBeforeNextProperty: placement == .bound,
+					builtAfter: child.position > next && (child.builtType != nil || child.isPlace) ? level.key.nextProperty : nil,
 					reason: reason,
 					isForwarded: isForwarded,
 					cycleParameterOrigin: cycleParameterOrigin,
@@ -252,6 +257,40 @@ extension SeamSignature {
 
 		/// What a child of a level's scope brings to the facts that depend on the level's next property.
 		public struct ChildFacts: Codable, Hashable, Sendable {
+			/// How a scope binds a child before its next property, or why it does not.
+			enum Placement: Int, CaseIterable {
+				case bound
+				/// For the reason the child's declaration gives.
+				case laterAsDeclared
+				case instantiatorBuildingSite
+				case receivesNextPropertyOnlyIfAvailable
+				/// It requires the first of its `carriers`, which is not the next property.
+				case requiresFirstCarrier
+				case requiresSecondCarrier
+			}
+
+			/// How `level`'s scope binds the child before the scope's child at `next`, its next property
+			/// (`Declaration.beforeNextProperty(of:)`).
+			func placement(before next: Int, of level: Level) -> Placement {
+				if position < next {
+					loop != nil && loop == level.nextLoop ? .instantiatorBuildingSite : .bound
+				} else if position == next {
+					isBuilder ? .instantiatorBuildingSite : .laterAsDeclared
+				} else if builtType != nil, !receivesOnlyIfAvailable.isEmpty || !carriers.isEmpty, let nextProperty = level.key.nextProperty {
+					if receivesOnlyIfAvailable.contains(nextProperty) {
+						.receivesNextPropertyOnlyIfAvailable
+					} else if carriers.isEmpty {
+						.laterAsDeclared
+					} else if carriers[0] != nextProperty {
+						.requiresFirstCarrier
+					} else {
+						carriers.count > 1 ? .requiresSecondCarrier : .laterAsDeclared
+					}
+				} else {
+					.laterAsDeclared
+				}
+			}
+
 			public init(position: Int, isBuilder: Bool, loop: Int?, builtType: TypeDescription?, isPlace: Bool, receivesOnlyIfAvailable: [Property], carriers: [Property]) {
 				self.position = position
 				self.isBuilder = isBuilder
@@ -466,9 +505,22 @@ extension SeamSignature {
 			declarationLists[levels[level].declarationList][declaration].beforeNextProperty(of: levels[level])
 		}
 
+		/// Whether the scope of `level` binds the declaration before its next property.
+		func isBoundBeforeNextProperty(level: Int, declaration: Int) -> Bool {
+			declarationLists[levels[level].declarationList][declaration].isBoundBeforeNextProperty(of: levels[level])
+		}
+
 		/// The declarations of `level`, as its scope binds them before its next property.
 		public func declarations(ofLevel level: Int) -> [Declaration] {
 			declarationLists[levels[level].declarationList].map { $0.beforeNextProperty(of: levels[level]) }
+		}
+
+		/// The label `answer` is for.
+		func label(of answer: Answer) -> String {
+			switch answer {
+			case let .uncarried(level, declaration), let .boundOutsideSendableFunction(level, declaration, _):
+				declarationLists[levels[level].declarationList][declaration].field.property.label
+			}
 		}
 
 		/// The declarations of `level` as they are before any next property: their labels, properties and order, which no
