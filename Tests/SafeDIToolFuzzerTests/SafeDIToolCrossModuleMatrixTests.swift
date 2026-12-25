@@ -19,6 +19,8 @@
 // SOFTWARE.
 
 import Foundation
+import SwiftParser
+import SwiftSyntax
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -66,6 +68,46 @@ struct SafeDIToolCrossModuleMatrixTests {
 			try !Self.propertiesTheMacroRejects(of: listedSet.source(forSeed: seed).source).isEmpty
 		}
 		#expect(rejected == [])
+	}
+
+	/// A class without a stamp hides from the comparator that a lazy value of it was built early.
+	@Test(arguments: GraphFuzzerCrossModuleListedSet.allCases)
+	func fixtureText_givesEachInstantiableClassOneStamp_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet) throws {
+		var classesByText = [String: [FixtureClass]]()
+		var classesWithoutOneStamp = [String]()
+		for seed in 0..<UInt64(listedSet.graphCount) {
+			let app = try listedSet.source(forSeed: seed)
+			let classes = app.modules.flatMap(\.declarations).flatMap { declaration in
+				let text = app.fixtureText(of: declaration)
+				if let classes = classesByText[text] {
+					return classes
+				} else {
+					let classes: [FixtureClass]
+					switch declaration {
+					case let .instantiable(type, conformances, _, _):
+						// One function writes these, each one class, so counting the stamps in the text is enough.
+						classes = [FixtureClass(
+							name: type.name,
+							inheritedNames: conformances.components(separatedBy: ", "),
+							stampCount: text.components(separatedBy: GraphFuzzerLoopMatrixSource.creationStamp).count - 1,
+						)]
+					case .instantiableText, .text:
+						let visitor = FixtureClassVisitor(viewMode: .sourceAccurate)
+						if text.contains("@Instantiable") {
+							visitor.walk(Parser.parse(source: text))
+						}
+						classes = visitor.classes
+					}
+					classesByText[text] = classes
+					return classes
+				}
+			}
+			let stampCountByName = Dictionary(classes.map { ($0.name, $0.stampCount) }, uniquingKeysWith: max)
+			classesWithoutOneStamp += classes
+				.filter { $0.stampCount + $0.inheritedNames.reduce(0) { $0 + stampCountByName[$1, default: 0] } != 1 }
+				.map { "\(seed) \($0.name)" }
+		}
+		#expect(classesWithoutOneStamp == [])
 	}
 
 	@Test(arguments: [
@@ -663,5 +705,40 @@ struct SafeDIToolCrossModuleMatrixTests {
 			|| isErasedBuilder && !namesFulfillingType
 			|| isBuilder && namesFulfillingType
 			|| erasesToConcreteExistential && (property.type.hasPrefix("any ") || isLazy && property.type.contains("<any "))
+	}
+}
+
+/// A class or actor a listed app declares `@Instantiable`.
+private struct FixtureClass {
+	let name: String
+	let inheritedNames: [String]
+	/// How many creation stamps the class stores itself.
+	let stampCount: Int
+}
+
+/// Finds the classes and actors declared `@Instantiable`.
+private final class FixtureClassVisitor: SyntaxVisitor {
+	private(set) var classes = [FixtureClass]()
+
+	override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
+		record(name: node.name, attributes: node.attributes, inheritance: node.inheritanceClause, members: node.memberBlock.members)
+		return .visitChildren
+	}
+
+	override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
+		record(name: node.name, attributes: node.attributes, inheritance: node.inheritanceClause, members: node.memberBlock.members)
+		return .visitChildren
+	}
+
+	private func record(name: TokenSyntax, attributes: AttributeListSyntax, inheritance: InheritanceClauseSyntax?, members: MemberBlockItemListSyntax) {
+		let isInstantiable = attributes.contains { attribute in
+			attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Instantiable"
+		}
+		guard isInstantiable else { return }
+		classes.append(FixtureClass(
+			name: name.text,
+			inheritedNames: inheritance?.inheritedTypes.map(\.type.trimmedDescription) ?? [],
+			stampCount: members.count { $0.decl.trimmedDescription == GraphFuzzerLoopMatrixSource.creationStamp },
+		))
 	}
 }
