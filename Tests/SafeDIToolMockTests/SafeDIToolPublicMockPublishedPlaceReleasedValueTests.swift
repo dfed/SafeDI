@@ -268,18 +268,18 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A child of the mocked type holds a place of both builders. The mock's own child takes what the plain builder builds,
-	/// and what the thread-safe one builds where the caller hands in no plain one. 2.4.6 reads the thread-safe builder alone
-	/// there, so it hands the plain builder's value to nothing.
+	/// A child of the mocked type holds a place of both builders, and a loop that a thread-safe builder closes builds the child
+	/// again. As in 2.4.6, the thread-safe builder's value reaches the child in every round, the mock's own included, and the
+	/// plain builder's none.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_fillsPlaceWithThreadSafeBuilder_whenCallerHandsNoPlainBuilderForPlaceOfBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_readsThreadSafeBuilderAlone_whenChildOfMockedTypeInItsLoopHoldsPlaceOfBoth(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectPrint(
 			of: .publishedPlaceOfBothBuildersInChildOfMockedType,
 			order: order,
 			printed: #"""
 			Garden.mock, gnome 1 in a plain builder: Garden 1
-			  bench: Bench 2 seats=2
+			  bench: Bench 2 gnome=nil seats=2
 			    annexBuilder(): Shed 3 shelves=3
 			      garden: Garden 4
 			        bench: Bench 5 gnome=nil seats=2
@@ -301,28 +301,27 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			            shedBuilder(): Shed 21 shelves=3
 			              garden: Garden 22
 			                bench: Bench 23 gnome=nil seats=2
-			    gnome: Statue 24 height=1
-			  shedBuilder(): Shed 25 shelves=3
-			    garden: Garden 26
-			      bench: Bench 27 gnome=nil seats=2
-			        annexBuilder(): Shed 28 shelves=3
-			          garden: Garden 29
-			            bench: Bench 30 gnome=nil seats=2
-			              annexBuilder(): Shed 31 shelves=3
-			                garden: Garden 32
-			                  bench: Bench 33 gnome=nil seats=2
-			            shedBuilder(): Shed 34 shelves=3
-			              garden: Garden 35
-			                bench: Bench 36 gnome=nil seats=2
-			      shedBuilder(): Shed 37 shelves=3
-			        garden: Garden 38
-			          bench: Bench 39 gnome=nil seats=2
-			            annexBuilder(): Shed 40 shelves=3
-			              garden: Garden 41
-			                bench: Bench 42 gnome=nil seats=2
-			          shedBuilder(): Shed 43 shelves=3
-			            garden: Garden 44
-			              bench: Bench 45 gnome=nil seats=2
+			  shedBuilder(): Shed 24 shelves=3
+			    garden: Garden 25
+			      bench: Bench 26 gnome=nil seats=2
+			        annexBuilder(): Shed 27 shelves=3
+			          garden: Garden 28
+			            bench: Bench 29 gnome=nil seats=2
+			              annexBuilder(): Shed 30 shelves=3
+			                garden: Garden 31
+			                  bench: Bench 32 gnome=nil seats=2
+			            shedBuilder(): Shed 33 shelves=3
+			              garden: Garden 34
+			                bench: Bench 35 gnome=nil seats=2
+			      shedBuilder(): Shed 36 shelves=3
+			        garden: Garden 37
+			          bench: Bench 38 gnome=nil seats=2
+			            annexBuilder(): Shed 39 shelves=3
+			              garden: Garden 40
+			                bench: Bench 41 gnome=nil seats=2
+			          shedBuilder(): Shed 42 shelves=3
+			            garden: Garden 43
+			              bench: Bench 44 gnome=nil seats=2
 			Garden.mock, gnome 2 in a thread-safe builder: Garden 1
 			  bench: Bench 2 seats=2
 			    annexBuilder(): Shed 3 shelves=3
@@ -412,7 +411,7 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			              garden: Garden 28
 			                bench: Bench 29 seats=2
 			                  gnome: Statue 30 height=2
-			    gnome: Statue 31 height=1
+			    gnome: Statue 31 height=2
 			  shedBuilder(): Shed 32 shelves=3
 			    garden: Garden 33
 			      bench: Bench 34 seats=2
@@ -710,6 +709,53 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 			thread-safe thread-safe thread-safe
 			thread-safe thread-safe thread-safe
 			plain plain plain
+			""",
+		)
+	}
+
+	/// A test may set only one of a place’s two builders: each reads it in every round, or in none.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsBuilderHandedInAloneInEveryRound_whenLoopStandsBesideThreadSafeBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInPlainLoopBesideThreadSafeBuilder,
+			order: order,
+			printed: """
+			plain, loader: plain plain plain plain
+			plain, preview: nil nil nil nil
+			thread-safe, loader: nil nil nil nil
+			thread-safe, preview: thread-safe thread-safe thread-safe thread-safe
+			both, loader: plain plain plain plain
+			both, preview: thread-safe thread-safe thread-safe thread-safe
+			""",
+		)
+	}
+
+	/// What stands beneath the loop’s thread-safe builder reads the thread-safe builder of the place, whichever property the
+	/// mocked type declares first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsThreadSafeBuilder_whenLoopEnteredByPlainBuilderClosesByThreadSafeOne(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInLoopClosedByThreadSafeBuilder,
+			order: order,
+			printed: """
+			cover: plain thread-safe thread-safe thread-safe
+			loader: thread-safe thread-safe thread-safe thread-safe
+			""",
+		)
+	}
+
+	/// The loop’s thread-safe way makes its functions thread-safe, so its plain way reads the thread-safe builder too.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsThreadSafeBuilderFromSecondRound_whenLoopHasPlainAndThreadSafeWay(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInLoopWithPlainAndThreadSafeWay,
+			order: order,
+			printed: """
+			archive: plain thread-safe thread-safe thread-safe
+			preview: thread-safe thread-safe thread-safe thread-safe
 			""",
 		)
 	}

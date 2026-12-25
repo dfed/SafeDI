@@ -166,6 +166,11 @@ struct WaysToPlaces {
 
 	/// Whether `caller` builds `called` on a way around a loop, some way around which goes through a `Sendable` builder.
 	func isInLoopWithSendableWay(from caller: Int, to called: Int) -> Bool {
-		loops[caller] == loops[called] && loopsWithSendableWay.contains(loops[caller])
+		loops[caller] == loops[called] && isInLoopWithSendableWay(called)
+	}
+
+	/// Whether `declaration` is built again on a way around a loop, some way around which goes through a `Sendable` builder.
+	func isInLoopWithSendableWay(_ declaration: Int) -> Bool {
+		loopsWithSendableWay.contains(loops[declaration])
 	}
 }

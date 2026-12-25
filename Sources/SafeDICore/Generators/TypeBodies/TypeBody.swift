@@ -105,7 +105,8 @@ struct TypeBody: Sendable {
 		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
 		/// root finds what a loop needs beneath the loop's first types (`Library.way(to:)`).
 		var way = [LevelStep]()
-		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
+		/// What the body makes of the level it is handed, or of what `member` returns, and hands on in its place
+		/// (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
 		/// The level the library's own root makes for the read, where nothing hands it one: all its places hold the level that
 		/// `answer` finds, or nothing where that is `nothing`. The read is then of the made level.
@@ -479,15 +480,16 @@ struct TypeBody: Sendable {
 		}
 
 		/// The shortest way from what the library is handed itself to `level`, through members that take no values: the first
-		/// found in the order of the enums' cases, those of the plain enum first, which `onlyThroughSendable` leaves out. `nil`
-		/// where every way takes some.
+		/// found in the order of the enums' cases, through what the library is handed in the families `families`, whether each is
+		/// the `Sendable` one, in their order. `nil` where every way takes some.
 		///
-		/// Every level of one enum fills the same places, whichever way leads to it.
-		func way(to level: Level, onlyThroughSendable: Bool = false) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
+		/// Every level of one enum fills the same places in a caller's code, whichever way leads to it. A test that calls
+		/// `mock()` may fill the two families' places apart.
+		func way(to level: Level, inFamilies families: [Bool]) -> [(scopeEnum: SeamSignature.ScopeEnum, position: Int)]? {
 			guard level.keys.count == 1 else { return nil }
 			let target = level.keys[0]
 			var ways = [(key: SeamSignature.ScopeEnum.Key, way: [(scopeEnum: SeamSignature.ScopeEnum, position: Int)])]()
-			for isSendable in onlyThroughSendable ? [true] : [false, true] {
+			for isSendable in families {
 				ways.append((SeamSignature.ScopeEnum.Key(seamType: type, holeType: target.holeType, isSendable: isSendable, describedType: nil), []))
 			}
 			var seen = Set(ways.map(\.key))
@@ -513,6 +515,15 @@ struct TypeBody: Sendable {
 				}
 			}
 			return nil
+		}
+
+		/// The levels that the members of the enum `key` for the property `label` return, in the order of its cases.
+		func levelsReturned(for label: String, of key: SeamSignature.ScopeEnum.Key) -> [SeamSignature.ScopeEnum.Key] {
+			guard let scopeEnum = enumsByKey[key] else { return [] }
+			return casesByLabel[LabelInEnum(key: key, label: label), default: []].compactMap { position in
+				guard case let .nested(heldKey, _, _) = scopeEnum.cases[position].kind else { return nil }
+				return heldKey
+			}
 		}
 
 		/// The shortest way from the level `key` to each level that it leads to through members that take no values: the first

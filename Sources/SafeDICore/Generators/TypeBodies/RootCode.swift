@@ -1149,14 +1149,19 @@ struct RootCode {
 	/// that the use names returns, or what the body makes of it.
 	private func levelRead(_ use: Int32, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
+		let read = levelHeld(use, in: function)
+		return body.levelUses[Int(use)].made.map { source(ofMade: $0, of: read, in: body) } ?? read
+	}
+
+	/// The level that the use `use` of a level by the body of `function` reads, of which the body may make another one.
+	private func levelHeld(_ use: Int32, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
 		let found = source(of: use.answer, given: [.exists], in: function)
 		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : "")
 		let level = Self.source(readingAlong: use.way, from: handed)
-		guard let (scopeEnum, position) = use.member else {
-			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
-		}
+		guard let (scopeEnum, position) = use.member else { return level }
 		let enumCase = scopeEnum.cases[position]
 		let member = "\(level).\(enumCase.name)"
 		let isCarrier = ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
