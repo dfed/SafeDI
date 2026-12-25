@@ -12184,7 +12184,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		        let card: Card? = safeDIOverrides.card
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_panelBuilder(badgeBuilder: SendableInstantiator<Badge>, card: SendableLazilyInstantiated<Card?>, __safeDI_entered: __safeDI_SendableEntered<Panel.SafeDIMockConfiguration>) -> Panel {
-		            let __safeDI_hubBuilder__overrides = __safeDI_entered.configuration.hubBuilder
+		            let __safeDI_hubBuilder__overrides = __safeDI_entered.isLeftOut ? Hub.SafeDIMockConfiguration() : __safeDI_entered.configuration.hubBuilder
 		            let hubBuilder = SendableInstantiator<Hub> {
 		                __safeDI_hubBuilder(card: card, badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_hubBuilder__overrides))
 		            }
@@ -12200,7 +12200,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            return if __safeDI_entered.isLeftOut { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, cardBuilder, card.instance) } else { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) }
 		        }
 		        @Sendable nonisolated func __safeDI_cardBuilder(card: SendableLazilyInstantiated<Card>, badgeBuilder: SendableInstantiator<Badge>, __safeDI_entered: __safeDI_SendableEntered<Card.SafeDIMockConfiguration>) -> Card {
-		            let __safeDI_anyPanelBuilder__overrides = __safeDI_entered.configuration.anyPanelBuilder
+		            let __safeDI_anyPanelBuilder__overrides = __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.anyPanelBuilder
 		            let anyPanelBuilder = SendableErasedInstantiator<(), AnyPanel> {
 		                AnyPanel(__safeDI_panelBuilder(badgeBuilder: badgeBuilder, card: SendableLazilyInstantiated<Card?> { card.instance }, __safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_anyPanelBuilder__overrides)))
 		            }

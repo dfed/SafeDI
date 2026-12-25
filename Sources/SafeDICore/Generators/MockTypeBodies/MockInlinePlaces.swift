@@ -253,11 +253,11 @@ extension MockTypeCodeForm {
 		case .none, .overridesOfCalledMock:
 			return nil
 		case .closure, .closureInPlaceOfCall:
-			return isCut ? nil : "\(override(at: call)) == nil"
+			return isCut ? nil : "\(overrideOperand(at: call)) == nil"
 		case .configuration:
 			let builder = ReservedName.configurationBuilderPropertyName
 			guard types.places.takesPlaces[called] else {
-				return isCut ? nil : "\(override(at: call)).\(builder) == nil"
+				return isCut ? nil : "\(overrideOperand(at: call)).\(builder) == nil"
 			}
 			return overrideArguments(of: call).first.map { "\($0.value).\(ReservedName.mockEnteredConfigurationMemberName).\(builder) == nil" }
 		}

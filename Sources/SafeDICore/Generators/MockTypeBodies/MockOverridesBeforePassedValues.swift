@@ -68,9 +68,9 @@ extension MockTypeCodeForm {
 		guard types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller) else { return nil }
 		return switch bodies[Int(bodies[call.caller].calls[Int(call.call)].body)].mockConstruction.override {
 		case .configuration:
-			"\(override(at: call)).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
+			"\(overrideOperand(at: call)).\(ReservedName.mockConfigurationIsUnsetPropertyName)"
 		case .closure, .closureInPlaceOfCall:
-			"\(override(at: call)) == nil"
+			"\(overrideOperand(at: call)) == nil"
 		case .none, .overridesOfCalledMock:
 			nil
 		}
