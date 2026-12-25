@@ -285,6 +285,30 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// `Page` builds values only if available that nothing builds, in a loop of `Stop`s with one way round through a `Sendable`
+	/// builder, so that the mock offers an override for none of them. No `Stop` is asked for them.
+	@Test(arguments: [(stops: 1, values: 1), (stops: 1, values: 0), (stops: 0, values: 1)])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypesAndValues_whenLoopBuildsValuesNothingProvides(growing: (stops: Int, values: Int)) async throws {
+		var costs = [Cost]()
+		for size in [20, 40, 80] {
+			let stops = 100..<100 + (growing.stops == 0 ? 20 : size)
+			let values = 100..<100 + (growing.values == 0 ? 20 : size)
+			let types = [
+				Self.type("Screen", ["@Instantiated pageBuilder: Instantiator<Page>", "@Instantiated menuBuilder: Instantiator<Menu>"], hasMock: true),
+				Self.type("Page", ["@Instantiated menuBuilder: Instantiator<Menu>"] + values.map { "@Instantiated(onlyIfAvailable:true) value\($0): Value\($0)?" }),
+				Self.type("Menu", ["@Instantiated pageBuilder: Instantiator<Page>", "@Instantiated rowBuilder: SendableInstantiator<Row>", "@Instantiated stopBuilder: Instantiator<Stop100>"]),
+				Self.type("Row", ["@Instantiated menuBuilder: Instantiator<Menu>"]),
+			] + stops.map { stop in
+				Self.type("Stop\(stop)", [stop + 1 < stops.upperBound ? "@Instantiated stopBuilder: Instantiator<Stop\(stop + 1)>" : "@Instantiated pageBuilder: Instantiator<Page>"])
+			} + values.map { "public final class Value\($0) {}\n" }
+			try await costs.append(cost(ofFiles: ["Screen.swift": Self.file(types)]))
+		}
+		let steps = costs.map { $0.work[.answeringReadsFromAbove, default: 0] }
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

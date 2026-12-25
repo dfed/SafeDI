@@ -664,7 +664,9 @@ public struct GenerationWork: Sendable {
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
 		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markLevelsSentToActors()`).
+		/// (`TypeBodies.markLevelsSentToActors()`). In a module of mocks with a type that instantiates only if available what
+		/// nothing builds, each item, forwarded value and handed field of a body once, to find the labels that anything gives
+		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`).
 		case answeringReadsFromAbove
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
