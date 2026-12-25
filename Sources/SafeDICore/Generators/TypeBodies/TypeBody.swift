@@ -731,7 +731,7 @@ struct TypeBody: Sendable {
 		/// The labels a loop of the library's tree hands the case as parameters of its functions, above some place
 		/// of the case.
 		let loopParameters: [LoopParameter]
-		/// The place the member fills, for a member that calls a fill: the case's first place (`SeamSignature.CasePlace.hole`).
+		/// The place the member fills, for a member that calls a fill: the case's first place.
 		let place: SeamSignature.Hole?
 	}
 

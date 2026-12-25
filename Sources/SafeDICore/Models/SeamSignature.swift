@@ -1731,17 +1731,12 @@ public struct SeamSignature: Sendable {
 	/// What the module info file holds of the signature's builders: the record it was read from, or the one the module's run
 	/// made to be written. `nil` for a signature no file holds. The places are worked out from it (`LevelsRecord`).
 	public let recordInFile: LevelsRecord?
-	/// The seam's places by case, in builder order (`CasePlace.casePlaces(of:)`): what a reader of the signature that
-	/// needs one record per case reads. Derived on each read.
-	public var casePlaces: [CasePlace] {
-		CasePlace.casePlaces(of: holes)
-	}
 
 	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them
 	/// where `onePlacePerCase` is `false`, and otherwise one place for each case of the seam's enums (`Hole.fillCaseKey`:
 	/// the seam, the enum and the case), and the scope enums, each case of a place with that place's site alone.
 	///
-	/// A case's place is its first in builder order, the one a name made from a path is made from (`CasePlace.hole`), with
+	/// A case's place is its first in builder order, the one a name made from a path is made from, with
 	/// what the case's other places hold of each label beside it (`Hole.joining(_:)`). Those of the other root enum, whose
 	/// builder is another, are joined apart from it (`Hole.waysFromOtherRoot`). A place of another library that the seam
 	/// fills is none of the seam's own: its case keeps its first site. So what the caller does for each place it holds grows
@@ -2643,24 +2638,6 @@ struct SeamSignatureHash {
 	var hexadecimal: String {
 		let digits = String(value, radix: 16, uppercase: true)
 		return String(repeating: "0", count: 16 - digits.count) + digits
-	}
-}
-
-extension SeamSignature {
-	/// One case of a seam's places as a reader of its signature sees it: the places of one property of one owner level in
-	/// one family (`Places.Case`), which generated code is keyed by, however many paths of the seam's tree reach them.
-	public struct CasePlace: Sendable {
-		/// The case's index in `Places.cases`, or `nil` for a place that is a case of its own: one a call passes up, which
-		/// is no case yet, and every place of a signature whose graph was not built.
-		public let caseIndex: Int?
-		/// The case's first place in builder order, the one `Places.Case.namingRoute` leads to: what is equal at every
-		/// place of the case is read from it, and a name made from a path is made from its path.
-		public let hole: Hole
-
-		/// The cases of `holes`, one per hole in the order of `holes`: each place is a case of its own.
-		static func casePlaces(of holes: [Hole]) -> [CasePlace] {
-			holes.map { CasePlace(caseIndex: nil, hole: $0) }
-		}
 	}
 }
 
