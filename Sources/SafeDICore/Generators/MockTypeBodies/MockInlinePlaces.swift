@@ -53,7 +53,7 @@ struct MockInlinePlaces: Sendable {
 		var sight = ScopeGenerator.DeclaringModulesSight()
 		var visits = module.bodies.reduce(module.bodies.count) { $0 + $1.items.count }
 		handedCalls = Self.callsHandedToPublicMocks(in: module)
-		let callers = MockTypeHomes.callers(in: module)
+		let callers = MockTypeHomes.callers(in: module, countedAs: .findingInlinePlacesOfMockTypes)
 		// The kinds that no public mock built inline above a place of the kind sees anything for ask one question of a body,
 		// and each other kind one of its own.
 		var questions = [Question]()

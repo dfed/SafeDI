@@ -45,7 +45,6 @@
 struct MockUnprovidedValues: Sendable {
 	init(of module: TypeBodies, sendableConfigurationTypeNames: Set<String>) {
 		guard module.bodies.contains(where: \.declaresUnprovidedValue) else { return }
-		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.reduce($1.calls.count) { $0 + $1.answers.count } }, by: .findingHomesOfMockTypes)
 		let callers = MockTypeHomes.callers(in: module)
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)

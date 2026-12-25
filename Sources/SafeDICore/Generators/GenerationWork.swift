@@ -622,13 +622,14 @@ public struct GenerationWork: Sendable {
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each member the loop's one walk meets and each row.
 		case orderingRowsOfTypeBodies
-		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
-		/// module.
+		/// Finding the functions a module's mocks share (`MockTypeHomes`), once per module: each body, call and declaration that
+		/// a walk looks at, counted in the walk.
 		case findingHomesOfMockTypes
 		/// Finding the places of other modules' public mocks that a module's mocks build inline (`MockInlinePlaces`): each
 		/// body and each property it binds, and each body for each kind of place that it leads to.
 		case findingInlinePlacesOfMockTypes
-		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
+		/// Finding the places of a module's mocks (`MockTypePlaces`), once per module: each body a walk takes up and each call it
+		/// looks at, counted in the walk.
 		case findingPlacesOfMockTypes
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
 		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.

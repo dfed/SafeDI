@@ -88,6 +88,9 @@ struct MockTypePlaces: Sendable {
 	init(of module: TypeBodies, cycleEdges: Set<ScopeGenerator.CycleEdge>, readsFieldBeforeNearest: Bool, sendableConfigurationTypeNames: Set<String>) {
 		self.readsFieldBeforeNearest = readsFieldBeforeNearest
 		let bodies = module.bodies
+		// Every body a walk takes up and every call it looks at, counted where the walk does so.
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .findingPlacesOfMockTypes) }
 		takesPlaces = [Bool](repeating: false, count: bodies.count)
 		mayBeLeftOut = [Bool](repeating: false, count: bodies.count)
 		takesSendablePlaces = mayBeLeftOut
@@ -95,15 +98,17 @@ struct MockTypePlaces: Sendable {
 		calls = bodies.map { [Call](repeating: Call(), count: $0.calls.count) }
 		for (caller, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill && !cycleEdges.isEmpty {
 			for (call, called) in body.calls.enumerated() {
+				steps += 1
 				calls[caller][call].isCut = cycleEdges.contains(ScopeGenerator.CycleEdge(
 					parent: body.scope.instantiable.concreteInstantiable.asSource,
 					child: bodies[Int(called.body)].scope.instantiable.concreteInstantiable.asSource,
 				))
 			}
 		}
-		findBodiesReadingNoConfiguration(in: module)
+		findBodiesReadingNoConfiguration(in: module, steps: &steps)
 		var closable = Set<Identity>()
 		for body in bodies where body.isInLoopOfCalls && !body.isBuiltInFill {
+			steps += body.calls.count
 			for call in body.calls where bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
 				closable.insert(Identity(of: call, in: body, module: module))
 			}
@@ -116,6 +121,7 @@ struct MockTypePlaces: Sendable {
 		var identitiesByConfiguration = [Configuration: Set<Identity>]()
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
+				steps += 1
 				callers[Int(called.body)].append((caller, call))
 				// What a fill builds enters no place: no overrides reach it.
 				guard !bodies[Int(called.body)].isBuiltInFill else { continue }
@@ -149,6 +155,7 @@ struct MockTypePlaces: Sendable {
 		var isAboveSlot = [Bool](repeating: false, count: bodies.count)
 		var pending = calls.indices.filter { calls[$0].contains { $0.slot >= 0 } }
 		while let body = pending.popLast() {
+			steps += 1
 			guard !isAboveSlot[body] else { continue }
 			isAboveSlot[body] = true
 			pending += callers[body].map(\.body)
@@ -158,6 +165,7 @@ struct MockTypePlaces: Sendable {
 		pending = []
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
+				steps += 1
 				guard !bodies[Int(called.body)].isBuiltInFill else { continue }
 				let isLookedUpByType = isLookedUpByType(Int(called.body))
 				let slot = calls[caller][call].slot
@@ -169,17 +177,17 @@ struct MockTypePlaces: Sendable {
 			}
 		}
 		while let body = pending.popLast() {
+			steps += 1
 			guard !isBeneathEntry[body] else { continue }
 			isBeneathEntry[body] = true
 			pending += bodies[body].calls.map { Int($0.body) }
 		}
-		findBodiesThatMayBeLeftOut(in: module, callers: callers, bodiesBySlot: bodiesBySlot)
+		findBodiesThatMayBeLeftOut(in: module, callers: callers, bodiesBySlot: bodiesBySlot, steps: &steps)
 		leavesRepeatsOut = readsFieldBeforeNearest && mayBeLeftOut.contains(true)
 		for (index, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill {
 			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
-		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		GenerationWork.record(calls.reduce(bodies.count) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames, steps: &steps)
 		use = use(in: module)
 	}
 
@@ -231,7 +239,7 @@ struct MockTypePlaces: Sendable {
 	/// Finds the bodies of types built both ways whose configuration describes the other way, and leaves out their calls:
 	/// the configuration has no member for them. A configuration describes a construction that no call left out is above:
 	/// one with the initializer, else one with the mock method (`MockLowering.recordsReadingConfiguration`).
-	private mutating func findBodiesReadingNoConfiguration(in module: TypeBodies) {
+	private mutating func findBodiesReadingNoConfiguration(in module: TypeBodies, steps: inout Int) {
 		let bodies = module.bodies
 		let configured = bodies.indices.filter { !bodies[$0].isRoot && bodies[$0].mockConstruction.hasConfiguration }
 		// By configuration: the first of its bodies, which all take the same.
@@ -240,6 +248,7 @@ struct MockTypePlaces: Sendable {
 		var isReached = [Bool](repeating: false, count: bodies.count)
 		var pending = module.roots
 		while let body = pending.popLast() {
+			steps += 1
 			guard !isReached[body] else { continue }
 			isReached[body] = true
 			pending += bodies[body].calls.indices.filter { !calls[body][$0].isCut }.map { Int(bodies[body].calls[$0].body) }
@@ -269,12 +278,13 @@ struct MockTypePlaces: Sendable {
 	/// field of its configuration. The bodies of one slot are left out together, since a call of the slot returns to any.
 	/// Where calls read their own field first, so are the bodies there of a type whose configuration leaves a call out: a
 	/// loop entered again beneath that call reads the configuration it was entered with.
-	private mutating func findBodiesThatMayBeLeftOut(in module: TypeBodies, callers: [[(body: Int, call: Int)]], bodiesBySlot: [[Int]]) {
+	private mutating func findBodiesThatMayBeLeftOut(in module: TypeBodies, callers: [[(body: Int, call: Int)]], bodiesBySlot: [[Int]], steps: inout Int) {
 		let bodies = module.bodies
 		var isBeneathCut = [Bool](repeating: false, count: bodies.count)
 		var pending = [Int]()
 		var typesLeavingOut = Set<TypeDescription>()
 		for (caller, body) in bodies.enumerated() {
+			steps += body.calls.count
 			let cut = body.calls.indices.filter { calls[caller][$0].isCut }.map { Int(body.calls[$0].body) }
 			pending += cut
 			if readsFieldBeforeNearest, !cut.isEmpty {
@@ -282,6 +292,7 @@ struct MockTypePlaces: Sendable {
 			}
 		}
 		while let body = pending.popLast() {
+			steps += 1
 			guard !isBeneathCut[body] else { continue }
 			isBeneathCut[body] = true
 			pending += bodies[body].calls.map { Int($0.body) }
@@ -289,9 +300,11 @@ struct MockTypePlaces: Sendable {
 		var bodiesOfSlot = bodiesBySlot
 		pending = bodies.indices.filter { isBeneathCut[$0] && !bodies[$0].isBuiltInFill && (!bodies[$0].mockConstruction.fieldArguments.isEmpty || typesLeavingOut.contains(bodies[$0].scope.instantiable.concreteInstantiable)) }
 		while let body = pending.popLast() {
+			steps += 1
 			guard !mayBeLeftOut[body] else { continue }
 			mayBeLeftOut[body] = true
 			for (caller, call) in callers[body] {
+				steps += 1
 				if isBeneathCut[caller] {
 					pending.append(caller)
 				}
@@ -311,10 +324,11 @@ struct MockTypePlaces: Sendable {
 	/// those above it. It hands a `Sendable` function beneath it no place entered, which loses nothing: a place that the
 	/// function's calls could return to, or read as the nearest of its type, builds this body's type beneath it, and in the
 	/// function too, which makes this body's configuration `Sendable`.
-	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]], sendableConfigurationTypeNames: Set<String>) {
+	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]], sendableConfigurationTypeNames: Set<String>, steps: inout Int) {
 		let hasSendableConfiguration = module.bodies.map { sendableConfigurationTypeNames.contains($0.scope.instantiable.concreteInstantiable.asSource) }
 		var pending = [Int]()
 		for (caller, body) in module.bodies.enumerated() {
+			steps += body.calls.count
 			for call in body.calls where takesPlaces[Int(call.body)] && (body.isSendable || body.sendsArgumentsToActor || call.isInSendableFunction) {
 				pending.append(Int(call.body))
 				if hasSendableConfiguration[caller] {
@@ -323,8 +337,10 @@ struct MockTypePlaces: Sendable {
 			}
 		}
 		while let body = pending.popLast() {
+			steps += 1
 			guard takesPlaces[body], !takesSendablePlaces[body] else { continue }
 			takesSendablePlaces[body] = true
+			steps += callers[body].count
 			pending += callers[body].map(\.body).filter { hasSendableConfiguration[$0] } + module.bodies[body].calls.map { Int($0.body) }
 		}
 	}

@@ -46,16 +46,19 @@ struct SafeDIToolTypeBodyShapeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithTheChain_whenEachTypeBuildsTheOneAboveAndASendableBuilderEndsTheChain() async throws {
 		// Each link builds the one above it again, so every link is in one loop, which the tail closes by a function that must
-		// be `Sendable`: that answer reaches every link.
-		try await TypeBodyWork.expectLinear(inSizes: (12, 24, 48), filesToDelete: &filesToDelete) { linkCount in
+		// be `Sendable`: that answer reaches every link. Each link receives `session`, so each has a row that the loop’s other
+		// links hand on.
+		try await TypeBodyWork.expectLinear(inSizes: (12, 24, 48), taking: TypeBodyWork.steps, filesToDelete: &filesToDelete) { linkCount in
 			[
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0Builder: Instantiator<Link0>"]),
-				seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Instantiated let link\(linkCount - 1)Builder: Instantiator<Link\(linkCount - 1)>"]),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let link0Builder: Instantiator<Link0>"]),
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let link\(linkCount - 1)Builder: Instantiator<Link\(linkCount - 1)>"]),
 			] + (0..<linkCount).map { link in
 				seamFixtureType(
 					named: "Link\(link)",
 					isFinalClass: true,
-					declarations: (link > 0 ? ["@Instantiated let link\(link - 1)Builder: Instantiator<Link\(link - 1)>"] : [])
+					declarations: ["@Received let session: Session"]
+						+ (link > 0 ? ["@Instantiated let link\(link - 1)Builder: Instantiator<Link\(link - 1)>"] : [])
 						+ [link + 1 < linkCount ? "@Instantiated let link\(link + 1)Builder: Instantiator<Link\(link + 1)>" : "@Instantiated let tailBuilder: SendableInstantiator<Tail>"],
 				)
 			}
@@ -66,13 +69,13 @@ struct SafeDIToolTypeBodyShapeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithTheLayers_whenEachLayerBuildsTheNextTwice() async throws {
 		// The routes double with each layer, and the types and what they receive do not.
-		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 12), filesToDelete: &filesToDelete, of: Self.layersBuildingTheNextTwice)
+		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 12), taking: TypeBodyWork.steps, filesToDelete: &filesToDelete, of: Self.layersBuildingTheNextTwice)
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithTheDeclarations_whenManyTypesDeclareTheLabelOneReaderReceivesUnderAnotherName() async throws {
-		try await TypeBodyWork.expectLinear(inSizes: (8, 16, 32), filesToDelete: &filesToDelete) { featureCount in
+		try await TypeBodyWork.expectLinear(inSizes: (8, 16, 32), taking: TypeBodyWork.steps, filesToDelete: &filesToDelete) { featureCount in
 			Self.featuresDeclaringOneLabel(count: featureCount) { $0 == 0 }
 		}
 	}
@@ -80,7 +83,7 @@ struct SafeDIToolTypeBodyShapeGrowthTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithTheDeclarations_whenEachTypeDeclaringTheLabelHasAReaderThatReceivesItUnderAnotherName() async throws {
-		try await TypeBodyWork.expectLinear(inSizes: (8, 16, 32), filesToDelete: &filesToDelete) { featureCount in
+		try await TypeBodyWork.expectLinear(inSizes: (8, 16, 32), taking: TypeBodyWork.steps, filesToDelete: &filesToDelete) { featureCount in
 			Self.featuresDeclaringOneLabel(count: featureCount) { _ in true }
 		}
 	}

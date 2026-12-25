@@ -89,11 +89,13 @@ enum TypeBodyWork {
 	}
 
 	/// Expects each step to add the same for each unit of size, from the first size to the second and from the second to the
-	/// third, and the module to bind its bodies.
+	/// third, and each of `stepsTaken` to do work at every size: a step that counts nothing says nothing about how it grows.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	static func expectLinear(inSizes sizes: (Int, Int, Int), moduleName: String? = nil, filesToDelete: inout [URL], sourceLocation: SourceLocation = #_sourceLocation, of fixture: (Int) -> [String]) async throws {
+	static func expectLinear(inSizes sizes: (Int, Int, Int), moduleName: String? = nil, taking stepsTaken: [GenerationWork.Step] = [.bindingTypeBodies], filesToDelete: inout [URL], sourceLocation: SourceLocation = #_sourceLocation, of fixture: (Int) -> [String]) async throws {
 		let work = try await counts(ofSizes: [sizes.0, sizes.1, sizes.2], moduleName: moduleName, filesToDelete: &filesToDelete, sourceLocation: sourceLocation, in: fixture)
-		#expect(work[sizes.0][.bindingTypeBodies] > 0, sourceLocation: sourceLocation)
+		for size in [sizes.0, sizes.1, sizes.2] {
+			#expect(stepsTaken.filter { work[size][$0] == 0 } == [], "size \(size)", sourceLocation: sourceLocation)
+		}
 		for step in countedSteps {
 			let counts = [sizes.0, sizes.1, sizes.2].map { work[$0][step] }
 			#expect((counts[2] - counts[1]) * (sizes.1 - sizes.0) == (counts[1] - counts[0]) * (sizes.2 - sizes.1), "\(step): \(counts)", sourceLocation: sourceLocation)

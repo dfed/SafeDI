@@ -33,7 +33,6 @@ struct MockTypeHomes: Sendable {
 		let table = MockWorldsTable(worlds: roots.map { (mockedType: $0.mockedType, root: $0.scope) })
 		let shared = Self.recordsBuiltByOtherTypes(in: table)
 		guard !shared.isEmpty else { return }
-		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
 		let callers = Self.callers(in: module)
 		let staysLocal = Self.bodiesEachMockWrites(in: module, inlinePlaces: inlinePlaces, callers: callers)
 		let reachesLoop = Self.reaching(module.bodies.indices.filter { places.takesPlaces[$0] || module.bodies[$0].isInLoopOfCalls }, callers: callers)
@@ -109,11 +108,13 @@ struct MockTypeHomes: Sendable {
 
 	/// The types built beneath a `Sendable` builder or for an actor’s initializer. One visit per body and call.
 	private static func typesBuiltInSendableFunctions(in module: TypeBodies) -> Set<TypeDescription> {
-		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
+		var steps = module.bodies.count
+		defer { GenerationWork.record(steps, by: .findingHomesOfMockTypes) }
 		var isBuiltInSendableFunction = [Bool](repeating: false, count: module.bodies.count)
 		var pending = module.bodies.indices.filter { module.bodies[$0].isSendable }
 			+ module.bodies.lazy.filter(\.sendsArgumentsToActor).flatMap { $0.calls.map { Int($0.body) } }
 		while let body = pending.popLast() {
+			steps += 1
 			guard !isBuiltInSendableFunction[body] else { continue }
 			isBuiltInSendableFunction[body] = true
 			pending += module.bodies[body].calls.map { Int($0.body) }
@@ -224,22 +225,29 @@ struct MockTypeHomes: Sendable {
 		return Set(module.roots.filter { recordsInLoops.contains(ObjectIdentifier(module.bodies[$0].scope.identity)) })
 	}
 
-	/// By body: the bodies that call it.
-	static func callers(in module: TypeBodies) -> [[Int]] {
+	/// By body: the bodies that call it. Counts each body and each call under `step`.
+	static func callers(in module: TypeBodies, countedAs step: GenerationWork.Step = .findingHomesOfMockTypes) -> [[Int]] {
 		var callers = [[Int]](repeating: [], count: module.bodies.count)
+		var steps = module.bodies.count
+		defer { GenerationWork.record(steps, by: step) }
 		for (caller, body) in module.bodies.enumerated() {
 			for call in body.calls {
+				steps += 1
 				callers[Int(call.body)].append(caller)
 			}
 		}
 		return callers
 	}
 
-	/// By body: whether it is one of `bodies` or calls one, itself or through the bodies it calls.
+	/// By body: whether it is one of `bodies` or calls one, itself or through the bodies it calls. Counts each body
+	/// the walk takes up.
 	static func reaching(_ bodies: [Int], callers: [[Int]]) -> [Bool] {
 		var isReaching = [Bool](repeating: false, count: callers.count)
+		var steps = 0
+		defer { GenerationWork.record(steps, by: .findingHomesOfMockTypes) }
 		var pending = bodies
 		while let body = pending.popLast() {
+			steps += 1
 			guard !isReaching[body] else { continue }
 			isReaching[body] = true
 			pending += callers[body]
