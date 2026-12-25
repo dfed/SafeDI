@@ -455,12 +455,14 @@ extension DependencyTreeGenerator {
 		for isSendable in [false, true] {
 			let rootTypeName = isSendable ? rootTypeNames.sendable : rootTypeNames.plain
 			let familyDescribed = described.filter { $0.isSendable == isSendable }
-			// The cases keep their labels; a `<label>_Sendable` case, and a call's case for a builder it fills,
+			// The cases keep their labels, but for the case of a library that fills two places of one label and of different types:
+			// the second place's takes `_`. A `<label>_Sendable` case, and a call's case for a builder it fills,
 			// `<label>_<builder>` or `<label>_<builder>_<Seam>`, take `_` while another case of their enum has their name, in case
 			// order.
 			for current in familyDescribed {
 				let cases = draftCases(of: current.type, isSendable: isSendable)
 				var takenCaseNames = Set(cases.filter { !$0.isSendableBeneath && $0.filledBuilder == nil }.map(\.property.label.spelledAsIdentifier))
+				var labelsOfCases = Set<String>()
 				caseNamesByDescribed[current] = cases.map { draftCase in
 					let label = draftCase.property.label.spelledWithoutBackticks
 					var name: String
@@ -469,7 +471,8 @@ extension DependencyTreeGenerator {
 					} else if draftCase.isSendableBeneath {
 						name = "\(label)_Sendable".spelledAsIdentifier
 					} else {
-						return draftCase.property.label.spelledAsIdentifier
+						name = draftCase.property.label.spelledAsIdentifier
+						guard !labelsOfCases.insert(name).inserted else { return name }
 					}
 					while !takenCaseNames.insert(name).inserted {
 						name = "\(name)_".spelledAsJoinedIdentifier
@@ -582,7 +585,7 @@ extension DependencyTreeGenerator {
 					kind = .fill(innerKey: filledBuilder.innerKey, innerEnumType: filledBuilder.carriesInnerScope ? innerEnum.type : nil, enumKey: key(of: heldDescribed), enumType: heldEnumType, isIndirect: false)
 				}
 				var enumCase = SeamSignature.ScopeEnum.Case(name: caseNames[index], kind: kind, values: values, memberValuesTypeName: memberValuesTypeName)
-				enumCase.propertyLabel = draftCase.property.label
+				enumCase.property = draftCase.property
 				let caseOfProperty = CaseOfProperty(described: current, property: draftCase.property, isSendableBeneath: draftCase.isSendableBeneath, filledBuilder: draftCase.filledBuilder)
 				casesByProperty[caseOfProperty] = enumCase
 				caseIndexByProperty[caseOfProperty] = (result.enums.count, cases.count)

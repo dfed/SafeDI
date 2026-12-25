@@ -213,6 +213,12 @@ public enum ReservedName: Hashable, Sendable {
 		"\(fillBodyFunctionNamePrefix)\(hash)"
 	}
 
+	/// What the name of each struct of the values that a seam is forwarded starts with, after the seam's stem
+	/// (`SeamCarrierValues.Level`).
+	static func forwardedValuesTypeNameStem(ofSeamStem seamStem: String) -> String {
+		"\(builderFunctionNamePrefix)\(seamStem)Forwarded"
+	}
+
 	/// What every `fillBodyFunctionName(hash:)` starts with.
 	static let fillBodyFunctionNamePrefix = "\(builderFunctionNamePrefix)fillBody_"
 
