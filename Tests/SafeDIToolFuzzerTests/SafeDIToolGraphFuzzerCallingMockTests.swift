@@ -534,8 +534,8 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func check_reportsOtherValues_whenMocksDeferredFillBuildsValueTwinsFillReceivesFromCaller() async throws {
-		// The fill is built only when its builder is called, so the probe must describe the caller and the fill together for
-		// the twin's fill to show the caller's `Database` and the mock's a second one.
+		// The fill is built only when its builder is called, so the probe describes the caller and the fill together: the
+		// twin's fill shows the caller's `Database` and the mock's a second one, there and where the describer opens the builder.
 		let mockGraph = Self.innerSeamGraph(named: "the mock's fill", innerModule: Self.deferredInnerModule, tests: Self.deferredFillReading(database: "@Instantiated"), expectedTwinErrorSite: nil)
 		let twinGraph = Self.innerSeamGraph(named: "the twin's fill", innerModule: Self.deferredInnerModule, tests: Self.deferredFillReading(database: "@Received"), expectedTwinErrorSite: nil)
 		let graph = GraphFuzzerCallingMockGraph(
@@ -559,7 +559,9 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 		#expect(result.comparedValues)
 		#expect(result.failure?.kind == .callingMockBuildsOtherValuesThanTwin)
 		#expect(result.failure?.valueDifferences == [
-			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .1 > database:\n  feature:     database: <5> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
+			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .0 > inner > apiBuilder > instantiate(sample) > database:\n  feature:     database: <6> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
+			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .0 > inner > apiBuilder > instantiate(sample) again > database:\n  feature:     database: <9> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
+			"probe `(Host, Host.inner.apiBuilder.instantiate(7))` at (Host, Api) > .1 > database:\n  feature:     database: <11> Database\n  known right: database: <2> Database (seen, first at (Host, Api) > .0 > database)",
 		])
 	}
 

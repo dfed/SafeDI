@@ -1652,8 +1652,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// The comparator calls no `ErasedInstantiator`, so the erased wrapper's override is compared as present only.
-		for marker in ["workerBuilder", "workerBuilder.leaf", "lazyLeaf", "mockedStore.leafBuilder"] {
+		for marker in ["workerBuilder", "workerBuilder.leaf", "lazyLeaf", "serviceBuilder", "mockedStore.leafBuilder"] {
 			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
 		}
 	}
