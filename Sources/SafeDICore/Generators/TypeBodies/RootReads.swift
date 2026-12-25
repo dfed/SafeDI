@@ -143,7 +143,7 @@ struct RootReads {
 		for (function, shared) in sharedRows {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
-		answerRows(handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValuesHanded)
+		answerRows(handsUnprovidedValues: handsUnprovidedValues, overridesReceived: handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : [], unprovidedValuesHanded: unprovidedValuesHanded)
 		if capturesRootValues {
 			findRootValues()
 		}
@@ -255,27 +255,8 @@ struct RootReads {
 		return body.origin(of: answer) != .overrideOfOnlyIfAvailable || body.overridesReadUnderRename.contains(value.property)
 	}
 
-	/// The values that a type beneath the root receives only if available and the root’s override gives. 2.4.6 hands such an
-	/// override to no `@Sendable` function that builds a type declaring the value, only one that nothing but declarations ask
-	/// for. The work grows with what the root’s own calls hand.
-	private mutating func overridesReceivedBeneathRoot() -> Set<Property> {
-		let root = bodies[functions[0].body]
-		var received = Set<Property>()
-		for call in root.calls {
-			rowSteps += call.answers.count
-			for (row, answer) in call.answers.enumerated() where root.origin(of: answer) == .overrideOfOnlyIfAvailable {
-				let held = bodies[Int(call.body)].rows[row]
-				let value = values[Int(held.value)]
-				guard held.readers.contains(.receiving), !value.passesUnprovided else { continue }
-				received.insert(Property(label: value.property.label, typeDescription: value.property.typeDescription.lazilyInstantiatedInstanceType ?? value.property.typeDescription).asUnwrappedProperty)
-			}
-		}
-		return received
-	}
-
 	/// Joins, for each row, the forms its calls' values are in.
-	private mutating func answerRows(handsUnprovidedValues: Bool, unprovidedValuesHanded: UnprovidedValuesHanded) {
-		let overridesReceived = handsUnprovidedValues ? overridesReceivedBeneathRoot() : []
+	private mutating func answerRows(handsUnprovidedValues: Bool, overridesReceived: Set<Property>, unprovidedValuesHanded: UnprovidedValuesHanded) {
 		settle { reads, caller, call, row, called in
 			let held = reads.bodies[Int(call.body)].rows[row]
 			let value = reads.values[Int(held.value)]

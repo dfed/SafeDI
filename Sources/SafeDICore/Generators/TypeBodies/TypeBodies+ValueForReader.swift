@@ -86,9 +86,8 @@ extension TypeBodies {
 	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
 	/// wrapper stands before the read.
 	///
-	/// A read past a type that instantiates the value only if available, where nothing builds it, finds what a test sets: an
-	/// override, or an argument of `mock()` named apart from its label. An argument named by the label alone stays above that
-	/// type, as in an app and in 2.4.6, where the type’s own `nil` hides it.
+	/// A read past a type that instantiates the value only if available, where nothing builds it, finds an override of `mock()`
+	/// and what the mock makes. An argument of `mock()` stays above that type, as in an app, where the type’s own `nil` hides it.
 	///
 	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and not
 	/// the value that the mocked type is forwarded behind one. A type
@@ -103,16 +102,12 @@ extension TypeBodies {
 				}
 			} : []
 		}
-		func isNamedApart(_ binding: Binding) -> Bool {
-			body.nameHandedOn(of: Self.property(of: binding, in: body)) != value.property.label
-		}
 		var bindings = bindings
 		if value.passesUnprovided {
 			bindings = body.isRoot ? bindings.filter { binding in
 				switch origin(of: binding, in: body) {
 				case .overrideOfOnlyIfAvailable, .madeForTypesBeneath: true
-				case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath: isNamedApart(binding)
-				case .declaredByTypeBehindOverride: false
+				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath: false
 				}
 			} : []
 		}
@@ -130,7 +125,6 @@ extension TypeBodies {
 			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
 			return switch origin(of: binding, in: body) {
 			case .takenInFrontOfForwarded: isHandedOn ? 0 : 1
-			case .takenForTypesBeneath where value.passesTaken: 1
 			case .declaredByType, .declaredByTypeBehindOverride: 1
 			case .overrideOfOnlyIfAvailable: isWrapper ? rankOfWrapper : 2
 			case .takenForTypesBeneath, .madeForTypesBeneath: isWrapper ? rankOfWrapper : 3
@@ -171,7 +165,7 @@ extension TypeBodies {
 						callersByRow[called, default: []].append(RowOfBody(body: index, row: Int(above)))
 					} else if body.isRoot, body.origin(of: answer) == .overrideOfOnlyIfAvailable, case let .forwarded(position) = answer, body.nameHandedOn(of: body.forwarded[Int(position)]) != held.property.label {
 						let value = held.property
-						overridesByRow[called, default: []].append((index, Property(label: value.label, typeDescription: value.typeDescription.lazilyInstantiatedInstanceType ?? value.typeDescription).asUnwrappedProperty))
+						overridesByRow[called, default: []].append((index, value.instanceOrValue))
 					}
 				}
 			}
@@ -559,13 +553,13 @@ extension TypeBodies {
 			}
 			return leading
 		}
-			return Set(rowsRead).union(rowsRenamed(by: bodies[index])).map { RowOfBody(body: index, row: $0) }
 		let read = rowsLeading(to: Set(bodies.indices.lazy.flatMap { index in
 			let hiddenRows = Set(optionalRowsByBody[index].lazy.filter(\.isHidden).map(\.row))
 			let rowsRead = bodies[index].reads.lazy.compactMap { read -> Int? in
 				guard case let .row(row) = read.answer, !hiddenRows.contains(Int(row)) else { return nil }
 				return Int(row)
 			}
+			return Set(rowsRead).union(rowsRenamed(by: bodies[index])).map { RowOfBody(body: index, row: $0) }
 		}), inLoopsAlone: false)
 		let handed = rowsLeading(to: Set(read.lazy.flatMap { callersByRow[$0, default: []].lazy.filter(\.isEntry).map(\.row) }), inLoopsAlone: true)
 		// A body may hold a second row of a value, for the types beneath it alone.
@@ -631,5 +625,12 @@ extension Dependency {
 		case .received(onlyIfAvailable: false), .aliased, .forwarded, .instantiated: isInstantiatedOnlyIfAvailable
 		}
 		return property == value || !isOnlyIfAvailable && property.asUnwrappedProperty == value.asUnwrappedProperty
+	}
+}
+
+extension Property {
+	/// The property itself, or where it is a lazy wrapper the instance it holds, its type unwrapped.
+	var instanceOrValue: Property {
+		Property(label: label, typeDescription: typeDescription.lazilyInstantiatedInstanceType ?? typeDescription).asUnwrappedProperty
 	}
 }

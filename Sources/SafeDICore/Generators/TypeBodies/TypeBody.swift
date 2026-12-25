@@ -39,14 +39,14 @@ struct TypeBody: Sendable {
 		/// needs the label from above in another form, so an app has no value to give what it builds, but an override that a
 		/// test sets reaches its reader in every round.
 		var isGivenOnlyByOverride = false
-		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. It declares no
-		/// value then, so what a mock takes, makes or offers for the types beneath the mocked type reaches the read past it, as in
-		/// 2.4.6. What a type is forwarded, or declares itself, doesn’t, as in an app, but for what it instantiates and `mock()`
-		/// takes under a name apart from the label.
+		/// Whether such a value is one that a loop hands on to a type that receives it, and not one that a type instantiates: an
+		/// override may reach the one and not the other.
+		var isHandedOnInLoop = false
+		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
+		/// `mock()` takes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app. What the
+		/// mock makes for the types beneath the mocked type does, as in 2.4.6, and an override does where no other type receives it
+		/// (`TypeBodies.leaveOutOverridesOfUnprovidedValues()`).
 		var passesUnprovided = false
-		/// Whether, for such a read, a type further out instantiates the value itself, where nothing in the module builds it
-		/// either, so that what `mock()` takes for it comes before an override.
-		var passesTaken = false
 		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
 		/// lazy wrapper that another type declares under the label is another value.
 		var isTakenForItself = false
@@ -191,6 +191,8 @@ struct TypeBody: Sendable {
 		/// By the position in `values` of an override without the value it stands in front of: the names of its binding and of
 		/// the member of `mock()`'s overrides it is read from.
 		var overridesAlone = [Int: OverrideAlone]()
+		/// The values of overrides that the mocked type receives itself only if available, each as the instance.
+		var overridesReceived = Set<Property>()
 		/// The place of each child of the root among its children, empty where the declarations' own order holds. A mock passes
 		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
 		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
@@ -303,6 +305,7 @@ struct TypeBody: Sendable {
 		namesApart = boundByRoot.namesApart
 		namesHandedOn = boundByRoot.namesHandedOn
 		overridesAlone = boundByRoot.overridesAlone
+		overridesReceivedByRoot = boundByRoot.overridesReceived
 		originsOfValuesOfRoot = boundByRoot.origins
 		placesOfChildren = boundByRoot.placesOfChildren
 		let dependencies = scope.instantiable.dependencies
@@ -349,6 +352,8 @@ struct TypeBody: Sendable {
 	let forwardedDependencies: [Int32]
 	/// Where each of `forwarded` comes from, for a mock root (`RootBindings.origins`); empty for every other body.
 	let originsOfValuesOfRoot: [ValueOrigin]
+	/// The values of overrides that a mock’s root receives itself (`RootBindings.overridesReceived`), empty for every other body.
+	let overridesReceivedByRoot: Set<Property>
 	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
 	let placesOfChildren: [Property: ChildPlace]
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
