@@ -414,9 +414,8 @@ extension TypeBodies {
 	///
 	/// What a `Sendable` builder captures (`rowsCapturedByBuilders`), a loop hands on only through a property that a type
 	/// outside the loop also enters it through (`entries`, `rowsHandedThroughEntries`), and only where a type beneath reads
-	/// the value under a rename, or receives it where nothing its own body needs hides the label (`rowsRead`), as in 2.4.6:
-	/// SafeDI doesn’t know whether the value’s type is `Sendable`, and elsewhere a mock whose value isn’t compiles without the
-	/// capture.
+	/// the value and nothing its own body needs hides the label (`rowsRead`), as in 2.4.6: SafeDI doesn’t know whether the
+	/// value’s type is `Sendable`, and elsewhere a mock whose value isn’t compiles without the capture.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
 	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool)] {
@@ -521,9 +520,9 @@ extension TypeBodies {
 		return LoopEntry(label: property.label, form: property.propertyType, type: ObjectIdentifier(bodies[Int(call.body)].scope.identity))
 	}
 
-	/// Two sets of rows. `rowsRead` holds each row that a type of any body reads under a rename, or receives where nothing its
-	/// body needs hides the label (`optionalRowsByBody`), and each that leads to one. `rows` holds each that a loop of `loops`
-	/// hands on through one of `entries` to such a type, before a type that needs the label in another form hides the value.
+	/// Two sets of rows. `rowsRead` holds each row that a type of any body reads where nothing its body needs hides the label
+	/// (`optionalRowsByBody`), and each that leads to one. `rows` holds each that a loop of `loops` hands on through one of
+	/// `entries` to such a type, before a type that needs the label in another form hides the value.
 	/// The work grows with the bodies’ dependencies and reads and what their calls hand.
 	func rowsHandedThroughEntries(_ entries: [LoopEntry: Set<String>], intoLoops loops: [Int], optionalRowsByBody: [[OptionalRow]]) -> (rows: Set<RowOfBody>, rowsRead: Set<RowOfBody>) {
 		var callersByRow = [RowOfBody: [(row: RowOfBody, isInLoop: Bool, isEntry: Bool)]]()
@@ -553,24 +552,42 @@ extension TypeBodies {
 			}
 			return leading
 		}
-		let read = rowsLeading(to: Set(bodies.indices.lazy.flatMap { index in
-			let hiddenRows = Set(optionalRowsByBody[index].lazy.filter(\.isHidden).map(\.row))
-			let rowsRead = bodies[index].reads.lazy.compactMap { read -> Int? in
-				guard case let .row(row) = read.answer, !hiddenRows.contains(Int(row)) else { return nil }
-				return Int(row)
-			}
-			return Set(rowsRead).union(rowsRenamed(by: bodies[index])).map { RowOfBody(body: index, row: $0) }
-		}), inLoopsAlone: false)
+		let read = rowsLeading(to: rowsReadUnhidden(optionalRowsByBody: optionalRowsByBody), inLoopsAlone: false)
 		let handed = rowsLeading(to: Set(read.lazy.flatMap { callersByRow[$0, default: []].lazy.filter(\.isEntry).map(\.row) }), inLoopsAlone: true)
-		// A body may hold a second row of a value, for the types beneath it alone.
-		let rowsRead = Set(bodies.indices.lazy.flatMap { index in
-			let rows = bodies[index].rows
-			steps += rows.count
-			let values = Set(rows.indices.lazy.filter { read.contains(RowOfBody(body: index, row: $0)) }.map { rows[$0].value })
-			return rows.indices.lazy.filter { values.contains(rows[$0].value) }.map { RowOfBody(body: index, row: $0) }
-		})
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
-		return (handed, rowsRead)
+		return (handed, read)
+	}
+
+	/// The rows that the bodies’ own types read, but for those that what their body needs hides (`optionalRowsByBody`). The work
+	/// grows with the bodies’ reads and those rows.
+	private func rowsReadUnhidden(optionalRowsByBody: [[OptionalRow]]) -> Set<RowOfBody> {
+		Set(bodies.indices.lazy.flatMap { index in
+			let hiddenRows = Set(optionalRowsByBody[index].lazy.filter(\.isHidden).map(\.row))
+			return bodies[index].reads.compactMap { read -> RowOfBody? in
+				guard case let .row(row) = read.answer, !hiddenRows.contains(Int(row)) else { return nil }
+				return RowOfBody(body: index, row: Int(row))
+			}
+		})
+	}
+
+	/// The rows that a type reads, but for those that what its body needs hides, and each row that leads to one. The work grows
+	/// with the bodies’ rows and reads and what their calls hand.
+	func rowsLeadingToReader() -> Set<RowOfBody> {
+		var callersByRow = [RowOfBody: [RowOfBody]]()
+		for index in bodies.indices {
+			for call in bodies[index].calls {
+				for case let (row, .row(above)) in call.answers.enumerated() {
+					callersByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(RowOfBody(body: index, row: Int(above)))
+				}
+			}
+		}
+		var read = rowsReadUnhidden(optionalRowsByBody: bodies.map(optionalRows(of:)))
+		var pending = Array(read)
+		while let row = pending.popLast() {
+			pending += callersByRow[row, default: []].filter { read.insert($0).inserted }
+		}
+		GenerationWork.record(read.count + bodies.reduce(0) { $0 + $1.reads.count + $1.calls.reduce(0) { $0 + $1.answers.count } }, by: .answeringReadsFromAbove)
+		return read
 	}
 
 	/// A property of the label `label` and the form `form` that builds the type `type`.
