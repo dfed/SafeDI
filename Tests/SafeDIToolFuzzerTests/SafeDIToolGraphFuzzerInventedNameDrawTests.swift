@@ -47,7 +47,7 @@ struct SafeDIToolGraphFuzzerInventedNameDrawTests {
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let allDraws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerInventedNameDraw.draw(seed:))
-		let draws = allDraws.filter { $0.mock == nil }
+		let draws = allDraws.filter { $0.mock == nil && $0.loop == nil }
 		for inventedName in GraphFuzzerInventedNameDraw.inventedNames {
 			#expect(draws.contains { $0.label == inventedName }, "\(inventedName)")
 		}
@@ -77,6 +77,17 @@ struct SafeDIToolGraphFuzzerInventedNameDrawTests {
 			#expect(allDraws.contains { $0.mock?.isInLoop == true && $0.mock?.screenReceivesToken == isDrawn }, "mock receives \(isDrawn)")
 			#expect(allDraws.contains { $0.mock?.isInLoop == true && $0.mock?.tokenHasDefaultValue == isDrawn }, "mock default value \(isDrawn)")
 			#expect(allDraws.contains { $0.label == "entered" && $0.mock?.isInLoop == true && $0.propertiesAreReversed == isDrawn }, "mock entered reversed \(isDrawn)")
+		}
+		let loops = allDraws.filter { $0.loop != nil }
+		for inventedName in GraphFuzzerInventedNameDraw.inventedLoopNames {
+			#expect(loops.contains { $0.label == inventedName }, "loop \(inventedName)")
+		}
+		for isDrawn in [false, true] {
+			for readers in GraphFuzzerInventedNameDraw.Loop.Readers.allCases {
+				#expect(loops.contains { $0.loop?.readers == readers && $0.loop?.screenDeclaresLabel == isDrawn }, "loop \(readers) declared again \(isDrawn)")
+			}
+			#expect(loops.contains { $0.loop?.buildersAreSendable == isDrawn }, "loop with Sendable builders \(isDrawn)")
+			#expect(loops.contains { $0.propertiesAreReversed == isDrawn }, "loop reversed \(isDrawn)")
 		}
 	}
 
@@ -165,16 +176,11 @@ struct SafeDIToolGraphFuzzerInventedNameDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 140
+	private static let floorSeedCount: UInt64 = 200
 	/// Seeds of the floor that fail where the fault is.
 	private static let reFindingSeeds: [UInt64] = [0, 3, 7, 24, 27, 36]
 	/// The least graphs of the fault's shape judged.
 	private static let judgedSeedFloor = 20
-	/// Seeds of the floor that fail today, and how, as they fail with 2.4.6: where the place is an `ErasedInstantiator`, the
-	/// app's type gets the place's own `token` under the label `values_token`, not the value from above.
-	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [
-		21: .readsOtherValues(causeLine: "first fill values_token: reads String \"another\" where the draw reads same"),
-		35: .readsOtherValues(causeLine: "first fill values_token: reads String \"another\" where the draw reads same"),
-		114: .readsOtherValues(causeLine: "first fill values_token: reads String \"another\" where the draw reads same"),
-	]
+	/// Seeds of the floor that fail today, and how.
+	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 }
