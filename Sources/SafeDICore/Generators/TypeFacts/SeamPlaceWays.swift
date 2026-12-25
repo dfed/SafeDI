@@ -503,7 +503,6 @@ struct SeamPlaceWays {
 		)
 	}
 
-
 	/// The properties on a way to the place of `hole` through one that builds `declaration`, none building a declaration
 	/// another of them builds (`closedWay(to:through:among:)`), and none building a library itself: that calls its
 	/// initializer again, and the call's places have ways of their own (`waysLeadThroughRootAgain`).
