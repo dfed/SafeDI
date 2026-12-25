@@ -347,7 +347,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
 			]))
 		}
-		#expect(steps == [80, 80, 80])
+		#expect(steps == [78, 78, 78])
 	}
 
 	@Test
