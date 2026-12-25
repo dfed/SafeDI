@@ -164,21 +164,43 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoops_whenLoopsInsideOneAnotherThatEachHoldAnActorDouble() async throws {
-		// Each page binds a loop of its own and builds the next page, whose functions stand inside its own function.
-		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
-			let pages = (0..<size).map { page in
-				let cache = page > 0 ? ["@Instantiated let cache\(page): Cache\(page)"] : []
-				return seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let screen\(page)Builder: Instantiator<Screen\(page)>"] + cache)
-			}
-			let screens = (0..<size).map { page in
-				let nextPage = page + 1 < size ? ["@Instantiated let page\(page + 1)Builder: Instantiator<Page\(page + 1)>"] : []
-				return seamFixtureType(named: "Screen\(page)", isFinalClass: true, declarations: nextPage + ["@Received let screen\(page)Builder: Instantiator<Screen\(page)>"])
-			}
-			let caches = (1..<size).map { page in
-				Self.actor(named: "Cache\(page)", declarations: ["@Received let screen\(page - 1)Builder: Instantiator<Screen\(page - 1)>"])
-			}
-			return [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])] + pages + screens + caches
+		// Each page binds a loop of its own and builds the next page, whose functions stand inside its own function. A line
+		// is written once, however many functions stand around it.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { Self.nestedLoopsWithActors(pageCount: $0) }
+		let work = try await work(ofSizes: [10, 20, 40]) { Self.nestedLoopsWithActors(pageCount: $0) }
+		#expect([10, 20, 40].map { work[$0][.writingFunctionLines] } == [127, 257, 517])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor() async throws {
+		// The indentation of functions inside one another grows with the square of the depth, as it did in 2.4.6, which took
+		// about 4,000, 9,700, 27,500 and 87,000 bytes. These are the bytes of today’s text: more is a loss at small depths too.
+		var byteCounts = [Int]()
+		for pageCount in [5, 10, 20, 40] {
+			let output = try await executeSafeDIToolTest(
+				swiftFileContent: Self.nestedLoopsWithActors(pageCount: pageCount),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+			byteCounts.append(output.dependencyTreeFiles["Root+SafeDI.swift"]?.utf8.count ?? 0)
 		}
+		#expect(byteCounts == [4844, 11054, 28300, 80800])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_findsWhatActorsTakeOncePerModule_whenRootsThatBuildTheirActorsDouble() async throws {
+		// Every root builds the same loops, whose actors each take a builder: what an actor takes is the module's to find,
+		// and each root adds the same to settle.
+		let work = try await work(ofSizes: [2, 4, 8]) { rootCount in
+			(0..<rootCount).map { root in
+				seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])
+			} + Self.nestedLoopsWithActors(pageCount: 5).dropFirst()
+		}
+		#expect([2, 4, 8].map { work[$0][.findingRowsTakenByActors] } == [16, 16, 16])
+		#expect(work[8][.settlingReadsOfRoot] - work[4][.settlingReadsOfRoot] == 2 * (work[4][.settlingReadsOfRoot] - work[2][.settlingReadsOfRoot]))
 	}
 
 	@Test
@@ -405,7 +427,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	}
 
 	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .findingWrappersAndSendableBuilders, .settlingReadsOfRoot]
-	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
+	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot, .findingRowsTakenByActors, .writingFunctionLines]
 
 	private var filesToDelete: [URL]
 
@@ -496,6 +518,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			#expect(work[sizes.0][step] > 0)
 			#expect(work[sizes.2][step] - work[sizes.1][step] == 2 * (work[sizes.1][step] - work[sizes.0][step]), "\(step)")
 		}
+	}
+
+	/// A root above `pageCount` pages, each with a loop of its own, whose screen builds the next page, and all but the first
+	/// with an actor that receives the builder of the loop before it.
+	private static func nestedLoopsWithActors(pageCount: Int) -> [String] {
+		let pages = (0..<pageCount).map { page in
+			let cache = page > 0 ? ["@Instantiated let cache\(page): Cache\(page)"] : []
+			return seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let screen\(page)Builder: Instantiator<Screen\(page)>"] + cache)
+		}
+		let screens = (0..<pageCount).map { page in
+			let nextPage = page + 1 < pageCount ? ["@Instantiated let page\(page + 1)Builder: Instantiator<Page\(page + 1)>"] : []
+			return seamFixtureType(named: "Screen\(page)", isFinalClass: true, declarations: nextPage + ["@Received let screen\(page)Builder: Instantiator<Screen\(page)>"])
+		}
+		let caches = (1..<pageCount).map { page in
+			actor(named: "Cache\(page)", declarations: ["@Received let screen\(page - 1)Builder: Instantiator<Screen\(page - 1)>"])
+		}
+		return [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])] + pages + screens + caches
 	}
 
 	/// Expects a build that is refused for what a `@Sendable` function captures to find it in work that adds twice as much

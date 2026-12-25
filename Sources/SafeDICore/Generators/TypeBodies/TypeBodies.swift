@@ -47,6 +47,7 @@ struct TypeBodies: Sendable {
 		for index in bodies.indices {
 			listUsesOfRows(ofBody: index)
 		}
+		findRowsTakenByActors()
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
@@ -1140,6 +1141,37 @@ struct TypeBodies: Sendable {
 		bodies[index].rowReads = readsByRow.flatMap(\.self)
 		bodies[index].rowReadStarts = readsByRow.reduce(into: [Int32(0)]) { starts, reads in
 			starts.append(starts[starts.count - 1] + Int32(reads.count))
+		}
+	}
+
+	/// Finds the bodies whose functions call the initializer of an `actor`, and which of their rows it takes.
+	private mutating func findRowsTakenByActors() {
+		var steps = 0
+		for (index, body) in bodies.enumerated() {
+			switch body.kind {
+			case .type, .libraryCall:
+				break
+			case .level, .placeBuilder:
+				continue
+			}
+			let isActor = body.scope.instantiable.declarationType == .actorType
+			guard isActor || body.calls.contains(where: { $0.isInPlace && bodies[Int($0.body)].scope.instantiable.declarationType == .actorType }) else { continue }
+			bodies[index].handsValuesToActor = true
+			bodies[index].isRowTakenByActor = body.rows.indices.map { row in
+				steps += 1 + body.reads(ofRow: row).count + body.uses(ofRow: row).count
+				return (isActor && body.reads(ofRow: row).contains { body.initializerTakes(body.reads[Int($0)]) })
+					|| body.uses(ofRow: row).contains { use in
+						let call = body.calls[Int(use.call)]
+						return if call.isInPlace {
+							bodies[Int(call.body)].scope.instantiable.declarationType == .actorType
+						} else {
+							isActor && Int(call.spot) < body.items.count && body.items[Int(call.spot)].property.propertyType.isNonSendableWrapper
+						}
+					}
+			}
+		}
+		if steps > 0 {
+			GenerationWork.record(steps, by: .findingRowsTakenByActors)
 		}
 	}
 

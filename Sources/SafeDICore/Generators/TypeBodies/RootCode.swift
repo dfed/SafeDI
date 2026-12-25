@@ -166,7 +166,7 @@ struct RootCode {
 			}
 			for row in body.rowsInParameterOrder {
 				let index = function.firstRow + Int(row)
-				guard reads.rows[index].isParameter || reads.rows[index].madeMember != nil else { continue }
+				guard reads.rows[index].isParameter || reads.rows[index].isMade else { continue }
 				let label = module.spellings[Int(body.rows[Int(row)].spelling)].label
 				let isTaken = { body.ownNames.contains($0) || taken.contains($0) }
 				let name = isTaken(label) ? InventedName(.fromAbove, of: label).free(where: isTaken) : label
@@ -246,19 +246,13 @@ struct RootCode {
 		return functionsByRootItem
 	}
 
-	/// The functions declared in the function `index` before its item `spot` (`RootReads.places`), each of its lines unindented,
-	/// in the order a walk first reaches them.
-	private func linesOfFunctions(declaredIn index: Int, before spot: Int) throws -> [String] {
-		try (functionsByPlace[index]?[spot] ?? []).flatMap(functionLines)
-	}
-
 	/// What binds each builder of a loop that the function `index` makes itself (`RootReads.Row.madeMember`).
 	private func linesMakingMembers(in index: Int) -> [String] {
 		let function = reads.functions[index]
 		return module.bodies[function.body].rowsInParameterOrder.compactMap { row in
-			reads.rows[function.firstRow + Int(row)].madeMember.map { member in
-				"let \(rowNames[function.firstRow + Int(row)]) = \(makerNames[member.function][member.item])()"
-			}
+			let held = reads.rows[function.firstRow + Int(row)]
+			guard held.isMade, let member = held.madeMember else { return nil }
+			return "let \(rowNames[function.firstRow + Int(row)]) = \(makerNames[member.function][member.item])()"
 		}
 	}
 
@@ -284,39 +278,82 @@ struct RootCode {
 		reads.functions.indices.filter { module.bodies[reads.functions[$0].body].isDeclaredOncePerModule }.map { functionNames[$0] }
 	}
 
-	/// The function of the body `reads.functions[index]`, each of its lines unindented: what builds a type, what calls a
-	/// library, or what forms a level of a library's carriers.
-	private func functionLines(_ index: Int) throws -> [String] {
-		switch module.bodies[reads.functions[index].body].kind {
-		case .type:
-			try typeFunctionLines(index)
-		case let .level(key):
-			try levelFunctionLines(index, of: key)
-		case .libraryCall, .placeBuilder:
-			// What a level's function takes for what its places hold (`placeBuilder`) is a closure each caller writes, so no
-			// function is asked for.
-			try libraryCallFunctionLines(index)
-		}
+	/// One part of a function that builds a type, in the order they are written.
+	private enum FunctionPart {
+		/// The whole function: its first line and what it makes first, then the parts below.
+		case function(Int)
+		/// What binds the item at `spot` of the function `function`, or the loop it is the first member of.
+		case item(function: Int, spot: Int)
+		/// The construction the function returns, and its end.
+		case end(function: Int)
 	}
 
-	/// The function that builds a type, each of its lines unindented.
-	private func typeFunctionLines(_ index: Int) throws -> [String] {
-		let function = reads.functions[index]
-		let body = module.bodies[function.body]
+	/// The function of the body `reads.functions[index]`, unindented: what builds a type, what calls a library, or what forms a
+	/// level of a library's carriers. Inside it, before the item each stands before, are the functions declared in it
+	/// (`RootReads.places`), in the order a walk first reaches them.
+	///
+	/// Functions can stand inside one another as deep as the loops of builders of a graph do, so the walk keeps a stack of its
+	/// own, and writes each line once, at its depth.
+	private func functionLines(_ index: Int) throws -> [String] {
+		var lines = [String]()
+		var depth = 0
+		func write(_ written: [String]) {
+			GenerationWork.record(written.count, by: .writingFunctionLines)
+			let indentation = String(repeating: ScopeGenerator.standardIndent, count: depth)
+			lines += depth == 0 ? written : written.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: indentation) }
+		}
+		var toWrite = [FunctionPart.function(index)]
+		while let part = toWrite.popLast() {
+			switch part {
+			case let .function(index):
+				let body = module.bodies[reads.functions[index].body]
+				switch body.kind {
+				case .type:
+					write([firstLineOfTypeFunction(index)])
+					depth += 1
+					write(linesMakingMembers(in: index))
+					toWrite.append(.end(function: index))
+					for (spot, item) in body.items.enumerated().reversed() where item.loop < 0 || Int(item.loop) == spot {
+						toWrite.append(.item(function: index, spot: spot))
+						toWrite += (functionsByPlace[index]?[spot] ?? []).reversed().map { .function($0) }
+					}
+				case let .level(key):
+					try write(levelFunctionLines(index, of: key))
+				case .libraryCall, .placeBuilder:
+					// What a level's function takes for what its places hold (`placeBuilder`) is a closure each caller writes, so no
+					// function is asked for.
+					try write(libraryCallFunctionLines(index))
+				}
+			case let .item(function, spot):
+				try write(itemLines(at: spot, in: function))
+			case let .end(function):
+				write([lastStatementOfTypeFunction(function)])
+				depth -= 1
+				write(["}"])
+			}
+		}
+		return lines
+	}
+
+	/// The first line of the function that builds a type.
+	private func firstLineOfTypeFunction(_ index: Int) -> String {
+		let body = module.bodies[reads.functions[index].body]
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
 		// A name can be a typealias of a closure in one type's module and a struct in another's, so what a type's function
 		// spells is what that type takes and hands on.
 		let parameters = (body.forwarded + rows).initializerFunctionParametersSource(amongTypesDeclaredEscaping: body.scope.typesDeclaredEscaping)
-		var lines = linesMakingMembers(in: index)
-		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
-			lines += try linesOfFunctions(declaredIn: index, before: spot)
-			lines += try itemLines(at: spot, in: index)
-		}
+		return Self.firstLineOfFunction(named: functionNames[index], prefix: ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)), taking: parameters, returning: body.scope.instantiable.concreteInstantiable)
+	}
+
+	/// The construction the function that builds a type returns: alone in a function that makes and binds nothing.
+	private func lastStatementOfTypeFunction(_ index: Int) -> String {
+		let function = reads.functions[index]
+		let body = module.bodies[function.body]
 		let construction = construction(of: function.body) { read in
 			source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: index)
 		}
-		lines.append((lines.isEmpty ? construction : "return \(construction)") + Self.comment(onConstructionOf: body))
-		return Self.function(named: functionNames[index], taking: parameters, isSendable: reads.isSendable(function: index), returning: body.scope.instantiable.concreteInstantiable, writing: lines)
+		let isOnlyStatement = body.items.isEmpty && !body.rows.indices.contains { reads.rows[function.firstRow + $0].isMade }
+		return (isOnlyStatement ? construction : "return \(construction)") + Self.comment(onConstructionOf: body)
 	}
 
 	/// The function that calls a library: the call's guard line, then the library's generated initializer, handed what the
@@ -576,9 +613,13 @@ struct RootCode {
 	}
 
 	private static func function(named name: String, prefix: String, taking parameters: String, returning type: TypeDescription, writing lines: [String]) -> [String] {
-		["\(prefix)func \(name)(\(parameters)) -> \(type.asSource) {"]
+		[firstLineOfFunction(named: name, prefix: prefix, taking: parameters, returning: type)]
 			+ lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) }
 			+ ["}"]
+	}
+
+	private static func firstLineOfFunction(named name: String, prefix: String, taking parameters: String, returning type: TypeDescription) -> String {
+		"\(prefix)func \(name)(\(parameters)) -> \(type.asSource) {"
 	}
 
 	/// What binds the item at `spot`, or the loop of builders it is the first member of: a function that makes each member,
