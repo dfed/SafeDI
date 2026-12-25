@@ -171,6 +171,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Noting the labels a root requires runs only where a seam's or mock's root folds read arrivals, around a lazy loop, which
 		// no seam shape here draws: `SafeDIToolSeamRequiredRootReadTests` counts it
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
+		// Finding the values made anew on the way round runs only where a library's loop comes back through another library type,
+		// which no seam shape here does: `SafeDIToolLibraryLoopThroughAnotherLibraryTests` counts it.
 		// Writing a root's loops runs only for a root whose tree holds a loop of builders, which no seam shape here does:
 		// `SafeDIToolTypeBodyWorkTests` counts it.
 		// Finding the routes of filled calls, listing their variants, asking which labels a call answers `nil`, gathering what
@@ -251,6 +253,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCaptures,
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
+			.findingValuesMadeAnew,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
 			.foldingLoopReentries,
