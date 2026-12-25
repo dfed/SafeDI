@@ -224,8 +224,7 @@ extension DependencyTreeGenerator {
 			in: generator,
 			reenteredFillsByKey: reenteredFillsByKey,
 			fulfillersHaveLevels: !bindsReceivesAgain,
-			// Only a public mock's body reads the way to each of its calls.
-			sites: bindsReceivesAgain ? nil : SitePaths(holesBySite.keys.filter { $0.seamType == seamType }.map(\.path)),
+			sites: SitePaths(holesBySite.keys.filter { $0.seamType == seamType }.map(\.path)),
 		)
 		for reached in placesAndCallsOfTree {
 			switch reached {
@@ -1059,7 +1058,7 @@ extension DependencyTreeGenerator {
 		let isInsideFill: Bool
 	}
 
-	/// The paths to a seam's places that hold a hole, joined where they start alike, so that a walk follows them a property at
+	/// The paths to a seam's or a public mock's places that hold a hole, joined where they start alike, so that a walk follows them a property at
 	/// a time.
 	private struct SitePaths {
 		init(_ paths: [[Property]]) {
@@ -1096,10 +1095,10 @@ extension DependencyTreeGenerator {
 	///   a call that re-enters one takes the called seam's struct from a member of its own case.
 	/// - Parameter fulfillersHaveLevels: Whether a call that fills a place has a level of its own that its fills' places are on
 	///   (`SeamDeclarationGraph.FulfillingCall`), as in a seam. In a public mock's tree they stay on the enclosing call's step.
-	/// - Parameter sites: The paths of the places that hold a hole, or `nil` to go every way. Given them, the walk enters a scope
-	///   again only on the way to one of them, or where the scope is met in another setting (`SettingOfScope`): the ways to a
-	///   scope that many scopes build double with each layer above it, and a call is the same on each of them.
-	private static func placesAndCalls<Node: SeamShapingNode>(in generator: Node, reenteredFillsByKey: [String: Node], fulfillersHaveLevels: Bool, sites: SitePaths?) -> [PlaceOrCall<Node>] {
+	/// - Parameter sites: The paths of the places that hold a hole. The walk enters a scope again only on the way to one of
+	///   them, or where the scope is met in another setting (`SettingOfScope`): the ways to a scope that many scopes build
+	///   double with each layer above it, and a call is the same on each of them.
+	private static func placesAndCalls<Node: SeamShapingNode>(in generator: Node, reenteredFillsByKey: [String: Node], fulfillersHaveLevels: Bool, sites: SitePaths) -> [PlaceOrCall<Node>] {
 		/// Whether the walk enters `child`: its tree leads to a place, or to a call that re-enters a fill whose tree does.
 		func leadsOn(_ child: Node) -> Bool {
 			child.containsBuildSite || child.passesUpBuilder || (child.holdsCallReenteringEnclosingFill && !reenteredFillsByKey.isEmpty)
@@ -1112,7 +1111,7 @@ extension DependencyTreeGenerator {
 				isInSendableFunction: frame.isInSendableFunction,
 				isInsideFill: frame.steps.contains { $0.filledBuilder != nil },
 			)).inserted
-			guard sites == nil || isMetFirst || frame.siteNode != nil else { return false }
+			guard isMetFirst || frame.siteNode != nil else { return false }
 			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			return true
 		}
@@ -1125,7 +1124,7 @@ extension DependencyTreeGenerator {
 			steps: [],
 			isInSendableFunction: false,
 			type: generator.builtInstantiable?.concreteInstantiable,
-			siteNode: sites?.root,
+			siteNode: sites.root,
 		)]
 		while let frame = frames.last {
 			guard frame.nextPosition < frame.orderedChildren.count else {
@@ -1181,7 +1180,7 @@ extension DependencyTreeGenerator {
 						)],
 						isInSendableFunction: frame.isInSendableFunction || fillIsSendable,
 						type: nil,
-						siteNode: sites?.node(along: pathOfFill, from: frame.siteNode),
+						siteNode: sites.node(along: pathOfFill, from: frame.siteNode),
 					)
 					if enters(frameOfFill) {
 						frames.append(frameOfFill)
@@ -1209,7 +1208,7 @@ extension DependencyTreeGenerator {
 						isInSendableFunction: frame.isInSendableFunction || child.node.buildsInSendableFunction,
 						type: type,
 						stepOfFulfillersLevel: stepOfFulfillersLevel,
-						siteNode: sites?.node(along: pathOfFulfiller, from: frame.siteNode),
+						siteNode: sites.node(along: pathOfFulfiller, from: frame.siteNode),
 					)
 					if enters(frameOfFulfiller) {
 						frames.append(frameOfFulfiller)
@@ -1225,7 +1224,7 @@ extension DependencyTreeGenerator {
 						isInSendableFunction: frame.isInSendableFunction || child.node.buildsInSendableFunction,
 						// A call's children are its fills, which no case of its own stands for.
 						type: child.node.calledBuilders == nil ? child.node.builtInstantiable?.concreteInstantiable : nil,
-						siteNode: sites?.node(along: [property], from: frame.siteNode),
+						siteNode: sites.node(along: [property], from: frame.siteNode),
 					)
 					if enters(frameOfChild) {
 						frames.append(frameOfChild)
