@@ -160,9 +160,11 @@ struct PublicMockCallReceiveRows: Sendable {
 	}
 
 	/// Of what `isPassedByCall` says some call passes that a mock takes a value of, what a call in the subtree of `node`
-	/// built inside a `@Sendable` function passes, in a fill or not, by the world's property ID.
+	/// built inside a `@Sendable` function passes, in a fill or not, by the world's property ID. A value that a loop's
+	/// functions hand on to the call is none of them, since no function captures it: it counts as received by others
+	/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`).
 	func passedInsideSendableFunctions(inRow node: Int, where isPassedByCall: (Int32) -> Bool) -> [Int32] {
-		passedInsideSendableFunctions.columns(inRow: node).filter(isPassedByCall)
+		passedInsideSendableFunctions.columns(inRow: node).filter { !receivedOnlyIfAvailableByOthers.contains($0, inRow: node) && isPassedByCall($0) }
 	}
 }
 
