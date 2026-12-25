@@ -605,6 +605,9 @@ public struct SeamSignature: Sendable {
 			/// Whether a module whose fill the reading module does not see fills one of `placesInTree`
 			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`), so that no remedy moves the declaration.
 			public internal(set) var holdsPlaceFilledElsewhere = false
+			/// Whether the declaration was read from another module's file, which holds its label alone: `declaringType` is then
+			/// the type that holds the place, not the one that declares the label.
+			var isReadFromRecord = false
 		}
 
 		/// A declaration a cycle in the seam's tree hands the site's owner when it builds it again: the site lies in the body
@@ -2062,6 +2065,9 @@ public struct SeamSignature: Sendable {
 		/// once, by the seam's own module (`SeamCarrierValues.positionalLevels(of:memberAccess:)`), and recorded here, so a
 		/// caller reads the decision and never computes it again. `false` for every other enum.
 		public internal(set) var takesValuesPositionally: Bool
+		/// The labels the file of the module that declares the enum says its level withholds (`LevelsRecord.Level.labelsWithheld`),
+		/// sorted. None in an enum this run made: its places say which declarations they don't carry.
+		var labelsWithheld = [String]()
 		/// The enum's type, as a module that does not declare it spells it: qualified by the seam's type, through the root
 		/// enum.
 		var type: TypeDescription {

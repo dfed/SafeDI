@@ -60,7 +60,9 @@ extension LevelsRecord {
 		let record = Self(
 			builders: builders,
 			levels: scopeEnums.map { scopeEnum in
-				let labelsWithheld = !librariesBeneath.holds(scopeEnum.key.seamType) ? labelsWithheldByType[scopeEnum.key.describedType ?? scopeEnum.key.seamType] ?? [] : []
+				// The level of a called public mock withholds what its module's file says too: a place read from that file names no
+				// type that declares a label it doesn't carry.
+				let labelsWithheld = !librariesBeneath.holds(scopeEnum.key.seamType) ? (labelsWithheldByType[scopeEnum.key.describedType ?? scopeEnum.key.seamType] ?? []).union(scopeEnum.labelsWithheld) : []
 				let type = scopeEnum.key.describedType ?? scopeEnum.key.seamType
 				return Level(
 					key: scopeEnum.key,
@@ -117,9 +119,9 @@ extension LevelsRecord {
 	/// The record with the labels of `labelsNotHanded`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), that
 	/// neither a level on a way to the place nor a library beneath says, listed at the place.
 	private func listing(_ labelsNotHanded: [String: LabelsNotHanded], besidesThoseOf librariesBeneath: LibrariesBeneath) -> Self {
-		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
+		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
-			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: Set()) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
+			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: $0.withheldByFiles) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
 			librariesBeneath: librariesBeneath,
 		)
 		return Self(
@@ -134,11 +136,12 @@ extension LevelsRecord {
 					takesValuesPositionally: level.takesValuesPositionally,
 					labelsWithheld: level.labelsWithheld,
 					members: level.members.map { member in
-						guard case let .place(place?) = member.kind, let labels = remaining[level.fillCaseKey(of: member)] else { return member }
+						guard case let .place(place?) = member.kind, case let caseKey = level.fillCaseKey(of: member), let labels = remaining[caseKey] else { return member }
+						let boundFromCallersArgument = labelsNotHanded[caseKey]?.boundFromCallersArgument.sorted() ?? []
 						return Member(
 							name: member.name,
 							property: member.property,
-							kind: .place(place.listing(labelsWithheld: labels.withheld.sorted(), labelsReplaced: labels.replaced.sorted(), wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted())),
+							kind: .place(place.listing(labelsWithheld: labels.withheld.sorted(), labelsReplaced: labels.replaced.sorted(), wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(), boundFromCallersArgument: boundFromCallersArgument)),
 							values: member.values,
 							memberValuesTypeName: member.memberValuesTypeName,
 						)
@@ -153,10 +156,22 @@ extension LevelsRecord {
 	private struct LabelsNotHanded {
 		/// By the type that declares each, those that a way to the place doesn’t carry as declared.
 		private(set) var withheldByType = [TypeDescription: Set<String>]()
-		/// Those that the place itself carries no value under on a way that withholds them.
-		private(set) var withheldWithoutField = Set<String>()
+		/// Those that another module's file says, of which nothing names the type that declares them.
+		private(set) var withheldByFiles = Set<String>()
+		/// Those that the place itself carries no value under on a way that withholds them, by the root level of the builder
+		/// that builds the place on that way.
+		private(set) var withheldWithoutField = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		private(set) var replaced = Set<String>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
+		/// Those withheld that a public mock binds from its caller's argument on some way, and the labels of the others.
+		private var boundFromArgumentOnSomeWay = Set<Property>()
+		private var labelsBoundOtherwise = Set<String>()
+
+		/// The declarations that every way which withholds them binds from the argument of the mock's caller. Two of one label
+		/// tell nothing apart at the place, so neither is among them.
+		var boundFromCallersArgument: [Property] {
+			Dictionary(grouping: boundFromArgumentOnSomeWay, by: \.label).values.compactMap { $0.count == 1 && !labelsBoundOtherwise.contains($0[0].label) ? $0[0] : nil }
+		}
 
 		/// Adds what every way to `hole` says.
 		mutating func add(_ hole: SeamSignature.Hole) {
@@ -167,9 +182,18 @@ extension LevelsRecord {
 					if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: way) {
 						replaced.insert(declaration.property.label)
 					} else if carried[declaration.property.label] != declaration.property {
-						withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
+						if declaration.isReadFromRecord {
+							withheldByFiles.insert(declaration.property.label)
+						} else {
+							withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
+						}
+						if declaration.isBoundFromCallersArgument {
+							boundFromArgumentOnSomeWay.insert(declaration.property)
+						} else {
+							labelsBoundOtherwise.insert(declaration.property.label)
+						}
 						if carried[declaration.property.label] == nil {
-							withheldWithoutField.insert(declaration.property.label)
+							withheldWithoutField[SeamSignature.ScopeEnum.rootKey(of: hole), default: []].insert(declaration.property.label)
 						}
 						if case .boundByPassingUpSeam = declaration.reason, carriedFields[declaration.property.label]?.isSeamParameter == true {
 							addHidden(declaration.property)
@@ -311,12 +335,13 @@ extension LevelsRecord.Place {
 			labelsWithheld: [],
 			labelsReplaced: [],
 			wrappersHiddenByFields: [],
+			boundFromCallersArgument: [],
 		)
 	}
 
 	/// The place with the labels nothing else of the record says.
-	fileprivate func listing(labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property]) -> Self {
-		Self(ownerType: ownerType, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, declaringModuleNames: declaringModuleNames, libraryModule: libraryModule, tierAccess: tierAccess, accessCause: accessCause, labelsWithheld: labelsWithheld, labelsReplaced: labelsReplaced, wrappersHiddenByFields: wrappersHiddenByFields)
+	fileprivate func listing(labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property]) -> Self {
+		Self(ownerType: ownerType, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, declaringModuleNames: declaringModuleNames, libraryModule: libraryModule, tierAccess: tierAccess, accessCause: accessCause, labelsWithheld: labelsWithheld, labelsReplaced: labelsReplaced, wrappersHiddenByFields: wrappersHiddenByFields, boundFromCallersArgument: boundFromCallersArgument)
 	}
 }
 

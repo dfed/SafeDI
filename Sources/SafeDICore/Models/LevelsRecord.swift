@@ -117,7 +117,7 @@ public struct LevelsRecord: Codable, Sendable {
 	/// A place of the library or mock whose level it is a member of: a property whose type no declaration that module sees
 	/// fulfills. Whether its builder is `@Sendable` follows from the builder whose levels lead to it.
 	public struct Place: Codable, Sendable {
-		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property]) {
+		public init(ownerType: TypeDescription, property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, declaringModuleNames: [String], libraryModule: ModuleIdentity, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, labelsWithheld: [String], labelsReplaced: [String], wrappersHiddenByFields: [Property], boundFromCallersArgument: [Property]) {
 			self.ownerType = ownerType
 			self.property = property
 			self.instantiatedType = instantiatedType
@@ -130,6 +130,7 @@ public struct LevelsRecord: Codable, Sendable {
 			self.labelsWithheld = labelsWithheld
 			self.labelsReplaced = labelsReplaced
 			self.wrappersHiddenByFields = wrappersHiddenByFields
+			self.boundFromCallersArgument = boundFromCallersArgument
 		}
 
 		/// The type that declares the property.
@@ -158,5 +159,9 @@ public struct LevelsRecord: Codable, Sendable {
 		/// the library that opens it hides there, in the order of their labels: the place carries the parameter's value, so a
 		/// fill that receives the declared wrapper is an error (`FillFinding.Kind.declarationHiddenByField`).
 		public let wrappersHiddenByFields: [Property]
+		/// The declarations among those withheld at the place that every way which withholds them binds from the argument the
+		/// mock's caller passes (`SeamSignature.Hole.UncarriedDeclaration.isBoundFromCallersArgument`), in the order of their
+		/// labels: a fill that receives one reads the caller's own declaration, and is no error where the caller has it.
+		public let boundFromCallersArgument: [Property]
 	}
 }

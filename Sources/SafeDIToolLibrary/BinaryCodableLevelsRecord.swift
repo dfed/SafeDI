@@ -212,6 +212,7 @@ extension LevelsRecord.Place: BinarySchemaMember {
 				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
 				BinaryLayoutField("labelsReplaced", \.labelsReplaced),
 				BinaryLayoutField("wrappersHiddenByFields", absentWhenEmpty: \.wrappersHiddenByFields),
+				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
 			],
 			unwrittenProperties: [],
 		)
@@ -232,6 +233,7 @@ extension LevelsRecord.Place: BinarySchemaMember {
 			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
 			labelsReplaced: reader.readDifference(in: .labelsBoundLater),
 			wrappersHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
 		)
 		try fieldFlags.finish()
 	}
@@ -251,6 +253,7 @@ extension LevelsRecord.Place: BinarySchemaMember {
 		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
 		writer.writeDifference(of: labelsReplaced, in: .labelsBoundLater)
 		writer.writeAbsentWhenEmpty(wrappersHiddenByFields, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
 		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
