@@ -216,7 +216,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: [Self.loopOfPages(size: size)]))
 		}
-		#expect(work.map { $0[.findingTypesOnEveryWayToPlaces, default: 0] } == [294, 574, 1134])
+		#expect(work.map { $0[.findingTypesOnEveryWayToPlaces, default: 0] } == [294, 574, 1_134])
 		let steps: Set<GenerationWork.Step> = [.findingTypesOnEveryWayToPlaces, .bindingTypeBodies]
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(steps.contains) == [])
 	}
