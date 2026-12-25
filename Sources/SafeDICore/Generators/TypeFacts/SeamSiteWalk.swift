@@ -900,6 +900,8 @@ struct SeamSiteWalk {
 		let wordCount: Int
 		/// `wordCount` words per variant of `variants`.
 		let words: [UInt64]
+		/// As `words`, of what each variant's subtree reaches along calls that pass no fill.
+		let wordsOutsideFills: [UInt64]
 		let variants: TypeFactsTreeIDs
 
 		func contains(_ bit: Int, beneath variant: VariantID) -> Bool {
@@ -1025,6 +1027,9 @@ struct SeamSiteWalk {
 	private func key(of variant: VariantID, fillEdge: Int32, onVariant call: VariantID? = nil, above: RouteAbove) -> SeamRouteKey {
 		func recursBeneath(_ cycle: CycleID) -> Bool {
 			reach.bitByCycle[cycle].map { reach.contains($0, beneath: variant) } ?? false
+		}
+		func recursBeneathOutsideFills(_ cycle: CycleID) -> Bool {
+			reach.bitByCycle[cycle].map { reach.containsOutsideFills($0, beneath: variant) } ?? false
 		}
 		let fillsTaken = above.fillsTakenAbove.compactMap { identity, taken -> SeamRouteKey.FillTaken? in
 			guard let bit = reach.bitByFill[identity], reach.contains(bit, beneath: variant) else { return nil }

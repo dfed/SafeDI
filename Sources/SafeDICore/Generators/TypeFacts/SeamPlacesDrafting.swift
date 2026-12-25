@@ -331,7 +331,7 @@ struct SeamPlacesDrafts: Sendable {
 		var closesCycle = TypeFactsTreeColumn(repeating: false, for: tree.calls)
 		var arrivals = TypeFactsTreeColumn<SeamPlacesRouteArrival?>(repeating: nil, for: tree.calls)
 		var above = TypeFactsTreeColumn(repeating: Above(), for: tree.variants)
-		let takenFillByEdge = Dictionary(tree.fills.ids.map { index in
+		let takenFillByEdge = Dictionary(tree.fills.map { index in
 			let fill = world.fills[Int(index)]
 			return (Int(fill.edge), world.takenFill(fill))
 		}, uniquingKeysWith: { first, _ in first })

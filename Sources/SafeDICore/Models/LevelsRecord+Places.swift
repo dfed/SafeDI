@@ -146,6 +146,7 @@ private struct LevelsRecordReader {
 			indexByKey[level.key] = index
 		}
 		self.indexByKey = indexByKey
+		levelTypesByType = Dictionary(grouping: record.levels.map { SeamSignature.Hole.PathType(type: $0.describedType, moduleName: $0.moduleName) }.uniqued(), by: \.type)
 		labelsWithheldByLevel = record.levels.map { Set($0.labelsWithheld).union(librariesBeneath.labelsWithheld(by: $0.key)) }
 		var labelsHiddenByFill = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		for level in record.levels {
@@ -597,6 +598,8 @@ private struct LevelsRecordReader {
 	private let record: LevelsRecord
 	private let librariesBeneath: LibrariesBeneath
 	private let indexByKey: [SeamSignature.ScopeEnum.Key: Int]
+	/// The types the levels describe, each with its module: one of each module that declares a type of that name.
+	private let levelTypesByType: [TypeDescription: [SeamSignature.Hole.PathType]]
 	/// By the level's index: what its own record says, or that of the library beneath whose level it is.
 	private let labelsWithheldByLevel: [Set<String>]
 	/// `labelsWithheldByLevel`, as forms.
@@ -950,7 +953,7 @@ private struct LevelsRecordReader {
 			reenteringCallDeclarations: [],
 			reenteringPlaceFields: [],
 			declarationsHiddenByFields: hiddenByFields,
-			factsOfOtherWays: Self.factsOfOtherWays(among: forms, besides: fields, labelsNotHanded: labelsNotHanded, labelsReplaced: Set(labelsReplaced), hiddenByFields: hiddenByFields, boundFromCallersArgument: boundFromArgumentByLabel, at: place),
+			factsOfOtherWays: factsOfOtherWays(among: forms, besides: fields, labelsNotHanded: labelsNotHanded, labelsReplaced: Set(labelsReplaced), hiddenByFields: hiddenByFields, boundFromCallersArgument: boundFromArgumentByLabel, at: place),
 			innerSeamType: way.firstLibrary,
 			passedUpRoute: way.passedUpRoute,
 			isSendable: builder.enumKey.isSendable,
@@ -960,7 +963,7 @@ private struct LevelsRecordReader {
 	/// What `forms` hold of each label that the shortest way, which hands `fields`, doesn't, the labels in their order: a
 	/// dictionary has none. Each of these tells of its label whether it is one of `labelsReplaced`, or, where the way hands
 	/// nothing under it, one of `labelsNotHanded`, as the place's hole does.
-	private static func factsOfOtherWays(among forms: [String: Forms], besides fields: [Field], labelsNotHanded: Set<String>, labelsReplaced: Set<String>, hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField], boundFromCallersArgument: [String: Property], at place: LevelsRecord.Place) -> [SeamSignature.Hole.FactsOfOtherWay] {
+	private func factsOfOtherWays(among forms: [String: Forms], besides fields: [Field], labelsNotHanded: Set<String>, labelsReplaced: Set<String>, hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField], boundFromCallersArgument: [String: Property], at place: LevelsRecord.Place) -> [SeamSignature.Hole.FactsOfOtherWay] {
 		let fieldByLabel = Dictionary(fields.map { ($0.property.label, $0) }, uniquingKeysWith: { _, last in last })
 		return forms.sorted { $0.key < $1.key }.flatMap { label, ofLabel in
 			let onShortestWay = fieldByLabel[label]
@@ -974,6 +977,7 @@ private struct LevelsRecordReader {
 					reenteringCallDeclarations: [],
 					reenteringPlaceFields: [],
 					declarationsHiddenByFields: field == nil ? [] : hiddenByFields.filter { $0.property.label == label },
+					typesTakingParameters: field?.parameterTakingType.flatMap { levelTypesByType[$0] } ?? [],
 				)
 			}
 		}
