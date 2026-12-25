@@ -507,7 +507,7 @@ extension DependencyTreeGenerator {
 		}
 		// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
 		// The module's declarations judge every root's fills at once.
-		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		for (index, root) in roots.enumerated() {

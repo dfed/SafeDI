@@ -79,6 +79,20 @@ struct MockLibraryTypesApplication: Sendable {
 		Self.describer + "\n\n" + program(order)
 	}
 
+	/// The application with every property labeled `label`, and what its program calls it by, labeled `newLabel`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func relabeling(_ label: String, as newLabel: String) -> Self {
+		@Sendable
+		func relabeled(_ code: String) -> String {
+			// Without `.simple`, `self.label` is one word.
+			code.replacing(try! Regex(#"\b\#(label)\b"#).wordBoundaryKind(.simple), with: newLabel)
+		}
+		return Self(
+			modules: modules.map { Module(name: $0.name, dependencies: $0.dependencies, types: relabeled($0.types)) },
+			program: { [program] in relabeled(program($0)) },
+		)
+	}
+
 	/// Turns each run of property lines around. A type's initializer keeps its order, as when a user moves the
 	/// properties alone.
 	private static func reversingProperties(of types: String) -> String {
@@ -2250,67 +2264,6 @@ struct MockLibraryTypesApplication: Sendable {
 		"""# },
 	)
 
-	static let errorLoopLibraryType = Self(
-		modules: [
-			Module(name: "Feature", dependencies: [], types: #"""
-			@Instantiable(generateMock: true)
-			public final class House: Instantiable {
-			    public init(hall: Hall, name: String = "house") {
-			        self.hall = hall
-			        self.name = name
-			    }
-			    @Instantiated let hall: Hall
-			    let name: String
-			}
-
-			@Instantiable(generateDependencyTree: true)
-			public final class Hall: Instantiable {
-			    public init(clock: LazilyInstantiated<Clock>, row: Row, name: String = "hall") {
-			        self.clock = clock
-			        self.row = row
-			        self.name = name
-			    }
-			    @Instantiated let clock: LazilyInstantiated<Clock>
-			    @Instantiated let row: Row
-			    let name: String
-			}
-
-			@Instantiable
-			public final class Row: Instantiable {
-			    public init(clock: Clock, menuBuilder: Instantiator<Menu>, name: String = "row") {
-			        self.clock = clock
-			        self.menuBuilder = menuBuilder
-			        self.name = name
-			    }
-			    @Received let clock: Clock
-			    @Instantiated let menuBuilder: Instantiator<Menu>
-			    let name: String
-			}
-
-			@Instantiable
-			public final class Menu: Instantiable {
-			    public init(rowBuilder: SendableInstantiator<Row>, name: String = "menu") {
-			        self.rowBuilder = rowBuilder
-			        self.name = name
-			    }
-			    @Instantiated let rowBuilder: SendableInstantiator<Row>
-			    let name: String
-			}
-
-			@Instantiable
-			public final class Clock: Instantiable, Sendable {
-			    public init(name: String = "clock") {
-			        self.name = name
-			    }
-			    let name: String
-			}
-			"""#),
-		],
-		program: { _ in #"""
-		describe("House.mock", House.mock(), rounds: 3)
-		"""# },
-	)
-
 	static let placeNobodyFills = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
@@ -2464,7 +2417,11 @@ struct MockLibraryTypesApplication: Sendable {
 			"""#),
 		],
 		program: { _ in #"""
-		print(1)
+		final class Lamp: Light {}
+		let lamp = Lamp()
+		describe("Deck.mock, lamp from the builder", (lamp: lamp, mock: Deck.mock(beacon_LightBuilder: { lamp })))
+		describe("Bridge.mock, lamp passed", (lamp: lamp, mock: Bridge.mock(light: lamp)))
+		describe("Fair.mock", Fair.mock(), rounds: 2)
 		"""# },
 	)
 }

@@ -118,6 +118,125 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsStepsToReenteringCallsOfEachLoopApart_whenFillOfAnotherMockBuildsLoopAgain() async throws {
+		// `Menu`'s mock builds the loop of `Home` and `Feed`, and calls `Showcase`'s mock, whose `playerBuilder` `Player` fills,
+		// which builds the loop again. The two loops hold the same properties and no call of one closes on the other. With a
+		// type of the outer loop taken to stop the walk of the inner one, a place of the inner loop forgot a type its calls
+		// close on, and the steps beneath it never ended.
+		let workTotals = GenerationWorkTotals()
+		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(
+						name: "Library",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							public protocol Screening {}
+							""",
+							"""
+							public final class Engine {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Home: Instantiable {
+							    public init(menuBuilder: ErasedInstantiator<(), any Screening>, settingsBuilder: ErasedInstantiator<(), any Screening>, feed: Feed) {
+							        self.menuBuilder = menuBuilder
+							        self.settingsBuilder = settingsBuilder
+							        self.feed = feed
+							    }
+
+							    @Instantiated(fulfilledByType: "Menu") let menuBuilder: ErasedInstantiator<(), any Screening>
+							    @Instantiated(fulfilledByType: "Settings") let settingsBuilder: ErasedInstantiator<(), any Screening>
+							    @Instantiated let feed: Feed
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Feed: Instantiable {
+							    public init(engine: Engine, homeBuilder: Instantiator<Home>) {
+							        self.engine = engine
+							        self.homeBuilder = homeBuilder
+							    }
+
+							    @Instantiated let engine: Engine
+							    @Instantiated let homeBuilder: Instantiator<Home>
+							}
+							""",
+							"""
+							@Instantiable(generateMock: .public)
+							public struct Showcase: Instantiable {
+							    public init(playerBuilder: SendableErasedInstantiator<(), any Sendable>) {
+							        self.playerBuilder = playerBuilder
+							    }
+
+							    @Instantiated(fulfilledByType: "Player") let playerBuilder: SendableErasedInstantiator<(), any Sendable>
+							}
+							""",
+						],
+					),
+					ModuleFixture(
+						name: "Media",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							import Library
+
+							@Instantiable
+							public actor Player: Instantiable {
+							    public init(feedBuilder: SendableInstantiator<Feed>) {
+							        self.feedBuilder = feedBuilder
+							    }
+
+							    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+							}
+							""",
+						],
+						dependencies: ["Library"],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Package",
+						swiftFileContent: [
+							"""
+							import Library
+
+							@Instantiable
+							public struct Settings: Screening, Instantiable {
+							    public init(showcase: Showcase) {
+							        self.showcase = showcase
+							    }
+
+							    @Instantiated let showcase: Showcase
+							}
+							""",
+							"""
+							import Library
+
+							@Instantiable(generateMock: .public)
+							public struct Menu: Screening, Instantiable, Sendable {
+							    init(startBuilder: SendableInstantiator<Home>) {
+							        self.startBuilder = startBuilder
+							    }
+
+							    @Instantiated let startBuilder: SendableInstantiator<Home>
+							}
+							""",
+						],
+						dependencies: ["Library", "Media"],
+					),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 84)
+	}
+
+	@Test(.mocksFromNodeRecords)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksCycleFunctionBodies_whenOnlyFillThatCalledMockBindsReceivesLabelLoopDeclares() async throws {
 		// `Root`'s mock calls `Feed`'s public mock of `Screen`, whose `service` `DefaultService` fills. Beneath the fill are two
 		// loops, of `First` with `Second` and with `Third`, which both declare `tag`, and `First` calls the mock again, whose
@@ -237,6 +356,46 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 34)
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_writesPlacesInWorkLinearInTypes_whenEveryTypeOfItsChainHoldsPlace() async throws {
+		// Each type's function takes the level it stands in and opens the next one, however many places lie beneath it.
+		try await TypeBodyWork.expectLinear(inSizes: (4, 8, 16), filesToDelete: &filesToDelete) { screenCount in
+			[Self.sharedDeclarations, Self.chain(screenCount: screenCount)]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_writesPlacesInWorkLinearInMocks_whenMocksShareChainWhoseTypesHoldPlaces() async throws {
+		// The levels are each mock's own types, so each mock writes the functions that take them; no mock reads another's.
+		try await TypeBodyWork.expectLinear(inSizes: (2, 4, 8), filesToDelete: &filesToDelete) { rootCount in
+			[Self.sharedDeclarations, Self.chain(screenCount: 4, mockAboveCount: rootCount)]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsWaysToLevelsInLineWithLoops_whenEachScreenOfChainIsInLoop() async throws {
+		// The mock reads the level that a loop closes on along a way from what `mock()` takes. One walk finds the ways to all
+		// levels and reaches each once: walked for each read, the count is three times as large.
+		var workByLoopCount = [Int: Int]()
+		for loopCount in [2, 4, 8] {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.sharedDeclarations, Self.screensInLoopsWithTheirLoaders(count: loopCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .answeringReadsFromAbove }.map(\.elementCount).reduce(0, +)
+		}
+		#expect(workByLoopCount == [2: 6, 4: 12, 8: 24])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -302,6 +461,58 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		\((0..<ringCount).map { "    @Instantiated let ring\($0)Builder: Instantiator<Ring\($0)Member0>" }.joined(separator: "\n"))
 		}
 		"""
+	}
+
+	/// The type `type`, with a public mock where `isMocked`, and its `properties`.
+	private static func declaration(of type: String, isMocked: Bool, properties: [(attribute: String, label: String, type: String)]) -> String {
+		"""
+		@Instantiable\(isMocked ? "(generateMock: .public)" : "")
+		public final class \(type): Instantiable {
+		    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(properties.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+		    }
+
+		\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	/// `Root`, which has a public mock and holds the first of `count` screens. Each screen holds the next one and a
+	/// `SendableInstantiator` of its `Loader`, which holds an `Instantiator` of the screen, so each screen is in a loop, and
+	/// instantiates an `Engine` no type fulfills, a place of the mock's builder.
+	private static func screensInLoopsWithTheirLoaders(count: Int) -> String {
+		let root = declaration(of: "Root", isMocked: true, properties: [("@Instantiated", "screen0", "Screen0")])
+		let loops = (0..<count).flatMap { screen in
+			[
+				declaration(
+					of: "Screen\(screen)",
+					isMocked: false,
+					properties: (screen + 1 < count ? [("@Instantiated", "screen\(screen + 1)", "Screen\(screen + 1)")] : []) + [("@Instantiated", "loaderBuilder", "SendableInstantiator<Loader\(screen)>")],
+				),
+				declaration(of: "Loader\(screen)", isMocked: false, properties: [("@Instantiated", "screenBuilder", "Instantiator<Screen\(screen)>"), ("@Instantiated", "engine", "Engine")]),
+			]
+		}
+		return ([root] + loops).joined(separator: "\n\n")
+	}
+
+	/// `screenCount` screens, each of which instantiates an `Engine` no type fulfills, a place of the mock's builder, receives
+	/// `mark` and holds an `Instantiator` of the next. The first instantiates `mark` and has a public mock, or, where
+	/// `mockAboveCount` isn't `nil`, that many types do that each hold an `Instantiator` of the first screen.
+	private static func chain(screenCount: Int, mockAboveCount: Int? = nil) -> String {
+		let screens = (0..<screenCount).map { screen in
+			declaration(
+				of: "Screen\(screen)",
+				isMocked: screen == 0 && mockAboveCount == nil,
+				properties: [
+					("@Instantiated", "engine", "Engine"),
+					(screen == 0 && mockAboveCount == nil ? "@Instantiated" : "@Received", "mark", "Mark"),
+				] + (screen + 1 < screenCount ? [("@Instantiated", "screen\(screen + 1)Builder", "Instantiator<Screen\(screen + 1)>")] : []),
+			)
+		}
+		let roots = (0..<(mockAboveCount ?? 0)).map { root in
+			declaration(of: "Root\(root)", isMocked: true, properties: [("@Instantiated", "mark", "Mark"), ("@Instantiated", "screen0Builder", "Instantiator<Screen0>")])
+		}
+		return (screens + roots).joined(separator: "\n\n")
 	}
 
 	/// The ring numbered `ring`, of `memberCount` members, the first with a public mock where `isFirstMemberMocked`. With `receivesMark`, each also

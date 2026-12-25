@@ -281,17 +281,14 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		        storeBuilder __safeDI_storeBuilder: (() -> Store)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_detail() -> Detail {
-		            func __safeDI_storeBuilder_Detail() -> Detail.SafeDIMockScope_Store.__safeDI_Builder<Store> {
-		                .init(store: { _ in
-		                    let store: Store = LiveStore()
-		                    return store
-		                })
-		            }
-		            _ = Detail.__safeDI_Detail_mock_9DFC61B79CCD8007.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Detail.__safeDI_mock(apiBuilder: __safeDI_apiBuilder.detail(SafeDIMockScope_Api.detail_Values()), storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_Detail())
+		        func __safeDI_storeBuilder_() -> Detail.SafeDIMockScope_Store.__safeDI_Builder<Store> {
+		            .init(store: { _ in LiveStore() })
 		        }
-		        let detail: Detail = __safeDI_detail()
+		        func __safeDI_detail(up: Detail.SafeDIMockScope_Api.__safeDI_Builder<Api>) -> Detail {
+		            _ = Detail.__safeDI_Detail_mock_9DFC61B79CCD8007.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Detail.__safeDI_mock(apiBuilder: up, storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_())
+		        }
+		        let detail: Detail = __safeDI_detail(up: __safeDI_apiBuilder.detail(SafeDIMockScope_Api.detail_Values()))
 		        return Root(detail: detail)
 		    }
 		}

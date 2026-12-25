@@ -199,9 +199,9 @@ final class SeamFactsNode: SeamShapingNode {
 				opensSendableFunction: stepInRoute.map(opensSendableFunction(of:)) ?? false,
 				passedUpHoles: passedUpHoles,
 				calledBuilders: scope.calledBuilders,
-				// The call passes the enclosing fill under the key of the called seam's hole it passes it for, as a call names a fill.
+				// The enclosing fill's own key, which names another seam's place where the enclosing call calls another seam.
 				enclosingFillsPassed: walk.reenteredFills(of: key).compactMap { reentered in
-					reentered.hole.map { (key: ScopeGenerator.fillKey(of: $0), calledHole: $0) }
+					reentered.hole.map { (key: walk.keyOfFillPassed(for: reentered.reusedFill), calledHole: $0) }
 				},
 				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false),
 			)

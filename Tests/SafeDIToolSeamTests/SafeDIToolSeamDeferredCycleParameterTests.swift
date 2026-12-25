@@ -800,12 +800,15 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			        apiBuilder: @escaping () -> any Api,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Hub {
+			        let __safeDI_api: () -> any Api = { apiBuilder() }
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let tag = if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }
 			        func __safeDI_aBuilder(tag: Tag, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-			            let api: any Api = apiBuilder()
+			            let api = __safeDI_api()
 			            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(tag) } else { TagReader(tag: tag) }
-			            let bBuilder = Instantiator<B> { __safeDI_bBuilder(tag: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder)) }
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(tag: $0, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder))
+			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, api, bBuilder) } else { A(reader: reader, api: api, bBuilder: bBuilder) }
 			        }
 			        func __safeDI_bBuilder(tag: Tag, __safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {

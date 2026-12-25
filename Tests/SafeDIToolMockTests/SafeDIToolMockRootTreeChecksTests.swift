@@ -42,7 +42,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_findsNoUnpassableCycleLabel_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		// `M`, built through an instantiator inside `A`, builds `a: A`, which the tree closes on the lazy `a` above it, its
 		// twin. `M` declares `x` again between, and `A`'s tree receives `x: X` and `x: X?`: the world may hold a label no

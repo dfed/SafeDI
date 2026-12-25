@@ -31,8 +31,10 @@ extension MockLowering {
 
 	/// The `public struct SafeDIOverrides` of a public mock of a type of `mockedTypeModuleName`, indented by `indent`: a
 	/// member for each of `members`, the nodes at the mock root's level whose calls offer an override, in inline order.
+	/// - Parameter leftOutMembers: The names of the members that `mock()` leaves out where it is passed the value itself.
 	static func publicOverridesStruct(
 		members: [PublicConstructionRecord.ChildMember],
+		leavingOut leftOutMembers: [String],
 		mockedTypeModuleName: String?,
 		context: PublicMockContext,
 		indent: String,
@@ -53,8 +55,29 @@ extension MockLowering {
 		lines.append("\(indent)/// Overrides for the mock dependency tree.")
 		lines.append("\(indent)nonisolated public struct \(ReservedName.mockOverridesTypeName) {")
 		lines.append(contentsOf: ScopeGenerator.publicStructBody(members: structMembers, indent: "\(indent)\(ScopeGenerator.standardIndent)"))
+		lines.append(contentsOf: leavingOutLines(leftOutMembers, of: structMembers, indent: "\(indent)\(ScopeGenerator.standardIndent)"))
 		lines.append("\(indent)}")
 		return lines.joined(separator: "\n")
+	}
+
+	/// The function of a public mock's `SafeDIOverrides` that `mock()` calls where it takes a value whose override comes
+	/// before what a caller passes: the overrides without each of `leftOutMembers` that a test passes to `mock()` itself.
+	private static func leavingOutLines(_ leftOutMembers: [String], of members: [PublicStructMember], indent: String) -> [String] {
+		guard !leftOutMembers.isEmpty else { return [] }
+		let memberIndent = "\(indent)\(ScopeGenerator.standardIndent)"
+		let isLeftOut = Set(leftOutMembers)
+		return [
+			"",
+			"\(indent)/// These overrides without those of what a test passes to `mock()` itself, which comes first.",
+			"\(indent)fileprivate func \(ReservedName.mockOverridesLeavingOutFunctionName)(\(leftOutMembers.map { "\($0): Bool" }.joined(separator: ", "))) -> Self {",
+			"\(memberIndent)Self(",
+			members.map { member in
+				let value = isLeftOut.contains(member.name) ? "\(member.name) ? \(member.omittedValue) : self.\(member.name)" : member.name
+				return "\(memberIndent)\(ScopeGenerator.standardIndent)\(member.name): \(value)"
+			}.joined(separator: ",\n"),
+			"\(memberIndent))",
+			"\(indent)}",
+		]
 	}
 
 	/// The module-level configurations of `records`' types, each followed by its type's construction functions: one per
@@ -145,6 +168,19 @@ extension MockLowering {
 		let isSendable = requiresSendable && members.allSatisfy(\.isProvenSendable)
 		lines.append("nonisolated public struct \(configurationTypeName)\(isSendable ? ": Sendable" : "") {")
 		lines.append(contentsOf: ScopeGenerator.publicStructBody(members: members, indent: ScopeGenerator.standardIndent))
+		if constructionRecords.contains(where: \.tellsWhetherSet) {
+			let indent = ScopeGenerator.standardIndent
+			let isUnset = ReservedName.mockConfigurationIsUnsetPropertyName
+			lines.append("")
+			lines.append("\(indent)/// What a mock’s overrides hold where none is set.")
+			lines.append("\(indent)public static func \(ReservedName.mockConfigurationUnsetFunctionName)() -> Self {")
+			lines.append("\(indent)\(indent)var configuration = Self()")
+			lines.append("\(indent)\(indent)configuration.\(isUnset) = true")
+			lines.append("\(indent)\(indent)return configuration")
+			lines.append("\(indent)}")
+			lines.append("")
+			lines.append("\(indent)private(set) var \(isUnset) = false")
+		}
 		lines.append("}")
 		lines.append("")
 		lines.append("extension \(concreteType.asSource) {")
@@ -237,13 +273,14 @@ extension MockLowering {
 			)
 		case let .built(isConfigured, builderClosureType, childRequiresSendable, accessTypes):
 			if isConfigured, let configurationTypeName = context.configurationTypeNameByType[member.concreteType] {
+				let defaultValue = member.propertyBeforePassedValue != nil ? ".\(ReservedName.mockConfigurationUnsetFunctionName)()" : ".init()"
 				return PublicStructMember(
 					name: member.name,
 					typeSource: configurationTypeName,
 					parameterTypeSource: configurationTypeName,
 					access: .public,
-					defaultExpression: ".init()",
-					omittedValue: ".init()",
+					defaultExpression: defaultValue,
+					omittedValue: defaultValue,
 					isUnlabeled: false,
 					documentation: nil,
 					isProvenSendable: sendableConfigurationTypeNames.contains(member.concreteType.asSource),

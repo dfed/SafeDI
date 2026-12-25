@@ -5149,12 +5149,13 @@ struct SafeDIToolGraphFuzzerTests {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
 		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
 		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
-		let construction = "S190_RingCache.__safeDI_mock(ringSession: ringSession)"
-		let override = "let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { safeDIBuilder(ringSession) } else { \(construction) }\n            let ringNext1Builder = "
+		let binding = "let ringCache: S190_RingCache = __safeDI_ringCache(safeDIBuilder: "
+		let next = ")\n            let ringNext1Builder = "
+		let override = "\(binding)__safeDI_entered.configuration.ringCache\(next)"
 
 		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
 			#expect(code.contains(override))
-			return code.replacingOccurrences(of: override, with: "let ringCache = \(construction)\n            let ringNext1Builder = ")
+			return code.replacingOccurrences(of: override, with: "\(binding)nil\(next)")
 		}
 
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])

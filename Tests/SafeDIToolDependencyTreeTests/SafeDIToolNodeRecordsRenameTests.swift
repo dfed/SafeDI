@@ -394,21 +394,17 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			    public convenience init(__safeDI_authToken __safeDI_authToken_: @autoclosure @escaping () -> Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let authToken = LazilyInstantiated<Secret?>(__safeDI_authToken_)
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
-			        @inline(never) func __safeDI_reader() -> Reader {
-			            let authToken: (any Auth)? = authToken.instance // Declared as Reader.authToken
+			        @inline(never) func __safeDI_reader(authToken_above: LazilyInstantiated<Secret?>) -> Reader {
+			            let authToken: (any Auth)? = authToken_above.instance // Declared as Reader.authToken
 			            return Reader(authToken: authToken)
 			        }
-			        let reader: Reader = __safeDI_reader()
+			        let reader: Reader = __safeDI_reader(authToken_above: authToken)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader(authToken_above: LazilyInstantiated<Secret?> { authToken })
+			            return Detail(authToken: authToken, reader: reader)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_reader() -> Reader {
-			                    let authToken: (any Auth)? = authToken // Declared as Reader.authToken
-			                    return Reader(authToken: authToken)
-			                }
-			                let reader: Reader = __safeDI_reader()
-			                return Detail(authToken: authToken, reader: reader)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }
@@ -445,17 +441,17 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let sub: Sub = __safeDI_sub(authToken_above: authToken)
+			            return Detail(authToken: authToken, sub: sub)
+			        }
+			        @inline(never) func __safeDI_sub(authToken_above: Secret?) -> Sub {
+			            let authToken: (any Auth)? = authToken_above // Declared as Sub.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Sub(authToken: authToken, reader: reader)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            @inline(never) func __safeDI_detail() -> Detail {
-			                let authToken: Secret? = token.instance // Declared as Detail.authToken
-			                @inline(never) func __safeDI_sub() -> Sub {
-			                    let authToken: (any Auth)? = authToken // Declared as Sub.authToken
-			                    let reader = Reader(authToken: authToken)
-			                    return Sub(authToken: authToken, reader: reader)
-			                }
-			                let sub: Sub = __safeDI_sub()
-			                return Detail(authToken: authToken, sub: sub)
-			            }
 			            let detail: Detail = __safeDI_detail()
 			            return Left(detail: detail)
 			        }

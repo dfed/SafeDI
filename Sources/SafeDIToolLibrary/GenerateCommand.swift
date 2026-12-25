@@ -1386,6 +1386,9 @@ public struct Generate: AsyncParsableCommand {
 	/// waits for both. Each result is kept apart, so the caller throws the trees' error before the mocks' whichever finishes
 	/// first. A group's child task is allocated apart from the task that runs the trees, which opens task-local scopes while
 	/// the child runs: an `async let`'s child is not, and Swift 6.2 miscompiles that (see the caller).
+	///
+	/// Where the trees throw, the mocks are cancelled, since the caller reads nothing of them: the walk of the mocks' routes,
+	/// which on a large loop takes far longer than finding the trees' error, stops at its next step.
 	private static func generatingTreesAndMocks(
 		treesGenerator: DependencyTreeGenerator,
 		treesRequest: DependencyTreeGenerator.GenerationRequest,
@@ -1399,6 +1402,11 @@ public struct Generate: AsyncParsableCommand {
 				}
 			}
 			let trees = await result(of: treesRequest, on: treesGenerator)
+			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`),
+			// one of the exceptions "Observers record and never choose a path" in `.claude/rules/test-design.md` names.
+			if case .failure = trees, ValidationWalkObservation.foldComparison == nil {
+				taskGroup.cancelAll()
+			}
 			return await GeneratedTreesAndMocks(trees: trees, mocks: taskGroup.next())
 		}
 	}

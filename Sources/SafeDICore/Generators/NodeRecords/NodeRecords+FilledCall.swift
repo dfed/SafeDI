@@ -266,7 +266,7 @@ struct FilledCallRecords: Sendable {
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		// In a seam's own tree, a case whose places both of the inner seam's root enums reach, and whose fill's tree builds a
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world answers where it
-		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`).
+		// holds no cycle (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
 		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && callerSources.holdsPlace(beneath: $0.declaration) }) else { throw .fillFinding }
 		// A fill whose tree calls the call's seam again beneath a declaration of a label the fill reads where it is declared
 		// keeps the tree.

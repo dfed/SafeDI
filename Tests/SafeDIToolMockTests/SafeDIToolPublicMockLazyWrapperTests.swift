@@ -166,15 +166,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -220,15 +224,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> MidInternal {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return MidInternal(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -286,15 +294,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -340,15 +352,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> MidInternal {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return MidInternal(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -473,16 +489,20 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        let __safeDI_session__safeDIBuilder = safeDIOverrides.session
-			        @Sendable nonisolated func __safeDI_session() -> Session {
-			            if let safeDIBuilder = __safeDI_session__safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
+			        @Sendable nonisolated func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = SendableLazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_236E2EB355F72669.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let __safeDI_session__overrides = safeDIOverrides.session
+			        let session = SendableLazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: __safeDI_session__overrides)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((SendableLazilyInstantiated<Session>) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_236E2EB355F72669.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -528,16 +548,20 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> MidInternal {
-			        let __safeDI_session__safeDIBuilder = safeDIOverrides.session
-			        @Sendable nonisolated func __safeDI_session() -> Session {
-			            if let safeDIBuilder = __safeDI_session__safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
+			        @Sendable nonisolated func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = SendableLazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_236E2EB355F72669.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let __safeDI_session__overrides = safeDIOverrides.session
+			        let session = SendableLazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: __safeDI_session__overrides)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((SendableLazilyInstantiated<Session>) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_236E2EB355F72669.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return MidInternal(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -636,15 +660,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_9291F57C4C5BFEAF.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((LazilyInstantiated<Session>?) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_9291F57C4C5BFEAF.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -690,15 +718,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> MidInternal {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_9291F57C4C5BFEAF.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((LazilyInstantiated<Session>?) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_9291F57C4C5BFEAF.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return MidInternal(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -832,15 +864,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screenBuilder)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -886,15 +922,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> MidInternal {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screenBuilder)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return MidInternal(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -1029,15 +1069,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Mid {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screenBuilder)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -1083,15 +1127,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> MidInternal {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screenBuilder)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_1237EAC7E69790A2.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return MidInternal(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -1719,15 +1767,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> MidInternal {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_212FA9D99060603B.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screenBuilder)
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_212FA9D99060603B.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides)
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return MidInternal(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -1816,15 +1868,19 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Panel {
-			        func __safeDI_session() -> Session {
-			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+			        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+			            if let safeDIBuilder { safeDIBuilder() } else { Session.instantiate() }
 			        }
-			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        func __safeDI_screenBuilder() -> Screen {
-			            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        let session = LazilyInstantiated<Session> {
+			            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIBuilder: ((LazilyInstantiated<Session>) -> Screen)?) -> Screen {
+			            _ = Screen.__safeDI_Screen_mock_78D96D718AF06CB7.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Screen.__safeDI_mock(session: session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIBuilder: safeDIOverrides.screenBuilder)
+			        }
 			        return Panel(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -1985,8 +2041,11 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        store: LazilyInstantiated<Session>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        _ = Called.__safeDI_Called_mock_35D60D3448326177.self\(pluginComment)
-			        let called = if let safeDIBuilder = safeDIOverrides.called { safeDIBuilder(store.instance) } else { Called.__safeDI_mock(store: store.instance) }
+			        func __safeDI_called(safeDIBuilder: ((Session) -> Called)?) -> Called {
+			            _ = Called.__safeDI_Called_mock_35D60D3448326177.self\(pluginComment)
+			            return if let safeDIBuilder { safeDIBuilder(store.instance) } else { Called.__safeDI_mock(store: store.instance) }
+			        }
+			        let called: Called = __safeDI_called(safeDIBuilder: safeDIOverrides.called)
 			        return Screen(called: called, store: store)
 			    }
 			}
@@ -2127,13 +2186,13 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			        other: LazilyInstantiated<Other>? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Node {
-			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-			        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
-			            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
+			        func __safeDI_other(up: SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> Other)?) -> Other {
+			            let api: any Api = up.api(SafeDIMockScope_Api.Other_Scope.api_Values())
+			            return if let safeDIBuilder { safeDIBuilder(api) } else { Other(api: api) }
 			        }
+			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
 			        let other = if let other { other } else { LazilyInstantiated<Other> {
-			            __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+			            __safeDI_other(up: __safeDI_apiBuilder_other, safeDIBuilder: safeDIOverrides.other)
 			        } }
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 			        return Node(leaf: leaf)
@@ -2245,8 +2304,11 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        filter: LazilyInstantiated<any FilterProtocol>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = Cache.__safeDI_Cache_mock_867B723751B5576A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(filter.instance) } else { Cache.__safeDI_mock(filter: filter.instance) }
+		        func __safeDI_cache(safeDIBuilder: ((any FilterProtocol) -> Cache)?) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_867B723751B5576A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(filter.instance) } else { Cache.__safeDI_mock(filter: filter.instance) }
+		        }
+		        let cache: Cache = __safeDI_cache(safeDIBuilder: safeDIOverrides.cache)
 		        return Screen(filter: filter, cache: cache)
 		    }
 		}
@@ -2385,31 +2447,26 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session_LazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_LazilyInstantiated__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session>(__safeDI_session_LazilyInstantiated__Session)
-		        func __safeDI_feed() -> Feed {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
+		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
 		        }
-		        let feed: Feed = __safeDI_feed()
-		        let __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder = safeDIOverrides.session_SendableLazilyInstantiated__Session
-		        @Sendable nonisolated func __safeDI_session_SendableLazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder { safeDIBuilder() } else { Session() }
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_LazilyInstantiated__Session) } else { Feed(session: session_LazilyInstantiated__Session) }
+		        @Sendable nonisolated func __safeDI_session_(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session>(__safeDI_session_SendableLazilyInstantiated__Session)
-		        func __safeDI_uploader() -> Uploader {
-		            let session: SendableLazilyInstantiated<Session> = session_SendableLazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session) } else { Uploader(session: session) }
+		        let __safeDI_session_SendableLazilyInstantiated__Session__overrides = safeDIOverrides.session_SendableLazilyInstantiated__Session
+		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
+		            __safeDI_session_(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
 		        }
-		        let uploader: Uploader = __safeDI_uploader()
-		        _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_cache() -> Cache {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides.cache)
+		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
+		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Cache.__safeDI_mock(session: session_LazilyInstantiated__Session.instance, safeDIOverrides: safeDIOverrides)
 		        }
-		        let cache: Cache = __safeDI_cache()
+		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 		        return Screen(feed: feed, uploader: uploader, cache: cache)
 		    }
 		}
@@ -2544,31 +2601,26 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder = safeDIOverrides.session_SendableLazilyInstantiated__Session
-		        @Sendable nonisolated func __safeDI_session_SendableLazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder { safeDIBuilder() } else { Session() }
+		        @Sendable nonisolated func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session>(__safeDI_session_SendableLazilyInstantiated__Session)
-		        func __safeDI_uploader() -> Uploader {
-		            let session: SendableLazilyInstantiated<Session> = session_SendableLazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session) } else { Uploader(session: session) }
+		        let __safeDI_session_SendableLazilyInstantiated__Session__overrides = safeDIOverrides.session_SendableLazilyInstantiated__Session
+		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
+		            __safeDI_session(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
 		        }
-		        let uploader: Uploader = __safeDI_uploader()
-		        func __safeDI_session_LazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_LazilyInstantiated__Session { safeDIBuilder() } else { Session() }
+		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
+		        func __safeDI_session_(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session>(__safeDI_session_LazilyInstantiated__Session)
-		        func __safeDI_feed() -> Feed {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
+		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
+		            __safeDI_session_(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
 		        }
-		        let feed: Feed = __safeDI_feed()
-		        _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_cache() -> Cache {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides.cache)
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_LazilyInstantiated__Session) } else { Feed(session: session_LazilyInstantiated__Session) }
+		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Cache.__safeDI_mock(session: session_LazilyInstantiated__Session.instance, safeDIOverrides: safeDIOverrides)
 		        }
-		        let cache: Cache = __safeDI_cache()
+		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 		        return Screen(uploader: uploader, feed: feed, cache: cache)
 		    }
 		}
@@ -2700,31 +2752,26 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session_LazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_LazilyInstantiated__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session>(__safeDI_session_LazilyInstantiated__Session)
-		        let __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder = safeDIOverrides.session_SendableLazilyInstantiated__Session
-		        @Sendable nonisolated func __safeDI_session_SendableLazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder { safeDIBuilder() } else { Session() }
+		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
 		        }
-		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session>(__safeDI_session_SendableLazilyInstantiated__Session)
-		        func __safeDI_detail(safeDIOverrides: ((LazilyInstantiated<Session>) -> Detail)?) -> Detail {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Detail(session: session) }
+		        @Sendable nonisolated func __safeDI_session_(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        func __safeDI_uploader(safeDIOverrides: ((SendableLazilyInstantiated<Session>) -> Uploader)?) -> Uploader {
-		            let session: SendableLazilyInstantiated<Session> = session_SendableLazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Uploader(session: session) }
+		        let __safeDI_session_SendableLazilyInstantiated__Session__overrides = safeDIOverrides.session_SendableLazilyInstantiated__Session
+		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
+		            __safeDI_session_(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
 		        }
-		        _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides)
+		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Cache.__safeDI_mock(session: session_LazilyInstantiated__Session.instance, safeDIOverrides: safeDIOverrides)
 		        }
 		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
-		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
-		            let uploader: Uploader = __safeDI_uploader(safeDIOverrides: safeDIOverrides.uploader)
+		            let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(session_LazilyInstantiated__Session) } else { Detail(session: session_LazilyInstantiated__Session) }
+		            let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
 		            let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detail, uploader, cache) } else { Feed(detail: detail, uploader: uploader, cache: cache) }
 		        }
@@ -2924,34 +2971,31 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_session_LazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_LazilyInstantiated__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session>(__safeDI_session_LazilyInstantiated__Session)
-		        func __safeDI_feed() -> Feed {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
+		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
 		        }
-		        let feed: Feed = __safeDI_feed()
-		        let __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder = safeDIOverrides.session_SendableLazilyInstantiated__Session
-		        @Sendable nonisolated func __safeDI_session_SendableLazilyInstantiated__Session() -> Session {
-		            if let safeDIBuilder = __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder { safeDIBuilder() } else { Session() }
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_LazilyInstantiated__Session) } else { Feed(session: session_LazilyInstantiated__Session) }
+		        @Sendable nonisolated func __safeDI_session_(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session>(__safeDI_session_SendableLazilyInstantiated__Session)
-		        func __safeDI_uploader() -> Uploader {
-		            let session: SendableLazilyInstantiated<Session> = session_SendableLazilyInstantiated__Session
-		            return if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session) } else { Uploader(session: session) }
+		        let __safeDI_session_SendableLazilyInstantiated__Session__overrides = safeDIOverrides.session_SendableLazilyInstantiated__Session
+		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
+		            __safeDI_session_(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
 		        }
-		        let uploader: Uploader = __safeDI_uploader()
+		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Uploader(session: session_SendableLazilyInstantiated__Session) }
 		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
 		            let cache: Cache = __safeDI_cache(safeDIOverrides: __safeDI_entered.configuration.cache)
-		            let holderBuilder = Instantiator<Holder> { __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let holderBuilder = Instantiator<Holder> {
+		                __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, holderBuilder) } else { Holder(cache: cache, holderBuilder: holderBuilder) }
 		        }
-		        _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
-		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		            return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides)
+		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Cache.__safeDI_mock(session: session_LazilyInstantiated__Session.instance, safeDIOverrides: safeDIOverrides)
 		        }
 		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.holder))
 		        return Screen(feed: feed, uploader: uploader, holder: holder)
@@ -3491,25 +3535,20 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        formSession: FormMark? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FormScreen {
-		        _ = FormCache.__safeDI_FormCache_mock_7E92C54F5B61A459.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_formCache() -> FormCache {
-		            let formSession: LazilyInstantiated<FormSession> = formSession_FormSession
-		            return FormCache.__safeDI_mock(formSession: formSession.instance, safeDIOverrides: safeDIOverrides.formCache)
+		        func __safeDI_formCache(safeDIOverrides: FormCache.SafeDIOverrides) -> FormCache {
+		            _ = FormCache.__safeDI_FormCache_mock_7E92C54F5B61A459.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return FormCache.__safeDI_mock(formSession: formSession_FormSession.instance, safeDIOverrides: safeDIOverrides)
 		        }
-		        let formCache: FormCache = __safeDI_formCache()
-		        let formSession = if let formSession { formSession } else if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() }
+		        let formCache: FormCache = __safeDI_formCache(safeDIOverrides: safeDIOverrides.formCache)
+		        let formSession = if let formSession { formSession } else { if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() } }
 		        let formFeed1 = if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) }
 		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession_FormSession) } else { FormFeed2(formSession: formSession_FormSession) }
-		        func __safeDI_formFeed3() -> FormFeed3 {
-		            let formSession: LazilyInstantiated<FormSession> = formSession_FormSession
-		            return if let safeDIBuilder = safeDIOverrides.formFeed3 { safeDIBuilder(formSession.instance) } else { FormFeed3(formSession: formSession.instance) }
-		        }
-		        let formFeed3: FormFeed3 = __safeDI_formFeed3()
-		        func __safeDI_formFeed4() -> FormFeed4 {
+		        let formFeed3 = if let safeDIBuilder = safeDIOverrides.formFeed3 { safeDIBuilder(formSession_FormSession.instance) } else { FormFeed3(formSession: formSession_FormSession.instance) }
+		        func __safeDI_formFeed4(safeDIBuilder: ((FormSession) -> FormFeed4)?) -> FormFeed4 {
 		            let currentFormSession: FormSession = formSession_FormSession.instance // Declared as FormFeed4.currentFormSession
-		            return if let safeDIBuilder = safeDIOverrides.formFeed4 { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
+		            return if let safeDIBuilder { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
 		        }
-		        let formFeed4: FormFeed4 = __safeDI_formFeed4()
+		        let formFeed4: FormFeed4 = __safeDI_formFeed4(safeDIBuilder: safeDIOverrides.formFeed4)
 		        return FormScreen(formCache: formCache, formFeed1: formFeed1, formFeed2: formFeed2, formFeed3: formFeed3, formFeed4: formFeed4)
 		    }
 		}

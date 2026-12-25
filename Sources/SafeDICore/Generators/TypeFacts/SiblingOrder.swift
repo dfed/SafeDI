@@ -142,6 +142,9 @@ struct PublicMockCallReceiveRows: Sendable {
 	/// function: a mock binds no override of such a value, which the function could not capture
 	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
 	let passedInsideSendableFunctions: BitRows
+	/// What each node's subtree receives of what the functions of a loop hand on to such a call
+	/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops`), or `nil` where no loop does: a mock does bind an override of it.
+	let handedOnInLoops: BitRows?
 
 	/// What only the calls in the subtree of `node` receive, by the world's property ID.
 	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
@@ -162,7 +165,7 @@ struct PublicMockCallReceiveRows: Sendable {
 	/// Of what `isPassedByCall` says some call passes that a mock takes a value of, what a call in the subtree of `node`
 	/// built inside a `@Sendable` function passes, in a fill or not, by the world's property ID.
 	func passedInsideSendableFunctions(inRow node: Int, where isPassedByCall: (Int32) -> Bool) -> [Int32] {
-		passedInsideSendableFunctions.columns(inRow: node).filter(isPassedByCall)
+		passedInsideSendableFunctions.columns(inRow: node).filter { isPassedByCall($0) && handedOnInLoops?.contains($0, inRow: node) != true }
 	}
 }
 
@@ -227,7 +230,7 @@ enum SiblingOrder {
 		let property: Int32
 		/// The instance the child's declaration offers by value (`declaredLazilyInstantiatedInstanceProperty`), or -1.
 		let instance: Int32
-		/// The child's node, whose union facts it reads.
+		/// The row of the child's union facts: its node, or its place among the children where only their rows were read.
 		let node: Int32
 		let isAlias: Bool
 		let isErasedAlias: Bool
@@ -237,11 +240,13 @@ enum SiblingOrder {
 		let isCarrier: Bool
 
 		/// The child that the edge to `target` of `graph` builds, from the world's columns.
-		init(of target: Int, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], isCarrier: Bool) {
+		///
+		/// - Parameter row: The row of its union facts; its node where `nil`.
+		init(of target: Int, atRow row: Int32? = nil, in graph: OrderedGraph<TypeFactsDeclaration>, nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)], isCarrier: Bool) {
 			let key = graph.nodes[target].key
 			property = nodeProperties[target]
 			instance = childProperties[target].instance
-			node = Int32(target)
+			node = row ?? Int32(target)
 			isAlias = key.leaf == .alias
 			isErasedAlias = key.leaf == .alias && key.erasedToConcreteExistential
 			onlyIfAvailableAliasFulfilling = childProperties[target].aliasFulfilling

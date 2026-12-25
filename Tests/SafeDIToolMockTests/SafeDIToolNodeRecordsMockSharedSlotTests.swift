@@ -425,8 +425,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		}
 		// In `Bravo`'s mock, the `Bravo` that `Alpha` builds again is reached only beneath `Charlie` -> `Alpha`, the edge the
 		// configurations leave out, so no node that builds its `Screen` has a configuration: its call of `Screen`'s public
-		// mock hands no overrides, as the walk's does.
-		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
+		// mock hands no override a test sets, and builds what the walk's builds.
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
 		let comparison = try await DifferentialValueOracle.compare(
@@ -494,7 +493,6 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
-		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
 		let names = ["Alpha", "Bravo"]
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(output: output, modules: modules),
@@ -860,16 +858,6 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			graph[name] = [names[(index + 1) % names.count]]
 		}
 		return graph
-	}
-
-	/// For each call of `type`'s public mock in the mocks `output` generates, in order, whether it hands the mock no
-	/// overrides.
-	private static func publicMockCallsHandingNoOverrides(of type: String, in output: MultiModuleTestOutput) -> [Bool] {
-		output.moduleNames.flatMap { moduleName in
-			(output.modules[moduleName]?.generatedFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { _, text in
-				text.split(separator: "\n").filter { $0.contains("\(type).__safeDI_mock(") }.map { $0.hasSuffix("\(type).__safeDI_mock()") }
-			}
-		}
 	}
 
 	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of

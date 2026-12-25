@@ -281,6 +281,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		return modules
 	}
 
+	/// `types` in a module that fills the place of a library’s `Motor`, which fills the place of `Car`, with `Piston`. What
+	/// `Piston` leaves open is built only if available, and no library of the module asks its caller for it.
+	private static func libraryWhosePlaceNothingHands(_ types: [String]) -> [ModuleFixture] {
 	/// `types` in a module that fills the place of a library’s `Motor`, which fills the place of `Car`, with `Piston`, which
 	/// leaves a place open itself.
 	private static func libraryWhoseFillLeavesPlaceOpen(_ types: [String]) -> [ModuleFixture] {

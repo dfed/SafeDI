@@ -252,6 +252,26 @@ extension DependencyTreeGenerator {
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
 		// The answers for the loops the module's public mocks hold, each made once (`LoopReentryPlan`).
 		var loopReentries = LoopReentryAnswers()
+		// Where the bodies of the module's types build its mocks, its roots are named from facts worked out once for all of
+		// them, and no world is made for any of them; the rest of this phase then has no root left to name.
+		let rootsFromFacts = NodeRecordsObservation.writesMocksFromTypeBodies ? try await mockRootsFromParameterFacts(
+			promotedMockRoots,
+			flatParameterMockDefaults: flatParameterMockDefaults,
+			publicMockContext: publicMockContext,
+			ownPublicMockPlanScopes: &ownPublicMockPlanScopes,
+			foreignPublicMockPlans: &foreignPublicMockPlans,
+			recordFacts: &moduleRecordFacts,
+			worldAnswersFold: &worldAnswersFold,
+		) : nil
+		if let rootsFromFacts {
+			unbuiltMockRoots = rootsFromFacts.roots.roots
+			mockRootErrors += rootsFromFacts.roots.errors
+			publicMockTierOmissionsByMockedType = rootsFromFacts.roots.publicMockTierOmissionsByMockedType
+			ownPublicMockTypes = Set(rootsFromFacts.roots.ownPublicMockPlans.keys)
+			ownPublicMockPlansOfWorlds = rootsFromFacts.roots.ownPublicMockPlans
+			foreignPublicMockTypesUnbuiltRootsBuildInline = rootsFromFacts.roots.foreignPublicMockTypesBuiltInline
+			promotedMockRoots = []
+		}
 		var graphsMakingCallParts = await MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
 		await graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		// Changed only in this serial phase, where a root named before the rounds makes its world's top graph, and read only
@@ -291,6 +311,9 @@ extension DependencyTreeGenerator {
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
+			// Working out the places of one public mock over a large loop can take seconds, and once the trees throw, nothing reads
+			// them (`GenerateCommand.generatingTreesAndMocks`).
+			try Task.checkCancellation()
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
 					for call in MockHome.calls(of: instantiable, inWorld: UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), mockedTypes: typesMockedByThisRun) {
@@ -413,7 +436,7 @@ extension DependencyTreeGenerator {
 					// production's twin does, where the tree reported them before it was deleted.
 					if refusal == .treeCheck {
 						let world = worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts)
-						if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+						if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
 							try Self.validateFills(of: [.facts(recorded)], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
 						}
 					}
@@ -522,7 +545,9 @@ extension DependencyTreeGenerator {
 		let sendableConfigurationTypeNamesFoldedWhole = { (instantiable: Instantiable, promoted: PromotedMockRoot) in
 			MockRootTreeFacts.Folded.sendableConfigurationTypeNames(ofWorldRoot: promoted.worldRoot, of: instantiable)
 		}
-		if let mockWorldsGraphs {
+		if rootsFromFacts != nil {
+			sendableConfigurationTypeNames = TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt: unbuiltMockRoots.map { (root: $0.promoted.worldRoot, mockedTypeIsActor: $0.instantiable.declarationType == .actorType) }, folds: &sendableConfigurationFolds)
+		} else if let mockWorldsGraphs {
 			var isActorByMockedType = [TypeDescription: Bool]()
 			for (instantiable, _, _) in unbuiltMockRoots {
 				isActorByMockedType[instantiable.concreteInstantiable] = instantiable.declarationType == .actorType
@@ -584,24 +609,37 @@ extension DependencyTreeGenerator {
 			guard let isOwnFile else { return true }
 			return instantiable.sourceFilePath.map(isOwnFile) ?? false
 		}
-		// The bodies of the types the module's mocks build, made once for all of them, in type order, which numbers the places
-		// their loops enter whatever order the roots were promoted in; where the module holds something they
+		// The bodies of the types the module's mocks build, made once for all of them; where the module holds something they
 		// do not build, its roots are laid out from their node records.
-		let rootsOfTypeBodies = unbuiltMockRoots.map { root in
-			(instantiable: root.instantiable, unbuilt: root.unbuilt.offeringOverridesOutsideSendableWrappers(of: root.instantiable, flatParameterMockDefaults: flatParameterMockDefaults), promoted: root.promoted)
-		}
-		let typeBodies = NodeRecordsObservation.writesMocksFromTypeBodies ? try MockTypeBodies(
-			of: rootsOfTypeBodies
+		let namesRootsFromWorlds = rootsFromFacts == nil && NodeRecordsObservation.writesMocksFromTypeBodies
+		// A type of a loop with a `Sendable` wrapper on one way round and none on another is built inside a `@Sendable`
+		// function too, which can't capture an override of a value nothing fulfills. The names from the facts take none there,
+		// and neither do these.
+		let rootsNamedFromWorlds = namesRootsFromWorlds ? unbuiltMockRoots.map { root in
+			(instantiable: root.instantiable, unbuilt: root.unbuilt.droppingOverrides(of: Set(root.unbuilt.treeNames.names.unavailableDependencyPropertiesOnlyUncertainVisitsName), of: root.instantiable, flatParameterMockDefaults: flatParameterMockDefaults), promoted: root.promoted)
+		} : []
+		// In type order, which numbers the places their loops enter whatever order the roots were promoted in.
+		let boundRoots = rootsFromFacts?.bound ?? (namesRootsFromWorlds ? MockTypeBodies.BoundRoots(
+			rootsNamedFromWorlds
 				.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
 				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable },
-			cycleEdges: cycleEdges,
-			handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
-			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
-			declaredTypeNames: declaredTypeNames,
-			isDeclaredInModule: isDeclaredInModule,
-		) : nil
-		if typeBodies != nil {
-			unbuiltMockRoots = rootsOfTypeBodies
+		) : nil)
+		if namesRootsFromWorlds, boundRoots != nil {
+			unbuiltMockRoots = rootsNamedFromWorlds
+		}
+		let typeBodies: MockTypeBodies? = if let boundRoots {
+			try MockTypeBodies(
+				of: boundRoots,
+				cycleEdges: cycleEdges,
+				handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
+				sendableConfigurationTypeNames: sendableConfigurationTypeNames,
+				declaredTypeNames: declaredTypeNames,
+				instantiables: typeDescriptionToFulfillingInstantiableMap,
+				foreignPublicMocks: foreignPublicMocks,
+				isDeclaredInModule: isDeclaredInModule,
+			)
+		} else {
+			nil
 		}
 		// Mocks written from the bodies report what a production root's bodies do (`RootCaptures`).
 		let captures = foldsCaptures ? typeBodies.map { RootCaptures.captures(ofEveryRootOf: $0.module) } ?? capturesOfMockRoots.flatMap(\.captures) : []

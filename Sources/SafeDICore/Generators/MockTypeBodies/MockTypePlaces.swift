@@ -30,7 +30,7 @@ struct TypesBuiltAsTwo: Sendable {
 		var firstPropertyType = [TypeDescription: TypeDescription]()
 		var builtAsTwo = Set<TypeDescription>()
 		var builds = [(loop: Int32, build: Build)]()
-		for body in module.bodies where body.isInLoopOfCalls {
+		for body in module.bodies where body.isInLoopOfCalls && !body.isBuiltInFill {
 			for call in body.calls where module.bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
 				let build = Build(
 					concreteType: module.bodies[Int(call.body)].scope.instantiable.concreteInstantiable,
@@ -93,7 +93,7 @@ struct MockTypePlaces: Sendable {
 		takesSendablePlaces = mayBeLeftOut
 		readsNoConfiguration = mayBeLeftOut
 		calls = bodies.map { [Call](repeating: Call(), count: $0.calls.count) }
-		for (caller, body) in bodies.enumerated() where !body.isRoot && !cycleEdges.isEmpty {
+		for (caller, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill && !cycleEdges.isEmpty {
 			for (call, called) in body.calls.enumerated() {
 				calls[caller][call].isCut = cycleEdges.contains(ScopeGenerator.CycleEdge(
 					parent: body.scope.instantiable.concreteInstantiable.asSource,
@@ -103,7 +103,7 @@ struct MockTypePlaces: Sendable {
 		}
 		findBodiesReadingNoConfiguration(in: module)
 		var closable = Set<Identity>()
-		for body in bodies where body.isInLoopOfCalls {
+		for body in bodies where body.isInLoopOfCalls && !body.isBuiltInFill {
 			for call in body.calls where bodies[Int(call.body)].loopOfCalls == body.loopOfCalls {
 				closable.insert(Identity(of: call, in: body, module: module))
 			}
@@ -117,6 +117,8 @@ struct MockTypePlaces: Sendable {
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
 				callers[Int(called.body)].append((caller, call))
+				// What a fill builds enters no place: no overrides reach it.
+				guard !bodies[Int(called.body)].isBuiltInFill else { continue }
 				let identity = Identity(of: called, in: body, module: module)
 				identitiesByConfiguration[Configuration(of: bodies[Int(called.body)]), default: []].insert(identity)
 				guard closable.contains(identity) else { continue }
@@ -156,6 +158,7 @@ struct MockTypePlaces: Sendable {
 		pending = []
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
+				guard !bodies[Int(called.body)].isBuiltInFill else { continue }
 				let isLookedUpByType = isLookedUpByType(Int(called.body))
 				let slot = calls[caller][call].slot
 				calls[caller][call].readsNearestOfType = slot >= 0 && isLookedUpByType
@@ -172,7 +175,7 @@ struct MockTypePlaces: Sendable {
 		}
 		findBodiesThatMayBeLeftOut(in: module, callers: callers, bodiesBySlot: bodiesBySlot)
 		leavesRepeatsOut = readsFieldBeforeNearest && mayBeLeftOut.contains(true)
-		for (index, body) in bodies.enumerated() where !body.isRoot {
+		for (index, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill {
 			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
 		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
@@ -284,7 +287,7 @@ struct MockTypePlaces: Sendable {
 			pending += bodies[body].calls.map { Int($0.body) }
 		}
 		var bodiesOfSlot = bodiesBySlot
-		pending = bodies.indices.filter { isBeneathCut[$0] && (!bodies[$0].mockConstruction.fieldArguments.isEmpty || typesLeavingOut.contains(bodies[$0].scope.instantiable.concreteInstantiable)) }
+		pending = bodies.indices.filter { isBeneathCut[$0] && !bodies[$0].isBuiltInFill && (!bodies[$0].mockConstruction.fieldArguments.isEmpty || typesLeavingOut.contains(bodies[$0].scope.instantiable.concreteInstantiable)) }
 		while let body = pending.popLast() {
 			guard !mayBeLeftOut[body] else { continue }
 			mayBeLeftOut[body] = true
@@ -405,8 +408,9 @@ struct MockTypePlaces: Sendable {
 }
 
 extension TypeBody {
-	/// Whether the type is an actor built with its initializer, which is sent each argument.
+	/// Whether the type is an actor built with its initializer, which is sent each argument. A call of its public mock isn't
+	/// sent any: the called mock's function is no member of the actor's.
 	var sendsArgumentsToActor: Bool {
-		scope.instantiable.declarationType == .actorType && !usesHandWrittenMock
+		scope.instantiable.declarationType == .actorType && !usesHandWrittenMock && scope.publicMockCall == nil
 	}
 }

@@ -776,15 +776,16 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 
 	/// `Folder` stands beneath `Cabinet`, which the mocked type builds, and `Alarm` in the folder requires another type under
 	/// the label. `Cabinet` gets the `Mark` that the mock builds for `Page`, where it reads one, and the folder gets none.
-	@Test(arguments: [false, true], [false, true])
+	/// So it is where the mock is public and takes the `Mark` as a parameter.
+	@Test(arguments: [false, true], [(false, "true"), (true, "true"), (false, ".public"), (true, ".public")])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOptionalReadNil_whenTypeBetweenBuildsReaderThatBuildsReceiverOfAnotherType(reversesProperties: Bool, cabinetReadsMark: Bool) async throws {
+	mutating func mock_handsOptionalReadNil_whenTypeBetweenBuildsReaderThatBuildsReceiverOfAnotherType(reversesProperties: Bool, form: (cabinetReadsMark: Bool, ofMock: String)) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
-				FixtureType("Screen", arguments: "generateMock: true", properties: [
+				FixtureType("Screen", arguments: "generateMock: \(form.ofMock)", properties: [
 					("@Instantiated", "cabinet", "Cabinet"),
 				]),
-				FixtureType("Cabinet", properties: (cabinetReadsMark ? [("@Received(onlyIfAvailable: true)", "mark", "Mark?")] : []) + [
+				FixtureType("Cabinet", properties: (form.cabinetReadsMark ? [("@Received(onlyIfAvailable: true)", "mark", "Mark?")] : []) + [
 					("@Instantiated", "folder", "Folder"),
 					("@Received", "page", "Page"),
 				]),
@@ -804,7 +805,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			reversesProperties: reversesProperties,
 			running: """
 			let cabinet = Screen.mock().cabinet
-			print(\(cabinetReadsMark ? "cabinet.mark === cabinet.page.mark" : "true"), cabinet.folder.mark?.name ?? "nil", cabinet.folder.alarm.mark.name)
+			print(\(form.cabinetReadsMark ? "cabinet.mark === cabinet.page.mark" : "true"), cabinet.folder.mark?.name ?? "nil", cabinet.folder.alarm.mark.name)
 			""",
 			printed: "true nil own",
 		)

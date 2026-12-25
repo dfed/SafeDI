@@ -158,7 +158,7 @@ struct MockUnprovidedValues: Sendable {
 				}
 			}
 		}
-		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfRoot)
+		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfMock)
 		guard !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {

@@ -24,8 +24,9 @@
 /// Each body is visited once where a mock's overrides reach it and once where none does, whatever the number of mocks. The
 /// module's public mocks share configurations of their own, so their walks visit a body as often again.
 struct MockTypeConfigurations: Sendable {
-	init(of module: TypeBodies, places: MockTypePlaces, homes: MockTypeHomes, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
+	init(of module: TypeBodies, places: MockTypePlaces, homes: MockTypeHomes, overridesBeforePassedValues: MockOverridesBeforePassedValues, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
 		actorsCalledInHomes = homes.actorsCalledInHomes
+		self.overridesBeforePassedValues = overridesBeforePassedValues
 		// By body, then by whether a call the configurations leave out is above it and whether a public mock reaches it.
 		var isVisited = [[Bool]](repeating: [Bool](repeating: false, count: 4), count: module.bodies.count)
 		var visitCount = 0
@@ -39,15 +40,22 @@ struct MockTypeConfigurations: Sendable {
 					visit.order = visitCount
 				}
 				if visit.next < body.calls.count {
-					let call = visit.next
+					let call = body.call(atConfigurationPosition: visit.next)
 					visit.next += 1
 					toVisit.append(visit)
 					let called = Int(body.calls[call].body)
-					let isBeneathCut = visit.isBeneathCut || places.calls[visit.body][call].isCut
+					let isBeneathCut = visit.isBeneathCut || module.bodies[called].isBuiltInFill || places.calls[visit.body][call].isCut
 					let visitIndex = (isBeneathCut ? 1 : 0) + (isPublic ? 2 : 0)
-					guard module.bodies[called].mockConstruction.hasConfiguration, !isVisited[called][visitIndex] else { continue }
+					let isInFill = module.bodies[called].isBuiltInFill
+					guard module.bodies[called].mockConstruction.hasConfiguration || isInFill || module.bodies[called].scope.publicMockCall != nil, !isVisited[called][visitIndex] else { continue }
 					isVisited[called][visitIndex] = true
 					visitCount += 1
+					// A call, a level and most of what a fill builds have no configuration, yet something a fill builds may read a
+					// default that a configuration of its type holds.
+					guard module.bodies[called].mockConstruction.hasConfiguration || isInFill && !module.bodies[called].mockConstruction.fieldArguments.isEmpty else {
+						toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut))
+						continue
+					}
 					toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut, property: body.items[Int(body.calls[call].spot)].property, parentConcreteType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable.asSource))
 				} else if let property = visit.property, isPublic || !places.readsNoConfiguration[visit.body] {
 					var record = Self.record(of: visit, builtAs: property, in: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
@@ -58,6 +66,7 @@ struct MockTypeConfigurations: Sendable {
 							describesConfiguration: !visit.isBeneathCut && !places.readsNoConfiguration[visit.body],
 							in: module,
 							places: places,
+							tellsWhetherSet: overridesBeforePassedValues.configuredTypes.contains(body.scope.instantiable.concreteInstantiable),
 						)
 					}
 					records.append(record)
@@ -68,6 +77,7 @@ struct MockTypeConfigurations: Sendable {
 		GenerationWork.record(visitCount, by: .recordingConfigurationsOfMockTypes)
 	}
 
+	private let overridesBeforePassedValues: MockOverridesBeforePassedValues
 	/// By the root's position among the module's.
 	private(set) var recordsByRoot = [[MockLowering.ConfigurationRecord]]()
 	private let actorsCalledInHomes: Set<TypeDescription>
@@ -83,7 +93,7 @@ struct MockTypeConfigurations: Sendable {
 			configurations: recordsByRoot[position],
 		)
 		if body.isPublicMockRoot {
-			surface.publicOverridesMembers = Self.publicMembers(of: index, in: module, places: places)
+			surface.publicOverridesMembers = Self.publicMembers(of: index, in: module, places: places, tellingWhetherSet: overridesBeforePassedValues)
 		}
 		return surface
 	}
@@ -101,7 +111,7 @@ struct MockTypeConfigurations: Sendable {
 	static func requirements(of body: TypeBody) -> MockLowering.OneWayConstruction.Requirements {
 		MockLowering.OneWayConstruction.Requirements(
 			of: ScopeGenerator.MockConstruction(instantiable: body.scope.instantiable, useMockInitializer: body.usesHandWrittenMock, builderTypesDeclaredEscaping: []),
-			childProperties: body.calls.map { body.items[Int($0.spot)].property },
+			childProperties: body.callsInConfigurationOrder.map { body.items[Int(body.calls[$0].spot)].property },
 		)
 	}
 
@@ -119,14 +129,21 @@ struct MockTypeConfigurations: Sendable {
 	/// The members the configuration of the body at `index` holds for what it builds, in build order.
 	private static func members(of index: Int, in module: TypeBodies, places: MockTypePlaces, sendsArgumentsToActor: Bool) -> [MockLowering.ConfigurationRecord.ChildFieldSource] {
 		let body = module.bodies[index]
-		return body.calls.enumerated().compactMap { call, called in
+		return body.callsInConfigurationOrder.compactMap { call in
+			let called = body.calls[call]
 			guard !places.calls[index][call].isCut else { return nil }
 			let built = module.bodies[Int(called.body)]
 			let property = body.items[Int(called.spot)].property
+			switch built.mockConstruction.override {
+			case .closure, .configuration:
+				break
+			case .none, .overridesOfCalledMock, .closureInPlaceOfCall:
+				return built.memberOverridingCall(named: body.name(of: property), isSendable: body.requiresSendableOverride(ofMockCalledAt: Int32(call))).map { .spelled($0) }
+			}
 			return .built(
 				bindingName: body.name(of: property),
 				hasConfiguration: built.mockConstruction.hasConfiguration,
-				requiresSendable: body.isSendable || property.propertyType.isSendable || sendsArgumentsToActor,
+				requiresSendable: body.requiresSendableOverride(ofMockCalledAt: Int32(call)) || sendsArgumentsToActor,
 				concreteType: built.scope.instantiable.concreteInstantiable,
 				builderParameters: MockLowering.BuilderParameters(of: built.scope.instantiable, usesMockInitializer: built.usesHandWrittenMock),
 				propertyType: property.typeDescription,
@@ -155,7 +172,7 @@ struct MockTypeConfigurations: Sendable {
 		record.oneWayConstruction = MockLowering.OneWayConstruction(
 			property: property,
 			construction: construction,
-			childProperties: body.calls.map { body.items[Int($0.spot)].property },
+			childProperties: body.callsInConfigurationOrder.map { body.items[Int(body.calls[$0].spot)].property },
 			parentConcreteType: visit.parentConcreteType,
 			isBeneathCycleEdge: visit.isBeneathCut,
 			walkOrder: visit.order,

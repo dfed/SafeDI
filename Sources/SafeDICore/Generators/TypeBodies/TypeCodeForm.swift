@@ -34,6 +34,17 @@ protocol TypeCodeForm {
 	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall) -> String
 	/// How `value`, which `call` builds, is spelled where it is bound.
 	func bound(_ value: String, at call: TypeCodeCall) -> String
+	/// How the item at `spot` of the body of the index `body` is spelled where a builder of the root's may build it in place
+	/// of `value`; `nil` where none does.
+	func built(_ value: String, atPlace spot: Int, ofBody body: Int) -> String?
+	/// The names of what the root takes and its functions read by name, which no function of its own is named.
+	var namesRead: Set<String> { get }
+	/// What the library call of the body of the index `body` hands the called library for `builder`, given `level`, the
+	/// carrier the call's own fills make.
+	func handed(_ level: String, for builder: TypeBody.BuilderArgument, ofBody body: Int) -> String
+	/// What the closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of
+	/// its one fill.
+	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody body: Int, forwardsValue: Bool) -> String
 	/// The names that begin as each function's name does and that what stands around the functions declares or spells: no
 	/// function, which is named for a property's label, takes one.
 	var namesAroundFunctions: Set<String> { get }
@@ -54,6 +65,22 @@ extension TypeCodeForm {
 	func bound(_ value: String, at _: TypeCodeCall) -> String {
 		value
 	}
+
+	func built(_: String, atPlace _: Int, ofBody _: Int) -> String? {
+		nil
+	}
+
+	var namesRead: Set<String> {
+		[]
+	}
+
+	func handed(_ level: String, for _: TypeBody.BuilderArgument, ofBody _: Int) -> String {
+		level
+	}
+
+	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue _: Bool) -> String {
+		"{ \(fill) }"
+	}
 }
 
 /// A call one body makes of another, by the caller's index among the module's bodies and the call's among the caller's.
@@ -68,6 +95,8 @@ struct TypeConstruction {
 		/// The label, spelled as a call spells it.
 		let label: String
 		let value: String
+		/// What the closure that takes the construction's place is handed in place of `value`, where that differs.
+		var valueInItsPlace: String?
 
 		var spelled: String {
 			"\(label): \(value)"
@@ -78,6 +107,11 @@ struct TypeConstruction {
 	let arguments: [Argument]
 	/// The type the construction is wrapped in the eraser of.
 	let erasedType: TypeDescription?
+
+	/// The construction with `argument` after its others.
+	func adding(_ argument: Argument) -> Self {
+		TypeConstruction(target: target, arguments: arguments + [argument], erasedType: erasedType)
+	}
 
 	var expression: Expression {
 		let construction = Expression.construction(target, arguments: arguments.map(\.spelled).joined(separator: ", "))

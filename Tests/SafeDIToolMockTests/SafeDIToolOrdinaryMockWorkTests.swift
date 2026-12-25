@@ -408,7 +408,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			}
 			let cost = try await cost(ofFiles: ["Links.swift": Self.file(types)])
 			functions.append(cost.text.sharedFunctions + cost.text.localFunctions)
-			steps.append(cost.work[.settlingReadsOfRoot, default: 0])
+			steps.append(cost.work[.settlingReadsOfMock, default: 0])
 		}
 		#expect(functions == [54, 209, 819])
 		#expect(steps == [45, 190, 780])

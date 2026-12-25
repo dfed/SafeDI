@@ -57,6 +57,9 @@ extension DependencyTreeGenerator {
 		/// Reported at an open place of a library type that a dependency cycle leads to again where nothing hands the code what
 		/// the library type’s caller builds for it. See `UnreachableOpenPlace`.
 		case unreachableOpenPlace(UnreachableOpenPlace)
+		/// Reported at a public mock that builds a type again where a builder `mock()` takes can’t be read. See
+		/// `UnreachableMockBuilder`.
+		case unreachableMockBuilder(UnreachableMockBuilder)
 		case instantiableHasForwardedProperty(ForwardedPropertyViolation)
 		/// Reported at the dependency declaration that closes the cycle – the `@Instantiated` or `@Received`
 		/// property whose type is already on the instantiation stack, and which is not an `@Instantiated`
@@ -355,6 +358,8 @@ extension DependencyTreeGenerator {
 				Self.sourceDiagnostics(of: unpassableCycleLabel)
 			case let .unreachableOpenPlace(place):
 				[place.sourceDiagnostic]
+			case let .unreachableMockBuilder(builder):
+				[builder.sourceDiagnostic]
 			case let .instantiableHasForwardedProperty(violation):
 				violation.sourceDiagnostics
 			case let .constantDependencyCycleDetected(cycle, closingDependency):
@@ -2187,6 +2192,25 @@ extension DependencyTreeGenerator {
 			}
 		}
 
+		/// A builder that a public mock takes for the places of one type, where the mock builds the type that declares such a
+		/// place again inside a `@Sendable` function. That function can't capture the builder, which isn't `@Sendable`, and
+		/// `mock()` takes none that such a function may read.
+		struct UnreachableMockBuilder: Hashable {
+			/// The type whose public mock takes the builder.
+			let mockedType: TypeDescription
+			/// The type built again, which declares the place or leads to it.
+			let builtAgainType: TypeDescription
+			let holeType: SeamSignature.HoleType
+			let declarationLocation: Dependency.DeclarationLocation?
+
+			var sourceDiagnostic: SourceDiagnostic {
+				SourceDiagnostic(
+					severity: .error,
+					location: declarationLocation,
+					message: "SafeDI cannot hand every `\(builtAgainType.asSource)` in `\(mockedType.asSource)`’s public mock the builder that `mock()` takes for `\(holeType.instantiatedType.asSource)`: the mock builds `\(builtAgainType.asSource)` again inside a `@Sendable` function, which cannot read it. To fix this, use `generateMock: true` on `\(mockedType.asSource)`, whose mock then takes no builder, or \(SeamAccessExplanation.fulfillRemedy(fulfilling: holeType.instantiatedType, seamModuleName: nil, effect: nil)).",
+				)
+			}
+		}
 		/// A required receive in a mock's tree, beneath or beside a required receive of its label, on a type in that tree,
 		/// in a form no one declaration provides together with it. In production both receives resolve to
 		/// the closest declaration of the label above the tree: above the mocked type for its own tree, and above the tree

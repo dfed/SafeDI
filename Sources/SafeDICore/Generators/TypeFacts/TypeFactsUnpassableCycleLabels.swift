@@ -210,10 +210,17 @@ extension TypeFactsGraph {
 	/// above the call. Such a call hands the closed-on function its parameters, so it receives, of a label, the one
 	/// parameter that function takes for it: the functions' parameters are solved together, to a fixed point, as the
 	/// tree's are.
-	func cycleFunctionParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsCycleFunctionParameters {
+	///
+	/// - Parameter root: The declaration the walk starts from, whose tree's declarations alone are read, where the graph joins
+	///   the worlds of several roots. `nil` for the one world of a graph, which starts from its root.
+	func cycleFunctionParameters(in cycleFacts: TypeFactsCycleFacts, beneath root: Int32? = nil) -> TypeFactsCycleFunctionParameters {
+		let dominators = Self.immediateDominators(of: graph, from: root.map(Int.init), followsEdge: { _ in true })
+		func isRead(_ declaration: Int) -> Bool {
+			root == nil || dominators[declaration] >= 0
+		}
 		// Where no function can take a parameter no place is kept apart: the places are one per route into the groups.
 		guard mayPassCycleFunctionParameter(in: cycleFacts) else {
-			return TypeFactsCycleFunctionParameters(places: [], unpassableLabels: [], closingCallsByPlace: [:], cycleGroups: cycleFacts.cycleGroups, closableCycles: closableCycles(cycleGroups: cycleFacts.cycleGroups))
+			return TypeFactsCycleFunctionParameters(places: [], unpassableLabels: [], closingCallsByPlace: [:], cycleGroups: cycleFacts.cycleGroups, closableCycles: closableCycles(cycleGroups: cycleFacts.cycleGroups, dominators: dominators, isRead: isRead))
 		}
 		var ownReceives = [[(property: Property, isRequired: Bool)]]()
 		var declaredLabels = [[String: CycleParameter.Redeclaration]]()
@@ -229,6 +236,12 @@ extension TypeFactsGraph {
 		}
 		var forwardedRedeclarations = Set<CycleParameter.Redeclaration>()
 		for index in 0..<declarationCount {
+			guard isRead(index) else {
+				ownReceives.append([])
+				declaredLabels.append([:])
+				declaredForms.append([])
+				continue
+			}
 			var declared = [String: CycleParameter.Redeclaration]()
 			var forms = Set<Property>()
 			let instantiable = graph.nodes[index].scope.instantiable
@@ -306,7 +319,7 @@ extension TypeFactsGraph {
 			reentersFill(child, in: path, closesOn: { closes(child, on: $0) })
 		}
 		let cycleGroups = cycleFacts.cycleGroups
-		let closableCycles = closableCycles(cycleGroups: cycleGroups)
+		let closableCycles = closableCycles(cycleGroups: cycleGroups, dominators: dominators, isRead: isRead)
 		func componentMembers(of declaration: Int32, in path: [Int32]) -> [Int32] {
 			self.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
 		}
@@ -332,8 +345,8 @@ extension TypeFactsGraph {
 			visitFrames.append((declaration, edges(from: declaration)))
 			visitPath.append(declaration)
 		}
-		for root in graph.rootNodes {
-			enterVisit(Int32(root))
+		for start in root.map({ [$0] }) ?? graph.rootNodes.map(Int32.init) {
+			enterVisit(start)
 			while let frame = visitFrames.last {
 				guard let child = frame.children.first else {
 					visitFrames.removeLast()
@@ -549,17 +562,22 @@ extension TypeFactsGraph {
 
 	/// For each declaration of a group, the cycle identities of the declarations a call beneath it can build, and empty for
 	/// every other declaration. A walk beneath a declaration stops at each call that builds again one of the declarations
-	/// that dominate it, which are above it on every path, so a search that stops there reaches every call a walk beneath
-	/// it on any path reaches. One search per group member, each within what that member reaches: it grows with a group's
-	/// members times the edges beneath them, never with the paths to them.
-	private func closableCycles(cycleGroups: [Int32]) -> TypeFactsCycleFunctionParameters.ClosableCycles {
-		let dominators = Self.immediateDominators(of: graph, followsEdge: { _ in true })
+	/// of its group that dominate it, which are above it on every path, so a search that stops there reaches every call a
+	/// walk beneath it on any path reaches. It doesn't stop at a dominator of another group, which can have the identity of
+	/// a declaration beneath, as where a fill of another module's mock builds a loop the mock builds too: no call beneath
+	/// closes on it. One search per group member, each within what that member reaches: it grows with a group's members times
+	/// the edges beneath them, never with the paths to them.
+	///
+	/// `dominators` are those of the world's root, whose declarations `isRead` names.
+	private func closableCycles(cycleGroups: [Int32], dominators: [Int], isRead: (Int) -> Bool) -> TypeFactsCycleFunctionParameters.ClosableCycles {
 		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(cycleGroups: cycleGroups, cycle: cycle(of:))
-		for declaration in 0..<declarationCount where cycleGroups[declaration] >= 0 {
+		for declaration in 0..<declarationCount where cycleGroups[declaration] >= 0 && isRead(declaration) {
 			var dominatingCycles = Set<CycleID>()
 			var dominator = declaration
 			while dominator >= 0 {
-				dominatingCycles.insert(cycle(of: Int32(dominator)))
+				if cycleGroups[dominator] == cycleGroups[declaration] {
+					dominatingCycles.insert(cycle(of: Int32(dominator)))
+				}
 				dominator = dominators[dominator] == dominator ? -1 : dominators[dominator]
 			}
 			var isReached: Set<Int32> = [Int32(declaration)]

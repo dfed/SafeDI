@@ -500,11 +500,13 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			        serviceSendableBuilder __safeDI_serviceSendableBuilder: Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -615,11 +617,13 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			        serviceSendableBuilder __safeDI_serviceSendableBuilder: Book.SafeDISendableMockScope_Service.__safeDI_Builder<any Service>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(loggerBuilder: __safeDI_loggerSendableBuilder.pageBuilder(SafeDISendableMockScope_Logger.pageBuilder_Values()), serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>, up_above: Page.SafeDIMockScope_Logger.__safeDI_Builder<any Logger>) -> Page {
+			            _ = Page.__safeDI_Page_mock_D554EC7204DBF437.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(loggerBuilder: up_above, serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()), up_above: __safeDI_loggerSendableBuilder.pageBuilder(SafeDISendableMockScope_Logger.pageBuilder_Values()))
+			        }
 			        return Book(pageBuilder: pageBuilder)
 			    }
 			}
@@ -734,11 +738,13 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			        storeBuilder __safeDI_storeBuilder: Book.SafeDIMockScope_Store.__safeDI_Builder<any Store>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Book {
-			        _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			        @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			            Page.__safeDI_mock(serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        @Sendable nonisolated func __safeDI_pageBuilder(up: Page.SafeDIMockScope_Service.__safeDI_Builder<any Service>) -> Page {
+			            _ = Page.__safeDI_Page_mock_4A57B09DFB8A9D2C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page.__safeDI_mock(serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(SafeDISendableMockScope_Service.pageBuilder_Values()))
+			        }
 			        let store: any Store = __safeDI_storeBuilder.store(SafeDIMockScope_Store.store_Values(pageBuilder: pageBuilder))
 			        return Book(pageBuilder: pageBuilder, store: store)
 			    }

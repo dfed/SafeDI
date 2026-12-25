@@ -95,6 +95,31 @@ struct SafeDIToolMockLibraryTypesReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A library type’s own mock takes a builder of a type its module cannot see, while a mock that builds the library type
+	/// inline takes one value.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenLibraryTypesOwnMockTakesBuilderOfTypeItsModuleCannotSee(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .libraryRootTakesBuilder,
+			order: order,
+			printed: #"""
+			Deck.mock, lamp from the builder: (lamp: Lamp, mock: Deck) 1
+			  lamp: Lamp 2
+			  mock: Deck 3
+			    light: Lamp 2 again
+			Bridge.mock, lamp passed: (lamp: Lamp, mock: Bridge) 1
+			  lamp: Lamp 2
+			  mock: Bridge 3
+			    deck: Deck 4
+			      light: Lamp 2 again
+			Fair.mock: Fair 1
+			  panelBuilder(): Panel 2
+			    knob: Knob 3
+			"""#,
+		)
+	}
+
 	/// Mocks of a module each build a library type of another module, at a plain place and inside a thread-safe builder.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

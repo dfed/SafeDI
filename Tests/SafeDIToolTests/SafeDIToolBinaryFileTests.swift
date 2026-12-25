@@ -1928,8 +1928,11 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = UpstreamService.__safeDI_UpstreamService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Upstream into Upstream: under Bazel, add Upstream’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let upstreamService = UpstreamService.__safeDI_mock(safeDIOverrides: safeDIOverrides.upstreamService)
+		        func __safeDI_upstreamService(safeDIOverrides: UpstreamService.SafeDIOverrides) -> UpstreamService {
+		            _ = UpstreamService.__safeDI_UpstreamService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Upstream into Upstream: under Bazel, add Upstream’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return UpstreamService.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let upstreamService: UpstreamService = __safeDI_upstreamService(safeDIOverrides: safeDIOverrides.upstreamService)
 		        return Screen(upstreamService: upstreamService)
 		    }
 		}

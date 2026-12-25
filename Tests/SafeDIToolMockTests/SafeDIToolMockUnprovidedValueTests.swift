@@ -73,28 +73,35 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: shape)
 	}
 
-	/// 2.4.6 answers these by the order the types declare their properties in: it takes no override of the value in the first
-	/// and the third, and hands the second’s to one place in either order.
-	@Test(arguments: shapesOfLoopsWithAndWithoutSendableBuilder)
+	/// As in 2.4.6: a `@Sendable` function that builds the type again can’t capture an override, so a test’s value would reach
+	/// one way round the loop and not the other. `mock()` takes none, and the type gets `nil` on both.
+	@Test(arguments: shapesOfLoopsEnteredThroughOneBuilder)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable(_ shape: Shape) async throws {
+	mutating func mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder(_ shape: Shape) async throws {
 		try await expectValues(of: shape)
+	}
+
+	/// The mocked type builds `Item` itself, outside every loop with a `Sendable` builder, so `mock()` takes the override, as in
+	/// 2.4.6.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideOutsideSendableFunctions_whenMockedTypeBuildsTypeOfLoopItself() async throws {
+		try await expectValues(of: Self.shapeOfLoopWhoseTypeTheMockedTypeBuilds)
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTypeWithOverrideOutsideSendableBuilderOnly_whenOneBuilderOfLoopIsSendable(reversed: Bool) async throws {
-		let shape = try #require(Self.shapesOfLoopsWithAndWithoutSendableBuilder.first)
-		let content = shape.swiftFileContent(reversed: reversed) + ["public struct Given: Q { public init() {} }"]
+	mutating func mock_buildsTypeWithOverrideOutsideSendableBuilderOnly_whenMockedTypeBuildsTypeOfLoopItself(reversed: Bool) async throws {
+		let content = Self.shapeOfLoopWhoseTypeTheMockedTypeBuilds.swiftFileContent(reversed: reversed) + ["public struct Given: Q { public init() {} }"]
 		let fixtureFiles = Dictionary(uniqueKeysWithValues: content.enumerated().map { ("File\($0.offset).swift", $0.element) })
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let page = "Root.mock(safeDIOverrides: .init(q: Given())).page.instantiate()"
+		let root = "Root.mock(safeDIOverrides: .init(q: Given()))"
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			probes: [
-				DifferentialValueProbe(name: "first round", expression: "\(page).section.instantiate().q != nil"),
-				DifferentialValueProbe(name: "second round", expression: "\(page).section.instantiate().page.instantiate().section.instantiate().q != nil"),
-				DifferentialValueProbe(name: "in the `Sendable` builder", expression: "\(page).loader.loaded.instantiate().section.instantiate().q != nil"),
+				DifferentialValueProbe(name: "first round", expression: "\(root).item.q != nil"),
+				DifferentialValueProbe(name: "second round", expression: "\(root).item.next.instantiate().q != nil"),
+				DifferentialValueProbe(name: "in the `Sendable` builder", expression: "\(root).badge.instantiate().inner.instantiate().q != nil"),
 			],
 			filesToDelete: &filesToDelete,
 		)
@@ -1027,8 +1034,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: q:>SI<Root> feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["q_Q_Q", "q_Q_Q"],
-			valuesInReversedOrder: ["q_Q_Q", "q_Q_Q"],
+			valuesInDeclaredOrder: ["q_Q", "q_Q"],
+			valuesInReversedOrder: ["q_Q", "q_Q"],
 		),
 		Shape(
 			title: "type three levels beneath the builder, beside a second mock",
@@ -1058,7 +1065,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		),
 	]
 
-	private static let shapesOfLoopsWithAndWithoutSendableBuilder = [
+	private static let shapesOfLoopsEnteredThroughOneBuilder = [
 		Shape(
 			title: "loop with a second way round through a `Sendable` builder",
 			types: """
@@ -1067,18 +1074,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Section: q page:I<Page>
 			Loader: loaded:SI<Page>
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
-		),
-		Shape(
-			title: "type that the mocked type builds and that builds itself",
-			types: """
-			Root!: item:Item badge:I<Badge>
-			Item: badge:I<Badge> next:I<Item> q
-			Badge: inner:SI<Item>
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["nil", "nil"],
+			valuesInReversedOrder: ["nil", "nil"],
 		),
 		Shape(
 			title: "type built lazily as two properties",
@@ -1087,10 +1084,21 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Gate: base:SI<Gate> shown:Shown
 			Shown: base:I<Gate> q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInDeclaredOrder: ["nil", "nil"],
+			valuesInReversedOrder: ["nil", "nil"],
 		),
 	]
+
+	private static let shapeOfLoopWhoseTypeTheMockedTypeBuilds = Shape(
+		title: "type that the mocked type builds and that builds itself",
+		types: """
+		Root!: item:Item badge:I<Badge>
+		Item: badge:I<Badge> next:I<Item> q
+		Badge: inner:SI<Item>
+		""",
+		valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
+		valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+	)
 
 	private static let shapesWithAReceiver = [
 		Shape(

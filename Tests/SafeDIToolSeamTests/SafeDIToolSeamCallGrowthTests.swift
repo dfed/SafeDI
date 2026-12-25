@@ -273,6 +273,27 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(stepsThatGrow == [])
 	}
 
+	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
+	/// names all places, so merging its findings reads each place a fixed number of
+	/// times, three over all runs of this test's check, and not again for every place after it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
+		var placesRead = [Int]()
+		for places in [10, 20, 40] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.libraryHandingInternalValueToEachPlace(places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(placesRead == [30, 60, 120])
+	}
+
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
 	/// Every type is declared for one place, so the work may grow as the declarations do. A call reads its fills’ trees, the
 	/// calls inside them included, so `readingFillTrees` may grow as the declarations times the levels.
@@ -634,6 +655,17 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			+ (0..<typesInFill).map { finalClass("Part\($0)", ["@Received let value: Value"] + ($0 + 1 < typesInFill ? ["@Instantiated let part\($0 + 1): Part\($0 + 1)"] : [])) }
 			+ [root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"])]
 		return [module("Lib", library), module("App", app, importing: ["Lib"])]
+	}
+
+	/// `Panel` holds `places` types with a place each, whose fill reads a value of an internal type the library declares.
+	private static func libraryHandingInternalValueToEachPlace(_ places: Int) -> [ModuleFixture] {
+		let tabs = (0..<places).map { finalClass("Tab\($0)", ["@Instantiated let place: any Place"]) }
+		let panel = finalClass("Panel", (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" })
+		let screen = seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let panel: Panel", "@Instantiated let value: Value"])
+		return [
+			module("Lib", [placeProtocol("Place"), finalClass("Value").replacingOccurrences(of: "public final class", with: "final class")] + tabs + [panel, screen]),
+			module("App", [fill("Fill", of: "Place", ["@Received let value: Value"]), root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"]),
+		]
 	}
 
 	private static func typeWithCalls(_ calls: Int) -> [ModuleFixture] {

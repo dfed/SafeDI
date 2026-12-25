@@ -137,6 +137,9 @@ enum MockTreeNamesFromWorld {
 		/// them, each with whether it is made inside a `@Sendable` function of the fill's: `mock()` takes an optional builder
 		/// for each family they fill, after the families of the call whose fills hold them, as the tree takes them.
 		var filledCalls = [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]()
+		/// The calls of other modules' public mocks inside the fills' trees that pass builders up: a builder that one of them
+		/// makes a `@Sendable` function capture is one an internal `mock()` takes `@Sendable`.
+		var callsPassingUpBuilders = [(call: PublicMockCall, isInsideSendableFunction: Bool)]()
 
 		/// The places as the tree lists them for a call made inside a `@Sendable` function where `isCallInsideSendableFunction`
 		/// is set, numbered on from `first`.
@@ -208,6 +211,9 @@ enum MockTreeNamesFromWorld {
 				if isCallThatFillsBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
 					names.filledCalls.append((call, ObjectIdentifier(world.scope(of: declaration).identity), isInsideSendableFunction))
 				}
+				if isCallThatPassesUpBuilders(declaration, in: world), let call = world.scope(of: declaration).publicMockCall {
+					names.callsPassingUpBuilders.append((call, isInsideSendableFunction))
+				}
 				let callEdges = world.edgeFacts(from: declaration)
 				for edgeIndex in callEdges.indices.reversed() where callEdges[edgeIndex].isFill {
 					pending.append((callEdges[edgeIndex].child, isInsideSendableFunction || world.fillBuildsInSendableFunction(atEdge: edgeIndex)))
@@ -231,12 +237,18 @@ enum MockTreeNamesFromWorld {
 			guard world.kind(of: declaration) != .alias else { continue }
 			var builtLabels = Set<String>()
 			var children = [(declaration: DeclarationID, isInsideSendableFunction: Bool)]()
-			// Only a call passes a fill, so every edge here builds a child.
+			// Only a call passes a fill, so every edge here builds a child, but for a place that a public mock of the module
+			// publishes: the scopes of a module's mocks are the same, and in this mock's tree nothing builds it. One
+			// instantiated only if available is `nil`, as it is where no public mock publishes it.
 			for edge in world.edgeFacts(from: declaration) {
-				if let property = world.property(of: edge.child) {
+				let property = world.property(of: edge.child)
+				let isPlace = world.kind(of: edge.child) == .hole
+				if let property, !isPlace || property.typeDescription.isOptional {
 					builtLabels.insert(property.label)
 				}
-				children.append((edge.child, isInsideSendableFunction || edge.opens.isSendable))
+				if !isPlace {
+					children.append((edge.child, isInsideSendableFunction || edge.opens.isSendable))
+				}
 			}
 			// A dependency its type instantiates that no child builds, spelled as a hole can be, is a place, which the type binds
 			// from a builder `mock()` takes; one spelled as no hole can be is production's error, which the module reports
@@ -436,6 +448,11 @@ enum MockTreeNamesFromWorld {
 				let fillTreeNames = reach.fillTreeNamesByCall[visit.declaration]
 				fillPlaces += fillTreeNames?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
 				filledCalls += (fillTreeNames?.filledCalls ?? []).map { ($0.call, $0.record, visit.isInside || $0.isInsideSendableFunction) }
+				// The module's mocks share the scope of a call inside a fill, whose leaf receives nothing where a public mock makes
+				// the call too, so what an internal mock takes for it is read from the call.
+				for passing in fillTreeNames?.callsPassingUpBuilders ?? [] where instantiable.generateMock != .public {
+					MockLowering.PassedUpBuilderFamily.add(passedUpBy: passing.call, receivedBy: passing.call.passedParameters.map(\.dependency), capturesSendably: visit.isInside || passing.isInsideSendableFunction, to: &passedUpBuilderFamilies)
+				}
 			}
 			if Self.isCallThatPassesUpBuilders(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
@@ -611,23 +628,6 @@ enum MockTreeNamesFromWorld {
 		}
 		names.unavailableDependencyPropertiesUncertainVisitsName = unavailablePropertiesUncertainVisitsName
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = unavailablePropertiesUncertainVisitsName.filter { !unavailablePropertiesCertainVisitsName.contains($0) }
-		if reach.holdsSendableWrapperOnCycle, !unavailableLabels.isEmpty {
-			// Whether every variant of a declaration on a mixed cycle is inside a `@Sendable` function hangs on the order the
-			// types declare in, so these are found by the wrappers alone.
-			func outsideWrappers(_ children: Children) -> [DeclarationID] {
-				children.built.filter { !$0.property.propertyType.isSendable && !reach.isInSendableCycle[Int($0.declaration)] }.map(\.declaration)
-			}
-			var visitedOutsideWrappers = [Bool](repeating: false, count: declarationCount)
-			var visitsOutsideWrappers = outsideWrappers(rootChildren)
-			while let declaration = visitsOutsideWrappers.popLast() {
-				guard !visitedOutsideWrappers[Int(declaration)] else { continue }
-				visitedOutsideWrappers[Int(declaration)] = true
-				generationOrderVisits += 1
-				names.unavailableDependencyPropertiesOutsideSendableWrappers.formUnion(childrenOf(declaration).unavailable)
-				visitsOutsideWrappers += outsideWrappers(childrenOf(declaration))
-			}
-			names.unavailableDependencyPropertiesOutsideSendableWrappers.subtract(unavailableProperties)
-		}
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
@@ -1435,7 +1435,7 @@ extension MockTreeNamesFromWorld {
 	///   (`MockRootPromotionPlan.surfacedByPublicMockCalls`): an internal mock binds an override of each, named apart from its
 	///   own. `nil` for the comparison with the tree (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), which has no
 	///   plan: the world's `PublicMockCallReceiveRows` at the root's row answer it then.
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32]) {
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32], inlinePositionsOfChildren: [Int32]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
 		var rowElementsRead = 0
@@ -1490,13 +1490,13 @@ extension MockTreeNamesFromWorld {
 		let requiredReceivedProperties = properties(receives.required).union(readOnlyByFills.required)
 		// A property some receiver requires is required, though a fill receives it only if available.
 		var onlyIfAvailableUnwrappedReceivedProperties = properties(receives.onlyIfAvailableUnwrapped)
-			.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
+			.union(Set(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty)).subtracting(properties(receives.required)))
 			.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
 		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
 		var listed = Set<Property>()
 		let childrenInBuildOrder = world.edgeFacts(from: Int(declaration))
 			.sorted { $0.buildPosition < $1.buildPosition }
-			.compactMap { edge in world.property(of: edge.child).map { (property: $0, loop: edge.loop) } }
+			.compactMap { edge in world.property(of: edge.child).map { (property: $0, loop: edge.loop, inlinePosition: edge.inlinePosition) } }
 			.filter { listed.insert($0.property).inserted }
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: Int(declaration), receivedOnlyByCalls: receivedOnlyByCalls) ?? []
 		// Of those, the labels a call built inside a `@Sendable` function passes: the mock binds no override of them and its
@@ -1522,7 +1522,8 @@ extension MockTreeNamesFromWorld {
 			receivedProperties: receivedProperties,
 			requiredReceivedProperties: requiredReceivedProperties,
 			onlyIfAvailableUnwrappedReceivedProperties: onlyIfAvailableUnwrappedReceivedProperties,
-			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
+			// A fill hands on what `mock()` takes for it too.
+			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration), followsFills: true).map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: (surfacedByPublicMockCalls ?? Set(receivedOnlyByCalls.map { world.propertyTable[Int($0)] })).union(omittedByEveryPublicMockCall),
 			passedByPublicMockCalls: surfacedByPublicMockCalls ?? Set(passedByCalls.map { world.propertyTable[Int($0)] }),
@@ -1530,7 +1531,7 @@ extension MockTreeNamesFromWorld {
 			mockBuilders: nil,
 			offeredUnread: offeredUnread,
 		)
-		return (inputs, childrenInBuildOrder.map(\.property), childrenInBuildOrder.map(\.loop))
+		return (inputs, childrenInBuildOrder.map(\.property), childrenInBuildOrder.map(\.loop), childrenInBuildOrder.map(\.inlinePosition))
 	}
 
 	/// Of `unread`, the values of the tree of `instantiable`'s mock that nothing reads (`TypeFactsReceives.offeredUnread`),
@@ -1538,7 +1539,7 @@ extension MockTreeNamesFromWorld {
 	/// builds two or more values under the label; where the value is read lazily while a `Sendable` builder has the label; and
 	/// where the type that builder builds is held as a value in two places (`TypeFactsReceives.offeredUnreadOfTypeHeldTwice`),
 	/// whose values `unread` leaves out. It offers no other.
-	private static func unreadAndNotOffered(_ unread: Set<Property>, by instantiable: Instantiable, receivedProperties: Set<Property>, childProperties: [Property]) -> Set<Property> {
+	static func unreadAndNotOffered(_ unread: Set<Property>, by instantiable: Instantiable, receivedProperties: Set<Property>, childProperties: [Property]) -> Set<Property> {
 		guard !unread.isEmpty, instantiable.generateMock != .public else { return [] }
 		var childrenByLabel = [String: [Property]]()
 		for property in childProperties {

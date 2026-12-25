@@ -1764,20 +1764,19 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Inner {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
-		        let __safeDI_serviceBuilder_innermost = __safeDI_serviceBuilder.innermost(SafeDIMockScope_Service.innermost_Values(navigator: navigator))
-		        func __safeDI_detailBuilder(__safeDI_serviceBuilder_detailBuilder: SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<any Service>, safeDIOverrides: ((any Service) -> Detail)?) -> Detail {
-		            let service: any Service = __safeDI_serviceBuilder_detailBuilder.service(SafeDIMockScope_Service.Detail_Scope.service_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Detail(service: service) }
+		        func __safeDI_detailBuilder(up: SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<any Service>, safeDIBuilder: ((any Service) -> Detail)?) -> Detail {
+		            let service: any Service = up.service(SafeDIMockScope_Service.Detail_Scope.service_Values())
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Detail(service: service) }
 		        }
-		        func __safeDI_innermost(safeDIOverrides: __safeDI_Feature_Innermost_MockConfiguration) -> Innermost {
+		        func __safeDI_innermost(up: SafeDIMockScope_Service.Innermost_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Feature_Innermost_MockConfiguration) -> Innermost {
 		            let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
-		            let __safeDI_serviceBuilder_detailBuilder = __safeDI_serviceBuilder_innermost.detailBuilder(SafeDIMockScope_Service.Innermost_Scope.detailBuilder_Values(logger: logger))
+		            let up_detailBuilder = up.detailBuilder(SafeDIMockScope_Service.Innermost_Scope.detailBuilder_Values(logger: logger))
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(__safeDI_serviceBuilder_detailBuilder: __safeDI_serviceBuilder_detailBuilder, safeDIOverrides: safeDIOverrides.detailBuilder)
+		                __safeDI_detailBuilder(up: up_detailBuilder, safeDIBuilder: safeDIOverrides.detailBuilder)
 		            }
 		            return Innermost.__safeDI_init(logger: logger, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let innermost: Innermost = __safeDI_innermost(safeDIOverrides: safeDIOverrides.innermost)
+		        let innermost: Innermost = __safeDI_innermost(up: __safeDI_serviceBuilder.innermost(SafeDIMockScope_Service.innermost_Values(navigator: navigator)), safeDIOverrides: safeDIOverrides.innermost)
 		        return Inner(navigator: navigator, innermost: innermost)
 		    }
 		}
@@ -1894,23 +1893,20 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_inner() -> Inner {
-		            func __safeDI_serviceBuilder_Inner() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(innermost: { _ in __safeDI_serviceBuilder_Inner_Innermost_Scope() })
-		            }
-		            func __safeDI_serviceBuilder_Inner_Innermost_Scope() -> Inner.SafeDIMockScope_Service.Innermost_Scope.__safeDI_Builder<any Service> {
-		                .init(detailBuilder: { values in __safeDI_serviceBuilder_Inner_Detail_Scope(logger: values.logger) })
-		            }
-		            func __safeDI_serviceBuilder_Inner_Detail_Scope(logger: Logger) -> Inner.SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { _ in
-		                    let service: any Service = DefaultService(logger: logger)
-		                    return service
-		                })
-		            }
-		            _ = Inner.__safeDI_Inner_mock_DA6A3DB1524E7958.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner(), safeDIOverrides: safeDIOverrides.inner)
+		        func __safeDI_serviceBuilder() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(innermost: { values in __safeDI_innermost() })
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        func __safeDI_innermost() -> Inner.SafeDIMockScope_Service.Innermost_Scope.__safeDI_Builder<any Service> {
+		            .init(detailBuilder: { values in __safeDI_detailBuilder(logger: values.logger) })
+		        }
+		        func __safeDI_detailBuilder(logger: Logger) -> Inner.SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(logger: logger) })
+		        }
+		        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+		            _ = Inner.__safeDI_Inner_mock_DA6A3DB1524E7958.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 		        return Screen(inner: inner)
 		    }
 		}

@@ -635,7 +635,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockFillsNothingAndPassesNothingUp() async throws {
+	mutating func mock_callsAnotherModulesPublicMock_whenCallFillsNothingAndPassesNothingUp() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -774,8 +774,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Screen.__safeDI_Screen_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let screen = Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides.screen)
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIOverrides) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 		        return Root(screen: screen)
 		    }
 		}
@@ -945,7 +948,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(mockFiles == mockFilesWithTrees)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_spellsFillOnceForTwentyRootsLeftUnbuilt_whenEachRootsCallFillsBuilderWithConstant() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builder of `Service` with `DefaultService`:
@@ -1012,7 +1015,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(filesBySharing[true] == filesBySharing[false])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_spellsCallsStatementsOnceForTwentyRootsLeftUnbuilt_whenEachRootMakesTheCall() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builders of `Service` and `Logger`: the
@@ -1153,7 +1156,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(comparedWithRootForwarding.files == sharedWithRootForwarding.files)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsKeyOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its two builders. Each root's lowering asks
@@ -1265,7 +1268,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_judgesFillsOfOneCallOnceForTheModule_whenManyRootsMakeTheCall() async throws {
 		// Every root calls `Screen`'s mock with the same fill, whose tree holds a chain of constants. The module judges the
@@ -1362,7 +1365,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(moreApart.worldDeclarationsBuilt > fewerApart.worldDeclarationsBuilt)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesRecordFactsOnceForTheModule_whenManyRootsMakeOneCall() async throws {
 		// Every root calls `Screen`'s mock with the same fill, so the call and the fill's tree are records every root's world
@@ -1381,7 +1384,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(fewer.dispatchersMade > 0)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesNoTopGraphBeforeNamesForWorldItsRootDoesNotRead_whenRootMakingNoCallIsMockedBesideRootsReadingTheirs() async throws {
 		// `Cache`'s mock makes no call, so its root reads no join while it is named: the batch before the naming makes the
@@ -1408,7 +1411,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(morePlaces[.sharingFillFieldsAsPrefixes, default: 0] <= 2 * fewerRootsFields + 2)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_handsEachWorldsTopGraphToItsRootOnce_whenManyRootsLowerFromTheirWorlds() async throws {
 		// Each world's top graph is handed to its own root's lowering, once per module, so that no world's top graph is held
@@ -1421,7 +1424,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(more.standingInForWorldsNotAdded == 0)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_buildsOnlyTheWorldsAskedForInOneBatchEachInATaskOfItsOwn_whenManyRootsMakeOneCall() async throws {
 		// A world's top graph is made only where a reader before the rounds or a round asks for it: here each root, named
@@ -1655,11 +1658,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
+	mutating func mock_reportsFill_whenItHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
 		// The fill of `Panel`'s `service` holds `Widget`'s call of `Card`'s mock, which fills a builder, beside
-		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. The world does not judge a cycle closed
-		// beside a call's fill yet (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so each root is refused;
-		// 2.4.5 reports the fill's own error here, which a later release restores.
+		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. A root's own world does not judge a cycle
+		// closed beside a call's fill (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so the module's
+		// declarations judge it, and the error is the one reported without `Widget`'s call.
 		let messages = await errorMessagesGenerating(
 			feed: """
 			public protocol Service {}
@@ -1741,8 +1744,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""",
 		)
 		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `panel: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `service` (Screen -> panel -> Panel -> service -> DefaultService -> panel). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`; declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies; or give `panel` on `DefaultService` another label, so the cycle closes at `service` itself.",
+			"`Screen` instantiates `panel: Instantiator<Panel>` here.",
 		])
 	}
 
@@ -2286,9 +2289,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsCallerChildBeforeLaterSibling_whenReenteredFillReceivesLabelSiblingDeclares() async throws {
-		// `C` builds `a`, whose `Screen` call `DefaultService` fills, before `tag`. The fill re-enters the call above it, so
-		// its `tag` is the one above the outer fill, never `C`'s, and `C` builds `a` first, as declared.
+	mutating func mock_buildsLabelBeforeChild_whenReenteredFillBeneathChildReceivesIt() async throws {
+		// `C` declares `a`, beneath which `DefaultService` fills `Screen`’s place again, before `tag`. The fill receives the
+		// `tag` nearest above it, which is `C`’s, so `C` builds `tag` first and hands it on, as production code does.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -2398,33 +2401,32 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
 		        let tag: Tag? = safeDIOverrides.tag
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a() -> A {
-		                        func __safeDI_cBuilder() -> C {
-		                            let a: A = __safeDI_a()
-		                            let tag = Tag()
-		                            return C(a: a, tag: tag)
-		                        }
-		                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    let a: A = __safeDI_a()
-		                    return DefaultService(a: a, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            return DefaultService(a: a, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(a: a, tag: tag)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
@@ -2450,33 +2452,32 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root1 {
 		        let tag: Tag? = safeDIOverrides.tag
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a() -> A {
-		                        func __safeDI_cBuilder() -> C {
-		                            let a: A = __safeDI_a()
-		                            let tag = Tag()
-		                            return C(a: a, tag: tag)
-		                        }
-		                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    let a: A = __safeDI_a()
-		                    return DefaultService(a: a, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            return DefaultService(a: a, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(a: a, tag: tag)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root1(screen: screen)
@@ -4123,8 +4124,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// The message of each error generating `Feed` and `App` reports, after its location, with no switch set.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsEveryCallTheRootsLabel_whenSimpleCycleEnteredAtTwoStatesDeclaresItOnlyAfterStepping() async throws {
-		// A root declares `tag` above the fill, and `C` declares it only after its step back into the cycle `A` and `C` form, entered at both: 2.4.5 hands every call the root's `tag`, so the places carry it (`tag: nil` before).
+	mutating func mock_handsReenteredFillItsNearestLabel_whenRootAndMemberOfCycleDeclareIt() async throws {
+		// `Root0` declares `tag` above the fill, and `C` declares its own beside `a`, which leads back into the cycle of `A`
+		// and `C`. The fill that `Root0`’s call builds reads the root’s `tag`, and each one built beneath `C` reads `C`’s.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -4242,153 +4244,48 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        serviceBuilder: (() -> Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let tag = if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a(__safeDI_entered: __safeDI_Entered<Tag?>) -> A {
-		                        let tag: Tag? = __safeDI_entered.configuration
-		                        let cBuilder = Instantiator<C> {
-		                            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration))
-		                        }
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(1, tag))
-		                    func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<Tag?>) -> C {
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration))
-		                        let tag = Tag()
-		                        return C(a: a, tag: tag)
-		                    }
-		                    let cBuilder = Instantiator<C> {
-		                        __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(0, tag))
-		                    }
-		                    return DefaultService(a: a, cBuilder: cBuilder, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return DefaultService(a: a, cBuilder: cBuilder, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(a: a, tag: tag)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(tag: tag, screen: screen)
 		    }
 		}
 		#endif
-
-		#if DEBUG
-		nonisolated final class __safeDI_Made<Configuration> {
-		    init(_ make: @escaping () -> Configuration) {
-		        self.make = make
-		    }
-		    var configuration: Configuration {
-		        if let kept { return kept }
-		        let made = make()
-		        kept = made
-		        return made
-		    }
-		    private var kept: Configuration?
-		    let make: () -> Configuration
-		}
-		nonisolated struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		nonisolated final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
-		        self.configured = configured
-		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
-		    }
-		}
-		nonisolated struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
-		    }
-		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		        self.made = made
-		        self.top = top
-		    }
-		    let made: __safeDI_Made<Configuration>
-		    var configuration: Configuration { made.configuration }
-		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
-		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
-		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
-		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		    }
-		}
-		#endif
-
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsEveryCallTheRootsLabel_whenPathSetStatesDeclareItOnlyAfterSteppingIntoSet() async throws {
-		// A root declares `tag` above the fill, and `B` and `C`, closing on `A` from a set entered at `A` and `B`, declare it only after their steps into it: 2.4.5 hands every call the root's `tag` (`nil` before).
+	mutating func mock_handsReenteredFillItsNearestLabel_whenRootAndTwoMembersOfCycleDeclareIt() async throws {
+		// `Root0` declares `tag` above the fill, and `B` and `C`, which both build `A` again, each declare their own. The fill
+		// that `Root0`’s call builds reads the root’s `tag`, and one built beneath `B` or `C` reads that type’s.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -4519,161 +4416,54 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        serviceBuilder: (() -> Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let tag = if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a(__safeDI_entered: __safeDI_Entered<Tag?>) -> A {
-		                        let tag: Tag? = __safeDI_entered.configuration
-		                        let bBuilder = Instantiator<B> {
-		                            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration))
-		                        }
-		                        let cBuilder = Instantiator<C> {
-		                            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration))
-		                        }
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<Tag?>) -> B {
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration))
-		                        let tag = Tag()
-		                        return B(a: a, tag: tag)
-		                    }
-		                    func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<Tag?>) -> C {
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration))
-		                        let tag = Tag()
-		                        return C(a: a, tag: tag)
-		                    }
-		                    let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, tag))
-		                    let bBuilder = Instantiator<B> {
-		                        __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, tag))
-		                    }
-		                    return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return B(a: a, tag: tag)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(a: a, tag: tag)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(tag: tag, screen: screen)
 		    }
 		}
 		#endif
-
-		#if DEBUG
-		nonisolated final class __safeDI_Made<Configuration> {
-		    init(_ make: @escaping () -> Configuration) {
-		        self.make = make
-		    }
-		    var configuration: Configuration {
-		        if let kept { return kept }
-		        let made = make()
-		        kept = made
-		        return made
-		    }
-		    private var kept: Configuration?
-		    let make: () -> Configuration
-		}
-		nonisolated struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		nonisolated final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
-		        self.configured = configured
-		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
-		    }
-		}
-		nonisolated struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
-		    }
-		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		        self.made = made
-		        self.top = top
-		    }
-		    let made: __safeDI_Made<Configuration>
-		    var configuration: Configuration { made.configuration }
-		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
-		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
-		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
-		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		    }
-		}
-		#endif
-
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_leavesTreesUnbuilt_whenSetEnteredAtOneStateHoldsDeclarerBeforeClosingOnEntry() async throws {
-		// `A` builds `bBuilder` and `cBuilder`, both closing on `a`, and `C` declares `tag` before its `a`; the set is entered at `a` alone, so every closing call returns to the entry, as in one simple cycle, and the roots are built with 2.4.5's values (refused before).
+	mutating func mock_handsReenteredFillItsNearestLabel_whenOnlyOneOfTwoMembersOfCycleDeclaresIt() async throws {
+		// `A` builds `B` and `C`, which both build `A` again, and only `C` declares `tag`. A fill built beneath `C` reads `C`’s
+		// `tag`, and `B` hands on the one it is built beneath.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -4785,38 +4575,39 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
 		        let tag: Tag? = safeDIOverrides.tag
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a() -> A {
-		                        func __safeDI_bBuilder() -> B {
-		                            let a: A = __safeDI_a()
-		                            return B(a: a)
-		                        }
-		                        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-		                        func __safeDI_cBuilder() -> C {
-		                            let tag = Tag()
-		                            let a: A = __safeDI_a()
-		                            return C(tag: tag, a: a)
-		                        }
-		                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    let a: A = __safeDI_a()
-		                    return DefaultService(a: a, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            return DefaultService(a: a, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let bBuilder = Instantiator<B> {
+		                __safeDI_bBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
+		            return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_bBuilder(tag: Tag?) -> B {
+		            let a: A = __safeDI_a(tag: tag)
+		            return B(a: a)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(tag: tag, a: a)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
@@ -4828,8 +4619,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_capturesLabelInPlaces_whenDeclarationInCycleSatisfiesReceiveBeneathMember() async throws {
-		// `K`, beneath `C`, receives `tag`, which `C` declares before building it, so no member reads `tag` from above: the places carry it, and every re-entered fill reads the `tag` 2.4.5's capture hands it.
+	mutating func mock_handsReenteredFillsTheirNearestLabel_whenDeclarationInCycleSatisfiesReceiveBeneathMember() async throws {
+		// `K`, beneath `C`, receives `tag`, which `C` declares before building it, and every fill built again beneath `B` or `C`
+		// reads that type’s `tag`.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -4956,161 +4748,53 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
 		        let tag: Tag? = safeDIOverrides.tag
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a(__safeDI_entered: __safeDI_Entered<Tag?>) -> A {
-		                        let tag: Tag? = __safeDI_entered.configuration
-		                        let bBuilder = Instantiator<B> {
-		                            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration))
-		                        }
-		                        let cBuilder = Instantiator<C> {
-		                            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, ()))
-		                        }
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<Tag?>) -> B {
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration))
-		                        let tag = Tag()
-		                        return B(a: a, tag: tag)
-		                    }
-		                    func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<Void>) -> C {
-		                        let tag = Tag()
-		                        let k = K(tag: tag)
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, tag))
-		                        return C(tag: tag, k: k, a: a)
-		                    }
-		                    let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, tag))
-		                    let bBuilder = Instantiator<B> {
-		                        __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, tag))
-		                    }
-		                    return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return B(a: a, tag: tag)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let k = K(tag: tag)
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(tag: tag, k: k, a: a)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
 		#endif
-
-		#if DEBUG
-		nonisolated final class __safeDI_Made<Configuration> {
-		    init(_ make: @escaping () -> Configuration) {
-		        self.make = make
-		    }
-		    var configuration: Configuration {
-		        if let kept { return kept }
-		        let made = make()
-		        kept = made
-		        return made
-		    }
-		    private var kept: Configuration?
-		    let make: () -> Configuration
-		}
-		nonisolated struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		nonisolated final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
-		        self.configured = configured
-		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
-		    }
-		}
-		nonisolated struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
-		    }
-		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		        self.made = made
-		        self.top = top
-		    }
-		    let made: __safeDI_Made<Configuration>
-		    var configuration: Configuration { made.configuration }
-		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
-		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
-		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
-		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		    }
-		}
-		#endif
-
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsReenteredFillsTheirNearestLabel_whenMemberDeclaresOnlyIfAvailableReceiverBeforeLabel() async throws {
-		// `C` declares `K`, which receives `tag` only if available, before its own `tag`, yet builds `tag` first, and `B` builds `a`, which re-enters the cycle, before its own `tag`. What a member builds before a child, not what it declares, decides what the child reads: `A` beneath `C` is handed `C`’s `tag`, and `A` beneath `B` the `tag` from above, as 2.4.5 hands them (a tool that read declarations handed `B`’s `a` `nil`).
+		// `C` declares `K`, which receives `tag` only if available, before its own `tag`, and `B` declares `a`, which re-enters the cycle, before its own. The order of declarations decides nothing: `A` beneath `C` is handed `C`’s `tag`, and `A` beneath `B` is handed `B`’s.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -5237,161 +4921,53 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
 		        let tag: Tag? = safeDIOverrides.tag
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a(__safeDI_entered: __safeDI_Entered<Tag?>) -> A {
-		                        let tag: Tag? = __safeDI_entered.configuration
-		                        let bBuilder = Instantiator<B> {
-		                            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration))
-		                        }
-		                        let cBuilder = Instantiator<C> {
-		                            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, ()))
-		                        }
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<Tag?>) -> B {
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration))
-		                        let tag = Tag()
-		                        return B(a: a, tag: tag)
-		                    }
-		                    func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<Void>) -> C {
-		                        let tag = Tag()
-		                        let k = K(tag: tag)
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, tag))
-		                        return C(k: k, tag: tag, a: a)
-		                    }
-		                    let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, tag))
-		                    let bBuilder = Instantiator<B> {
-		                        __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, tag))
-		                    }
-		                    return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return B(a: a, tag: tag)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let k = K(tag: tag)
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(k: k, tag: tag, a: a)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
 		#endif
-
-		#if DEBUG
-		nonisolated final class __safeDI_Made<Configuration> {
-		    init(_ make: @escaping () -> Configuration) {
-		        self.make = make
-		    }
-		    var configuration: Configuration {
-		        if let kept { return kept }
-		        let made = make()
-		        kept = made
-		        return made
-		    }
-		    private var kept: Configuration?
-		    let make: () -> Configuration
-		}
-		nonisolated struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		nonisolated final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
-		        self.configured = configured
-		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
-		    }
-		}
-		nonisolated struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
-		    }
-		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		        self.made = made
-		        self.top = top
-		    }
-		    let made: __safeDI_Made<Configuration>
-		    var configuration: Configuration { made.configuration }
-		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
-		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
-		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
-		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		    }
-		}
-		#endif
-
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsReenteredFillsTheirNearestLabel_whenMemberDeclaresReenteringChildAndReceiverBeforeLabel() async throws {
-		// `C` declares `K` and `a`, which re-enters the cycle, before its own `tag`, yet builds `tag` first, and `B` builds `a` before its own `tag`. What a member builds before a child, not what it declares, decides what the child reads: `A` beneath `C` is handed `C`’s `tag`, and `A` beneath `B` the `tag` from above, as 2.4.5 hands them (a tool that read declarations handed `B`’s `a` `nil`).
+		// `C` declares `K` and `a`, which re-enters the cycle, before its own `tag`, and `B` declares `a` before its own. The order of declarations decides nothing: `A` beneath `C` is handed `C`’s `tag`, and `A` beneath `B` is handed `B`’s.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -5518,162 +5094,53 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
 		        let tag: Tag? = safeDIOverrides.tag
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a(__safeDI_entered: __safeDI_Entered<Tag?>) -> A {
-		                        let tag: Tag? = __safeDI_entered.configuration
-		                        let bBuilder = Instantiator<B> {
-		                            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration))
-		                        }
-		                        let cBuilder = Instantiator<C> {
-		                            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, ()))
-		                        }
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<Tag?>) -> B {
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration))
-		                        let tag = Tag()
-		                        return B(a: a, tag: tag)
-		                    }
-		                    func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<Void>) -> C {
-		                        let tag = Tag()
-		                        let k = K(tag: tag)
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, tag))
-		                        return C(k: k, a: a, tag: tag)
-		                    }
-		                    let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, tag))
-		                    let bBuilder = Instantiator<B> {
-		                        __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, tag))
-		                    }
-		                    return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return B(a: a, tag: tag)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let k = K(tag: tag)
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(k: k, a: a, tag: tag)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
 		#endif
-
-		#if DEBUG
-		nonisolated final class __safeDI_Made<Configuration> {
-		    init(_ make: @escaping () -> Configuration) {
-		        self.make = make
-		    }
-		    var configuration: Configuration {
-		        if let kept { return kept }
-		        let made = make()
-		        kept = made
-		        return made
-		    }
-		    private var kept: Configuration?
-		    let make: () -> Configuration
-		}
-		nonisolated struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		nonisolated final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
-		        self.configured = configured
-		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
-		    }
-		}
-		nonisolated struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
-		    }
-		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		        self.made = made
-		        self.top = top
-		    }
-		    let made: __safeDI_Made<Configuration>
-		    var configuration: Configuration { made.configuration }
-		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
-		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
-		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
-		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		    }
-		}
-		#endif
-
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
 	@Test
-	mutating func mock_capturesNoLabelInPlaces_whenTypeBeneathMemberReceivesLabelReenteredFillReads() async throws {
-		// `K`, which `A` builds before any member declares `tag`, receives `tag` only if available, so a member reads `tag`
-		// from above the members, which 2.4.5 passes each call's nearest declaration of: no place holds `tag`, and `K` reads
-		// the nearest declaration.
+	mutating func mock_handsReenteredFillsTheirNearestLabel_whenTypeBeneathMemberReceivesItToo() async throws {
+		// `K`, which `A` builds before any type of the cycle declares `tag`, receives `tag` only if available, as the fill
+		// does: both read the declaration nearest above the `A` they are built beneath.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -5800,41 +5267,40 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root0 {
 		        let tag: Tag? = safeDIOverrides.tag
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a(tag: Tag?) -> A {
-		                        let k = K(tag: tag)
-		                        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-		                        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(k: k, bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    func __safeDI_bBuilder() -> B {
-		                        let tag = Tag()
-		                        let a: A = __safeDI_a(tag: tag)
-		                        return B(a: a, tag: tag)
-		                    }
-		                    func __safeDI_cBuilder() -> C {
-		                        let tag = Tag()
-		                        let a: A = __safeDI_a(tag: tag)
-		                        return C(tag: tag, a: a)
-		                    }
-		                    let a: A = __safeDI_a(tag: tag)
-		                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-		                    return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return DefaultService(a: a, bBuilder: bBuilder, tag: tag)
+		        }
+		        func __safeDI_a(tag: Tag?) -> A {
+		            let k = K(tag: tag)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
 		            }
-		            func __safeDI_serviceBuilder_Screen(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, tag: tag) })
-		            }
+		            return A(k: k, bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return B(a: a, tag: tag)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let a: A = __safeDI_a(tag: tag)
+		            return C(tag: tag, a: a)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
@@ -6042,9 +5508,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_holdsBothLabelsInEachPlace_whenMembersCaptureTwoLabelsReenteredFillReads() async throws {
-		// `B` and `C` each declare `tag` and `mark`, both `Tag`s the re-entered fill reads, so each place `A` is handed holds
-		// the two together, and `A` binds each from its own member of the tuple.
+	mutating func mock_handsReenteredFillsBothNearestLabels_whenMembersDeclareTwoLabelsTheyRead() async throws {
+		// `B` and `C` each declare `tag` and `mark`, both `Tag`s the re-entered fill reads, so each hands `A` both, and neither
+		// takes the other’s place.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -6170,156 +5636,47 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    ) -> Root0 {
 		        let mark: Tag? = safeDIOverrides.mark
 		        let tag: Tag? = safeDIOverrides.tag
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_screen() -> Screen {
-		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values, mark: Tag?, tag: Tag?) -> Service {
-		                func __safeDI_service() -> DefaultService {
-		                    func __safeDI_a(__safeDI_entered: __safeDI_Entered<(Tag?, Tag?)>) -> A {
-		                        let mark: Tag? = __safeDI_entered.configuration.0
-		                        let tag: Tag? = __safeDI_entered.configuration.1
-		                        let bBuilder = Instantiator<B> {
-		                            __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, (__safeDI_entered.configuration.0, __safeDI_entered.configuration.1)))
-		                        }
-		                        let cBuilder = Instantiator<C> {
-		                            __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, ()))
-		                        }
-		                        func __safeDI_screenBuilder() -> Screen {
-		                            Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(mark: mark, tag: tag))
-		                        }
-		                        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                        return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
-		                    }
-		                    func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<(Tag?, Tag?)>) -> B {
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, (__safeDI_entered.configuration.0, __safeDI_entered.configuration.1)))
-		                        let tag = Tag()
-		                        let mark = Tag()
-		                        return B(a: a, tag: tag, mark: mark)
-		                    }
-		                    func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<Void>) -> C {
-		                        let tag = Tag()
-		                        let mark = Tag()
-		                        let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, (mark, tag)))
-		                        return C(tag: tag, mark: mark, a: a)
-		                    }
-		                    let a: A = __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, (mark, tag)))
-		                    let bBuilder = Instantiator<B> {
-		                        __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, (mark, tag)))
-		                    }
-		                    return DefaultService(a: a, bBuilder: bBuilder, tag: tag, mark: mark)
-		                }
-		                let service: Service = __safeDI_service()
-		                return service
+		        func __safeDI_serviceBuilder(tag: Tag?, mark: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag, mark: mark) })
+		        }
+		        func __safeDI_service(tag: Tag?, mark: Tag?) -> DefaultService {
+		            let a: A = __safeDI_a(tag: tag, mark: mark)
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return DefaultService(a: a, bBuilder: bBuilder, tag: tag, mark: mark)
+		        }
+		        func __safeDI_a(tag: Tag?, mark: Tag?) -> A {
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag, mark: mark)
 		            }
-		            func __safeDI_serviceBuilder_Screen(mark: Tag?, tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope, mark: mark, tag: tag) })
-		            }
+		            return A(bBuilder: bBuilder, cBuilder: cBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let tag = Tag()
+		            let mark = Tag()
+		            let a: A = __safeDI_a(tag: tag, mark: mark)
+		            return B(a: a, tag: tag, mark: mark)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let tag = Tag()
+		            let mark = Tag()
+		            let a: A = __safeDI_a(tag: tag, mark: mark)
+		            return C(tag: tag, mark: mark, a: a)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?, mark: Tag?) -> Screen {
 		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(mark: mark, tag: tag))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag, mark: mark))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag, mark: mark))
 		        }
 		        let screen: Screen = __safeDI_screen()
 		        return Root0(screen: screen)
 		    }
 		}
 		#endif
-
-		#if DEBUG
-		nonisolated final class __safeDI_Made<Configuration> {
-		    init(_ make: @escaping () -> Configuration) {
-		        self.make = make
-		    }
-		    var configuration: Configuration {
-		        if let kept { return kept }
-		        let made = make()
-		        kept = made
-		        return made
-		    }
-		    private var kept: Configuration?
-		    let make: () -> Configuration
-		}
-		nonisolated struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		nonisolated final class __safeDI_Place {
-		    let slot: Int?
-		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		        self.slot = slot
-		        self.isNearestOfType = isNearestOfType
-		        self.configured = configured
-		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
-		    }
-		}
-		nonisolated struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
-		    }
-		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		        self.made = made
-		        self.top = top
-		    }
-		    let made: __safeDI_Made<Configuration>
-		    var configuration: Configuration { made.configuration }
-		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
-		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
-		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
-		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		    }
-		}
-		#endif
-
 		"""], "Unexpected output \(generatedFiles)")
 	}
 
@@ -6421,14 +5778,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFunctionOfPathSetEntryTakesOtherParametersAtItsPlaces() async {
-		// `Q`, `T`, `S` and `M` form one set, entered at `Q` and at `S`. `Q`'s function takes `tag`, which `T` declares,
-		// where the walk enters at `Q` and the cycle closes back on it, and nothing where it enters at `S`, so its places take
-		// different parameters and the fold of the fill's re-entering calls declines (`fillClosesCycleAndBuildsSeamAgain`):
-		// each root is refused. This is a valid graph the fold does not generate yet: the line this test was added to
-		// refuses it with this message, and the plan is to lift the refusal in a later head.
-		// No observer reports which decline the fold took, so the test asserts the message, which other declines share.
-		let messages = await errorMessagesGenerating(
+	mutating func mock_handsReenteredFillItsNearestLabel_whenOnlyOneWayIntoCycleOfFourDeclaresIt() async throws {
+		// `Q`, `T`, `S` and `M` form one cycle, which the fill enters at `Q` and at `S`, and only `T` declares `tag`. A fill built
+		// again beneath `T` reads `T`’s `tag`, and `Q`, `S` and `M` hand on the one they are built beneath.
+		let generatedFiles = try await executeSafeDIToolMultiModuleTest(modules: Self.feedAndApp(
 			feed: """
 			public protocol Service {}
 
@@ -6524,14 +5877,170 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 
 			""",
-		)
-		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-		])
+		), integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+		#expect(generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root0 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            tag: Tag? = nil
+		        ) {
+		            self.tag = tag
+		        }
+
+		        let tag: Tag?
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root0 {
+		        let tag: Tag? = safeDIOverrides.tag
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let qBuilder = Instantiator<Q> {
+		                __safeDI_qBuilder(tag: tag)
+		            }
+		            let sBuilder = Instantiator<S> {
+		                __safeDI_sBuilder(tag: tag)
+		            }
+		            return DefaultService(qBuilder: qBuilder, sBuilder: sBuilder, tag: tag)
+		        }
+		        func __safeDI_qBuilder(tag: Tag?) -> Q {
+		            let mBuilder = Instantiator<M> {
+		                __safeDI_mBuilder(tag: tag)
+		            }
+		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+		            return Q(mBuilder: mBuilder, tBuilder: tBuilder)
+		        }
+		        func __safeDI_mBuilder(tag: Tag?) -> M {
+		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
+		            }
+		            return M(tBuilder: tBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_tBuilder() -> T {
+		            let tag = Tag()
+		            let sBuilder = Instantiator<S> {
+		                __safeDI_sBuilder(tag: tag)
+		            }
+		            let mBuilder = Instantiator<M> {
+		                __safeDI_mBuilder(tag: tag)
+		            }
+		            return T(sBuilder: sBuilder, tag: tag, mBuilder: mBuilder)
+		        }
+		        func __safeDI_sBuilder(tag: Tag?) -> S {
+		            let qBuilder = Instantiator<Q> {
+		                __safeDI_qBuilder(tag: tag)
+		            }
+		            return S(qBuilder: qBuilder)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root0(screen: screen)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Root1 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            tag: Tag? = nil
+		        ) {
+		            self.tag = tag
+		        }
+
+		        let tag: Tag?
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root1 {
+		        let tag: Tag? = safeDIOverrides.tag
+		        func __safeDI_serviceBuilder(tag: Tag?) -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		            .init(service: { _ in __safeDI_service(tag: tag) })
+		        }
+		        func __safeDI_service(tag: Tag?) -> DefaultService {
+		            let qBuilder = Instantiator<Q> {
+		                __safeDI_qBuilder(tag: tag)
+		            }
+		            let sBuilder = Instantiator<S> {
+		                __safeDI_sBuilder(tag: tag)
+		            }
+		            return DefaultService(qBuilder: qBuilder, sBuilder: sBuilder, tag: tag)
+		        }
+		        func __safeDI_qBuilder(tag: Tag?) -> Q {
+		            let mBuilder = Instantiator<M> {
+		                __safeDI_mBuilder(tag: tag)
+		            }
+		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+		            return Q(mBuilder: mBuilder, tBuilder: tBuilder)
+		        }
+		        func __safeDI_mBuilder(tag: Tag?) -> M {
+		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(tag: tag)
+		            }
+		            return M(tBuilder: tBuilder, screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_tBuilder() -> T {
+		            let tag = Tag()
+		            let sBuilder = Instantiator<S> {
+		                __safeDI_sBuilder(tag: tag)
+		            }
+		            let mBuilder = Instantiator<M> {
+		                __safeDI_mBuilder(tag: tag)
+		            }
+		            return T(sBuilder: sBuilder, tag: tag, mBuilder: mBuilder)
+		        }
+		        func __safeDI_sBuilder(tag: Tag?) -> S {
+		            let qBuilder = Instantiator<Q> {
+		                __safeDI_qBuilder(tag: tag)
+		            }
+		            return S(qBuilder: qBuilder)
+		        }
+		        func __safeDI_screenBuilder(tag: Tag?) -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(tag: tag))
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root1(screen: screen)
+		    }
+		}
+		#endif
+		"""], "Unexpected output \(generatedFiles)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_answersFilledCallInWorkLinearInLayers_whenEveryLayerHoldsTwoSelfCycles() async throws {
 		// Each layer holds two types, each with an instantiator of itself and both types of the next layer, so a path to the
@@ -6655,10 +6164,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	private mutating func errorMessagesGenerating(feed: String, app: String) async -> [String] {
-		let modules = [
-			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": "import SafeDI\n\n" + feed]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
-		]
+		let modules = Self.feedAndApp(feed: feed, app: app)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		do {
@@ -6666,7 +6172,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			return []
 		} catch {
 			return "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				line.components(separatedBy: ": error: ").last?.components(separatedBy: ": note: ").last ?? String(line)
 			}
 		}
 	}
@@ -6718,7 +6224,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsCapturesOfFilledCallsOncePerDeclaration_whenRootsHoldingSendableWrapperCallMockWhoseFillBuildsChain() async throws {
 		// Each of `roots` mock roots calls `Screen`'s public mock, whose hole `DefaultService` fills with a chain of `links`
@@ -7440,6 +6946,14 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 	"""
 
+	/// Module `Feed`, which declares `feed`, and module `App`, which depends on it and declares `app`.
+	private static func feedAndApp(feed: String, app: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": "import SafeDI\n\n" + feed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+		]
+	}
+
 	/// The modules of `expectFilledCallReport(ofRoot:isCallShared:whenAppDeclares:)`: `Feed` declares `Screen`'s public mock,
 	/// whose builder of `Service` a type `App` declares in `appDeclarations` fills. Where `isCallShared`, `App` also declares
 	/// the mock root `Twin`, which makes the same call.
@@ -8135,7 +7649,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(output.mockFiles == outputWithTrees.mockFiles)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_keepsTreeToReportMismatch_whenErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
 		let fixture = [
 			"Service.swift": """
@@ -8196,7 +7710,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(output.mockFiles == outputWithTrees.mockFiles)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_keepsEveryTreeToReportMismatch_whenSharedSubtreesErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
 		// As above, but the erased instantiator builds `NamedService`, which forwards a `String` it does not take: the
 		// shared subtree's column holds the mismatch, so each root keeps its tree, whose build reports it.
@@ -8224,7 +7738,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(reports == [MockRootTreeSkipReport(root: "Screen0", outcome: "erasedInstantiator")])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_keepsEveryTreeToReportMismatch_whenErasedInstantiatorBeneathFrontierDoesNotForwardTheBuiltTypesProperties() async {
 		// As above, but `Shared` reaches the erased instantiator through `Link`, so the frontier `Link`'s column holds the
 		// mismatch of a declaration beneath it.
@@ -8459,7 +7973,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(worlds == screenCount)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_laysOutRootFromRecords_whenPublicMocksFillReadsCallersOwnValue() async throws {
 		let modules = [
@@ -8641,7 +8155,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_laysOutRootFromRecords_whenPublicMocksFillReadsWrapperRootPromotesUnderItsLabel() async throws {
+	mutating func mock_handsFillWrapperUnderItsLabel_whenPublicMocksFillReceivesWrapperRootPromotes() async throws {
 		let modules = [
 			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
 			import SafeDI
@@ -8798,26 +8312,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_service__safeDIBuilder = safeDIOverrides.service
-		        @Sendable nonisolated func __safeDI_service() -> Service {
-		            if let safeDIBuilder = __safeDI_service__safeDIBuilder { safeDIBuilder() } else { Service() }
+		        @Sendable nonisolated func __safeDI_service(safeDIBuilder: (() -> Service)?) -> Service {
+		            if let safeDIBuilder { safeDIBuilder() } else { Service() }
 		        }
-		        let service = SendableLazilyInstantiated<Service>(__safeDI_service)
-		        func __safeDI_home() -> Home {
-		            func __safeDI_apiBuilder_Home() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(screenBuilder: { _ in __safeDI_apiBuilder_Home_Screen_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen_Scope() -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let id = scope.id
-		                    let api: any Api = LiveApi(id: id, service: service)
-		                    return api
-		                })
-		            }
+		        let __safeDI_service__overrides = safeDIOverrides.service
+		        let service = SendableLazilyInstantiated<Service> {
+		            __safeDI_service(safeDIBuilder: __safeDI_service__overrides)
+		        }
+		        func __safeDI_apiBuilder() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(screenBuilder: { values in __safeDI_screenBuilder() })
+		        }
+		        func __safeDI_screenBuilder() -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(id: values.id, service: service) })
+		        }
+		        func __safeDI_home(safeDIOverrides: Home.SafeDIOverrides) -> Home {
 		            _ = Home.__safeDI_Home_mock_4D44497B6B4EF7C4.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Home(), service: service.instance, safeDIOverrides: safeDIOverrides.home)
+		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), service: service.instance, safeDIOverrides: safeDIOverrides)
 		        }
-		        let home: Home = __safeDI_home()
+		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
 		        return Root(service: service, home: home)
 		    }
 		}
@@ -9028,7 +8540,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		return (made, missing, dispatchersMade, topGraphsMade, topGraphsBuiltInTasks, topGraphBatches, topGraphsMadeBeforeNames, topGraphsMadeBeforeNamesRead, rebuiltTopGraphInputs, standingInForWorldsNotAdded, topGraphsHandedOut, reports.filter { $0.root.hasPrefix("Root") })
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its two builders with equal inputs: the first
@@ -9041,7 +8553,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(shared.files == apart.files)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_readsCallsPlaceRecordOfAnotherRoot_whenRootMakesTheCallBeneathAChild() async throws {
 		// `Root1` makes the call beneath a child of its own, whose configuration its override is read from: the record
@@ -9053,7 +8565,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(shared.files == apart.files)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootBuildsCallUnderAnotherLabel() async throws {
 		// The record's property and the names in scope where the call declares its fills follow the label the call is
@@ -9065,7 +8577,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(shared.files == apart.files)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootNamesFilledBuilderApart() async throws {
 		// `Root1` forwards a value under the label of the builder `mock()` takes for `Service`'s places, so it names the
@@ -9078,7 +8590,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(shared.files.values.joined().components(separatedBy: "serviceBuilder_: ").count == 2)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootBuildsCallAsAnotherType() async throws {
 		// `Root1` builds the call as an instantiator of the called type: the record's property spells another type

@@ -284,6 +284,10 @@ public struct GenerationWork: Sendable {
 		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
 		/// visit, a scope's edges counted once per walk that passes it.
 		case findingSeamReentrySteps
+		/// Finding which properties each fill of a library type's calls binds from the struct of its place, for the library's
+		/// signature (`SeamSignatureFolds`): each property the fill binds and each it finds, never the other properties of the
+		/// library's world.
+		case findingPropertiesFillsBind
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
@@ -351,6 +355,10 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
+		/// Working out what the mock roots of a module leave to the parameters of `mock()` (`MockParameterFacts`): each
+		/// declaration and what it builds, each word a fold over them reads, each type of a loop once for each way into the
+		/// loop that is judged, and each state the walk that lists one root's parameters enters.
+		case workingOutMockParameters
 		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
 		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed.
 		case readingMockRootBuiltNodes
@@ -432,6 +440,10 @@ public struct GenerationWork: Sendable {
 		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the walk visits, with the properties
 		/// provided above it and the fill's scopes above it that it hands its children, and each read a judgement takes.
 		case readingFillTrees
+		/// Merging the findings of fills that differ only in the places they name
+		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
+		/// such findings.
+		case mergingFillFindings
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
 		/// the declarations on its path it hands its children.
@@ -465,6 +477,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.rootLevelReceives`): each declaration of the world, and each such receive. Where no node of a
 		/// label holds one, nothing is folded.
 		case foldingReceivesBeneathOwnLabel
+		/// The nodes and edges read to find what the functions of a loop hand on to the calls of other modules' public mocks
+		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
+		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
+		case findingReceivesHandedOnInLoops
 		/// Folding the mock worlds' columns once per module (`MockWorldsSharedColumns`), where the module builds the mock
 		/// worlds' graph (`MockWorldsGraph`): each declaration of the shared graph, once. The shared graph's declarations
 		/// decide it, never the worlds that reach them.
@@ -486,6 +502,9 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Joining what reaches each optional read of a world over the calls that pass it through (`SlotPasses.join(_:)`): each
+		/// pass, once per bit the slot it starts from gains.
+		case passingOptionalReads
 		/// Walking a mock world to make the rows it takes (`MockWorldsRows.Builder.addWorlds(_:)`), where the mock worlds'
 		/// pre-pass runs: each world walked. Where homes are written, a world whose root is one call of its own type's home is
 		/// walked only where it has no home without it (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:adding:)`).
@@ -640,6 +659,9 @@ public struct GenerationWork: Sendable {
 		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
 		/// module.
 		case findingHomesOfMockTypes
+		/// Finding the places of other modules' public mocks that a module's mocks build inline (`MockInlinePlaces`): each
+		/// body and each property it binds, and each body for each kind of place that it leads to.
+		case findingInlinePlacesOfMockTypes
 		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
 		case findingPlacesOfMockTypes
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
@@ -656,6 +678,10 @@ public struct GenerationWork: Sendable {
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. It grows with what the root writes.
 		case settlingReadsOfRoot
+		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
+		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
+		/// each place that a called public mock leaves to it.
+		case settlingReadsOfMock
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
 		case writingLoopsOfRoot

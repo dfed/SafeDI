@@ -83,14 +83,14 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same eight library types of another module, four at plain places and
-	/// four beneath a thread-safe builder. The eight types are bound once for the module, so each mock adds eight steps:
-	/// three bind its own type, and five put it in the order of the module's types, one for it and two for each of its two
-	/// children.
+	/// four beneath a thread-safe builder. The library binds its own trees in the steps it takes where no mock builds its
+	/// types. The eight types are bound once for the mocks' module, so each mock adds eight steps: three bind its own type,
+	/// and five put it in the order of the module's types, one for it and two for each of its two children.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_bindsSharedTypesOnce_whenManyMocksBuildOtherModulesLibraryTypes() async throws {
 		var bindings = [Int]()
-		for mockCount in [1, 10, 100] {
+		for mockCount in [0, 1, 10, 100] {
 			let workTotals = GenerationWorkTotals()
 			var filesMade = [URL]()
 			defer { filesToDelete += filesMade }
@@ -100,7 +100,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			bindings.append(workTotals.recorded.filter { $0.step == .bindingTypeBodies }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(bindings == [34, 106, 826])
+		#expect(bindings == [42, 76, 148, 868])
 	}
 
 	/// 1, 10 and 100 mocks of a module each build the same four library types of another module beneath a thread-safe
@@ -131,9 +131,9 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [types])], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 			}
-			steps.append(workTotals.recorded.filter { $0.step == .foldingReceivesBeneathOwnLabel }.map(\.elementCount).reduce(0, +))
+			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps == [118, 182, 310])
+		#expect(steps == [277, 389, 613])
 	}
 
 	// MARK: Private

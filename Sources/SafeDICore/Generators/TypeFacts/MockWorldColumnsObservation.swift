@@ -75,7 +75,7 @@ public enum MockWorldColumnsObservation {
 	}
 
 	/// A root's inputs as lines of text, a field each, or `unspelled` where a received property has no spelling.
-	private static func lines(of inputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32])) -> [String] {
+	private static func lines(of inputs: (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32], inlinePositionsOfChildren: [Int32])) -> [String] {
 		func sorted(_ properties: Set<Property>) -> String {
 			properties.map(\.asSource).sorted().joined(separator: ", ")
 		}
@@ -92,6 +92,7 @@ public enum MockWorldColumnsObservation {
 			"mockBuilders: \(root.mockBuilders == nil ? "none" : "some")",
 			"childrenInBuildOrder: \(inputs.childrenInBuildOrder.map(\.asSource).joined(separator: ", "))",
 			"loopsOfChildren: \(inputs.loopsOfChildren.map(String.init).joined(separator: ", "))",
+			"inlinePositionsOfChildren: \(inputs.inlinePositionsOfChildren.map(String.init).joined(separator: ", "))",
 		]
 	}
 

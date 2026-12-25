@@ -26,13 +26,15 @@ extension MockTypeCodeForm {
 		publicMock?.configurationType(of: instantiable.concreteInstantiable) ?? NodeRecords.mockConfigurationType(of: instantiable)
 	}
 
-	/// A public mock takes a value for each dependency it promotes, and builds the dependency where it is passed none.
+	/// A public mock takes a value for each dependency it promotes, and builds the dependency where it is passed none,
+	/// or where a test set an override that comes first (`MockOverridesBeforePassedValues`).
 	func bound(_ value: String, at call: TypeCodeCall) -> String {
 		guard let publicMock, bodies[call.caller].isRoot else { return value }
 		let property = bodies[call.caller].items[Int(bodies[call.caller].calls[Int(call.call)].spot)].property
 		guard publicMock.promotedProperties.contains(property) else { return value }
 		let parameter = publicMock.promotedParameterNames[property] ?? property.label
-		return "if let \(parameter) { \(parameter) } else { \(value) }"
+		let conditions = ["let \(parameter)", isOverrideUnset(at: call)].compactMap(\.self)
+		return "if \(conditions.joined(separator: ", ")) { \(parameter) } else { \(value) }"
 	}
 
 	/// The call of the construction function of the configured type of the body at `index`: the arguments `construction`
@@ -44,7 +46,7 @@ extension MockTypeCodeForm {
 		let configuration = configuration(readBy: index)
 		/// `member` of the configuration, or `defaultValue` where nothing overrides the type.
 		func read(_ member: String, default defaultValue: String) -> String {
-			if types.places.readsNoConfiguration[index] {
+			if types.places.readsNoConfiguration[index] || body.isBuiltInFill {
 				defaultValue
 			} else if types.places.mayBeLeftOut[index] {
 				"\(isLeftOut) ? \(defaultValue) : \(configuration).\(member)"

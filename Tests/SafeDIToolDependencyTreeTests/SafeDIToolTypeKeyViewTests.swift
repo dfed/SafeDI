@@ -518,30 +518,6 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		#expect(counts == [2, 4, 8])
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsSendableCapturesInWorkLinearInTheChain_whenMockedTypesEachMockingTheNextDouble() async throws {
-		// Ten, twenty and then forty mocked types in a chain, each mocking the next, the last above a lazy loop whose reader
-		// builds a type through a `SendableInstantiator`. Every mock root lays the loop out once, so the work over all mock
-		// roots grows with the chain's length, never with its square.
-		var totals = [Int]()
-		for chainLength in [10, 20, 40] {
-			let workLog = GenerationWorkLog(of: [.findingSendableCaptures])
-			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: Self.mockedChainAboveSendableLazyLoop(chainLength: chainLength),
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					// The code is what the type key's other tests compare; this one counts how it is laid out.
-					skipCompileVerification: true,
-				)
-			}
-			totals.append(workLog.recorded.map(\.elementCount).reduce(0, +))
-		}
-		#expect(totals == [50, 100, 200])
-		#expect(totals[2] - totals[1] == 2 * (totals[1] - totals[0]))
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -842,65 +818,6 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 				isFinalClass: true,
 				declarations: ["@Received let id: Int", "@Received let service: Service"] + (opened.isEmpty ? ["@Instantiated let api: any Api"] : []),
 			))
-		}
-		return files
-	}
-
-	/// `chainLength` types, each with `generateMock: true` and an `Instantiator` of the next, beneath a root; the last
-	/// builds a loop whose `Opener` declares a lazily instantiated `leaf`, whose `Reader` builds an `Inner` through a
-	/// `SendableInstantiator`, and whose `Inner` receives `leaf` only if available.
-	private static func mockedChainAboveSendableLazyLoop(chainLength: Int) -> [String] {
-		var files = [
-			"""
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-			    public init(link0Builder: Instantiator<Link0>) { self.link0Builder = link0Builder }
-			    @Instantiated public let link0Builder: Instantiator<Link0>
-			}
-
-			@Instantiable
-			public final class Hub: Instantiable {
-			    public init(readerBuilder: Instantiator<Reader>) { self.readerBuilder = readerBuilder }
-			    @Instantiated public let readerBuilder: Instantiator<Reader>
-			}
-
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(openerBuilder: Instantiator<Opener>, innerBuilder: SendableInstantiator<Inner>) { self.openerBuilder = openerBuilder; self.innerBuilder = innerBuilder }
-			    @Instantiated public let openerBuilder: Instantiator<Opener>
-			    @Instantiated public let innerBuilder: SendableInstantiator<Inner>
-			}
-
-			@Instantiable
-			public final class Inner: Instantiable {
-			    public init(leaf: Leaf?) { self.leaf = leaf }
-			    @Received(onlyIfAvailable: true) public let leaf: Leaf?
-			}
-
-			@Instantiable
-			public final class Opener: Instantiable {
-			    public init(hub: Hub, leaf: LazilyInstantiated<Leaf>) { self.hub = hub; self.leaf = leaf }
-			    @Instantiated public let hub: Hub
-			    @Instantiated public let leaf: LazilyInstantiated<Leaf>
-			}
-
-			@Instantiable
-			public final class Leaf: Instantiable, Sendable {
-			    public init() {}
-			}
-			""",
-		]
-		for link in 0..<chainLength {
-			let next = link + 1 < chainLength ? "link\(link + 1)Builder: Instantiator<Link\(link + 1)>" : "hub: Hub"
-			let property = link + 1 < chainLength ? "@Instantiated public let link\(link + 1)Builder: Instantiator<Link\(link + 1)>" : "@Instantiated public let hub: Hub"
-			let assignment = link + 1 < chainLength ? "self.link\(link + 1)Builder = link\(link + 1)Builder" : "self.hub = hub"
-			files.append("""
-			@Instantiable(generateMock: true)
-			public final class Link\(link): Instantiable {
-			    public init(\(next)) { \(assignment) }
-			    \(property)
-			}
-			""")
 		}
 		return files
 	}

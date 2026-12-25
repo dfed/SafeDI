@@ -32,9 +32,9 @@ struct TypeFactsModuleDeclarations {
 	init(roots: [ConstructionScope], forMockGeneration: Bool, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		self.forMockGeneration = forMockGeneration
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
-		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
+		let walk = TypeFactsWalk(roots: rootDeclarations, callsDeclareEnclosingLevelsAgain: false, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
-		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk)
+		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk, forMockGeneration: forMockGeneration)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
 		// A mock root's table holds a snapshot of its own of the module's ID space, taken once what its promotion respells was
@@ -52,7 +52,7 @@ struct TypeFactsModuleDeclarations {
 			makesFillsAtEveryCall: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
-			buildsInsideSendableFunction: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles).buildsInsideSendableFunction,
+			sendableFunctions: TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: walk.fillHoles),
 			ids: &ids,
 			recordFacts: &recordFactsByRecord,
 		)
@@ -74,7 +74,7 @@ struct TypeFactsModuleDeclarations {
 		loops = order.loops
 		filledHoleByEdge = walk.fillHoles.reduce(into: [:]) { $0[$1.edge] = $1.hole }
 		recordFactsByRecord.tables = ids.returningTables()
-		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree } ? OrderColumns(
+		orderColumns = roots.contains { $0.instantiable.generatesDependencyTree || forMockGeneration && $0.instantiable.generateMock == .public } ? OrderColumns(
 			nodeProperties: nodeProperties,
 			childProperties: receives.childProperties,
 			receives: receives.siblingOrderReceives,
@@ -155,7 +155,7 @@ struct TypeFactsModuleDeclarations {
 		let facts: TypeFactsPropertyFacts
 	}
 
-	/// `nil` where no root is a library's.
+	/// `nil` where no root is a library's or a public mock's.
 	private let orderColumns: OrderColumns?
 	/// Each edge's position among its parent's, and its loop.
 	private let positions: [Int32]

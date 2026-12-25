@@ -2457,8 +2457,11 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		        window: Window,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = Service.__safeDI_Service_mock_3CD7306A9A29A31B.self\(pluginComment)
-		        let service = Service.__safeDI_mock(window: window, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_3CD7306A9A29A31B.self\(pluginComment)
+		            return Service.__safeDI_mock(window: window, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Screen(service: service)
 		    }
 		}

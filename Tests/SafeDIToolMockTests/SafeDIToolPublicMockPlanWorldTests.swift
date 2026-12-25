@@ -112,8 +112,11 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -196,18 +199,14 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service_api() -> any Api {
-		                let api: any Api = LiveApi()
-		                return api
-		            }
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { _ in __safeDI_apiBuilder_Service_api() })
-		            }
-		            _ = Service.__safeDI_Service_mock_F91541E3071A6041.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { __safeDI_apiBuilder_Service_api() } }) } else { Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service()) }
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { _ in LiveApi() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIBuilder: ((@escaping () -> any Api) -> Service)?) -> Service {
+		            _ = Service.__safeDI_Service_mock_F91541E3071A6041.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return if let safeDIBuilder { safeDIBuilder({ if let apiBuilder { apiBuilder() } else { LiveApi() } }) } else { Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder()) }
+		        }
+		        let service: Service = __safeDI_service(safeDIBuilder: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -294,8 +293,11 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -389,8 +391,11 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let theme: Theme? = safeDIOverrides.theme
-		        _ = Service.__safeDI_Service_mock_733E77EBD3C0468D.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(theme: theme, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_733E77EBD3C0468D.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(theme: theme, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -492,8 +497,11 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let theme: Theme? = safeDIOverrides.theme
-		        _ = Service.__safeDI_Service_mock_733E77EBD3C0468D.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(theme: theme, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_733E77EBD3C0468D.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(theme: theme, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -582,8 +590,11 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -723,8 +734,11 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -808,20 +822,17 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(child: { _ in __safeDI_apiBuilder_Service_Child_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Service_Child_Scope() -> Service.SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi()
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_1764C7DE0ED9841F.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(child: { _ in __safeDI_child() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_child() -> Service.SafeDIMockScope_Api.Child_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { _ in LiveApi() })
+		        }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_1764C7DE0ED9841F.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -937,18 +948,14 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let token = scope.token
-		                    let api: any Api = LiveApi(token: token)
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_95363C29B9423428.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), token: token, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(token: values.token) })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_95363C29B9423428.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), token: token, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(token: token, service: service)
 		    }
 		}
@@ -1053,17 +1060,14 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_apiBuilder_ = apiBuilder
 		        let apiBuilder = if let safeDIBuilder = safeDIOverrides.apiBuilder { safeDIBuilder() } else { Gizmo() }
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder__Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi()
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_B423D6D1FAA9F21F.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder_: __safeDI_apiBuilder_.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder__Service(), apiBuilder: apiBuilder, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder__() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_B423D6D1FAA9F21F.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder_: __safeDI_apiBuilder_.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder__(), apiBuilder: apiBuilder, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(apiBuilder: apiBuilder, service: service)
 		    }
 		}
@@ -1158,17 +1162,14 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi()
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_8F6A9F5D0ADC7195.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_8F6A9F5D0ADC7195.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -1261,17 +1262,14 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi()
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_BAB8B859BD0EC4D5.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_BAB8B859BD0EC4D5.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -1367,26 +1365,20 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(part: { _ in __safeDI_apiBuilder_Service_Part_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Service_Part_Scope() -> Service.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
-		                .init(
-		                    stepBuilder: { _ in __safeDI_apiBuilder_Service_Step_Scope() },
-		                    api: { _ in
-		                        let api: any Api = LiveApi()
-		                        return api
-		                    }
-		                )
-		            }
-		            func __safeDI_apiBuilder_Service_Step_Scope() -> Service.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
-		                .init(partBuilder: { _ in __safeDI_apiBuilder_Service_Part_Scope() })
-		            }
-		            _ = Service.__safeDI_Service_mock_E57A32A93994A6E9.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(part: { _ in __safeDI_part() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_part() -> Service.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+		            .init(stepBuilder: { _ in __safeDI_stepBuilder() }, api: { values in LiveApi() })
+		        }
+		        func __safeDI_stepBuilder() -> Service.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+		            .init(partBuilder: { _ in __safeDI_part() })
+		        }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_E57A32A93994A6E9.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -1520,25 +1512,20 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let bBuilder: Instantiator<B>? = safeDIOverrides.bBuilder
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(flow: { _ in __safeDI_apiBuilder_Service_Flow_Scope() }, a: { _ in __safeDI_apiBuilder_Service_A_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Service_Flow_Scope() -> Service.SafeDIMockScope_Api.Flow_Scope.__safeDI_Builder<any Api> {
-		                .init(aBuilder: { _ in __safeDI_apiBuilder_Service_A_Scope() })
-		            }
-		            func __safeDI_apiBuilder_Service_A_Scope() -> Service.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { scope in
-		                    let bBuilder = scope.bBuilder
-		                    let mark = scope.mark
-		                    let api: any Api = LiveApi(bBuilder: bBuilder, mark: mark)
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_181568B8BE832CB7.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), bBuilder: bBuilder, safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(flow: { values in __safeDI_flow() }, a: { values in __safeDI_aBuilder() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_flow() -> Service.SafeDIMockScope_Api.Flow_Scope.__safeDI_Builder<any Api> {
+		            .init(aBuilder: { _ in __safeDI_aBuilder() })
+		        }
+		        func __safeDI_aBuilder() -> Service.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi(bBuilder: values.bBuilder, mark: values.mark) })
+		        }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_181568B8BE832CB7.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), bBuilder: bBuilder, safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -1629,17 +1616,14 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi()
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_447333271701BA8F.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { values in LiveApi() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_447333271701BA8F.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -1711,8 +1695,11 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Service.__safeDI_Service_mock_BEDDA3C65C73F485.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_BEDDA3C65C73F485.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -1786,20 +1773,17 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> Service {
-		            func __safeDI_apiBuilder_Service() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(client: { _ in __safeDI_apiBuilder_Client() })
-		            }
-		            func __safeDI_apiBuilder_Client() -> Client.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = LiveApi()
-		                    return api
-		                })
-		            }
-		            _ = Service.__safeDI_Service_mock_5DCF63EE3BE345EB.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Service(), safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_apiBuilder() -> Service.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(client: { _ in __safeDI_client() })
 		        }
-		        let service: Service = __safeDI_service()
+		        func __safeDI_client() -> Client.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(api: { _ in LiveApi() })
+		        }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+		            _ = Service.__safeDI_Service_mock_5DCF63EE3BE345EB.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		            return Service.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}

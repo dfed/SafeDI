@@ -200,13 +200,27 @@ struct SeamSiteWalk {
 		let buildsInLine = foldedBuildsInLine ?? SeamPlacesDrafts.routeFold(of: view.tree, in: world).buildsInLine
 		self.buildsInLine = buildsInLine
 		var fillByEdge = [Int32: Int32]()
+		var firstFillBuildingTheSame = TypeFactsTreeColumn<Int32>(repeating: -1, for: view.tree.fills)
+		// The world holds the fills of one call beside each other, in the order of its edges.
+		var call = -1
+		var firstFillByTarget = [DeclarationID: Int32]()
 		for index in view.tree.fills.ids {
 			let edge = world.fills[Int(index)].edge
-			guard fillByEdge[edge] == nil else { continue }
-			fillByEdge[edge] = index
+			fillByEdge[edge] = fillByEdge[edge] ?? index
+			let callOfFill = world.graph.source(ofEdge: Int(edge))
+			if callOfFill != call {
+				call = callOfFill
+				firstFillByTarget.removeAll(keepingCapacity: true)
+			}
+			let targets = world.edges(from: DeclarationID(call))
+			let target = targets[targets.startIndex + Int(edge) - world.graph.edgeOffset(of: call)]
+			let first = firstFillByTarget[target] ?? index
+			firstFillByTarget[target] = first
+			firstFillBuildingTheSame[Int(index)] = first
 		}
 		self.fillByEdge = fillByEdge
-		leadsOn = Self.variantsLeadingOn(in: view.tree, of: world, buildsInLine: buildsInLine)
+		self.firstFillBuildingTheSame = firstFillBuildingTheSame
+		leadsOn = Self.variantsLeadingOn(in: view.tree, of: world)
 		reach = Self.reachSets(of: view.tree, in: world, buildsInLine: buildsInLine)
 		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
 		frames = []
@@ -432,6 +446,12 @@ struct SeamSiteWalk {
 			reentered.append((reused.fill, filledHole(ofEdge: SeamPlacesLevelID(variant: key.variant, edge: Int32(index)))))
 		}
 		return reentered
+	}
+
+	/// The key (`ScopeGenerator.fillKey(of:)`) of the fill whose code a call that re-enters `reusedFill`
+	/// (`reenteredFills(of:)`) passes by name.
+	func keyOfFillPassed(for reusedFill: Int32) -> String {
+		world.fillKeyTexts[Int(world.fills[Int(firstFillBuildingTheSame[Int(reusedFill)])].key)]
 	}
 
 	/// The site path to `hole`, a `.place` event's step, with the route the walk holds at that event: the properties from
@@ -898,6 +918,9 @@ struct SeamSiteWalk {
 	let tree: TypeFactsTree
 	private let buildsInLine: TypeFactsTreeColumn<Bool>
 	private let fillByEdge: [Int32: Int32]
+	/// By fill (`TypeFactsGraph.fills`), the first fill of its call that builds the same declaration: of fills that share a
+	/// case of a place nested by type, the first alone emits code.
+	private let firstFillBuildingTheSame: TypeFactsTreeColumn<Int32>
 	/// Whether the walk enters each variant: its tree leads to a place or to a call that passes builders up.
 	private let leadsOn: TypeFactsTreeColumn<Bool>
 	private let reach: ReachSets
@@ -1092,8 +1115,6 @@ struct SeamSiteWalk {
 		return facts.indices.sorted { facts[$0].buildPosition < facts[$1].buildPosition }.map { Int32($0 - facts.startIndex) }
 	}
 
-	/// Whether each variant's tree holds a hole or a call that passes builders up on a route built in line: a fold up the
-	/// calls that build in line.
 	/// `ReachSets` of `tree`: each variant's own bits, joined into every variant that reaches it along a call some route
 	/// builds in line (`buildsInLine`), until nothing changes: the walk goes beneath no other call, and a call no route
 	/// builds in line closes on every route, so no identity above it need be kept for it. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
@@ -1167,7 +1188,8 @@ struct SeamSiteWalk {
 		return ReachSets(bitByCycle: bitByCycle, bitByFill: bitByFill, wordCount: wordCount, words: words, variants: tree.variants)
 	}
 
-	private static func variantsLeadingOn(in tree: TypeFactsTree, of world: TypeFactsGraph, buildsInLine: TypeFactsTreeColumn<Bool>) -> TypeFactsTreeColumn<Bool> {
+	/// Whether each variant's tree holds a hole or a call that passes builders up: a fold up every call.
+	private static func variantsLeadingOn(in tree: TypeFactsTree, of world: TypeFactsGraph) -> TypeFactsTreeColumn<Bool> {
 		var leadsOn = TypeFactsTreeColumn(repeating: false, for: tree.variants)
 		var callers = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
 		// A fill edge reaches a variant of the fill's declaration that no route may build, where the call passes a fill an
@@ -1176,7 +1198,6 @@ struct SeamSiteWalk {
 		var fillCallersByDeclaration = [DeclarationID: [VariantID]]()
 		for variant in tree.variants.ids {
 			let declaration = world.declaration(of: variant)
-			let callOffset = world.variants.callOffset(of: Int(variant))
 			if world.graph.nodes[Int(declaration)].scope.holeArguments.contains(where: {
 				if case .passUp = $0 {
 					true
@@ -1186,12 +1207,13 @@ struct SeamSiteWalk {
 			}) {
 				leadsOn[Int(variant)] = true
 			}
-			// A fill edge links even where no route builds it in line: a call that passes a fill an enclosing call built enters
+			// Every edge links, also where no route builds it in line: a call that passes a fill an enclosing call built enters
 			// that fill again, and leads on where it does. So does a call that closes a cycle: the builders that lead to it carry
 			// the place it re-enters, as the tree's do through its cycle-closing scope (`SeamDeclarationGraph`'s plain edge into
-			// the scope a cycle closes on).
+			// the scope a cycle closes on). The variant such a call names may be one that no route builds, so its own places and
+			// values count like a built variant's.
 			let facts = world.edgeFacts(from: declaration)
-			for (index, (target, callee)) in zip(world.edges(from: declaration), world.calls(of: variant)).enumerated() where buildsInLine[callOffset + index] || facts[facts.startIndex + index].isFill || facts[facts.startIndex + index].isCallEdge {
+			for (index, (target, callee)) in zip(world.edges(from: declaration), world.calls(of: variant)).enumerated() {
 				if world.graph.nodes[Int(target)].key.leaf == .hole {
 					leadsOn[Int(variant)] = true
 				}

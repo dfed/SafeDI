@@ -27,7 +27,7 @@
 ///
 /// Made once per module. The work grows with the module's bodies and their calls.
 struct MockTypeHomes: Sendable {
-	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, sendableConfigurationTypeNames: Set<String>, isDeclaredInModule: (Instantiable) -> Bool) {
+	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, inlinePlaces: MockInlinePlaces, sendableConfigurationTypeNames: Set<String>, isDeclaredInModule: (Instantiable) -> Bool) {
 		// A single mock shares nothing.
 		guard roots.count >= 2 else { return }
 		let table = MockWorldsTable(worlds: roots.map { (mockedType: $0.mockedType, root: $0.scope) })
@@ -35,7 +35,7 @@ struct MockTypeHomes: Sendable {
 		guard !shared.isEmpty else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
 		let callers = Self.callers(in: module)
-		let staysLocal = Self.bodiesEachMockWrites(in: module, callers: callers)
+		let staysLocal = Self.bodiesEachMockWrites(in: module, inlinePlaces: inlinePlaces, callers: callers)
 		let reachesLoop = Self.reaching(module.bodies.indices.filter { places.takesPlaces[$0] || module.bodies[$0].isInLoopOfCalls }, callers: callers)
 		let mockedTypes = Set(roots.map(\.mockedType))
 		let homes = module.bodies.indices.filter { index in
@@ -47,7 +47,7 @@ struct MockTypeHomes: Sendable {
 		guard !homes.isEmpty else { return }
 		rootsBuiltBeneathThemselves = Self.rootsBuiltBeneathThemselves(in: module)
 		childrenByRoot = module.roots.reduce(into: [:]) { $0[$1] = Set(module.bodies[$1].calls.map { Int($0.body) }) }
-		let reads = RootReads(everyRootOf: module)
+		let reads = RootReads(everyRootOf: module, countedAs: .settlingReadsOfMock)
 		for (index, function) in reads.functions.enumerated() {
 			rowsByBody[function.body] = module.bodies[function.body].rows.indices.map { reads.rows[reads.index(ofRow: Int32($0), in: index)] }
 		}
@@ -197,13 +197,15 @@ struct MockTypeHomes: Sendable {
 	}
 
 	/// By body: whether each mock writes its function, since it, or a body it calls, renames a property, builds one that
-	/// nothing fulfills, or takes two values of one label from above.
-	private static func bodiesEachMockWrites(in module: TypeBodies, callers: [[Int]]) -> [Bool] {
+	/// nothing fulfills, takes two values of one label from above, or hands another module's public mock a builder, or builds
+	/// a place, which `mock()` may take a builder for.
+	private static func bodiesEachMockWrites(in module: TypeBodies, inlinePlaces: MockInlinePlaces, callers: [[Int]]) -> [Bool] {
 		reaching(module.bodies.indices.filter { index in
 			let body = module.bodies[index]
 			let builtLabels = Set(body.calls.map { body.items[Int($0.spot)].property.label })
 			let labelsFromAbove = Set(body.rows.map { module.values[Int($0.value)].property.label })
-			return labelsFromAbove.count < body.rows.count || body.scope.instantiable.dependencies.contains { dependency in
+			let handsBuilder = body.scope.publicMockCall != nil && !body.builderArguments.isEmpty
+			return handsBuilder || labelsFromAbove.count < body.rows.count || body.scope.instantiable.dependencies.contains { dependency in
 				switch dependency.source {
 				case .aliased:
 					true
@@ -213,7 +215,7 @@ struct MockTypeHomes: Sendable {
 					false
 				}
 			}
-		}, callers: callers)
+		} + inlinePlaces.bodies, callers: callers)
 	}
 
 	/// A type that a root builds again beneath it has a function that calls lead back to: a loop of calls.
@@ -271,7 +273,7 @@ extension MockTypeBodies {
 		let sharesFunctions = !module.bodies[body].isPublicMockRoot
 		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
-		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValues.handed(besideForwardedValuesOf: module.bodies[body]), shared: shared)
+		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValues.handed(besideForwardedValuesOf: module.bodies[body]), countedAs: .settlingReadsOfMock, shared: shared)
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.

@@ -769,7 +769,7 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// A root of a module with seams whose world answers the findings of its fills in place of its tree
-	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`). It holds the findings and, where a test compares
+	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`). It holds the findings and, where a test compares
 	/// them with the tree's, that tree, until the run reports them, which it always does before any code is planned.
 	struct FillFindingsFromFactsRoot {
 		/// The number of the module's roots (`DependencyTrees.roots`) before this one, where its findings are reported among

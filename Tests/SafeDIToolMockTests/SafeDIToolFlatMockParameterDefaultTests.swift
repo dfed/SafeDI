@@ -1165,8 +1165,11 @@ struct SafeDIToolFlatMockParameterDefaultTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let session: Session? = safeDIOverrides.session
-			        _ = Consumer.__safeDI_Consumer_mock_D4A974D59A93702C.self\(seamCallComment)
-			        let consumer = if let safeDIBuilder = safeDIOverrides.consumer { safeDIBuilder(session) } else { Consumer.__safeDI_mock(session: session) }
+			        func __safeDI_consumer(safeDIBuilder: ((Session?) -> Consumer)?) -> Consumer {
+			            _ = Consumer.__safeDI_Consumer_mock_D4A974D59A93702C.self\(seamCallComment)
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Consumer.__safeDI_mock(session: session) }
+			        }
+			        let consumer: Consumer = __safeDI_consumer(safeDIBuilder: safeDIOverrides.consumer)
 			        return Screen(consumer: consumer)
 			    }
 			}
@@ -1218,8 +1221,11 @@ struct SafeDIToolFlatMockParameterDefaultTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let session: Session? = safeDIOverrides.session
-			        _ = Consumer.__safeDI_Consumer_mock_D4A974D59A93702C.self\(seamCallComment)
-			        let consumer = if let safeDIBuilder = safeDIOverrides.consumer { safeDIBuilder(session) } else { Consumer.__safeDI_mock(session: session) }
+			        func __safeDI_consumer(safeDIBuilder: ((Session?) -> Consumer)?) -> Consumer {
+			            _ = Consumer.__safeDI_Consumer_mock_D4A974D59A93702C.self\(seamCallComment)
+			            return if let safeDIBuilder { safeDIBuilder(session) } else { Consumer.__safeDI_mock(session: session) }
+			        }
+			        let consumer: Consumer = __safeDI_consumer(safeDIBuilder: safeDIOverrides.consumer)
 			        return Screen(consumer: consumer)
 			    }
 			}

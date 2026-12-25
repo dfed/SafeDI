@@ -57,9 +57,10 @@ extension TypeBody {
 		originsOfValuesOfRoot.contains(where: \.isOverride)
 	}
 
-	/// Where the value `forwarded` holds at `position` comes from.
+	/// Where the value `forwarded` holds at `position` comes from. What the initializer of a library’s own root takes counts as
+	/// the type’s own: it holds a label once, or in forms that don’t give one another.
 	func origin(ofForwarded position: Int32) -> ValueOrigin {
-		isRoot ? originsOfValuesOfRoot[Int(position)] : .declaredByType
+		originsOfValuesOfRoot.isEmpty ? .declaredByType : originsOfValuesOfRoot[Int(position)]
 	}
 
 	/// Where the value that `answer` names comes from, where the body binds it.
@@ -117,11 +118,13 @@ extension TypeBodies {
 				case .declaredByTypeBehindOverride: false
 				}
 			} : bindings.filter { binding in
-				guard case let .item(item) = binding, case let .evaluated(closure, _) = body.items[Int(item)].kind else { return false }
+				guard case let .item(item) = binding, case let .evaluated(closure, _, _) = body.items[Int(item)].kind else { return false }
 				return closuresNamedApart.contains(closure)
 			}
 		}
-		guard body.isRoot, bindings.count > 1 else { return bindings }
+		// A library's own root binds a label once too, and a closure of a value apart from what the closure gives. Its values
+		// are all its type's own, so only what a memo gives needs to be kept from the ranks.
+		guard body.isRoot, body.labelsOfMemos.isEmpty, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.
 		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
 			(bodies[Int(built)].isSendable, true)
@@ -129,8 +132,11 @@ extension TypeBodies {
 			(false, false)
 		}
 		func rank(_ binding: Binding) -> Int? {
-			let property = Self.property(of: binding, in: body)
-			guard let form = Self.form(of: value, givenBy: property) else { return nil }
+			let (property, givenForm) = switch binding {
+			case let .item(item): (body.items[Int(item)].boundProperty, Self.form(of: value, givenBy: body.items[Int(item)].boundProperty))
+			case let .forwarded(position): (body.forwarded[Int(position)], Self.form(of: value, givenByForwarded: position, in: body))
+			}
+			guard let form = givenForm else { return nil }
 			let isWrapper = form.contains(.isLazy)
 			let rankOfWrapper = property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
 			return switch origin(of: binding, in: body) {
@@ -166,7 +172,7 @@ extension TypeBodies {
 			let neededByType = neededFromAbove(by: body)
 			steps += dependencies.count + body.reads.count
 			for read in body.reads {
-				guard case let .row(row) = read.answer, !values[Int(read.value)].isUnprovidedInSendableFunction, dependencies.indices.contains(Int(read.dependency)), case .aliased = dependencies[Int(read.dependency)].source else { continue }
+				guard case .type = body.kind, case let .row(row) = read.answer, !values[Int(read.value)].isUnprovidedInSendableFunction, dependencies.indices.contains(Int(read.dependency)), case .aliased = dependencies[Int(read.dependency)].source else { continue }
 				isRead.insert(RowOfBody(body: index, row: Int(row)))
 			}
 			for call in body.calls {
@@ -222,6 +228,8 @@ extension TypeBodies {
 	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so it needs no form
 	/// from there and gets none taken away.
 	///
+	/// Nothing around a call of another module's public mock hides a value from what fills the mock's places.
+	///
 	/// A type that a `Sendable` builder of the label itself makes gets nothing that the mock makes, takes or offers as an
 	/// override under that label for other types, for itself or a type beneath it, where any of them needs the label in
 	/// another form, as in 2.4.6: SafeDI doesn’t know whether that value is `Sendable`, and a `@Sendable` function that
@@ -251,6 +259,7 @@ extension TypeBodies {
 					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
 					guard !read.passesUnprovided else { continue }
 					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
+					guard isCaptured || bodies[Int(called.body)].rows[row].readers.contains(.receivingOutsideFills) else { continue }
 					let answer = called.answers[row]
 					let origin = body.origin(of: answer)
 					let isMadeInFormRead = switch answer {
@@ -387,13 +396,15 @@ extension TypeBodies {
 		GenerationWork.record(body.rows.count + body.reads.count, by: .answeringReadsFromAbove)
 		let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
 		let readByType = Set(body.reads.map(\.value))
-		let dependencies = body.scope.instantiable.dependencies
-		let receivedByType = Set(body.reads.lazy.filter { read in
-			switch dependencies[Int(read.dependency)].source {
-			case .received: true
-			case .aliased, .instantiated, .forwarded: false
-			}
-		}.map(\.value))
+		let receivedByType: Set<Int32> = if case .type = body.kind {
+			Set(body.reads.lazy.filter { read in
+				let dependencies = body.scope.instantiable.dependencies
+				return dependencies.indices.contains(Int(read.dependency)) && dependencies[Int(read.dependency)].source.isReceived
+			}.map(\.value))
+		} else {
+			// What a library's call or a level reads is no dependency of a type, and none of it a rename.
+			readByType
+		}
 		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
 			let value = body.rows[row].value
 			let isHiddenByAnyType = Self.isHidden(values[Int(value)], by: needed)
@@ -433,6 +444,7 @@ extension TypeBodies {
 				let row = optionalRow.row
 				let held = values[Int(bodies[Int(called.body)].rows[row].value)]
 				guard case let .row(above) = called.answers[row],
+				      bodies[Int(called.body)].rows[row].readers.contains(.receivingOutsideFills),
 				      !held.isGivenOnlyByOverride, !held.passesUnprovided,
 				      !isCapturedNonSendableWrapper(held, readBy: bodies[Int(called.body)]),
 				      isLeftToOverride(called, row: row, isHiddenByCalledBody: optionalRow.isHidden, by: body) || isHandedInLoop && Self.isHidden(held, by: neededByType)

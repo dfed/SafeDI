@@ -42,6 +42,8 @@ struct UnbuiltMockRoot: Sendable {
 	let childrenInBuildOrder: [Property]
 	/// The loop of builders each of `childrenInBuildOrder` is a member of, in their order, -1 for none.
 	let loopsOfChildren: [Int32]
+	/// The position of each of `childrenInBuildOrder` among them in a tree without places (`TypeFactsEdge.inlinePosition`).
+	let inlinePositionsOfChildren: [Int32]
 	/// The parameters of `mock()` other than its overrides, lowered from the world's names and inputs.
 	private(set) var signature: MockLowering.RootSignature
 	/// The nodes of the root's level, in build order, read off the world.
@@ -64,6 +66,9 @@ struct UnbuiltMockRoot: Sendable {
 	/// public mock left unbuilt takes the parameters they omit that nothing else in its tree receives on no tier
 	/// (`ScopeGenerator.noTierParameters(ofCalls:leftOut:)`), as its tree would.
 	var omittingPublicMockCalls = [PublicMockCall]()
+	/// The modules of the types that receive each label in a public mock's tree, where the root is named from the facts of
+	/// the module's mock roots (`MockParameterFacts`); `nil` for any other, whose world lists them.
+	var receiverModulesByLabel: [String: Set<String?>]?
 	/// Whether the root's tree's names were read (`named(_:worldRoot:spelledAs:from:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:declarationVisits:nameListReader:)`).
 	/// `false` for a root that may be one call of its own type's home, made before any name is read
 	/// (`beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`): its
@@ -107,27 +112,11 @@ struct UnbuiltMockRoot: Sendable {
 	/// This root with no override of `dropped`, properties its tree instantiates only if available that nothing fulfills,
 	/// its signature lowered again without them, so that every type that declares one binds it to `nil`.
 	func droppingOverrides(of dropped: Set<Property>, of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
+		guard !dropped.isEmpty else { return self }
 		var names = treeNames.names
 		names.unavailableDependencyProperties.removeAll { dropped.contains($0) }
 		names.unavailableDependencyPropertiesUncertainVisitsName = []
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = []
-		var root = self
-		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
-		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)
-		return root
-	}
-
-	/// This root as the types' bodies build it (`MockTypeBodies`): with an override of each property a type built inside no
-	/// `Sendable` wrapper instantiates only if available and nothing fulfills, whichever order the types declare in. One whose
-	/// label `mock()` or its overrides already take for another type gets none, since the two would be named apart by their
-	/// types, and a test that sets the other by its label would no longer compile.
-	func offeringOverridesOutsideSendableWrappers(of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
-		var names = treeNames.names
-		guard !names.unavailableDependencyPropertiesOutsideSendableWrappers.isEmpty else { return self }
-		let labelsTaken = Set(signature.onlyIfAvailableOverrides.map(\.receivedProperty.label) + signature.flatReceivedParameters.map(\.property.label))
-		// `mock()` sorts its overrides, so the order of these is no matter.
-		names.unavailableDependencyProperties += names.unavailableDependencyPropertiesOutsideSendableWrappers.filter { !labelsTaken.contains($0.label) }.sorted { $0.precedesInMockOrder($1) }
-		names.unavailableDependencyPropertiesOutsideSendableWrappers = []
 		var root = self
 		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
 		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)
@@ -368,6 +357,7 @@ struct UnbuiltMockRoot: Sendable {
 			inputs: inputs,
 			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
 			loopsOfChildren: rootInputs.loopsOfChildren,
+			inlinePositionsOfChildren: rootInputs.inlinePositionsOfChildren,
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
 			loopMembersBoundNowhere: loopMembersBoundNowhere(of: instantiable, inWorld: world),
@@ -399,6 +389,7 @@ struct UnbuiltMockRoot: Sendable {
 			inputs: rootInputs.inputs,
 			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
 			loopsOfChildren: rootInputs.loopsOfChildren,
+			inlinePositionsOfChildren: rootInputs.inlinePositionsOfChildren,
 			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: noTreeNames, inputs: rootInputs.inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: rows, at: declaration),
 			loopMembersBoundNowhere: [],
@@ -670,7 +661,7 @@ extension ScopeGenerator {
 		let rootBindings = { (levelNames: MockLowering.RootLevelNames) in
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 		}
-		var laidOut = try statementsWithoutRecords(of: instantiable, isNamed: names != nil, levelNames: levelNames, rootBindings: rootBindings, publicMock: publicMockRoot?.names, ownHome: ownHome, homeWorld: homeWorld, typeBodies: context.typeBodies)
+		var laidOut = try statementsWithoutRecords(of: instantiable, isNamed: names != nil, levelNames: levelNames, rootBindings: rootBindings, publicMock: publicMockRoot?.names, builders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.inlinePlaceBuildersByFamily, ownHome: ownHome, homeWorld: homeWorld, typeBodies: context.typeBodies)
 		if laidOut == nil, let names {
 			laidOut = try namedRootStatements(of: instantiable, root: root, names: names, signature: signature, levelNames: levelNames, rootBindings: rootBindings, publicMockRoot: publicMockRoot, ownHome: ownHome, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows, refused: refused)
 		}
@@ -683,8 +674,8 @@ extension ScopeGenerator {
 	/// imports for the bodies. Kept out of `lowerUnbuiltMockRoot`'s frame (`@inline(never)`), which its ceiling in
 	/// `Scripts/async-frame-ceilings.txt` holds.
 	@inline(never)
-	private static func statementsWithoutRecords(of instantiable: Instantiable, isNamed: Bool, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMock: PublicMockRootNames?, ownHome: MockHomes.OneCall?, homeWorld: MockWorldsSharing.OwnHomeCallWorld?, typeBodies: MockTypeBodies?) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?)? {
-		if let typeBodies, let fromTypeBodies = try MockLowering.typeBodyStatements(of: instantiable, from: typeBodies, bindings: rootBindings(levelNames), publicMock: publicMock) {
+	private static func statementsWithoutRecords(of instantiable: Instantiable, isNamed: Bool, levelNames: MockLowering.RootLevelNames, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMock: PublicMockRootNames?, builders: [MockFilledCallBuilder.Family: MockFilledCallBuilder], ownHome: MockHomes.OneCall?, homeWorld: MockWorldsSharing.OwnHomeCallWorld?, typeBodies: MockTypeBodies?) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?)? {
+		if let typeBodies, let fromTypeBodies = try MockLowering.typeBodyStatements(of: instantiable, from: typeBodies, bindings: rootBindings(levelNames), publicMock: publicMock, builders: builders) {
 			(fromTypeBodies.statements, fromTypeBodies.fulfillers)
 		} else if !isNamed, let ownHome, let homeWorld {
 			MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: rootBindings(levelNames), homeWorld: homeWorld).map { ($0, nil) }
@@ -922,7 +913,7 @@ extension ScopeGenerator {
 			signature: signature,
 			promotedNodes: promotedNodes,
 			builders: root.inputs.mockBuilders,
-			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
+			receiverModulesByLabel: root.receiverModulesByLabel ?? receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
 			filledFamilies: publicMockFilledFamilies(ofWorldNames: root.treeNames.names),
 			hasOverrides: root.rootLevelNodes.contains { node in
 				if case .property(_, isUnavailableDependency: false) = node {

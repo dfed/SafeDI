@@ -231,25 +231,22 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Office.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Office {
-		        let __safeDI_serviceBuilder_desk = __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values())
-		        func __safeDI_token(safeDIOverrides: (() -> Token)?) -> Token {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        func __safeDI_model(__safeDI_serviceBuilder_model: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIOverrides: ((any Service) -> Model)?) -> Model {
-		            let service: any Service = __safeDI_serviceBuilder_model.service(SafeDIMockScope_Service.Model_Scope.service_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Model(service: service) }
+		        func __safeDI_model(up: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIBuilder: ((any Service) -> Model)?) -> Model {
+		            let service: any Service = up.service(SafeDIMockScope_Service.Model_Scope.service_Values())
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Model(service: service) }
 		        }
-		        func __safeDI_desk(safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
+		        func __safeDI_desk(up: SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
 		            let token = LazilyInstantiated<Token> {
-		                __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		                __safeDI_token(safeDIBuilder: safeDIOverrides.token)
 		            }
-		            let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder_desk.model(SafeDIMockScope_Service.Desk_Scope.model_Values(token: token))
-		            let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		            let model: Model = __safeDI_model(up: up.model(SafeDIMockScope_Service.Desk_Scope.model_Values(token: token)), safeDIBuilder: safeDIOverrides.model)
 		            return Desk.__safeDI_init(token: token, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let desk: Desk = __safeDI_desk(safeDIOverrides: safeDIOverrides.desk)
-		        let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk))
-		        let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		        let desk: Desk = __safeDI_desk(up: __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values()), safeDIOverrides: safeDIOverrides.desk)
+		        let model: Model = __safeDI_model(up: __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk)), safeDIBuilder: safeDIOverrides.model)
 		        return Office(desk: desk, model: model)
 		    }
 		}
@@ -352,27 +349,20 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> OfficeScreen {
 		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-		        func __safeDI_office() -> Office {
-		            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, token: Token) -> any Service {
-		                let service: any Service = DefaultService(token: token)
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Office(token: Token) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() }, model: { _ in __safeDI_serviceBuilder_Office_Model_Scope_(token: token) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Desk_Scope() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
-		                .init(model: { values in __safeDI_serviceBuilder_Office_Model_Scope(token: values.token) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Model_Scope(token: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Office_Model_Scope_service(scope, token: token.instance) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Model_Scope_(token: Token) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Office_Model_Scope_service(scope, token: token) })
-		            }
-		            _ = Office.__safeDI_Office_mock_533562D85E48F99D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Office.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Office(token: token), safeDIOverrides: safeDIOverrides.office)
+		        func __safeDI_serviceBuilder() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(token: LazilyInstantiated<Token> { token }) })
 		        }
-		        let office: Office = __safeDI_office()
+		        func __safeDI_desk() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
+		            .init(model: { values in __safeDI_model(token: values.token) })
+		        }
+		        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(token: token.instance) })
+		        }
+		        func __safeDI_office(safeDIOverrides: Office.SafeDIOverrides) -> Office {
+		            _ = Office.__safeDI_Office_mock_533562D85E48F99D.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Office.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let office: Office = __safeDI_office(safeDIOverrides: safeDIOverrides.office)
 		        return OfficeScreen(office: office)
 		    }
 		}
@@ -610,25 +600,22 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        serviceBuilder __safeDI_serviceBuilder: Office.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Office {
-		        let __safeDI_serviceBuilder_desk = __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values())
-		        func __safeDI_passUp(safeDIOverrides: (() -> Token)?) -> Token {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        func __safeDI_passUp(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        func __safeDI_model(__safeDI_serviceBuilder_model: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIOverrides: ((any Service) -> Model)?) -> Model {
-		            let service: any Service = __safeDI_serviceBuilder_model.service(SafeDIMockScope_Service.Model_Scope.service_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Model(service: service) }
+		        func __safeDI_model(up: SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service>, safeDIBuilder: ((any Service) -> Model)?) -> Model {
+		            let service: any Service = up.service(SafeDIMockScope_Service.Model_Scope.service_Values())
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Model(service: service) }
 		        }
-		        func __safeDI_desk(safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
+		        func __safeDI_desk(up: SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service>, safeDIOverrides: __safeDI_Core_Desk_MockConfiguration) -> Desk {
 		            let passUp = LazilyInstantiated<Token> {
-		                __safeDI_passUp(safeDIOverrides: safeDIOverrides.passUp)
+		                __safeDI_passUp(safeDIBuilder: safeDIOverrides.passUp)
 		            }
-		            let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder_desk.model(SafeDIMockScope_Service.Desk_Scope.model_Values(passUp: passUp))
-		            let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		            let model: Model = __safeDI_model(up: up.model(SafeDIMockScope_Service.Desk_Scope.model_Values(passUp: passUp)), safeDIBuilder: safeDIOverrides.model)
 		            return Desk.__safeDI_init(passUp: passUp, model: model, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let desk: Desk = __safeDI_desk(safeDIOverrides: safeDIOverrides.desk)
-		        let __safeDI_serviceBuilder_model = __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk))
-		        let model: Model = __safeDI_model(__safeDI_serviceBuilder_model: __safeDI_serviceBuilder_model, safeDIOverrides: safeDIOverrides.model)
+		        let desk: Desk = __safeDI_desk(up: __safeDI_serviceBuilder.desk(SafeDIMockScope_Service.desk_Values()), safeDIOverrides: safeDIOverrides.desk)
+		        let model: Model = __safeDI_model(up: __safeDI_serviceBuilder.model(SafeDIMockScope_Service.model_Values(desk: desk)), safeDIBuilder: safeDIOverrides.model)
 		        return Office(desk: desk, model: model)
 		    }
 		}
@@ -731,27 +718,20 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> OfficeScreen {
 		        let passUp = if let safeDIBuilder = safeDIOverrides.passUp { safeDIBuilder() } else { Token() }
-		        func __safeDI_office() -> Office {
-		            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, passUp: Token) -> any Service {
-		                let service: any Service = DefaultService(passUp: passUp)
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Office(passUp: Token) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() }, model: { _ in __safeDI_serviceBuilder_Office_Model_Scope_(passUp: passUp) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Desk_Scope() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
-		                .init(model: { values in __safeDI_serviceBuilder_Office_Model_Scope(passUp: values.passUp) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Model_Scope(passUp: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Office_Model_Scope_service(scope, passUp: passUp.instance) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Model_Scope_(passUp: Token) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Office_Model_Scope_service(scope, passUp: passUp) })
-		            }
-		            _ = Office.__safeDI_Office_mock_0BCE696681EAA0EC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Office.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Office(passUp: passUp), safeDIOverrides: safeDIOverrides.office)
+		        func __safeDI_serviceBuilder() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(passUp: LazilyInstantiated<Token> { passUp }) })
 		        }
-		        let office: Office = __safeDI_office()
+		        func __safeDI_desk() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
+		            .init(model: { values in __safeDI_model(passUp: values.passUp) })
+		        }
+		        func __safeDI_model(passUp: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(passUp: passUp.instance) })
+		        }
+		        func __safeDI_office(safeDIOverrides: Office.SafeDIOverrides) -> Office {
+		            _ = Office.__safeDI_Office_mock_0BCE696681EAA0EC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Office.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let office: Office = __safeDI_office(safeDIOverrides: safeDIOverrides.office)
 		        return OfficeScreen(office: office)
 		    }
 		}
@@ -884,27 +864,20 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> OfficeScreen {
 		        let up = if let safeDIBuilder = safeDIOverrides.up { safeDIBuilder() } else { Token() }
-		        func __safeDI_office() -> Office {
-		            func __safeDI_serviceBuilder_Office_Model_Scope_service(_ scope: Office.SafeDIMockScope_Service.Model_Scope.service_Values, up: Token) -> any Service {
-		                let service: any Service = DefaultService(up: up)
-		                return service
-		            }
-		            func __safeDI_serviceBuilder_Office(up: Token) -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(desk: { _ in __safeDI_serviceBuilder_Office_Desk_Scope() }, model: { _ in __safeDI_serviceBuilder_Office_Model_Scope_(up: up) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Desk_Scope() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
-		                .init(model: { values in __safeDI_serviceBuilder_Office_Model_Scope(up: values.up) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Model_Scope(up: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Office_Model_Scope_service(scope, up: up.instance) })
-		            }
-		            func __safeDI_serviceBuilder_Office_Model_Scope_(up: Token) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { scope in __safeDI_serviceBuilder_Office_Model_Scope_service(scope, up: up) })
-		            }
-		            _ = Office.__safeDI_Office_mock_30B1C276807B6ACB.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Office.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Office(up: up), safeDIOverrides: safeDIOverrides.office)
+		        func __safeDI_serviceBuilder() -> Office.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(desk: { _ in __safeDI_desk() }, model: { values in __safeDI_model(up: LazilyInstantiated<Token> { up }) })
 		        }
-		        let office: Office = __safeDI_office()
+		        func __safeDI_desk() -> Office.SafeDIMockScope_Service.Desk_Scope.__safeDI_Builder<any Service> {
+		            .init(model: { values in __safeDI_model(up: values.up) })
+		        }
+		        func __safeDI_model(up: LazilyInstantiated<Token>) -> Office.SafeDIMockScope_Service.Model_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(up: up.instance) })
+		        }
+		        func __safeDI_office(safeDIOverrides: Office.SafeDIOverrides) -> Office {
+		            _ = Office.__safeDI_Office_mock_30B1C276807B6ACB.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Office.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let office: Office = __safeDI_office(safeDIOverrides: safeDIOverrides.office)
 		        return OfficeScreen(office: office)
 		    }
 		}
@@ -1124,14 +1097,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        log: Log? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let log = if let log { log } else if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        let log = if let log { log } else { if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() } }
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(log) } else { Z(log: log) }
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z))
-		        func __safeDI_a(safeDIOverrides: ((any Api) -> A)?) -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { A(api: api) }
+		        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> A)?) -> A {
+		            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { A(api: api) }
 		        }
-		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z)), safeDIBuilder: safeDIOverrides.a)
 		        return F(a: a, z: z)
 		    }
 		}
@@ -1207,24 +1179,23 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_log() -> Log {
-		            if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {
+		            if let safeDIBuilder { safeDIBuilder() } else { Log() }
 		        }
-		        let log = LazilyInstantiated<Log>(__safeDI_log)
-		        func __safeDI_f() -> F {
-		            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(a: { _ in __safeDI_apiBuilder_F_A_Scope() })
-		            }
-		            func __safeDI_apiBuilder_F_A_Scope() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = Live(log: log)
-		                    return api
-		                })
-		            }
+		        let log = LazilyInstantiated<Log> {
+		            __safeDI_log(safeDIBuilder: safeDIOverrides.log)
+		        }
+		        func __safeDI_apiBuilder() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(a: { values in __safeDI_a() })
+		        }
+		        func __safeDI_a() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { _ in Live(log: log) })
+		        }
+		        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
 		            _ = F.__safeDI_F_mock_96D996AD6269EFC2.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(), log: log.instance, safeDIOverrides: safeDIOverrides.f)
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), log: log.instance, safeDIOverrides: safeDIOverrides)
 		        }
-		        let f: F = __safeDI_f()
+		        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 		        return Root(log: log, f: f)
 		    }
 		}
@@ -1442,14 +1413,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        log: Log? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let log = if let log { log } else if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        let log = if let log { log } else { if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() } }
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(log) } else { Z(log: log) }
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z))
-		        func __safeDI_a(safeDIOverrides: ((any Api) -> A)?) -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { A(api: api) }
+		        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> A)?) -> A {
+		            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { A(api: api) }
 		        }
-		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z)), safeDIBuilder: safeDIOverrides.a)
 		        return F(a: a, z: z)
 		    }
 		}
@@ -1523,20 +1493,17 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
-		        func __safeDI_f() -> F {
-		            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(a: { _ in __safeDI_apiBuilder_F_A_Scope() })
-		            }
-		            func __safeDI_apiBuilder_F_A_Scope() -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = Live(log: log)
-		                    return api
-		                })
-		            }
-		            _ = F.__safeDI_F_mock_96D996AD6269EFC2.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(), log: log, safeDIOverrides: safeDIOverrides.f)
+		        func __safeDI_apiBuilder() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(a: { values in __safeDI_a(log: values.log) })
 		        }
-		        let f: F = __safeDI_f()
+		        func __safeDI_a(log: Log) -> F.SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { _ in Live(log: log) })
+		        }
+		        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+		            _ = F.__safeDI_F_mock_96D996AD6269EFC2.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), log: log, safeDIOverrides: safeDIOverrides)
+		        }
+		        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 		        return Root(log: log, f: f)
 		    }
 		}
@@ -1758,14 +1725,13 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        log: Log? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> F {
-		        let log = if let log { log } else if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        let log = if let log { log } else { if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() } }
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(log) } else { Z(log: log) }
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z))
-		        func __safeDI_a(safeDIOverrides: ((any Api) -> A)?) -> A {
-		            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { A(api: api) }
+		        func __safeDI_a(up: SafeDIMockScope_Api.A_Scope.__safeDI_Builder<any Api>, safeDIBuilder: ((any Api) -> A)?) -> A {
+		            let api: any Api = up.api(SafeDIMockScope_Api.A_Scope.api_Values())
+		            return if let safeDIBuilder { safeDIBuilder(api) } else { A(api: api) }
 		        }
-		        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
+		        let a: A = __safeDI_a(up: __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values(log: log, z: z)), safeDIBuilder: safeDIOverrides.a)
 		        return F(a: a, z: z)
 		    }
 		}
@@ -1846,16 +1812,17 @@ struct SafeDIToolPublicMockRouteValueFormTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_apiBuilder = apiBuilder
-		        func __safeDI_log() -> Log {
-		            if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
+		        func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {
+		            if let safeDIBuilder { safeDIBuilder() } else { Log() }
 		        }
-		        let log = LazilyInstantiated<Log>(__safeDI_log)
-		        _ = F.__safeDI_F_mock_96D996AD6269EFC2.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_f() -> F {
-		            let apiBuilder: () -> any Api = __safeDI_apiBuilder
-		            return F.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), log: log.instance, safeDIOverrides: safeDIOverrides.f)
+		        let log = LazilyInstantiated<Log> {
+		            __safeDI_log(safeDIBuilder: safeDIOverrides.log)
 		        }
-		        let f: F = __safeDI_f()
+		        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+		            _ = F.__safeDI_F_mock_96D996AD6269EFC2.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: __safeDI_apiBuilder), log: log.instance, safeDIOverrides: safeDIOverrides)
+		        }
+		        let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
 		        return Root(log: log, f: f)
 		    }
 		}

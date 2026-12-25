@@ -6352,7 +6352,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutHoleFillInsideSendableSelfLoop_whenPublicMockOfAnotherModuleHasHoleFilledByTypeWithDefault() async throws {
 		// `Plug`'s public mock leaves `plugApi` a hole, which `PlugImpl` fills in this module. The fill's call leaves its

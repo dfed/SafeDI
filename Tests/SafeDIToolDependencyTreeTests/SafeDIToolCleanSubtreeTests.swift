@@ -673,6 +673,79 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfTrees_whenWalkOfMocksRoutesWouldNotEnd() async {
+		// No declaration fulfills `Missing`, which the trees report before any walk, while `Root`’s mock takes it as a
+		// parameter and its walk begins. The walk validates more scopes with every screen than the last screen added, 83 of 8
+		// screens and 223 of 10, so of 60 screens it would not end: the test ends only because the walk stops once the trees
+		// throw. No time limit; see `mock_generatesWithinTimeLimit_whenReceivedDependenciesFormDeepChainOfDiamonds`.
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Root.swift"]):14:5: error: No @Instantiable type or extension fulfills `Missing`, which @Instantiated property `missing: Missing` instantiates. Decorate `Missing`, or an extension of it, with @Instantiable, or list `Missing` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `Missing` is in another target, add that target’s folder to `additionalDirectoriesToInclude` in this target’s `#SafeDIConfiguration`, or, in a SafeDITool run by hand, list the `.safedi` file of its module in the file you pass to `--dependent-module-info-file-path`.
+			"""
+		}) {
+			try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+				try await executeSafeDIToolTest(swiftFileContent: Self.mockedRootInstantiatingMissing(screenCount: 60), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksNoRoute_whenItsTaskIsCancelled() async throws {
+		let run = try await Self.observingValidationWalk(skippingCleanSubtrees: true) {
+			let task = Task { [filesToDelete] in
+				var filesToDelete = filesToDelete
+				withUnsafeCurrentTask { $0?.cancel() }
+				do {
+					_ = try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+						try await executeSafeDIToolTest(swiftFileContent: Self.mockedRootInstantiatingMissing(screenCount: 10), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					}
+					return (Outcome.generated([:]), filesToDelete)
+				} catch {
+					return (Outcome.error(Self.withFixtureNames("\(error)")), filesToDelete)
+				}
+			}
+			let (outcome, writtenFiles) = await task.value
+			filesToDelete = writtenFiles
+			return outcome
+		}
+		// The run got as far as the trees' error, beside which the walk begins.
+		#expect(run.outcome == .error("""
+		Root.swift:14:5: error: No @Instantiable type or extension fulfills `Missing`, which @Instantiated property `missing: Missing` instantiates. Decorate `Missing`, or an extension of it, with @Instantiable, or list `Missing` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `Missing` is in another target, add that target’s folder to `additionalDirectoriesToInclude` in this target’s `#SafeDIConfiguration`, or, in a SafeDITool run by hand, list the `.safedi` file of its module in the file you pass to `--dependent-module-info-file-path`.
+		"""))
+		#expect(run.validatedScopeCount == 0)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksOutNoPlaceOfPublicMock_whenItsTaskIsCancelled() async {
+		let work = GenerationWorkTotals()
+		let task = Task { [filesToDelete] in
+			var filesToDelete = filesToDelete
+			withUnsafeCurrentTask { $0?.cancel() }
+			do {
+				_ = try await GenerationWork.$observer.withValue(work.observer) {
+					try await FulfillmentFoldChecks.$comparesFoldWithWalk.withValue(false) {
+						try await executeSafeDIToolTest(swiftFileContent: Self.rootInstantiatingMissingBesidePublicMockWithPlace, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					}
+				}
+				return ("", filesToDelete)
+			} catch {
+				return (Self.withFixtureNames("\(error)"), filesToDelete)
+			}
+		}
+		let (error, writtenFiles) = await task.value
+		filesToDelete = writtenFiles
+
+		// The run got as far as the trees' error, beside which the mocks are made.
+		#expect(error == """
+		Root.swift:9:5: error: No @Instantiable type or extension fulfills `Missing`, which @Instantiated property `missing: Missing` instantiates. Decorate `Missing`, or an extension of it, with @Instantiable, or list `Missing` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `Missing` is in another target, add that target’s folder to `additionalDirectoriesToInclude` in this target’s `#SafeDIConfiguration`, or, in a SafeDITool run by hand, list the `.safedi` file of its module in the file you pass to `--dependent-module-info-file-path`.
+		""")
+		#expect(work.recorded.filter { $0.step == .namingSeamBuilders }.map(\.elementCount) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorsOfWalkWithoutSkip_whateverOrderRootsThatShareScopesNoLongerKeyedAreDeclaredIn() async throws {
 		// Four roots open four of eight screens that open each other without layers, where `Screen5` declares `x: Y` and
 		// hides the `x: X` that `Leaf`, beneath `Screen2`, receives from a root. The roots share the count that stops a
@@ -1501,6 +1574,66 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 				dependencies: ["Core"] + modules.map(\.name),
 			),
 		]
+	}
+
+	/// A root that instantiates a type no declaration fulfills, and a type whose public mock leaves a place open.
+	private static let rootInstantiatingMissingBesidePublicMockWithPlace = [
+		"""
+		public final class Missing {}
+
+		@Instantiable(isRoot: true)
+		public struct Root: Instantiable {
+		    public init(missing: Missing) {
+		        self.missing = missing
+		    }
+
+		    @Instantiated let missing: Missing
+		}
+		""",
+		"""
+		public protocol Shading {}
+
+		@Instantiable(generateMock: .public)
+		public struct Lamp: Instantiable {
+		    public init(shade: any Shading) {
+		        self.shade = shade
+		    }
+
+		    @Instantiated let shade: any Shading
+		}
+		""",
+	]
+
+	/// A root with a mock that opens `screensOpeningEachOtherWithoutLayers(screenCount:)` and instantiates a type no
+	/// declaration fulfills. Its `session` is received inside the `account` it receives itself, so the mock's routes hold an
+	/// error too, and the walk looks for it: it comes after the screens.
+	private static func mockedRootInstantiatingMissing(screenCount: Int) -> [String] {
+		[
+			"""
+			public final class Missing {}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(context: Context, missing: Missing, screen0Builder: Instantiator<Screen0>, account: Account, session: Session) {
+			        self.context = context
+			        self.missing = missing
+			        self.screen0Builder = screen0Builder
+			        self.account = account
+			        self.session = session
+			    }
+
+			    @Instantiated let context: Context
+			    @Instantiated let missing: Missing
+			    @Instantiated let screen0Builder: Instantiator<Screen0>
+			    @Instantiated let account: Account
+			    @Instantiated let session: Session
+			}
+			""",
+			seamFixtureType(named: "Context", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Account", declarations: ["@Instantiated let reader: Reader"]),
+			seamFixtureType(named: "Reader", declarations: ["@Received let session: Session"]),
+			seamFixtureType(named: "Session", declarations: ["@Received let account: Account"]),
+		] + screensOpeningEachOtherWithoutLayers(screenCount: screenCount)
 	}
 
 	/// Screen `i` of `screenCount` opens screens `i + 1`, `2i + 3` and `3i + 5` (modulo the count; itself and a screen
