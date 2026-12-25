@@ -1067,20 +1067,7 @@ extension MockLibraryTypesApplication {
 			receivedAs: receivedType,
 			fromBuilder: builder,
 			leafBuildsItself: beside == .loopOfLeaf,
-			basket: switch beside {
-			case .nothing, .loopOfLeaf:
-				"    public init() {}"
-			case .secondLeaf:
-				#"""
-				    public init(basketRow: Leaf) { self.basketRow = basketRow }
-				    @Instantiated public let basketRow: Leaf
-				"""#
-			case .loopOfBasket:
-				#"""
-				    public init(basketBuilder: Instantiator<Basket>) { self.basketBuilder = basketBuilder }
-				    @Instantiated public let basketBuilder: Instantiator<Basket>
-				"""#
-			},
+			basket: beside.basket,
 			program: #"""
 			print("offers a Tag:", "\(type(of: Screen.SafeDIOverrides.init))".contains("Tag"))
 			"""#,
@@ -1096,6 +1083,24 @@ extension MockLibraryTypesApplication {
 		case loopOfBasket
 		/// `Leaf`, the type of the builder that hides the value, builds itself again.
 		case loopOfLeaf
+
+		/// What `Basket` declares.
+		fileprivate var basket: String {
+			switch self {
+			case .nothing, .loopOfLeaf:
+				"    public init() {}"
+			case .secondLeaf:
+				#"""
+				    public init(basketRow: Leaf) { self.basketRow = basketRow }
+				    @Instantiated public let basketRow: Leaf
+				"""#
+			case .loopOfBasket:
+				#"""
+				    public init(basketBuilder: Instantiator<Basket>) { self.basketBuilder = basketBuilder }
+				    @Instantiated public let basketBuilder: Instantiator<Basket>
+				"""#
+			}
+		}
 	}
 
 	private static func mockWhoseBuilderHidesValue(receivedAs receivedType: String, fromBuilder builder: String, leafBuildsItself: Bool = false, basket: String, program: String) -> Self {
