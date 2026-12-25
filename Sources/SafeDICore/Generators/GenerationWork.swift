@@ -617,9 +617,11 @@ public struct GenerationWork: Sendable {
 		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
-		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per case of the place's own property, so the step
-		/// grows with the places, never with the places of one label times each other.
+		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
+		/// returns, so the step grows with the levels handed to such places.
 		case findingMembersOfFillersLevels
+		/// Naming the members of a library type's levels apart (`SeamScopeEnumsByType`): each name tried.
+		case namingMembersOfLevels
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each row a call of the loop hands on.

@@ -355,7 +355,21 @@ struct TypeBody: Sendable {
 					guard let property = enumCase.property else { continue }
 					let label = property.label
 					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label), default: []].append(position)
-					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label, place: property), default: []].append(position)
+					let levelReturned: [SeamSignature.ScopeEnum.Key]? = switch enumCase.kind {
+					case .place:
+						nil
+					case let .nested(heldKey, _, _),
+					     let .inner(heldKey, _, _):
+						[heldKey]
+					case let .fill(innerKey, innerEnumType, heldKey, _, _):
+						innerEnumType == nil ? [heldKey] : [innerKey, heldKey]
+					}
+					for place in [nil, property] {
+						let member = MemberInEnum(key: scopeEnum.key, label: label, place: place, levelReturned: levelReturned)
+						if positionByMember[member] == nil {
+							positionByMember[member] = position
+						}
+					}
 					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
 				}
 			}
@@ -400,15 +414,24 @@ struct TypeBody: Sendable {
 		/// The enums of other libraries whose levels the tree's functions form, whether or not the library publishes a way there.
 		private var enumsOfCalledLibraries = [TypeDescription: [SeamSignature.ScopeEnum]]()
 		private var typeOfEnumOfCalledLibrary = [SeamSignature.ScopeEnum.Key: TypeDescription]()
-		/// The positions of the cases of each label of an enum, and beside them those of each property alone.
+		/// The positions of the cases of each label of an enum.
 		private var casesByLabel = [LabelInEnum: [Int]]()
+		/// The position of the first case that each look-up of a member finds: at most two entries per case.
+		private var positionByMember = [MemberInEnum: Int]()
 		private var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 
 		private struct LabelInEnum: Hashable {
 			let key: SeamSignature.ScopeEnum.Key
 			let label: String
+		}
+
+		private struct MemberInEnum: Hashable {
+			let key: SeamSignature.ScopeEnum.Key
+			let label: String
 			/// The property that has the label, or `nil` for every property that has it.
-			var place: Property?
+			let place: Property?
+			/// What the member returns, or `nil` for a place.
+			let levelReturned: [SeamSignature.ScopeEnum.Key]?
 		}
 
 		/// The first case of the enum `key`, for the property `label`, whose member returns `level`, or that is the place where
@@ -416,18 +439,7 @@ struct TypeBody: Sendable {
 		/// label and differ in type: `place` says which.
 		func member(returning level: Level?, for label: String, atPlace place: Property? = nil, of key: SeamSignature.ScopeEnum.Key) -> (scopeEnum: SeamSignature.ScopeEnum, position: Int)? {
 			guard let scopeEnum = enumsByKey[key] else { return nil }
-			let position = casesByLabel[LabelInEnum(key: key, label: label, place: place)]?.first { position in
-				switch scopeEnum.cases[position].kind {
-				case .place:
-					level == nil
-				case let .nested(heldKey, _, _),
-				     let .inner(heldKey, _, _):
-					level?.keys == [heldKey]
-				case let .fill(innerKey, innerEnumType, heldKey, _, _):
-					level?.keys == (innerEnumType == nil ? [heldKey] : [innerKey, heldKey])
-				}
-			}
-			return position.map { (scopeEnum, $0) }
+			return positionByMember[MemberInEnum(key: key, label: label, place: place, levelReturned: level?.keys)].map { (scopeEnum, $0) }
 		}
 
 		/// The member that returns `level` of the level that `fulfiller`, a library, has in this library's own tree where it fills
@@ -437,7 +449,7 @@ struct TypeBody: Sendable {
 			guard fulfiller != type, let innermost = level.keys.last else { return nil }
 			for isSendable in [innermost.isSendable, !innermost.isSendable] {
 				let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: innermost.holeType, isSendable: isSendable, describedType: fulfiller)
-				GenerationWork.record(casesByLabel[LabelInEnum(key: key, label: place.label, place: place), default: []].count, by: .findingMembersOfFillersLevels)
+				GenerationWork.record(1, by: .findingMembersOfFillersLevels)
 				if let member = member(returning: level, for: place.label, atPlace: place, of: key) {
 					return member
 				}
