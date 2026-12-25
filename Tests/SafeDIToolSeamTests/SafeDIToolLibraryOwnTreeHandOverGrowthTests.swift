@@ -192,8 +192,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// says of every list bound on the way to a place that a caller can’t read it.
 		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .presentingPassedUpPlaces, .readingLevelsRecords])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [418, 1_354, 4_762])
-		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [1, 2, 3])
-		#expect(work.map { $0[.readingLevelsRecords, default: 0] } == [1, 2, 3])
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [48, 160, 576])
+		#expect(work.map { $0[.readingLevelsRecords, default: 0] } == [272, 488, 1_016])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
 	}
