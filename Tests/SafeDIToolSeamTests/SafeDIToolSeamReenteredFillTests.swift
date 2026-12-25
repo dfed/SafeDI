@@ -2021,6 +2021,68 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueItsPlaceBinds_whenFillAroundCallHidesValueOfTheSameLabel() async throws {
+		// The fill of `second` calls `Inner`, whose place `gizmo` binds `x` itself, so the `x` of `DefaultFirst`, which a fill
+		// inside the fill of `second` cannot read, is none `DefaultGizmo` asks for.
+		let fixture = Fixture(
+			featureTypes: ["public protocol Gizmo {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let x: X", "@Instantiated let gizmo: any Gizmo"])],
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultSecondDeclarations: ["@Instantiated let inner: Inner"],
+			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: ["@Received(onlyIfAvailable: true) let x: X?"])],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_gizmoBuilder_Host() -> Host.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(top_firstBuilder: { _ in __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_First() }, top_secondBuilder: { _ in __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_Second() })
+		        }
+		        func __safeDI_gizmoBuilder_Host_DefaultFirst_Scope() -> Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(subB_secondBuilder: { _ in __safeDI_gizmoBuilder_Host_SubB() })
+		        }
+		        func __safeDI_gizmoBuilder_Host_DefaultSecond_Scope() -> Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(inner: { _ in __safeDI_gizmoBuilder_Inner() })
+		        }
+		        func __safeDI_gizmoBuilder_Inner() -> Inner.__safeDI_GizmoCarrier<any Gizmo> {
+		            .init(gizmo: { scope_x in
+		                let x = scope_x
+		                let gizmo: any Gizmo = DefaultGizmo(x: x)
+		                return gizmo
+		            })
+		        }
+		        func __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_First() -> Top.__safeDI_FirstCarrier<Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo>> {
+		            .init(subA: __safeDI_gizmoBuilder_Host_SubA())
+		        }
+		        func __safeDI_gizmoBuilder_Host_SubA() -> SubA.__safeDI_FirstCarrier<Host.SafeDIScope_Gizmo.DefaultFirst_Scope.__safeDI_Builder<any Gizmo>> {
+		            .init(first: { __safeDI_gizmoBuilder_Host_DefaultFirst_Scope() })
+		        }
+		        func __safeDI_gizmoBuilder_Host_Top_SafeDICarrierScope_Second() -> Top.__safeDI_SecondCarrier<Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>> {
+		            .init(subB: __safeDI_gizmoBuilder_Host_SubB())
+		        }
+		        func __safeDI_gizmoBuilder_Host_SubB() -> SubB.__safeDI_SecondCarrier<Host.SafeDIScope_Gizmo.DefaultSecond_Scope.__safeDI_Builder<any Gizmo>> {
+		            .init(second: { __safeDI_gizmoBuilder_Host_DefaultSecond_Scope() })
+		        }
+		        func __safeDI_host() -> Host {
+		            _ = Host.__safeDI_Host_0DE83D65F9FB4BF9.self\(seamCallComment(seam: "Host", module: "Middle"))
+		            return Host(__safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Host())
+		        }
+		        let host: Host = __safeDI_host()
+		        self.init(host: host)
+		    }
+		}
+		"""])
+		try await expectValuesEqualVisibleBuild(output, fixture, samples: [DifferentialValueSample(type: "X", expression: "X()")])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenModuleAboveSeamThatPassesPlaceUpFillsIt() async {
 		// `App`'s `Shell` calls `Host` and passes `gadget` up; `Outer` fills it. The copy `Shell` takes keeps what `Host` recorded.
 		let fixture = Fixture(
