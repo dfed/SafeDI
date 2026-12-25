@@ -76,6 +76,11 @@ public enum SafeDI {
 	/// two — Xcode would skip rebuilds when files outside `inputPaths`
 	/// changed but the script still read them.
 	///
+	/// The SafeDITool that `tuist install` unpacked is an input too, so
+	/// the phase reruns after an update of SafeDI. The script warns when
+	/// the SafeDITool it runs is not among its inputs, since such a project
+	/// needs a clean build after an update.
+	///
 	/// - Parameters:
 	///   - module: Directory under `$SRCROOT` holding the target's
 	///     Swift sources. The module-info artifact is named after the
@@ -109,6 +114,13 @@ public enum SafeDI {
 		let dependencyInputPaths: [FileListGlob] = dependencies.map {
 			FileListGlob.glob("$(BUILT_PRODUCTS_DIR)/SafeDI/\($0).safedi")
 		}
+		// The SafeDITool the script runs, where the script finds it, for
+		// either architecture of Mac. Without it Xcode would keep the
+		// `.safedi` and the generated code an older SafeDITool wrote after
+		// an update of SafeDI.
+		let toolInputPaths: [FileListGlob] = ["arm64", "x86_64"].map {
+			.glob(.relativeToRoot("Tuist/.build/artifacts/safedi/SafeDIToolBinary/SafeDITool.artifactbundle/SafeDITool-macos-\($0)/bin/SafeDITool"))
+		}
 		let outputPaths: [Path] = (isDependedUpon ? ["$(BUILT_PRODUCTS_DIR)/SafeDI/$(PRODUCT_MODULE_NAME).safedi"] : []) + [
 			"$(DERIVED_FILE_DIR)/SafeDIGenerated.swift",
 		]
@@ -116,7 +128,7 @@ public enum SafeDI {
 		return .pre(
 			script: scriptBody(module: module, dependencies: dependencies, isDependedUpon: isDependedUpon),
 			name: "Generate SafeDI",
-			inputPaths: moduleSources + dependencyInputPaths,
+			inputPaths: moduleSources + dependencyInputPaths + toolInputPaths,
 			outputPaths: outputPaths,
 			basedOnDependencyAnalysis: true,
 		)
@@ -196,6 +208,25 @@ private func scriptBody(module: String, dependencies: [String], isDependedUpon: 
 		echo "error: SafeDI plugin: SafeDITool not found at $safedi_tool" >&2
 		echo "       run \\`tuist install\\` in $tuist_root to fetch it." >&2
 		exit 5
+	fi
+
+	# Xcode reruns this script after an update of SafeDI only when the
+	# SafeDITool found above is one of the script’s inputs. `inputPaths`
+	# names it from the project’s root as Tuist sees it, not by the search
+	# above, so say so where the two differ. `-ef` compares the files, since
+	# an input may be spelled with `..` or through a symbolic link.
+	tool_is_input=0
+	input_index=0
+	while [ "$input_index" -lt "${SCRIPT_INPUT_FILE_COUNT:-0}" ]; do
+		eval "input_file=\\${SCRIPT_INPUT_FILE_$input_index:-}"
+		if [ "$input_file" -ef "$safedi_tool" ]; then
+			tool_is_input=1
+			break
+		fi
+		input_index=$((input_index + 1))
+	done
+	if [ "$tool_is_input" = 0 ]; then
+		echo "warning: SafeDI plugin: this script’s inputs do not include the SafeDITool it runs, $safedi_tool, so Xcode does not generate this target’s code again after an update of SafeDI. Run \\`tuist generate\\`. If this warning stays, clean the build folder after each update of SafeDI." >&2
 	fi
 
 	module_dir="$SRCROOT/$module"

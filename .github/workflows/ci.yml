@@ -1166,7 +1166,15 @@ jobs:
         if: ${{ !cancelled() && steps.tuist-2.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pushd Examples/ExampleTuistIntegration && tuist generate --no-open && popd
+        # The script phase of each project must list the SafeDITool it runs as an input, or Xcode keeps the
+        # code an older SafeDITool generated after an update of SafeDI. The builds below pass without it.
+        run: |
+          pushd Examples/ExampleTuistIntegration
+          tuist generate --no-open
+          for project in ExampleTuistIntegration.xcodeproj Projects/Subproject/Subproject.xcodeproj; do
+            grep -q "SafeDITool-macos-arm64/bin/SafeDITool" "$project/project.pbxproj"
+          done
+          popd
       # The `Subproject` framework's project is in `Projects/Subproject`, a
       # subdirectory of the workspace, so the plugin's script must find
       # `SafeDITool` above its `$SRCROOT`, in the directory that holds
