@@ -254,22 +254,22 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
-		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0, __safeDI_isBeneathPublicMock: false) } })
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
 		        }
-		        func __safeDI_apiBuilder(id: Int, __safeDI_isBeneathPublicMock: Bool) -> LiveApi {
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
 		            let dep = Dep()
 		            let gaugeBuilder = Instantiator<Gauge>(__safeDI_gaugeBuilder)
 		            return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
 		        }
 		        func __safeDI_gaugeBuilder() -> Gauge {
 		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
-		                __safeDI_apiBuilder(id: $0, __safeDI_isBeneathPublicMock: true)
+		                __safeDI_apiBuilder(id: $0)
 		            } }
 		            return Gauge(apiBuilder: apiBuilder)
 		        }
 		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0, __safeDI_isBeneathPublicMock: false) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
 		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
@@ -562,22 +562,22 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
-		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0, __safeDI_isBeneathPublicMock: false) } })
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
 		        }
-		        func __safeDI_apiBuilder(id: Int, __safeDI_isBeneathPublicMock: Bool) -> LiveApi {
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
 		            let dep = Dep()
 		            let gaugeBuilder = Instantiator<Gauge>(__safeDI_gaugeBuilder)
 		            return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
 		        }
 		        func __safeDI_gaugeBuilder() -> Gauge {
 		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
-		                __safeDI_apiBuilder(id: $0, __safeDI_isBeneathPublicMock: true)
+		                __safeDI_apiBuilder(id: $0)
 		            } }
 		            return Gauge(apiBuilder: apiBuilder)
 		        }
 		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0, __safeDI_isBeneathPublicMock: false) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
 		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {

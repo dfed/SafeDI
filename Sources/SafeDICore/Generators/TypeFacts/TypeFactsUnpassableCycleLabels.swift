@@ -565,6 +565,7 @@ extension TypeFactsGraph {
 	/// a declaration beneath, as where a fill of another module's mock builds a loop the mock builds too: no call beneath
 	/// closes on it. One search per group member, each within what that member reaches: it grows with a group's members times
 	/// the edges beneath them, never with the paths to them.
+	///
 	/// `dominators` are those of the world's root, whose declarations `isRead` names.
 	private func closableCycles(cycleGroups: [Int32], dominators: [Int], isRead: (Int) -> Bool) -> TypeFactsCycleFunctionParameters.ClosableCycles {
 		var closableCycles = TypeFactsCycleFunctionParameters.ClosableCycles(cycleGroups: cycleGroups, cycle: cycle(of:))

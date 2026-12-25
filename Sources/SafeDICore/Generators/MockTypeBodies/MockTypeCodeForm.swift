@@ -37,14 +37,16 @@ struct MockTypeCodeForm: TypeCodeForm {
 
 	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. The
 	/// closures of the values it takes, which differ from mock to mock, `RootCode` reserves beside them.
-	let namesAroundFunctions = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] }).union([ReservedName.mockIsBeneathPublicMockParameterName])
+	var namesAroundFunctions: Set<String> {
+		Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] } + types.inlinePlaces.flagNames)
+	}
 
 	var bodies: [TypeBody] {
 		types.module.bodies
 	}
 
 	func parameters(ofBody index: Int) -> [Property] {
-		overrideParameters(ofBody: index) + (types.inlinePlaces.reach(ofBody: index) == .both ? [Property(label: ReservedName.mockIsBeneathPublicMockParameterName, typeDescription: .simple(name: "Bool", generics: []))] : [])
+		overrideParameters(ofBody: index) + types.inlinePlaces.flags(ofBody: index).map { Property(label: $0, typeDescription: .simple(name: "Bool", generics: [])) }
 	}
 
 	private func overrideParameters(ofBody index: Int) -> [Property] {
@@ -79,7 +81,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {
-		overrideArguments(of: call) + (types.inlinePlaces.isBeneathPublicMock(at: call, in: types.module).map { [TypeConstruction.Argument(label: ReservedName.mockIsBeneathPublicMockParameterName, value: $0)] } ?? [])
+		overrideArguments(of: call) + types.inlinePlaces.flags(at: call, in: types.module).map { TypeConstruction.Argument(label: $0.name, value: $0.value) }
 	}
 
 	func overrideArguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {

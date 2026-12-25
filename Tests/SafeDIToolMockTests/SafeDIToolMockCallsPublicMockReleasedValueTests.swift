@@ -466,10 +466,11 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// In a public mock, a passed builder builds what the wrappers of a public mock built inline make.
+	/// In a public mock, a passed builder builds the values of a public mock built inline as well as what its wrappers make,
+	/// as in a mock that isn’t public. 2.4.6 built a value there itself where the value’s type has a configuration.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMock_buildsWrappersOfPublicMockWithPassedBuilder_whenItBuildsPublicMockInlineBesideCall(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func publicMock_buildsPlacesOfPublicMockWithPassedBuilder_whenItBuildsPublicMockInlineBesideCall(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: .publicMockBuildsPublicMockInlineBesideCall,
 			order: order,
@@ -492,12 +493,10 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			Yard.mock, builder: Yard 1
 			  crate: Crate 2
 			    ink: Ink 3
-			    label: Tag 4 text=tag
-			      ink: Ink 3 again
+			    label: Tag 4 ink=nil text=passed
 			    labelBuilder(): Tag 5 ink=nil text=erased
 			    lid: Lid 6
-			      label: Tag 7 text=tag
-			        ink: Ink 3 again
+			      label: Tag 7 ink=nil text=passed
 			  lid: Lid 8
 			    label: Tag 9 ink=nil text=tag
 			  shelf: Shelf 10
@@ -506,12 +505,10 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			Yard.mock, builder and override: Yard 1
 			  crate: Crate 2
 			    ink: Ink 3
-			    label: Tag 4 text=tag
-			      ink: Ink 3 again
+			    label: Tag 4 ink=nil text=passed
 			    labelBuilder(): Tag 5 ink=nil text=erased
 			    lid: Lid 6
-			      label: Tag 7 text=tag
-			        ink: Ink 3 again
+			      label: Tag 7 ink=nil text=passed
 			  lid: Lid 8
 			    label: Tag 9 ink=nil text=tag
 			  shelf: Shelf 10
@@ -548,12 +545,10 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			Yard.mock, builder: Yard 1
 			  crate: Crate 2
 			    ink: Ink 3
-			    isBeneathPublicMock: Tag 4 text=tag
-			      ink: Ink 3 again
+			    isBeneathPublicMock: Tag 4 ink=nil text=passed
 			    labelBuilder(): Tag 5 ink=nil text=erased
 			    lid: Lid 6
-			      isBeneathPublicMock: Tag 7 text=tag
-			        ink: Ink 3 again
+			      isBeneathPublicMock: Tag 7 ink=nil text=passed
 			  lid: Lid 8
 			    isBeneathPublicMock: Tag 9 ink=nil text=tag
 			  shelf: Shelf 10
@@ -562,12 +557,10 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			Yard.mock, builder and override: Yard 1
 			  crate: Crate 2
 			    ink: Ink 3
-			    isBeneathPublicMock: Tag 4 text=tag
-			      ink: Ink 3 again
+			    isBeneathPublicMock: Tag 4 ink=nil text=passed
 			    labelBuilder(): Tag 5 ink=nil text=erased
 			    lid: Lid 6
-			      isBeneathPublicMock: Tag 7 text=tag
-			        ink: Ink 3 again
+			      isBeneathPublicMock: Tag 7 ink=nil text=passed
 			  lid: Lid 8
 			    isBeneathPublicMock: Tag 9 ink=nil text=tag
 			  shelf: Shelf 10
@@ -1417,6 +1410,59 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			  roomBuilder(): Room 2 name=forwarded
 			    lamp: Lamp 3
 			      shade: Fixed 4
+			"""#,
+		)
+	}
+
+	/// A builder that `mock()` takes builds a place beneath the sibling handed to a called public mock, as it does beneath that
+	/// mock (2.4.6 left the sibling of `mock()` the module's own type), and leaves alone the same type held elsewhere.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsPlaceWithItsBuilderBeneathHandedSiblingAlone_whenAnotherTypeHoldsTypeOfPlaceToo(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .siblingHandedToPublicMockSharesTypeOfPlaceWithAnotherType,
+			order: order,
+			printed: #"""
+			Screen.mock: Screen 1
+			  header: Header 2
+			    shared: Shared 3
+			      shade: Shade 4
+			  panelBuilder(): Panel 5
+			    secret: Secret 6
+			    shared: Shared 7
+			      shade: Fixed 8
+			  sorterBuilder(): Sorter 9
+			    shared: Shared 10
+			      shade: Fixed 11
+			"""#,
+		)
+	}
+
+	/// A builder that `mock()` takes builds a place beneath each public mock whose own module can't fill it, and beneath no other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesPlaceThatModuleOfNearestPublicMockFills_whenAnotherPublicMockCannotFillIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .typeWithPlaceStandsBeneathPublicMocksOfModuleThatSeesFillAndOfOneThatDoesNot,
+			order: order,
+			printed: #"""
+			Screen.mock: Screen 1
+			  header: Header 2
+			    shared: Shared 3
+			      shade: Shade 4
+			      tint: Tint 5
+			  plaid: Plaid 6
+			    shared: Shared 7
+			      shade: Fixed 8
+			      tint: Fixed 9
+			  quilt: Quilt 10
+			    shared: Shared 11
+			      shade: Shade 12
+			      tint: Fixed 13
+			  rug: Rug 14
+			    secret: Secret 15
+			    shade: Fixed 16
+			    tint: Fixed 17
 			"""#,
 		)
 	}
