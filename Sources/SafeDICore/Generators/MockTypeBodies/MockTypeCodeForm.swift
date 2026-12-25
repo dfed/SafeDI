@@ -205,7 +205,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 
 	/// Whether the caller reads its member for what `call` builds only where the caller itself is not left out (`member(at:)`).
 	private func readsMemberOnlyWhereNotLeftOut(at call: TypeCodeCall) -> Bool {
-		types.places.mayBeLeftOut[call.caller] && (!types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call))
+		// `Sendable` places keep the configuration itself, so the call that starts them reads the member itself too.
+		types.places.mayBeLeftOut[call.caller] && (!types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) || startsSendablePlaces(at: call))
 	}
 
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
