@@ -44,6 +44,10 @@ struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 			#expect(draws.count { $0.hallMockIsPublic == hallMockIsPublic && $0.labelStandsForAnotherValue } >= Self.floor, "label stands for two values, public mock \(hallMockIsPublic)")
 			#expect(draws.count { $0.hallMockIsPublic == hallMockIsPublic && $0.mocksTakeTheValueInTwoForms } >= Self.floor, "value taken in two forms, public mock \(hallMockIsPublic)")
 		}
+		for loftReceivesValue in [false, true] {
+			#expect(draws.count { $0.attic.edge == .sendableInstantiator && $0.attic.loftReceivesValue == loftReceivesValue } >= 5, "`Attic` built in a `@Sendable` function, a value above \(loftReceivesValue)")
+			#expect(draws.count { $0.attic.loftReceivesValue == loftReceivesValue } >= Self.floor, "a value above \(loftReceivesValue)")
+		}
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
