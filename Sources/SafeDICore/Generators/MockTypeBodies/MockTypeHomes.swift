@@ -329,7 +329,7 @@ extension MockTypeBodies {
 	func reads(ofRoot body: Int, attributes: String) -> RootReads {
 		let shared = { homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
-		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValues.handed(besideForwardedValuesOf: module.bodies[body]), shared: shared)
+		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, shared: shared)
 	}
 
 	/// The indexes of the bodies whose homes `reads` calls.

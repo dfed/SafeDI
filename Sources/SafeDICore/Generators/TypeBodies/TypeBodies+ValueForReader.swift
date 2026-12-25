@@ -89,8 +89,7 @@ extension TypeBodies {
 	/// A read past a type that instantiates the value only if available, where nothing builds it, finds an override of `mock()`
 	/// and what the mock makes. An argument of `mock()` stays above that type, as in an app, where the type’s own `nil` hides it.
 	///
-	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and not
-	/// the value that the mocked type is forwarded behind one. A type
+	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone. A type
 	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
 	/// label from above in another form, which such a declaration would hide, and SafeDI reports that before it writes code.
 	func valuesInOrder(_ bindings: [Binding], for value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
@@ -143,7 +142,8 @@ extension TypeBodies {
 	/// By root, the values of the overrides that its mock offers for what is received only if available and that a type beneath
 	/// reads under a rename. A read that a nearer declaration answers, also one of what nothing in the module builds, and one
 	/// beneath a type that needs the label in another form, don’t count, nor does an override that the mock offers under the
-	/// label itself, as no type asks for the label as another type. The work grows with the bodies’ dependencies and reads and what their calls hand.
+	/// label itself, as no type asks for the label as another type. The work grows with the bodies’ dependencies and reads and
+	/// what their calls hand.
 	func overridesReadUnderRename() -> [Int: Set<Property>] {
 		var callersByRow = [RowOfBody: [RowOfBody]]()
 		var overridesByRow = [RowOfBody: [(root: Int, value: Property)]]()
@@ -593,19 +593,6 @@ extension TypeBodies {
 		} else {
 			false
 		}
-	}
-}
-
-/// The values that a type built in a `@Sendable` function declares and nothing provides, which a mock hands it for the types
-/// beneath it.
-struct UnprovidedValuesHanded: Sendable {
-	/// The rows of the module's bodies that lead to such a type.
-	var rows = Set<RowOfBody>()
-	/// The values that the mock's own type is forwarded.
-	var forwarded = Set<Property>()
-
-	func contains(_ value: Property, atRow row: Int, ofBody body: Int) -> Bool {
-		forwarded.contains(value) && rows.contains(RowOfBody(body: body, row: row))
 	}
 }
 

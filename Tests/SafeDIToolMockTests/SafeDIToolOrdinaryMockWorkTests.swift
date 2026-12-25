@@ -196,9 +196,8 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			]
 			try await steps.append(cost(ofFiles: ["Room.swift": Self.file(types)]).work[.readingForwardedValuesOfOverrides, default: 0])
 		}
-		// Each lamp is one forwarded value and one override. A mock is asked three times: for its bodies, for its text, and
-		// for the overrides its text binds alone, where a lamp is also one answer of the call that builds the desk.
-		#expect(steps == [70, 140, 280])
+		// Each lamp is one forwarded value and one override. A mock is asked twice: for its bodies and for its text.
+		#expect(steps == [40, 80, 160])
 	}
 
 	/// Each cabinet reads the lamp, builds a type that needs the label as another type, and builds the next cabinet, so
