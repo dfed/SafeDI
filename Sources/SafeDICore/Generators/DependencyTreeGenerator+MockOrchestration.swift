@@ -305,6 +305,8 @@ extension DependencyTreeGenerator {
 			}
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
+		// The roots refused for their fills whose own worlds don't answer what is wrong with them, judged together below.
+		var rootsToJudgeTogether = [(instantiable: Instantiable, scope: ConstructionScope)]()
 		let callersPlans = await callersViewPlans(ofOwnTypes: promotedMockRoots.map(\.instantiable).filter { $0.generateMock == .public }.map(\.concreteInstantiable))
 		let publicMockPlaces = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &moduleRecordFacts)
 		for (position, (instantiable, promoted, isDeclaredInCurrentModule)) in promotedMockRoots.enumerated() {
@@ -459,13 +461,18 @@ extension DependencyTreeGenerator {
 					if foldsCaptures, promoted.instantiable.generateMock != .public, case let captures = Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], worldAnswers: nil, worldBuiltWhole: worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), callPlaces: &worldAnswersFold.callPlaces), !captures.isEmpty {
 						throw DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(Array(Set(captures)))
 					}
-					// A mock root its world does not name, which the place tree named before it was deleted.
-					throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+					if refusal == .treeCheck {
+						rootsToJudgeTogether.append((instantiable: instantiable, scope: promoted.worldRoot))
+					} else {
+						// A mock root its world does not name, which the place tree named before it was deleted.
+						throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+					}
 				}
 			} catch let error as DependencyTreeGeneratorError {
 				mockRootErrors.append(error)
 			}
 		}
+		mockRootErrors += fillErrors(ofMockRoots: rootsToJudgeTogether, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		// The graphs with the top graphs the roots' naming made, read only from here on.
 		// Held in one place, so that it dies where the mock roots’ text is written (below).
 		var mockWorldsGraphs = graphsNamingRoots

@@ -6353,6 +6353,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 			return []
 		} catch {
+			// An error’s text alone, and a note’s with its kind, without the path either stands at.
 			return "\(error)".split(separator: "\n").map { line in
 				line.components(separatedBy: ": error: ").last?.components(separatedBy: ": note: ").last ?? String(line)
 			}

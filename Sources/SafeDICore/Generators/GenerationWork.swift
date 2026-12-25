@@ -281,6 +281,11 @@ public struct GenerationWork: Sendable {
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
 		/// The labels a route brings are compared where several routes lead to one scope: as many as a place there lists.
 		case findingSeamWays
+		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
+		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
+		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
+		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
+		case findingPlaceWays
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no

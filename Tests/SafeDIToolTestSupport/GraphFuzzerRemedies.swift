@@ -301,7 +301,7 @@ enum GraphFuzzerRemedies {
 				var remedies = [SeamFillRemedy]()
 				// "Declare `@Received let x: X` on `S`, so SafeDI hands it to the builder" (or "on `S` and `T`, so SafeDI hands
 				// it to the builders"), and "Declare `@Received let x: X` on `T`, so each `T` receives the `x` of its own level
-				// and hands it on". A form followed by anything else, such as ", with `x` declared on every route to `S`",
+				// and hands it on". A form followed by anything else, such as ", with `x` declared above every `S`",
 				// states a condition the oracle does not meet.
 				var searchStart = message.startIndex
 				while let declareRange = message.range(of: "Declare `@Received", range: searchStart..<message.endIndex) {
