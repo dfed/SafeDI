@@ -7354,7 +7354,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label.instance }, safeDIBuilder: __safeDI_readerBuilder__overrides)
+		                __safeDI_readerBuilder(label: label, safeDIBuilder: __safeDI_readerBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBuilder, readerBuilder) } else { Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder) }
 		        }
@@ -7382,7 +7382,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_label(safeDIBuilder: (() -> Label)?) -> Label {
 		            if let safeDIBuilder { safeDIBuilder() } else { Label() }
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>, safeDIBuilder: ((Label) -> Reader)?) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>, safeDIBuilder: ((Label) -> Reader)?) -> Reader {
 		            if let safeDIBuilder { safeDIBuilder(label.instance) } else { Reader(label: label.instance) }
 		        }
 		        let __safeDI_outerBuilder__overrides = safeDIOverrides.outerBuilder
@@ -7395,7 +7395,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		            let __safeDI_readerBuilder__overrides = __safeDI_entered.configuration.readerBuilder
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label }, safeDIBuilder: __safeDI_readerBuilder__overrides)
+		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label }, safeDIBuilder: __safeDI_readerBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(innerBuilder, readerBuilder) } else { Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder) }
 		        }

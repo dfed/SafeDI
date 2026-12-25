@@ -269,22 +269,17 @@ extension TypeFactsGraph {
 
 		let read = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: readRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 		let offeredUnread = unwrappedRows[0, default: []].subtracting(read).sorted()
-		// How many types hold each type as a value, in one pass over the graph where the mock offers a value nothing reads.
-		var holdersByType = [TypeDescription: Int]()
+		var labelsBesideLoop = Set<String>()
 		if !offeredUnread.isEmpty {
-			for node in nodes.indices.dropFirst() {
-				for edge in graph.edgeIndices(from: node) where followsEdge(edge) {
-					let held = nodes[Int(graph.edgeTargets[edge])]
-					if held.key.leaf == .none, held.property?.propertyType.isConstant == true {
-						holdersByType[held.scope.instantiable.concreteInstantiable, default: 0] += 1
-					}
+			// A type is on a loop under one label and may be built under another, so the type is asked for, not its place.
+			let typesOnLoops = Set(nodes.indices.lazy.filter(graph.isOnCycle).map { nodes[$0].scope.instantiable.concreteInstantiable })
+			GenerationWork.record(nodes.count + children.count, by: .foldingReceivesBeneathOwnLabel)
+			for child in children {
+				if let builder = nodes[child].property, TypeFactsReceives.offersUnreadBesideLoop(ofLabelOf: builder, isOnLoop: typesOnLoops.contains(nodes[child].scope.instantiable.concreteInstantiable), mockReachesLoop: !typesOnLoops.isEmpty) {
+					labelsBesideLoop.insert(builder.label)
 				}
 			}
-			GenerationWork.record(nodes.count + graph.edgeTargets.count, by: .foldingReceivesBeneathOwnLabel)
 		}
-		let labelsOfTypesHeldTwice = Set(children.compactMap { child in
-			nodes[child].key.leaf == .none && holdersByType[nodes[child].scope.instantiable.concreteInstantiable, default: 0] > 1 ? nodes[child].property?.label : nil
-		})
 		return TypeFactsReceives(
 			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
 				guard let exact = exactRows[node] else { return }
@@ -304,7 +299,15 @@ extension TypeFactsGraph {
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
 			offeredUnread: offeredUnread,
-			offeredUnreadOfTypeHeldTwice: offeredUnread.filter { labelsOfTypesHeldTwice.contains(properties[Int($0)].label) },
+			offeredUnreadBesideLoop: offeredUnread.filter { labelsBesideLoop.contains(properties[Int($0)].label) },
 		)
+	}
+}
+
+extension TypeFactsReceives {
+	/// Whether a mock that binds `builder` offers a value of its label that nothing reads, as 2.4.6 does: a `Sendable` builder
+	/// where the mock's tree holds any loop, another where the type it builds is on a loop.
+	static func offersUnreadBesideLoop(ofLabelOf builder: Property, isOnLoop: Bool, mockReachesLoop: Bool) -> Bool {
+		builder.propertyType.isSendable ? mockReachesLoop : isOnLoop
 	}
 }

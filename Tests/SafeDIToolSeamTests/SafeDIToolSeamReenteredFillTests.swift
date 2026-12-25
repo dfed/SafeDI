@@ -879,34 +879,28 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        gadgetBuilder __safeDI_gadgetBuilder: Panel.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
-		        let __safeDI_gadgetBuilder_top = __safeDI_gadgetBuilder.top(SafeDIMockScope_Gadget.top_Values())
-		        func __safeDI_subA(__safeDI_gadgetBuilder_subA: SafeDIMockScope_Gadget.SubA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubA_MockConfiguration) -> SubA {
-		            let __safeDI_gadgetBuilder_first = __safeDI_gadgetBuilder_subA.first(SafeDIMockScope_Gadget.SubA_Scope.first_Values())
-		            let first: any First = __safeDI_first(__safeDI_gadgetBuilder_first: __safeDI_gadgetBuilder_first, safeDIOverrides: safeDIOverrides.first)
+		        func __safeDI_subA(up: SafeDIMockScope_Gadget.SubA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubA_MockConfiguration) -> SubA {
+		            let first: any First = __safeDI_first(up: up.first(SafeDIMockScope_Gadget.SubA_Scope.first_Values()), safeDIOverrides: safeDIOverrides.first)
 		            return SubA.__safeDI_init(first: first, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_first(__safeDI_gadgetBuilder_first: SafeDIMockScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_DefaultFirst_MockConfiguration) -> any First {
-		            let __safeDI_gadgetBuilder_subB = __safeDI_gadgetBuilder_first.subB(SafeDIMockScope_Gadget.DefaultFirst_Scope.subB_Values())
-		            let subB: SubB = __safeDI_subB(__safeDI_gadgetBuilder_subB: __safeDI_gadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		        func __safeDI_first(up: SafeDIMockScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_DefaultFirst_MockConfiguration) -> DefaultFirst {
+		            let subB: SubB = __safeDI_subB(up: up.subB(SafeDIMockScope_Gadget.DefaultFirst_Scope.subB_Values()), safeDIOverrides: safeDIOverrides.subB)
 		            return DefaultFirst.__safeDI_init(subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_subB(__safeDI_gadgetBuilder_subB: SafeDIMockScope_Gadget.SubB_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubB_MockConfiguration) -> SubB {
-		            let __safeDI_gadgetBuilder_second = __safeDI_gadgetBuilder_subB.second(SafeDIMockScope_Gadget.SubB_Scope.second_Values())
-		            let second: any Second = __safeDI_second(__safeDI_gadgetBuilder_second: __safeDI_gadgetBuilder_second, safeDIOverrides: safeDIOverrides.second)
+		        func __safeDI_subB(up: SafeDIMockScope_Gadget.SubB_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubB_MockConfiguration) -> SubB {
+		            let second: any Second = __safeDI_second(up: up.second(SafeDIMockScope_Gadget.SubB_Scope.second_Values()), safeDIBuilder: safeDIOverrides.second)
 		            return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_second(__safeDI_gadgetBuilder_second: SafeDIMockScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((any Gadget) -> any Second)?) -> any Second {
-		            let gadget: any Gadget = __safeDI_gadgetBuilder_second.gadget(SafeDIMockScope_Gadget.DefaultSecond_Scope.gadget_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget) } else { DefaultSecond(gadget: gadget) }
+		        func __safeDI_second(up: SafeDIMockScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, safeDIBuilder: ((any Gadget) -> any Second)?) -> any Second {
+		            let gadget: any Gadget = up.gadget(SafeDIMockScope_Gadget.DefaultSecond_Scope.gadget_Values())
+		            return if let safeDIBuilder { safeDIBuilder(gadget) } else { DefaultSecond(gadget: gadget) }
 		        }
-		        func __safeDI_top(safeDIOverrides: __safeDI_Middle_Top_MockConfiguration) -> Top {
-		            let __safeDI_gadgetBuilder_subA = __safeDI_gadgetBuilder_top.subA(SafeDIMockScope_Gadget.Top_Scope.subA_Values())
-		            let subA: SubA = __safeDI_subA(__safeDI_gadgetBuilder_subA: __safeDI_gadgetBuilder_subA, safeDIOverrides: safeDIOverrides.subA)
-		            let __safeDI_gadgetBuilder_subB = __safeDI_gadgetBuilder_top.subB(SafeDIMockScope_Gadget.Top_Scope.subB_Values(subA: subA))
-		            let subB: SubB = __safeDI_subB(__safeDI_gadgetBuilder_subB: __safeDI_gadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		        func __safeDI_top(up: SafeDIMockScope_Gadget.Top_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_Top_MockConfiguration) -> Top {
+		            let subA: SubA = __safeDI_subA(up: up.subA(SafeDIMockScope_Gadget.Top_Scope.subA_Values()), safeDIOverrides: safeDIOverrides.subA)
+		            let subB: SubB = __safeDI_subB(up: up.subB(SafeDIMockScope_Gadget.Top_Scope.subB_Values(subA: subA)), safeDIOverrides: safeDIOverrides.subB)
 		            return Top.__safeDI_init(subA: subA, subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let top: Top = __safeDI_top(safeDIOverrides: safeDIOverrides.top)
+		        let top: Top = __safeDI_top(up: __safeDI_gadgetBuilder.top(SafeDIMockScope_Gadget.top_Values()), safeDIOverrides: safeDIOverrides.top)
 		        return Panel(top: top)
 		    }
 		}
@@ -1328,34 +1322,28 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		        defaultGadget_GadgetBuilder __safeDI_defaultGadget_GadgetBuilder: Panel.SafeDIMockScope_DefaultGadget_Gadget.__safeDI_Builder<any Gadget>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
-		        let __safeDI_defaultGadget_GadgetBuilder_top = __safeDI_defaultGadget_GadgetBuilder.top(SafeDIMockScope_DefaultGadget_Gadget.top_Values())
-		        func __safeDI_subA(__safeDI_defaultGadget_GadgetBuilder_subA: SafeDIMockScope_DefaultGadget_Gadget.SubA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubA_MockConfiguration) -> SubA {
-		            let __safeDI_defaultGadget_GadgetBuilder_first = __safeDI_defaultGadget_GadgetBuilder_subA.first(SafeDIMockScope_DefaultGadget_Gadget.SubA_Scope.first_Values())
-		            let first: any First = __safeDI_first(__safeDI_defaultGadget_GadgetBuilder_first: __safeDI_defaultGadget_GadgetBuilder_first, safeDIOverrides: safeDIOverrides.first)
+		        func __safeDI_subA(up: SafeDIMockScope_DefaultGadget_Gadget.SubA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubA_MockConfiguration) -> SubA {
+		            let first: any First = __safeDI_first(up: up.first(SafeDIMockScope_DefaultGadget_Gadget.SubA_Scope.first_Values()), safeDIOverrides: safeDIOverrides.first)
 		            return SubA.__safeDI_init(first: first, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_first(__safeDI_defaultGadget_GadgetBuilder_first: SafeDIMockScope_DefaultGadget_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_DefaultFirst_MockConfiguration) -> any First {
-		            let __safeDI_defaultGadget_GadgetBuilder_subB = __safeDI_defaultGadget_GadgetBuilder_first.subB(SafeDIMockScope_DefaultGadget_Gadget.DefaultFirst_Scope.subB_Values())
-		            let subB: SubB = __safeDI_subB(__safeDI_defaultGadget_GadgetBuilder_subB: __safeDI_defaultGadget_GadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		        func __safeDI_first(up: SafeDIMockScope_DefaultGadget_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_DefaultFirst_MockConfiguration) -> DefaultFirst {
+		            let subB: SubB = __safeDI_subB(up: up.subB(SafeDIMockScope_DefaultGadget_Gadget.DefaultFirst_Scope.subB_Values()), safeDIOverrides: safeDIOverrides.subB)
 		            return DefaultFirst.__safeDI_init(subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_subB(__safeDI_defaultGadget_GadgetBuilder_subB: SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubB_MockConfiguration) -> SubB {
-		            let __safeDI_defaultGadget_GadgetBuilder_second = __safeDI_defaultGadget_GadgetBuilder_subB.second(SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.second_Values())
-		            let second: any Second = __safeDI_second(__safeDI_defaultGadget_GadgetBuilder_second: __safeDI_defaultGadget_GadgetBuilder_second, safeDIOverrides: safeDIOverrides.second)
+		        func __safeDI_subB(up: SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_SubB_MockConfiguration) -> SubB {
+		            let second: any Second = __safeDI_second(up: up.second(SafeDIMockScope_DefaultGadget_Gadget.SubB_Scope.second_Values()), safeDIBuilder: safeDIOverrides.second)
 		            return SubB.__safeDI_init(second: second, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        func __safeDI_second(__safeDI_defaultGadget_GadgetBuilder_second: SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((ErasedInstantiator<Int, any Gadget>) -> any Second)?) -> any Second {
-		            let gadgetBuilder = ErasedInstantiator<Int, any Gadget>(__safeDI_defaultGadget_GadgetBuilder_second.gadgetBuilder(SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.gadgetBuilder_Values()))
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadgetBuilder) } else { DefaultSecond(gadgetBuilder: gadgetBuilder) }
+		        func __safeDI_second(up: SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>, safeDIBuilder: ((ErasedInstantiator<Int, any Gadget>) -> any Second)?) -> any Second {
+		            let gadgetBuilder = ErasedInstantiator<Int, any Gadget>(up.gadgetBuilder(SafeDIMockScope_DefaultGadget_Gadget.DefaultSecond_Scope.gadgetBuilder_Values()))
+		            return if let safeDIBuilder { safeDIBuilder(gadgetBuilder) } else { DefaultSecond(gadgetBuilder: gadgetBuilder) }
 		        }
-		        func __safeDI_top(safeDIOverrides: __safeDI_Middle_Top_MockConfiguration) -> Top {
-		            let __safeDI_defaultGadget_GadgetBuilder_subA = __safeDI_defaultGadget_GadgetBuilder_top.subA(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subA_Values())
-		            let subA: SubA = __safeDI_subA(__safeDI_defaultGadget_GadgetBuilder_subA: __safeDI_defaultGadget_GadgetBuilder_subA, safeDIOverrides: safeDIOverrides.subA)
-		            let __safeDI_defaultGadget_GadgetBuilder_subB = __safeDI_defaultGadget_GadgetBuilder_top.subB(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subB_Values(subA: subA))
-		            let subB: SubB = __safeDI_subB(__safeDI_defaultGadget_GadgetBuilder_subB: __safeDI_defaultGadget_GadgetBuilder_subB, safeDIOverrides: safeDIOverrides.subB)
+		        func __safeDI_top(up: SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: __safeDI_Middle_Top_MockConfiguration) -> Top {
+		            let subA: SubA = __safeDI_subA(up: up.subA(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subA_Values()), safeDIOverrides: safeDIOverrides.subA)
+		            let subB: SubB = __safeDI_subB(up: up.subB(SafeDIMockScope_DefaultGadget_Gadget.Top_Scope.subB_Values(subA: subA)), safeDIOverrides: safeDIOverrides.subB)
 		            return Top.__safeDI_init(subA: subA, subB: subB, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let top: Top = __safeDI_top(safeDIOverrides: safeDIOverrides.top)
+		        let top: Top = __safeDI_top(up: __safeDI_defaultGadget_GadgetBuilder.top(SafeDIMockScope_DefaultGadget_Gadget.top_Values()), safeDIOverrides: safeDIOverrides.top)
 		        return Panel(top: top)
 		    }
 		}
