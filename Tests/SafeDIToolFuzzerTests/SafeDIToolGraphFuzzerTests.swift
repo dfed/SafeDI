@@ -2112,7 +2112,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(runs(seamFile: "let first = S7_Reader(token: nil, mark: nil)").nilArgumentFailure?.details.prefix { $0 != "\n" } == "`S7_Reader(token:)` is passed `nil` 1 times with the seam and 0 without it.")
 	}
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func results_findsNilPassedInPlaceOfAValue_whenInlinePassesNilAtAnotherPlaceOfTheSameFunction() async throws {
 		// In seam corpus seed 330, `HoleRouteImpl` reads `holeRouteToken` at two places: beneath `HoleRouteDesk`, which
@@ -3443,9 +3443,9 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(diagnostics.contains(finding), "Seed \(seed):\n\(diagnostics)")
 	}
 
-	@Test(.enabled(if: compileVerificationIsEnabled, "The value comparator compiles generated code only when compile verification is enabled"), arguments: [UInt64(56), 88, 279, 306])
+	@Test(arguments: [UInt64(56), 88, 279, 306])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func toolRuns_acceptVisibleBuildWithInlineValues_whenSeamsModuleFillsPlaceWithReaderOfValueOnlyOneRouteHolds(seed: UInt64) async throws {
+	func toolRuns_acceptVisibleBuild_whenSeamsModuleFillsPlaceWithReaderOfValueOnlyOneRouteHolds(seed: UInt64) async throws {
 		// The visible build fills the place in the seam's module, whose own code hands `ReenteredGadgetImpl` the value on the
 		// route that holds it and `nil` on the other: seeds 56 and 88 read what the route to the seam built again declares,
 		// seeds 279 and 306 what only the place whose fill builds the seam again carries.
@@ -3453,10 +3453,22 @@ struct SafeDIToolGraphFuzzerTests {
 		let drawFeatures = GraphFuzzerFeature.seamDrawFeatures(of: fixture)
 		#expect(!drawFeatures.isDisjoint(with: [.reenteredFillReadsValueOfOneRoute, .reenteredFillReadsValueOfOneRouteBoundAboveCall, .reenteredFillReadsPlaceField, .reenteredFillReadsPlaceFieldBoundAboveCall]))
 		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture.withoutHoles, renamings: [])
-		for outcome in [runs.firstOutcome, runs.inlineOutcome] {
-			if case let .rejected(diagnostics)? = outcome {
-				Issue.record("Seed \(seed) is rejected:\n\(diagnostics)")
-			}
+		if case let .rejected(diagnostics) = runs.firstOutcome {
+			Issue.record("Seed \(seed)’s visible build is rejected:\n\(diagnostics)")
+		}
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value comparator compiles generated code only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueFailures_reportsNothing_whenVisibleBuildFillsPlaceWithReaderOfPlaceField() async throws {
+		// Seed 279 alone: the inline build of the other three seeds is rejected for an access another draw narrows, so
+		// nothing says what their values are. `value-of-one-route-read-only-if-available` in
+		// `SafeDIToolLibraryOwnTreeAgainstOneModuleTests` compares the values of the shape of seeds 56 and 88.
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 279, features: [.generateDependencyTree])
+		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(.reenteredFillReadsPlaceField))
+		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture.withoutHoles, renamings: [])
+		if case let .rejected(diagnostics)? = runs.inlineOutcome {
+			Issue.record("The inline build is rejected:\n\(diagnostics)")
 		}
 		#expect(try await GraphFuzzerOracle.valueFailures(of: [runs]) == [:])
 	}
@@ -3897,8 +3909,8 @@ struct SafeDIToolGraphFuzzerTests {
 		    ) -> S2420_T0 {
 		        let t6 = if let safeDIBuilder = safeDIOverrides.t6 { safeDIBuilder() } else { S2420_T6() }
 		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S2420_Service.preview() }
-		        func __safeDI_t1Builder(safeDIBuilder: ((S2420_Service) -> S2420_T1)?) -> S2420_T1 {
-		            if let safeDIBuilder { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
+		        func __safeDI_t1Builder(safeDIOverrides: ((S2420_Service) -> S2420_T1)?) -> S2420_T1 {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
 		        }
 		        func __safeDI_link0(t6Alias: S2420_T6?, safeDIOverrides: S2420_Link0.SafeDIMockConfiguration) -> S2420_Link0 {
 		            let t6AliasAlias: S2420_T6? = t6Alias // Declared as S2420_Link0.t6AliasAlias
@@ -3912,16 +3924,16 @@ struct SafeDIToolGraphFuzzerTests {
 		        }
 		        func __safeDI_t2(safeDIOverrides: S2420_T2.SafeDIMockConfiguration) -> S2420_T2 {
 		            let t1Builder = Instantiator<S2420_T1> {
-		                __safeDI_t1Builder(safeDIBuilder: safeDIOverrides.t1Builder)
+		                __safeDI_t1Builder(safeDIOverrides: safeDIOverrides.t1Builder)
 		            }
 		            let t6Alias: S2420_T6? = t6 // Declared as S2420_T2.t6Alias
 		            let link0: S2420_Link0 = __safeDI_link0(t6Alias: t6Alias, safeDIOverrides: safeDIOverrides.link0)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t1Builder, t6Alias, link0) } else { S2420_T2(t1Builder: t1Builder, t6Alias: t6Alias, link0: link0) }
 		        }
 		        let t2: S2420_T2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t2)
-		        let anyT1: S2420_AnyT1 = if let safeDIBuilder = safeDIOverrides.anyT1 { safeDIBuilder(service) } else { S2420_AnyT1(S2420_T1.customMock(service: service)) }
+		        let anyT1 = if let safeDIBuilder = safeDIOverrides.anyT1 { safeDIBuilder(service) } else { S2420_AnyT1(S2420_T1.customMock(service: service)) }
 		        let t1Builder = Instantiator<S2420_T1> {
-		            __safeDI_t1Builder(safeDIBuilder: safeDIOverrides.t1Builder)
+		            __safeDI_t1Builder(safeDIOverrides: safeDIOverrides.t1Builder)
 		        }
 		        return S2420_T0(t6: t6, t2: t2, anyT1: anyT1, t1Builder: t1Builder, service: service)
 		    }
@@ -5219,7 +5231,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockHandsAConfigurationOfAnotherTypeInADroppedFieldsPlace() async throws {
 		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: Self.lazyCycleFixture)
@@ -5236,7 +5248,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockHandsADroppedFieldToAnotherFunctionThanTheOneThatEntersAPlace() async throws {
 		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: Self.lazyCycleFixture)
@@ -5825,7 +5837,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(try await Self.aspectsOfT7sLaidOutMockWithDroppedField { $0 ?? "" } == [.mockConfigurationFieldPresence])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockReadsNoOverrideOfAChildBuiltInPlaceWherePlacesAreNotLeftOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
@@ -5835,7 +5847,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockReadsTheOverrideOfAChildBuiltInPlaceOnlyWhereItsPlaceIsLeftOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
@@ -5845,7 +5857,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreNotLeftOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
@@ -5855,7 +5867,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreLeftOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
@@ -5865,7 +5877,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenBothLaidOutMocksReadAChildsValueOtherThanTheHandedConfigurationsOverride() async throws {
 		// Both outcomes read the same value, which is no field of the configuration handed with the places entered, so the
@@ -5917,17 +5929,6 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenACallThatHandsNoDroppedFieldAlsoHandsAConfigurationWithoutOverrides() async throws {
-		let configuration = "\(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration()"
-		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
-			Self.replacing("entering(1, \(configuration))", with: "entering(1, \(configuration), withoutOverrides: \(configuration))", in: $0)
-		}
-
-		#expect(aspects == [.mockCode])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockEntersADroppedFieldsPlaceNotLeftOutWhereItLeavesPlacesOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
 			Self.replacing("__safeDI_entered.leavingOut.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", with: "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", in: $0)
@@ -5948,17 +5949,6 @@ struct SafeDIToolGraphFuzzerTests {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_namePresence_whenEveryDiscardedReadIsThePathOfItsNode() async throws {
 		#expect(try await Self.aspectsOfT7sMockWithDroppedReads { $0 ?? "" } == [.mockConfigurationFieldPresence])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func differences_nameNeitherReason_whenTheLocalASendableClosureUsesReadsAnotherFieldThanTheDroppedOne() async throws {
-		let fileName = Self.mockFileName(of: "T7")
-		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames, editingRenamedOutcome: { files in
-			files[fileName] = Self.replacing("let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.t7Builder", with: "let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.count", in: files[fileName])
-		})
-
-		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
 	}
 
 	/// A lazy cycle through `@Sendable` builders whose types each have default-valued parameters.

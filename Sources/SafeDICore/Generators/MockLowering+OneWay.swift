@@ -48,14 +48,6 @@ extension MockLowering {
 			let defaultParameters: [Property]
 			let builderParameterTypes: [TypeDescription]
 			let builderArgumentLabels: [String]
-
-			/// The requirements of `construction` in a node whose children build `childProperties`, in order.
-			init(of construction: ScopeGenerator.MockConstruction, childProperties: [Property]) {
-				self.childProperties = childProperties
-				defaultParameters = construction.defaultParameters.map { Property(label: $0.label, typeDescription: $0.typeDescription) }
-				builderParameterTypes = construction.builderParameterTypes
-				builderArgumentLabels = construction.callSiteArguments.map(\.innerLabel)
-			}
 		}
 
 		/// The construction of a node built as `property` whose children build `childProperties`, in order, each but an
@@ -72,7 +64,12 @@ extension MockLowering {
 			self.parentConcreteType = parentConcreteType
 			customMockName = construction.customMockName
 			isExtensionBased = construction.isExtensionBased
-			requirements = Requirements(of: construction, childProperties: childProperties)
+			requirements = Requirements(
+				childProperties: childProperties,
+				defaultParameters: construction.defaultParameters.map { Property(label: $0.label, typeDescription: $0.typeDescription) },
+				builderParameterTypes: construction.builderParameterTypes,
+				builderArgumentLabels: construction.callSiteArguments.map(\.innerLabel),
+			)
 			self.isBeneathCycleEdge = isBeneathCycleEdge
 			self.walkOrder = walkOrder
 		}

@@ -47,6 +47,8 @@ import Foundation
 /// - How many values `Screen` receives beside the one it forwards: drawn without a loop in another type, where `Screen` then
 ///   builds itself (`valuesBeside`). Declared before the forwarded one, they make what the next screen is handed no longer
 ///   the first of what `Screen` binds, and more than eight in all make the library hand them on in structs.
+/// - How many values `Screen` forwards beside `user`: drawn beside every opener (`forwardedBeside`). The reader receives the
+///   last of them too. More than eight in all make the library that opens a `Screen` hand them on in one struct.
 /// - Whether a call inside a fill passes the enclosing call's fill on: drawn beside every opener (`PassedOnFill`).
 /// - Integrations: both are drawn.
 ///
@@ -118,6 +120,8 @@ enum GraphFuzzerLaterRoundValueDraw {
 		/// How many values `Screen` receives beside `user` where it builds itself, or `nil` where it doesn't.
 		let valuesBeside: Int?
 		let passedOnFill: PassedOnFill?
+		/// The labels of the values that `Screen` forwards beside `user`, in alphabetical order.
+		let forwardedBeside: [String]
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
 
@@ -146,6 +150,8 @@ enum GraphFuzzerLaterRoundValueDraw {
 			boardBuildersAreSendable: random.percentChance(75),
 			labelsAreAlike: random.percentChance(25),
 		)
+		let forwardsMore = random.percentChance(40)
+		let forwardedBesideCount = random.element(of: [7, 8, 16])
 		return Draw(
 			seed: seed,
 			opener: opener,
@@ -156,6 +162,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 			userIsDeclaredFirst: userIsDeclaredFirst,
 			valuesBeside: buildsItself && !opener.closesLoop ? valuesBeside : nil,
 			passedOnFill: passesFillOn ? passedOnFill : nil,
+			forwardedBeside: forwardsMore ? (10..<(10 + forwardedBesideCount)).map { "other\($0)" } : [],
 			integration: integration,
 		)
 	}
@@ -174,13 +181,16 @@ enum GraphFuzzerLaterRoundValueDraw {
 		func instantiated(_ label: String, _ type: String) -> Member {
 			Member(attribute: "@Instantiated", label: label, type: type)
 		}
-		let user = Member(attribute: "@Forwarded", label: "user", type: "\(prefix)User")
+		let forwarded = (draw.forwardedBeside + ["user"]).map { Member(attribute: "@Forwarded", label: $0, type: "\(prefix)User") }
+		let forwardedType = draw.forwardedBeside.isEmpty ? "\(prefix)User" : "(\(forwarded.map { "\($0.label): \($0.type)" }.joined(separator: ", ")))"
 		let detail = draw.detailIsLazy
 			? instantiated("detail", "SendableLazilyInstantiated<any \(prefix)Detail>")
 			: Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Reader\")", label: "detail", type: "SendableErasedInstantiator<(), any \(prefix)Detail>")
-		let received = draw.readIsOnlyIfAvailable
-			? Member(attribute: "@Received(onlyIfAvailable: true)", label: "user", type: "\(prefix)User?")
-			: Member(attribute: "@Received", label: "user", type: "\(prefix)User")
+		let received = (draw.forwardedBeside.suffix(1) + ["user"]).map { label in
+			draw.readIsOnlyIfAvailable
+				? Member(attribute: "@Received(onlyIfAvailable: true)", label: label, type: "\(prefix)User?")
+				: Member(attribute: "@Received", label: label, type: "\(prefix)User")
+		}
 		let screenBuilder = instantiated("screenBuilder", "\(draw.openerIsSendable ? "SendableInstantiator" : "Instantiator")<\(prefix)Screen>")
 		let shelf = instantiated("shelf", "\(prefix)Shelf")
 		func values(_ attribute: String) -> [Member] {
@@ -192,12 +202,12 @@ enum GraphFuzzerLaterRoundValueDraw {
 			of: "\(prefix)Screen",
 			macro: screenIsInMiddle ? "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Showing).self])" : seam,
 			conformances: screenIsInMiddle ? ", \(prefix)Showing" : "",
-			members: (draw.userIsDeclaredFirst ? [user, detail] + values("@Received") : [detail] + values("@Received") + [user]) + nextScreen + (draw.opener == .typeOfTheScreensOwnTree ? [shelf] : []),
+			members: (draw.userIsDeclaredFirst ? forwarded + [detail] + values("@Received") : [detail] + values("@Received") + forwarded) + nextScreen + (draw.opener == .typeOfTheScreensOwnTree ? [shelf] : []),
 		)
 		let deck = declaration(of: "\(prefix)Deck", macro: seam, members: [Member(
 			attribute: "@Instantiated(fulfilledByType: \"\(prefix)Screen\")",
 			label: "showingBuilder",
-			type: "\(draw.openerIsSendable ? "SendableErasedInstantiator" : "ErasedInstantiator")<\(prefix)User, any \(prefix)Showing>",
+			type: "\(draw.openerIsSendable ? "SendableErasedInstantiator" : "ErasedInstantiator")<\(forwardedType), any \(prefix)Showing>",
 		)])
 		// A module holds a declaration in every graph, so that one compile takes the graphs of every `Opener`.
 		let feature = [
@@ -231,9 +241,9 @@ enum GraphFuzzerLaterRoundValueDraw {
 				of: "\(prefix)Reader",
 				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Detail).self])",
 				conformances: ", \(prefix)Detail",
-				members: [draw.holderReads ? instantiated("holder", "\(prefix)Holder") : received] + (readerBuildsShelf ? [shelf] : []),
+				members: (draw.holderReads ? [instantiated("holder", "\(prefix)Holder")] : received) + (readerBuildsShelf ? [shelf] : []),
 			),
-		] + (draw.holderReads ? [declaration(of: "\(prefix)Holder", members: [received])] : []) + (draw.valuesBeside == nil ? [] : [declaration(
+		] + (draw.holderReads ? [declaration(of: "\(prefix)Holder", members: received)] : []) + (draw.valuesBeside == nil ? [] : [declaration(
 			of: "\(prefix)Noter",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Note).self])",
 			conformances: ", \(prefix)Note",
@@ -306,26 +316,28 @@ enum GraphFuzzerLaterRoundValueDraw {
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let reader = "(screen.detail.\(draw.detailIsLazy ? "instance" : "instantiate()") as! \(prefix)Reader)"
+		let forwarded = draw.forwardedBeside.isEmpty ? "\(prefix)User()" : "(\((draw.forwardedBeside + ["user"]).map { "\($0): \(prefix)User()" }.joined(separator: ", ")))"
 		let nextScreen = switch draw.opener {
 		case .typeOfTheScreensOwnTree:
-			"screen.shelf.screenBuilder.instantiate(\(prefix)User())"
+			"screen.shelf.screenBuilder.instantiate(\(forwarded))"
 		case .libraryTypeOfTheReader:
-			"\(reader).shelf.screenBuilder.instantiate(\(prefix)User())"
+			"\(reader).shelf.screenBuilder.instantiate(\(forwarded))"
 		case .placeThatTheScreenFills:
-			"\(reader).shelf.deck.showingBuilder.instantiate(\(prefix)User()) as! \(prefix)Screen"
+			"\(reader).shelf.deck.showingBuilder.instantiate(\(forwarded)) as! \(prefix)Screen"
 		case .libraryTypeOfTheRoot:
-			"root.shelf.screenBuilder.instantiate(\(prefix)User())"
+			"root.shelf.screenBuilder.instantiate(\(forwarded))"
 		}
 		let screenOpenedByItself = draw.valuesBeside == nil ? [] : [GraphFuzzerTemplateDraw.ProbePath(
 			name: "screen opened by the one before",
-			expression: "{ (root: \(prefix)Root) -> String in let screen = \(nextScreen).nextBuilder.instantiate(\(prefix)User()); let noter = screen.note as! \(prefix)Noter; return noter.user === screen.user && noter.value1 === root.value1 ? \"its screen’s user\" : \"another user or none\" }(\(prefix)Root())",
+			expression: "{ (root: \(prefix)Root) -> String in let screen = \(nextScreen).nextBuilder.instantiate(\(forwarded)); let noter = screen.note as! \(prefix)Noter; return noter.user === screen.user && noter.value1 === root.value1 ? \"its screen’s user\" : \"another user or none\" }(\(prefix)Root())",
 			expected: "its screen’s user",
 		)]
-		let firstScreen = draw.opener.closesLoop ? "root.screenBuilder.instantiate(\(prefix)User())" : nextScreen
+		let firstScreen = draw.opener.closesLoop ? "root.screenBuilder.instantiate(\(forwarded))" : nextScreen
+		let holdsTheScreensValues = (draw.forwardedBeside.suffix(1) + ["user"]).map { "reader.\($0) === screen.\($0)" }.joined(separator: " && ")
 		return (draw.opener.closesLoop ? ["first", "second", "third"] : ["first", "second"]).enumerated().map { screensBefore, name in
 			GraphFuzzerTemplateDraw.ProbePath(
 				name: "\(name) screen",
-				expression: "{ (root: \(prefix)Root) -> String in var screen = \(firstScreen); for _ in 0..<\(screensBefore) { screen = \(nextScreen) }; return \(reader)\(draw.holderReads ? ".holder" : "").user === screen.user ? \"its screen’s user\" : \"another user or none\" }(\(prefix)Root())",
+				expression: "{ (root: \(prefix)Root) -> String in var screen = \(firstScreen); for _ in 0..<\(screensBefore) { screen = \(nextScreen) }; let reader = \(reader)\(draw.holderReads ? ".holder" : ""); return \(holdsTheScreensValues) ? \"its screen’s user\" : \"another user or none\" }(\(prefix)Root())",
 				expected: "its screen’s user",
 			)
 		} + screenOpenedByItself + probePathsOfPassedOnFill(of: draw)
