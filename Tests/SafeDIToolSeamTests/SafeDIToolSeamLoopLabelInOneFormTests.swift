@@ -120,6 +120,26 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// The first reader of the label is the same for all six functions, so every error stands at one place in the source, and
+	/// their texts order them.
+	@Test
+	mutating func generate_throwsUnpassableCycleLabelsInTheOrderOfTheirTexts_whenSixLoopsShareOneReader() async {
+		let indices = 0..<6
+		let modules = [
+			Self.featureOfTypesSharingReader(indices.map { index in
+				("Page\(index)", ["@Instantiated public let tagged\(5 - index)Builder: SendableInstantiator<Tagged\(5 - index)>"])
+			}, declaringTagAgain: indices.map { index in
+				("Tagged\(index)", ["@Instantiated public let page\(5 - index)Builder: SendableInstantiator<Page\(5 - index)>"])
+			}),
+			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			indices.map { Self.diagnostic(page: "Page\($0)", tagged: "Tagged\(5 - $0)", fixtures: fixtures) }.joined(separator: "\n")
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	/// The library keeps the types of its loop to itself, and the app declares a type of the name of one of them. The app's
 	/// run spells the library's type of that name with its module's.
 	@Test(arguments: ["A", "B", "Reader"])
@@ -302,6 +322,27 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 			type("B", ["@Instantiated public let tag: \(tagOfB)", "@Instantiated public let aBuilder: SendableInstantiator<A>"], isReversed: isReversed),
 			type("Hub", isSeam: true, hub + ["@Instantiated public let aBuilder: SendableInstantiator<A>"], isReversed: isReversed),
 		] + types)
+	}
+
+	/// A library whose `Hub` builds each of `pages`, which hold the place and receive the instance, and whose `taggedTypes`
+	/// declare the label again as a lazy wrapper.
+	private static func featureOfTypesSharingReader(_ pages: [(name: String, declarations: [String])], declaringTagAgain taggedTypes: [(name: String, declarations: [String])]) -> ModuleFixture {
+		module("Feature", [
+			"public protocol Api: AnyObject, Sendable {}",
+			type("Tag"),
+			type("Reader", [App.Read.instance.declaration]),
+			type("Hub", isSeam: true, pages.indices.map { "@Instantiated public let page\($0)Builder: SendableInstantiator<Page\($0)>" }),
+		]
+			+ pages.map { type($0.name, ["@Instantiated public let api: any Api", "@Instantiated public let reader: Reader"] + $0.declarations) }
+			+ taggedTypes.map { type($0.name, ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>"] + $0.declarations) })
+	}
+
+	/// The error for the function that builds `page`, whose loop declares the label again in `tagged`.
+	private static func diagnostic(page: String, tagged: String, fixtures: [String: FixturePaths]) -> String {
+		"""
+		\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: \(page) -> LiveApi. A dependency cycle builds `\(page)` again beneath `\(tagged)`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `\(page)` one value of `tag`. `\(page)` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+		\(fixtures["Feature"]!["\(tagged).swift"]):8:5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+		"""
 	}
 
 	/// The library with a loop of types that only it names.
