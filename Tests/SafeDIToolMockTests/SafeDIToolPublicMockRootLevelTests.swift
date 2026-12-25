@@ -3350,9 +3350,8 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 	            let api: any Api = up.api(SafeDIMockScope_Api.Panel_Scope.api_Values(token: token))
 	            return if let safeDIBuilder { safeDIBuilder(token, api) } else { Panel(token: token, api: api) }
 	        }
-	        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values())
 	        let panelBuilder = Instantiator<Panel> {
-	            __safeDI_panelBuilder(token: $0, up: __safeDI_apiBuilder_panelBuilder, safeDIBuilder: safeDIOverrides.panelBuilder)
+	            __safeDI_panelBuilder(token: $0, up: __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values()), safeDIBuilder: safeDIOverrides.panelBuilder)
 	        }
 	        return Detail(panelBuilder: panelBuilder)
 	    }
