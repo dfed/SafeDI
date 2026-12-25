@@ -16456,20 +16456,21 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 					features.insert(.fillPassedToSeamPassingItsSiteUp)
 				}
 			}
-			if fillsPassedUpBuilderByCallingItsSeam(lines: lines) {
-				features.insert(.fillOfPassedUpBuilderPassedToItsSeam)
-			}
+			features.formUnion(featuresOfFillsCalledByLevelFunctions(lines: lines))
 		}
 		return features
 	}
 
-	/// Whether a function of `lines` calls a seam that passes up another seam's builder, and what fills that builder calls the
-	/// other seam again: the shape of `GraphFuzzerHoleOutputFeature.fillOfPassedUpBuilderPassedToItsSeam` where each fill and
-	/// each level is a function of the caller's own, and only a seam's call is a `return` that takes builders.
-	private static func fillsPassedUpBuilderByCallingItsSeam(lines: [String]) -> Bool {
+	/// The features `lines` shows of fills and calls where each level is a function of the caller's own, each fill is a
+	/// function a level's member calls or the construction that member's closure holds, and only a seam's call is a `return`
+	/// that takes builders. A call passes a fill where the levels it hands on include one that the fill fills.
+	private static func featuresOfFillsCalledByLevelFunctions(lines: [String]) -> Set<GraphFuzzerHoleOutputFeature> {
 		struct CallerFunction {
 			/// The seam whose level the function forms, where it forms one.
 			let levelSeam: String?
+			let isSendable: Bool
+			/// Whether a member's closure of the level builds the place itself.
+			let holdsFill: Bool
 			let calledFunctions: Set<String>
 			let calledSeams: Set<String>
 		}
@@ -16482,7 +16483,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 		}
 		let declaration = try! NSRegularExpression(pattern: #"^ *(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)(?:<[^(]*>)?\(.*\) -> .* \{$"#)
 		let level = try! NSRegularExpression(pattern: #"\) -> (\w+)\.(?:__safeDI_\w+Carrier|SafeDI(?:Sendable)?Scope_)[^)]* \{$"#)
-		let calledFunction = try! NSRegularExpression(pattern: #"(__safeDI_\w+)\("#)
+		// A call of the function, or its name handed to an instantiator, but no argument's label.
+		let calledFunction = try! NSRegularExpression(pattern: #"\b(__safeDI_\w+)\b(?!:)"#)
+		let heldFill = try! NSRegularExpression(pattern: #"\b\w+: \{ (?:\w+ in )?(?:\{ )?(?!__safeDI_)(\w+)\("#)
 		let calledSeam = try! NSRegularExpression(pattern: #"\breturn (\w+)\(.*\b__safeDI_\w+: "#)
 		var functionsByName = [String: CallerFunction]()
 		for index in lines.indices {
@@ -16491,23 +16494,59 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 			let closing = lines[index].prefix { $0 == " " } + "}"
 			let bodyEnd = lines[(index + 1)...].firstIndex { $0 == closing } ?? lines.endIndex
 			let body = lines[(index + 1)..<bodyEnd]
-			functionsByName[name] = CallerFunction(levelSeam: matches(level, in: line).first, calledFunctions: Set(matches(calledFunction, in: body)), calledSeams: Set(matches(calledSeam, in: body)))
+			let levelSeam = matches(level, in: line).first
+			functionsByName[name] = CallerFunction(
+				levelSeam: levelSeam,
+				isSendable: lines[index].contains("@Sendable "),
+				holdsFill: levelSeam != nil && !matches(heldFill, in: body).isEmpty,
+				calledFunctions: Set(matches(calledFunction, in: body)),
+				calledSeams: Set(matches(calledSeam, in: body)),
+			)
 		}
-		func functions(calledFrom function: CallerFunction, onlyThroughLevels: Bool) -> [CallerFunction] {
+		func namesOfFunctions(calledFrom name: String, onlyThroughLevels: Bool) -> Set<String> {
 			var seen = Set<String>()
-			var toVisit = Array(function.calledFunctions)
+			var toVisit = Array(functionsByName[name]?.calledFunctions ?? [])
 			while let name = toVisit.popLast() {
 				guard let called = functionsByName[name], !onlyThroughLevels || called.levelSeam != nil, seen.insert(name).inserted else { continue }
 				toVisit += called.calledFunctions
 			}
-			return seen.compactMap { functionsByName[$0] }
+			return seen
 		}
-		return functionsByName.values.contains { caller in
-			!caller.calledSeams.isEmpty && functions(calledFrom: caller, onlyThroughLevels: true).contains { filled in
-				guard let seam = filled.levelSeam, !caller.calledSeams.contains(seam) else { return false }
-				return functions(calledFrom: filled, onlyThroughLevels: false).contains { $0.calledSeams.contains(seam) }
+		// The levels each function that calls a seam hands it.
+		let levelsHandedByCaller = functionsByName.filter { !$0.value.calledSeams.isEmpty }.keys.reduce(into: [String: Set<String>]()) { levels, caller in
+			levels[caller] = namesOfFunctions(calledFrom: caller, onlyThroughLevels: true)
+		}
+		var features = Set<GraphFuzzerHoleOutputFeature>()
+		for (levelName, level) in functionsByName {
+			guard let seam = level.levelSeam else { continue }
+			let fills = level.calledFunctions.filter { functionsByName[$0].map { $0.levelSeam == nil } ?? false }
+			guard level.holdsFill || !fills.isEmpty else { continue }
+			features.insert(.fill)
+			if level.isSendable {
+				features.insert(.sendableFill)
+			}
+			let functionsInsideFills = fills.reduce(into: fills) { $0.formUnion(namesOfFunctions(calledFrom: $1, onlyThroughLevels: false)) }
+			var seamsCalledInside = Set<String>()
+			var seamsCalledOutside = Set<String>()
+			for (caller, levels) in levelsHandedByCaller where levels.contains(levelName) {
+				let calledSeams = functionsByName[caller]?.calledSeams ?? []
+				if functionsInsideFills.contains(caller) {
+					seamsCalledInside.formUnion(calledSeams)
+				} else {
+					seamsCalledOutside.formUnion(calledSeams)
+				}
+			}
+			if seamsCalledInside.contains(seam) {
+				features.insert(.fillPassedToItsSeam)
+				if seamsCalledOutside.contains(where: { $0 != seam }) {
+					features.insert(.fillOfPassedUpBuilderPassedToItsSeam)
+				}
+			}
+			if !seamsCalledInside.subtracting(seamsCalledOutside).subtracting([seam]).isEmpty {
+				features.insert(.fillPassedToSeamPassingItsSiteUp)
 			}
 		}
+		return features
 	}
 
 	private static func features(ofPropertyWithAttribute attribute: String, type: String) -> Set<GraphFuzzerFeature> {
