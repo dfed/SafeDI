@@ -30,7 +30,8 @@ import Testing
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
-/// - `isAccepted_acceptsAtLeastTheFloor…`: `rejection_namesTheCause…` asks more, of every seed.
+/// - `isAccepted_acceptsAtLeastTheFloor…`: `isAccepted_isTrue…` asks more, of every seed.
+/// - `knownIssues_areAmongTheFloorsSeeds…`: no seed fails today.
 struct SafeDIToolGraphFuzzerLabelForwardedAnewDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
@@ -68,37 +69,24 @@ struct SafeDIToolGraphFuzzerLabelForwardedAnewDrawTests {
 		}
 	}
 
-	/// The tool refuses exactly the graphs the draw says it has to, and each error names the cause.
+	/// The tool accepts every seed: the graphs it once refused, since `guest` would have read another round's `pass`, too.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func rejection_namesTheCause_onlyForTheGraphsThatHaveToBeRefused() async throws {
-		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerLabelForwardedAnewDraw.draw(seed:))
-		let rejections = try await GraphFuzzerOracle.valuesInOrder(of: draws, concurrent: ProcessInfo.processInfo.activeProcessorCount) { draw in
-			try await GraphFuzzerTemplateOracle.rejection(of: GraphFuzzerLabelForwardedAnewDraw.graph(of: draw))
+	func isAccepted_isTrue_forEachOfTheFloorsSeeds() async throws {
+		let seeds = Array(UInt64(0)..<Self.floorSeedCount)
+		let accepted = try await GraphFuzzerOracle.valuesInOrder(of: seeds, concurrent: ProcessInfo.processInfo.activeProcessorCount) { seed in
+			try await GraphFuzzerTemplateOracle.isAccepted(GraphFuzzerLabelForwardedAnewDraw.graph(of: GraphFuzzerLabelForwardedAnewDraw.draw(seed: seed)))
 		}
-		for (draw, rejection) in zip(draws, rejections) {
-			guard draw.isRefused else {
-				#expect(rejection == nil, "Seed \(draw.seed)")
-				continue
-			}
-			#expect(rejection?.contains("LiveGuest` receives `pass") == true, "Seed \(draw.seed): \(rejection ?? "accepted")")
-		}
+		#expect(zip(seeds, accepted).filter { !$0.1 }.map(\.0) == [])
 	}
 
-	@Test
-	func knownIssues_areAmongTheFloorsSeeds_forEveryEntry() {
-		#expect(Self.knownIssues.keys.allSatisfy { $0 < Self.floorSeedCount }, "Every known issue is among the seeds judged")
-	}
-
-	/// Judges every seed of the floor, in one batch of the comparator, so that each failure is a known issue and each known
-	/// issue still fails as it says.
+	/// Judges every seed of the floor, in one batch of the comparator.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
+	func outcomes_pass_inEachOfTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
-			guard !GraphFuzzerLabelForwardedAnewDraw.draw(seed: seed).isRefused else { continue }
-			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome == .passed, "Seed \(seed): \(outcome)")
 		}
 	}
 
@@ -110,12 +98,12 @@ struct SafeDIToolGraphFuzzerLabelForwardedAnewDrawTests {
 		#expect(judgedCount >= Self.judgedSeedFloor, "\(judgedCount) graphs judged")
 	}
 
-	/// Where the fault is, each round after the first silently reads a `pass` of the app's. Since then the tool refuses these seeds.
+	/// Where the fault is, each round after the first silently reads a `pass` of the app's in these seeds.
 	@Test
 	func reFindingSeeds_areOfTheFixShape_whenDrawn() {
 		#expect(!Self.reFindingSeeds.isEmpty)
 		for draw in Self.reFindingSeeds.map(GraphFuzzerLabelForwardedAnewDraw.draw(seed:)) {
-			#expect(draw.isRefused, "Seed \(draw.seed) is not of the fault's shape")
+			#expect(draw.isTheFixShape && draw.declaring != .nobody, "Seed \(draw.seed) is not of the fault's shape")
 		}
 	}
 
@@ -154,16 +142,5 @@ struct SafeDIToolGraphFuzzerLabelForwardedAnewDrawTests {
 	/// Seeds of the floor that pass, for the check that the oracle can fail.
 	private static let passingSeeds: [UInt64] = [0, 1, 3]
 	/// The least graphs judged.
-	private static let judgedSeedFloor = 60
-	/// Seeds in which the tool silently hands `guest` an earlier round's `pass`, by what the three rounds read. Nobody in the
-	/// app declares a `pass`, `Door` opens `Room` with one of its own, and `guest` still gets the value of the opening before.
-	/// They leave the list when a place is handed the value of the round that holds it.
-	private static let seedsReadingAnEarlierRound: [String: [UInt64]] = [
-		"1 1 1": [13, 18, 26, 33, 82, 92],
-		"1 1 2": [2, 38, 57, 58, 60, 63, 71, 75, 80, 84, 85, 89, 93],
-	]
-	/// Seeds of the floor that fail today, and how.
-	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = Dictionary(uniqueKeysWithValues: seedsReadingAnEarlierRound.flatMap { rounds, seeds in
-		seeds.map { ($0, .readsOtherValues(causeLine: "three rounds: reads String \"\(rounds)\" where the draw reads 1 2 3")) }
-	})
+	private static let judgedSeedFloor = 100
 }
