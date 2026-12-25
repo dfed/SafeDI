@@ -82,7 +82,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}
 		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
-			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.slotsSharingKey[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.slotsBuiltAlike[Int(entered.slot)])))"
+			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.sharedWalkKeyBySlot[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.constructionBySlot[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
 			"\(places).\(ReservedName.mockEnteringFunctionName)(\(entered.slot), \(override)\(entered.readsNearestOfType ? ", \(ReservedName.mockEnteringNearestOfTypeArgumentLabel): true" : ""))"
 		} else if entered.entersNearestOfType {
@@ -97,12 +97,12 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// reaches.
 	private func withoutOverrides(at call: TypeCodeCall) -> String {
 		let entered = types.places.calls[call.caller][Int(call.call)]
-		guard types.places.leavesRepeatsOut, !entered.isCut, !types.places.slotsSharingKey[Int(entered.slot)].isEmpty else { return "" }
+		guard types.places.leavesRepeatsOut, !entered.isCut, types.places.sharedWalkKeyBySlot[Int(entered.slot)] != nil else { return "" }
 		return ", \(ReservedName.mockEnteringWithoutOverridesArgumentLabel): \(noOverrides(at: call))"
 	}
 
-	private static func argument(_ label: String, _ slots: [Int]) -> String {
-		slots.isEmpty ? "" : ", \(label): \(slots.map(String.init).joined(separator: ", "))"
+	private static func argument(_ label: String, _ number: Int?) -> String {
+		number.map { ", \(label): \($0)" } ?? ""
 	}
 
 	func lines(before call: TypeCodeCall) -> [String] {
