@@ -176,6 +176,27 @@ enum DifferentialValueCreationStamp {
 		"let \(label) = \(counterName).next()"
 	}
 
+	/// The label of the stored property that gives a structure an identity.
+	static let identityLabel = "differentialValueIdentity"
+
+	/// The stored property that gives a structure an identity, and with it a stamp: an object of the class `typeName`. Two
+	/// structures of one type and equal contents read alike without it, so that one built anew passes for one handed on.
+	static func identityProperty(ofTypeNamed typeName: String) -> String {
+		"let \(identityLabel) = \(typeName)()"
+	}
+
+	/// The class of the objects `identityProperty(ofTypeNamed:)` stores, which draw their stamps from the counter `counterName`
+	/// declares.
+	static func identityDeclaration(ofTypeNamed typeName: String, counterNamed counterName: String) -> String {
+		"""
+		public final class \(typeName): Sendable {
+			public init() {}
+
+			\(property(counterNamed: counterName))
+		}
+		"""
+	}
+
 	/// The counter a fixture declares once, which every stamped class of a path draws from.
 	static func counterDeclaration(named counterName: String) -> String {
 		"""
@@ -1373,15 +1394,21 @@ enum DifferentialValueOracle {
 
 	/// The class instances the probes' sample values are, each with its name, if it has one, and kept alive so that no
 	/// later object takes its identifier. Only the probe executable's main thread reads or writes it.
-	nonisolated(unsafe) private var sampleObjects = [ObjectIdentifier: (object: AnyObject, name: String?)]()
+	nonisolated(unsafe) private var sampleObjects = [ObjectIdentifier: (object: AnyObject, name: String?, showsWhatItHolds: Bool)]()
 
 	/// `value`, marked as a sample value when it is a class instance, so that the describer shows it without what it
 	/// holds: `<4> T (sample)`, or `<4> T (sample name)` for a sample with a name, which tells apart two samples of one
-	/// type a probe hands to two parameters.
-	public func differentialValueSample<V>(_ value: V, named name: String? = nil) -> V {
-		if Mirror(reflecting: value).displayStyle == .class {
+	/// type a probe hands to two parameters. What it holds follows where `showsWhatItHolds`: a value an override builds of
+	/// what generated code hands it shows what that was. A structure is marked by the object that gives it an identity
+	/// (`DifferentialValueCreationStamp.identityProperty(ofTypeNamed:)`), if it stores one, and always shows what it holds.
+	public func differentialValueSample<V>(_ value: V, named name: String? = nil, showingWhatItHolds showsWhatItHolds: Bool = false) -> V {
+		let mirror = Mirror(reflecting: value)
+		if mirror.displayStyle == .class {
 			let object = value as AnyObject
-			sampleObjects[ObjectIdentifier(object)] = (object, name)
+			sampleObjects[ObjectIdentifier(object)] = (object, name, showsWhatItHolds)
+		} else if let identity = mirror.children.first(where: { $0.label == "\#(DifferentialValueCreationStamp.identityLabel)" })?.value {
+			let object = identity as AnyObject
+			sampleObjects[ObjectIdentifier(object)] = (object, name, false)
 		}
 		return value
 	}
@@ -1408,6 +1435,12 @@ enum DifferentialValueOracle {
 	public func differentialValueOpeningNumber() -> Int {
 		openingCount += 1
 		return openingCount
+	}
+
+	/// The number that stands for the sample `name`: the same at each call, and another for another name of the same length,
+	/// so that two numbers that change places differ.
+	public func differentialValueNumber(named name: String) -> Int {
+		name.utf8.reduce(7) { ($0 * 31 + Int($1)) % 999_983 }
 	}
 
 	/// A sample value of a type whose values have no identity, such as a string: the value `make` returns for an opening
@@ -1953,6 +1986,9 @@ enum DifferentialValueOracle {
 				let (number, isFirstVisit, annotation) = identity(of: value as AnyObject)
 				if isFirstVisit, let sampleNote = Self.sampleNote(of: value as AnyObject) {
 					emit("\(prefix)<\(number)> \(typeName)\(annotation)\(note) \(sampleNote)")
+					if sampleObjects[ObjectIdentifier(value as AnyObject)]?.showsWhatItHolds == true {
+						describe(children: storedProperties(of: mirror), owner: typeName, indent: indent + 1)
+					}
 				} else if isFirstVisit {
 					emit("\(prefix)<\(number)> \(typeName)\(annotation)\(note)")
 					describe(children: storedProperties(of: mirror), owner: typeName, indent: indent + 1)

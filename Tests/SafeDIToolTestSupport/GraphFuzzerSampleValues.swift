@@ -212,7 +212,7 @@ struct GraphFuzzerSampleValues {
 		} else if let name, type == "String" || type == "Swift.String" {
 			return "\"\(name)\""
 		} else if let name, ["Int", "Swift.Int", "Double"].contains(type) {
-			return "\(name.count)"
+			return type == "Double" ? "Double(differentialValueNumber(named: \"\(name)\"))" : "differentialValueNumber(named: \"\(name)\")"
 		} else if let standardValue = Self.standardValues[type] {
 			return standardValue
 		} else {
