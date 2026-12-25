@@ -25,8 +25,8 @@ import Testing
 /// Loops of builders in which an `actor` receives a plain one. In the Swift 6 language mode, an actor’s initializer may
 /// take a value that isn’t `Sendable` only where nothing else can use that value. So the function that constructs the actor
 /// makes the builder itself, and takes no parameter for it. Where two types declare one loop, no function can make the builder
-/// of both, and the parameter is `sending` if the actor surely takes it. Each test compiles the fixture with the code generated from it
-/// in the Swift 6 language mode.
+/// of both, so it takes the function that makes it, `__safeDI_make_…`, and calls that. Each test compiles the fixture with the
+/// code generated from it in the Swift 6 language mode.
 struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	// MARK: Initialization
 
@@ -883,7 +883,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	/// `Root` and `Home` each declare the loop, so the calls hand `Screen` builders of two loops.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresParameterOfActorSending_whenTwoTypesDeclareLoop() async throws {
+	mutating func generate_handsFunctionOfActorWhatMakesBuilder_whenTwoTypesDeclareLoop() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
@@ -906,8 +906,9 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: sending Instantiator<Service>) -> Screen {
-		            Screen(serviceBuilder: serviceBuilder)
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+		            return Screen(serviceBuilder: serviceBuilder)
 		        }
 		        func __safeDI_home() -> Home {
 		            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
@@ -917,7 +918,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -932,7 +933,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -943,10 +944,10 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
-	/// `Screen` only hands the builder on, and can give away only what it is given.
+	/// `Screen` only hands on what makes the builder, so it makes none.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresParameterSendingInEveryFunctionThatHandsItOn_whenActorStandsTwoTypesBeneathLoopsOfTwoTypes() async throws {
+	mutating func generate_handsWhatMakesBuilderThroughEachFunction_whenActorStandsTwoTypesBeneathLoopsOfTwoTypes() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
@@ -971,11 +972,12 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: sending Instantiator<Service>) -> Screen {
-		            let cache: Cache = __safeDI_cache(serviceBuilder: serviceBuilder)
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
 		            return Screen(cache: cache)
 		        }
-		        func __safeDI_cache(serviceBuilder: sending Instantiator<Service>) -> Cache {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Cache {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let settings = Settings()
 		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
 		        }
@@ -987,7 +989,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1002,7 +1004,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1016,7 +1018,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	/// `Cache` builds nothing itself, so `Screen` constructs it without a function.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresParameterSendingInFunctionThatConstructsActorInPlace_whenTwoTypesDeclareLoop() async throws {
+	mutating func generate_handsWhatMakesBuilderToFunctionThatConstructsActorInPlace_whenTwoTypesDeclareLoop() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
@@ -1040,7 +1042,8 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: sending Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let cache = Cache(serviceBuilder: serviceBuilder)
 		            return Screen(cache: cache)
 		        }
@@ -1052,7 +1055,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1067,7 +1070,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1081,7 +1084,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	/// The actor takes `holderBuilder`, whose closure holds `serviceBuilder`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresParameterOfActorSending_whenActorsOwnBuilderHoldsBuilderOfLoopsOfTwoTypes() async throws {
+	mutating func generate_handsFunctionOfActorWhatMakesBuilder_whenActorsOwnBuilderHoldsBuilderOfLoopsOfTwoTypes() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
@@ -1105,7 +1108,8 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: sending Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let holderBuilder = Instantiator<Holder> {
 		                __safeDI_holderBuilder(serviceBuilder: serviceBuilder)
 		            }
@@ -1122,7 +1126,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1137,7 +1141,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1148,17 +1152,17 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
-	/// The app builds with a plain parameter because `Holder` is `Sendable`, which SafeDI doesn’t judge.
+	/// `Holder` isn’t `Sendable`, and Swift lets the actor take it because the function made the builder in it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsParameterOfActorPlain_whenOnlyItsChildReceivesBuilderOfLoopsOfTwoTypes() async throws {
+	mutating func generate_handsFunctionOfActorWhatMakesBuilder_whenOnlyItsChildReceivesBuilderOfLoopsOfTwoTypes() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
 				seamFixtureType(named: "Home", isFinalClass: true, declarations: ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
 				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
 				Self.actor(named: "Screen", declarations: ["@Instantiated public let holder: Holder"]),
-				seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Received public let serviceBuilder: Instantiator<Service>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Received public let serviceBuilder: Instantiator<Service>"]),
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -1175,7 +1179,8 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let holder = Holder(serviceBuilder: serviceBuilder)
 		            return Screen(holder: holder)
 		        }
@@ -1187,7 +1192,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1202,7 +1207,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1267,7 +1272,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresParameterOfActorSending_whenActorReceivesBuilderOfLoopsOfTwoTypesUnderAnotherName() async throws {
+	mutating func generate_handsFunctionOfActorWhatMakesBuilder_whenActorReceivesBuilderOfLoopsOfTwoTypesUnderAnotherName() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
@@ -1290,7 +1295,8 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: sending Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let maker: Instantiator<Service> = serviceBuilder // Declared as Screen.maker
 		            return Screen(maker: maker)
 		        }
@@ -1302,7 +1308,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1317,7 +1323,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1330,7 +1336,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresParameterOfActorSending_whenActorsOwnLazyValueHoldsBuilderOfLoopsOfTwoTypes() async throws {
+	mutating func generate_handsFunctionOfActorWhatMakesBuilder_whenActorsOwnLazyValueHoldsBuilderOfLoopsOfTwoTypes() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
@@ -1354,7 +1360,8 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: sending Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let holder = LazilyInstantiated<Holder> {
 		                __safeDI_holder(serviceBuilder: serviceBuilder)
 		            }
@@ -1371,7 +1378,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1386,7 +1393,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1399,7 +1406,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresOptionalParameterOfActorSending_whenActorReceivesBuilderOfLoopsOfTwoTypesOnlyIfAvailable() async throws {
+	mutating func generate_handsFunctionOfActorWhatMakesBuilder_whenActorReceivesBuilderOfLoopsOfTwoTypesOnlyIfAvailable() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
@@ -1422,8 +1429,9 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(serviceBuilder: sending Instantiator<Service>?) -> Screen {
-		            Screen(serviceBuilder: serviceBuilder)
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>?) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+		            return Screen(serviceBuilder: serviceBuilder)
 		        }
 		        func __safeDI_home() -> Home {
 		            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
@@ -1433,7 +1441,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder_())
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1448,7 +1456,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1510,6 +1518,435 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
 		        let screenBuilder = __safeDI_make_screenBuilder()
 		        self.init(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// `Panel` still holds the builder it hands `Cache`, so no function can make it anew. Swift 6 refuses the plain parameter in
+	/// the initializer of the actor, so the code compiles in the Swift 5 language mode alone.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsParameterOfActorPlain_whenActorItselfReceivesBuilderThatAnotherCallHandsForwarded() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>", "@Instantiated public let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Forwarded public let serviceBuilder: Instantiator<Service>", "@Instantiated public let cache: Cache"]),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated public let cache: Cache"]),
+				Self.actor(named: "Cache", declarations: ["@Received public let serviceBuilder: Instantiator<Service>", "@Instantiated public let settings: Settings"]),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "5"),
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screenBuilder(serviceBuilder: Instantiator<Service>) -> Screen {
+		            let cache: Cache = __safeDI_cache(serviceBuilder: serviceBuilder)
+		            return Screen(cache: cache)
+		        }
+		        func __safeDI_cache(serviceBuilder: Instantiator<Service>) -> Cache {
+		            let settings = Settings()
+		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
+		        }
+		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+		            Service(screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		            Instantiator<Service> {
+		                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		            }
+		        }
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		            }
+		        }
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let screenBuilder = __safeDI_make_screenBuilder()
+		        func __safeDI_panelBuilder(serviceBuilder: Instantiator<Service>) -> Panel {
+		            let cache: Cache = __safeDI_cache(serviceBuilder: serviceBuilder)
+		            return Panel(serviceBuilder: serviceBuilder, cache: cache)
+		        }
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panelBuilder(serviceBuilder: $0)
+		        }
+		        self.init(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder, panelBuilder: panelBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// `Home` alone builds `Panel`, an actor that needs no builder itself, so `Panel` hands `Cache` what makes the builder of `Home`’s loop.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsOnWhatMakesBuilder_whenActorOfOneLoopBuildsActorOfLoopsOfTwoTypes() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let panelBuilder: Instantiator<Panel>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated public let cache: Cache"]),
+				Self.actor(named: "Panel", declarations: ["@Instantiated public let cache: Cache"]),
+				Self.actor(named: "Cache", declarations: ["@Received public let serviceBuilder: Instantiator<Service>", "@Instantiated public let settings: Settings"]),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "6"),
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+		            Service(screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
+		            return Screen(cache: cache)
+		        }
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Cache {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+		            let settings = Settings()
+		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
+		        }
+		        func __safeDI_home() -> Home {
+		            func __safeDI_panelBuilder() -> Panel {
+		                let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                return Panel(cache: cache)
+		            }
+		            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
+		                Instantiator<Service> {
+		                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+		                }
+		            }
+		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+		                Instantiator<Screen> {
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                }
+		            }
+		            let serviceBuilder = __safeDI_make_serviceBuilder_()
+		            let screenBuilder = __safeDI_make_screenBuilder_()
+		            let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		            return Home(serviceBuilder: serviceBuilder, panelBuilder: panelBuilder, screenBuilder: screenBuilder)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		            Instantiator<Service> {
+		                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		            }
+		        }
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		            }
+		        }
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let screenBuilder = __safeDI_make_screenBuilder()
+		        self.init(home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// `Panel` isn’t an actor and takes the builder itself, so `Screen` makes one for it and hands `Cache` what makes it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesBuilderInFunctionBetween_whenTypeBesideActorOfLoopsOfTwoTypesReceivesItToo() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated public let panel: Panel", "@Instantiated public let cache: Cache"]),
+				seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Received public let serviceBuilder: Instantiator<Service>", "@Instantiated public let settings: Settings"]),
+				Self.actor(named: "Cache", declarations: ["@Received public let serviceBuilder: Instantiator<Service>", "@Instantiated public let settings: Settings"]),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "6"),
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+		            Service(screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+		            let panel: Panel = __safeDI_panel(serviceBuilder: serviceBuilder)
+		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
+		            return Screen(panel: panel, cache: cache)
+		        }
+		        func __safeDI_panel(serviceBuilder: Instantiator<Service>) -> Panel {
+		            let settings = Settings()
+		            return Panel(serviceBuilder: serviceBuilder, settings: settings)
+		        }
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Cache {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+		            let settings = Settings()
+		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
+		        }
+		        func __safeDI_home() -> Home {
+		            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
+		                Instantiator<Service> {
+		                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+		                }
+		            }
+		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+		                Instantiator<Screen> {
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                }
+		            }
+		            let serviceBuilder = __safeDI_make_serviceBuilder_()
+		            let screenBuilder = __safeDI_make_screenBuilder_()
+		            return Home(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		            Instantiator<Service> {
+		                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		            }
+		        }
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		            }
+		        }
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let screenBuilder = __safeDI_make_screenBuilder()
+		        self.init(home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// `Root` builds `Cache` itself and through `Home`, and neither has a builder to hand it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsClosureThatGivesNil_whenOneCallHasNoBuilder() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let cache: Cache", "@Instantiated public let home: Home", "@Instantiated public let worker: Worker"]),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: ["@Instantiated public let cache: Cache"]),
+				seamFixtureType(named: "Worker", isFinalClass: true, declarations: ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated public let cache: Cache"]),
+				Self.actor(named: "Cache", declarations: ["@Received(onlyIfAvailable: true) public let serviceBuilder: Instantiator<Service>?", "@Instantiated public let settings: Settings"]),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "6"),
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_: @escaping () -> Instantiator<Service>?) -> Cache {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_()
+		            let settings = Settings()
+		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
+		        }
+		        let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_: { nil })
+		        func __safeDI_home() -> Home {
+		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_: { nil })
+		            return Home(cache: cache)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+		            Service(screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_: @escaping () -> Instantiator<Service>?) -> Screen {
+		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_: __safeDI_make_serviceBuilder_)
+		            return Screen(cache: cache)
+		        }
+		        func __safeDI_worker() -> Worker {
+		            func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		                Instantiator<Service> {
+		                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		                }
+		            }
+		            func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		                Instantiator<Screen> {
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_: __safeDI_make_serviceBuilder)
+		                }
+		            }
+		            let serviceBuilder = __safeDI_make_serviceBuilder()
+		            let screenBuilder = __safeDI_make_screenBuilder()
+		            return Worker(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		        }
+		        let worker: Worker = __safeDI_worker()
+		        self.init(cache: cache, home: home, worker: worker)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// `Root` declares the loop and builds `rootCache` before it, since `Service` holds that instance.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsClosureThatGivesNil_whenCallerBindsBuilderAfterActor() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let rootCache: Cache", "@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>", "@Received public let rootCache: Cache"]),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated public let cache: Cache"]),
+				Self.actor(named: "Cache", declarations: ["@Received(onlyIfAvailable: true) public let serviceBuilder: Instantiator<Service>?", "@Instantiated public let settings: Settings"]),
+				seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "6"),
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_rootCache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>?) -> Cache {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+		            let settings = Settings()
+		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
+		        }
+		        let rootCache: Cache = __safeDI_rootCache(__safeDI_make_serviceBuilder_3: { nil })
+		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+		            Service(screenBuilder: screenBuilder, rootCache: rootCache)
+		        }
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>?) -> Screen {
+		            let cache: Cache = __safeDI_rootCache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
+		            return Screen(cache: cache)
+		        }
+		        func __safeDI_home() -> Home {
+		            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
+		                Instantiator<Service> {
+		                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+		                }
+		            }
+		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+		                Instantiator<Screen> {
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                }
+		            }
+		            let serviceBuilder = __safeDI_make_serviceBuilder_()
+		            let screenBuilder = __safeDI_make_screenBuilder_()
+		            return Home(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		            Instantiator<Service> {
+		                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		            }
+		        }
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		            }
+		        }
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let screenBuilder = __safeDI_make_screenBuilder()
+		        self.init(rootCache: rootCache, home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// `AnyMaker` holds the builder and isn’t `Sendable`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFunctionOfActorWhatMakesBuilder_whenActorReceivesBuilderOfLoopsOfTwoTypesErased() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public final class AnyMaker {
+				    public init(_ builder: Instantiator<Service>) {
+				        self.builder = builder
+				    }
+
+				    public let builder: Instantiator<Service>
+				}
+				""",
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
+				Self.actor(named: "Screen", declarations: ["@Received(fulfilledByDependencyNamed: \"serviceBuilder\", ofType: Instantiator<Service>.self, erasedToConcreteExistential: true) public let maker: AnyMaker"]),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(swiftLanguageMode: "6"),
+		)
+
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+		            Service(screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+		            let maker: AnyMaker = AnyMaker(serviceBuilder) // Declared as Screen.maker
+		            return Screen(maker: maker)
+		        }
+		        func __safeDI_home() -> Home {
+		            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
+		                Instantiator<Service> {
+		                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+		                }
+		            }
+		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+		                Instantiator<Screen> {
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                }
+		            }
+		            let serviceBuilder = __safeDI_make_serviceBuilder_()
+		            let screenBuilder = __safeDI_make_screenBuilder_()
+		            return Home(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		        }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+		            Instantiator<Service> {
+		                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		            }
+		        }
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		            }
+		        }
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let screenBuilder = __safeDI_make_screenBuilder()
+		        self.init(home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
 		    }
 		}
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
@@ -1757,6 +2194,110 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen>(__safeDI_screenBuilder)
+		        }
+		        let serviceBuilder = __safeDI_make_serviceBuilder()
+		        let screenBuilder = __safeDI_make_screenBuilder()
+		        self.init(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+		    }
+		}
+		""", "Unexpected output \(appCode ?? "")")
+	}
+
+	/// `Shell` and `Frame` are library types with an open place each: `Panel` fills the first and builds `Frame`, whose place `Leaf`
+	/// fills. `Leaf` receives the loop’s builder through both calls, and `Cache`, the actor beside `Shell`, makes its own.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBuilderThroughLibraryCallInsideAnother_whenActorBesideItMakesItsOwn(integration: MultiModuleIntegration) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(
+					name: "Library",
+					packageName: "shop",
+					swiftFileContent: [
+						"public protocol Paneling {}",
+						"public protocol Reading {}",
+						seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Panel\") public let panel: any Paneling"]),
+						seamFixtureType(named: "Frame", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Leaf\") public let leaf: any Reading"]),
+					],
+				),
+				ModuleFixture(
+					name: "App",
+					packageName: "shop",
+					swiftFileContent: [
+						"""
+						public final class AnyService {
+						    public init(_: Service) {}
+						}
+						""",
+						seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Service\", erasedToConcreteExistential: true) public let serviceBuilder: ErasedInstantiator<(), AnyService>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+						seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
+						"import Library\n\n" + seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated public let shell: Shell", "@Instantiated public let cache: Cache"]),
+						Self.actor(named: "Cache", declarations: ["@Received public let serviceBuilder: ErasedInstantiator<(), AnyService>", "@Instantiated public let settings: Settings"]),
+						seamFixtureType(named: "Settings", isFinalClass: true, declarations: []),
+						"import Library\n\n" + seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated public let frame: Frame"], conformances: ", Paneling")
+							.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Paneling).self])\n"),
+						"import Library\n\n" + seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received public let serviceBuilder: ErasedInstantiator<(), AnyService>"], conformances: ", Reading")
+							.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Reading).self])\n"),
+					],
+					dependencies: ["Library"],
+				),
+			],
+			integration: integration,
+			filesToDelete: &filesToDelete,
+		)
+
+		let appCode = output.modules["App"]?.generatedFiles[integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift"]
+		#expect(appCode == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Library)
+		import Library
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screenBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Screen {
+		            let shell: Shell = __safeDI_shell(serviceBuilder: serviceBuilder)
+		            let cache: Cache = __safeDI_cache()
+		            return Screen(shell: shell, cache: cache)
+		        }
+		        func __safeDI_shell(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Shell {
+		            _ = Shell.__safeDI_Shell_1AC2B582DAE44CCE.self\(integration.seamCallComment(type: "Shell", declaringModule: "Library"))
+		            return Shell(__safeDI_panel_PanelingBuilder: __safeDI_panel_PanelingBuilder(serviceBuilder: serviceBuilder))
+		        }
+		        func __safeDI_panel_PanelingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Shell.__safeDI_Panel_PanelingCarrier<any Paneling> {
+		            .init(panel: { __safeDI_panel(serviceBuilder: serviceBuilder) })
+		        }
+		        func __safeDI_panel(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Panel {
+		            let frame: Frame = __safeDI_frame(serviceBuilder: serviceBuilder)
+		            return Panel(frame: frame)
+		        }
+		        func __safeDI_frame(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Frame {
+		            _ = Frame.__safeDI_Frame_45F62A0D1CD80DFD.self\(integration.seamCallComment(type: "Frame", declaringModule: "Library"))
+		            return Frame(__safeDI_leaf_ReadingBuilder: __safeDI_leaf_ReadingBuilder(serviceBuilder: serviceBuilder))
+		        }
+		        func __safeDI_leaf_ReadingBuilder(serviceBuilder: ErasedInstantiator<(), AnyService>) -> Frame.__safeDI_Leaf_ReadingCarrier<any Reading> {
+		            .init(leaf: { Leaf(serviceBuilder: serviceBuilder) })
+		        }
+		        func __safeDI_cache() -> Cache {
+		            let serviceBuilder = __safeDI_make_serviceBuilder()
+		            let settings = Settings()
+		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
+		        }
+		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+		            Service(screenBuilder: screenBuilder)
+		        }
+		        func __safeDI_make_serviceBuilder() -> ErasedInstantiator<(), AnyService> {
+		            ErasedInstantiator<(), AnyService> {
+		                AnyService(__safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder()))
+		            }
+		        }
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(serviceBuilder: __safeDI_make_serviceBuilder())
+		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
 		        let screenBuilder = __safeDI_make_screenBuilder()

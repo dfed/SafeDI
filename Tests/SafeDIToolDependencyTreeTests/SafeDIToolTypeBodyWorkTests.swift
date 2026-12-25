@@ -173,6 +173,24 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenTypesBetweenLoopsOfTwoTypesAndAnActorDouble() async throws {
+		// `Root` and `Home` each declare the loop, and every step down to the actor hands on what makes the builder.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { stepCount in
+			let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let step0Builder: Instantiator<Step0>"]
+			return [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"] + loop),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let step0Builder: Instantiator<Step0>"]),
+			] + (0..<stepCount).map { step in
+				seamFixtureType(named: "Step\(step)", isFinalClass: true, declarations: ["@Instantiated let step\(step + 1): Step\(step + 1)"])
+			} + [
+				Self.actor(named: "Step\(stepCount)", declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+			]
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor() async throws {
 		// The indentation of functions inside one another grows with the square of the depth, as it did in 2.4.6, which took
 		// about 4,000, 9,700, 27,500 and 87,000 bytes. These are the bytes of today’s text: more is a loss at small depths too.
@@ -191,15 +209,13 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_findsWhatActorsTakeOncePerModule_whenRootsThatBuildTheirActorsDouble() async throws {
-		// Every root builds the same loops, whose actors each take a builder: what an actor takes is the module's to find,
-		// and each root adds the same to settle.
+	mutating func run_settlesAsMuchForEachRoot_whenRootsThatBuildTheirActorsDouble() async throws {
+		// Every root builds the same loops, whose actors each take a builder, so each root adds the same to settle.
 		let work = try await work(ofSizes: [2, 4, 8]) { rootCount in
 			(0..<rootCount).map { root in
 				seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])
 			} + Self.nestedLoopsWithActors(pageCount: 5).dropFirst()
 		}
-		#expect([2, 4, 8].map { work[$0][.findingRowsTakenByActors] } == [16, 16, 16])
 		#expect(work[8][.settlingReadsOfRoot] - work[4][.settlingReadsOfRoot] == 2 * (work[4][.settlingReadsOfRoot] - work[2][.settlingReadsOfRoot]))
 	}
 
@@ -428,7 +444,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	}
 
 	private static let steps: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies, .findingWrappersAndSendableBuilders, .settlingReadsOfRoot]
-	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot, .findingRowsTakenByActors, .writingFunctionLines]
+	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot, .writingFunctionLines]
 
 	private var filesToDelete: [URL]
 

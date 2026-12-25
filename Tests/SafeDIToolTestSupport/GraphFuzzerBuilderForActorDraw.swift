@@ -35,10 +35,12 @@ import Foundation
 /// - Where the actor is (held by `Screen`, `Screen` itself, a type deeper, held by a `Screen` that is an actor too and takes no
 ///   builder): drawn.
 /// - The builder's form (plain or `Sendable`): drawn.
-/// - Whether the actor itself takes the builder, a child it builds does, or, where the builder is `Sendable`, both do: drawn.
+/// - Whether the actor itself takes the builder, a child it builds does, or both do: drawn, both for a plain builder only
+///   in a loop that holds nothing else from outside.
+/// - Whether what takes the builder receives it under another label (`fulfilledByDependencyNamed:`): drawn.
 /// - Whether a library declares every type but `Root`: drawn.
-/// - How the actor that `Screen` holds is made (directly, by a builder, by a lazy value): drawn where a `Sendable` child takes a
-///   plain builder.
+/// - How the actor that `Screen` holds is made (directly, by a builder, by a lazy value): drawn where a plain
+///   builder is taken.
 /// - How the child that takes a plain builder is `Sendable` (not at all, by its declaration, by an extension, on the main
 ///   actor): drawn.
 /// - What `Service` holds from outside the loop beside `Configuration` (nothing, an instance of a plain class, a builder that is
@@ -49,21 +51,28 @@ import Foundation
 ///   two loops): drawn for a plain builder.
 /// - Whether the loop stands beneath a type that forwards a value: drawn, with the builder that is forwarded.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
-/// - A type reached beneath two parents: drawn, as a loop whose `Screen` two types make a builder of (`LoopOwners.two`).
+/// - A type reached beneath two parents: drawn, as a loop whose `Screen` two types make a builder of (`LoopOwners.two`). Both
+///   parents declare the loop's builders.
 ///
 /// Cells not drawn, each with its reason:
 /// - A lazy value of `Service` in the builder's place: the tool rejects the loop it closes as a dependency cycle.
-/// - A plain builder handed to two receivers of which one is an actor, and one for an actor that a builder or a lazy value makes,
-///   or for a child of that actor that isn't `Sendable`: Swift 6 refuses each in 2.4.6's code too.
-/// - A plain builder of a loop that two types declare, for a child that isn't `Sendable`: Swift 6 refuses it, since only what is
-///   `Sendable` can take it from a function's plain parameter, and SafeDI doesn't judge what is.
+/// - A plain builder that one function reads for two types it builds, of which one is an actor: Swift 6 refuses 2.4.6's code too.
+/// - A plain builder for an actor and its child both, where it holds an instance of a plain class or a forwarded builder: Swift 6
+///   refuses 2.4.6's code too.
+/// - A type reached beneath two parents of which one alone provides the builder: SafeDI refuses it unless the actor receives the
+///   builder only if available, and for that `SafeDIToolBuilderMadeForActorTests` compares the whole text.
 /// - A plain builder that holds an instance of a plain class or a forwarded builder, for a child that isn't `Sendable`: Swift 6
 ///   refuses 2.4.6's code too.
 /// - An optional builder, one read only if available: `SafeDIToolBuilderMadeForActorTests` compares the whole text and compiles it,
 ///   for the actor itself, for an actor in loops of two types and for a type beside the actor.
+/// - A builder that its owner declares `@Instantiated(onlyIfAvailable: true)`: the macro refuses it on an `Instantiator`.
 /// - An erased builder: it differs in its type's spelling alone.
-/// - The second module integration: both generate the same functions of a root, and the library tests of
-///   `SafeDIToolBuilderMadeForActorTests` run for each integration.
+/// - The second module integration: both generate the same functions of a root. The draw's graphs run as `.moduleInfo` alone, with
+///   a library that generates no code of its own. The library tests of `SafeDIToolBuilderMadeForActorTests`, whose library type
+///   generates its own tree, run for each integration.
+/// - A type that fills an open place of a library: `SafeDIToolBuilderMadeForActorTests` compares the whole text, for a place of the
+///   actor itself and for one beneath it.
+/// - A mock: its functions keep plain parameters, since a test's override may keep a builder.
 /// - A type on the main actor or on another global actor: a generated function of that isolation calls its initializer.
 /// - A builder an actor takes inside a library’s fill: no draw holds it.
 /// - A mock: its builders stay plain, since a test may keep the closure it passes, so none is handed over for good.
@@ -135,6 +144,8 @@ enum GraphFuzzerBuilderForActorDraw {
 		let childTakesBuilder: Bool
 		/// Whether the actor takes the builder beside the child that does.
 		let actorTakesBuilderToo: Bool
+		/// Whether what takes the builder receives it under another label than the loop declares.
+		let builderIsRenamed: Bool
 		let maker: Maker
 		let childSendability: Sendability
 		let outside: Outside
@@ -147,6 +158,11 @@ enum GraphFuzzerBuilderForActorDraw {
 		var typePrefix: String {
 			"S\(seed)_"
 		}
+
+		/// The label under which the actor or its child holds what builds `Service`.
+		var takenBuilderLabel: String {
+			builderIsRenamed ? "makeService" : "serviceBuilder"
+		}
 	}
 
 	static func draw(seed: UInt64) -> Draw {
@@ -154,24 +170,34 @@ enum GraphFuzzerBuilderForActorDraw {
 		let form = random.element(of: Form.allCases)
 		let childSendability = form == .instantiator && random.percentChance(60) ? random.element(of: Sendability.allCases) : .nothing
 		let isPlainForSendableChild = childSendability != .nothing
-		let place = random.element(of: Place.allCases)
+		let drawnPlace = random.element(of: Place.allCases)
 		let outside = isPlainForSendableChild ? random.element(of: Outside.allCases) : .nothing
 		// What is forwarded reaches the loop of the type it is forwarded to alone.
 		let loopOwners: LoopOwners = form == .instantiator && outside != .forwardedBuilder && random.percentChance(40) ? .two : .one
-		let childTakesBuilder = isPlainForSendableChild || (random.percentChance(35) && loopOwners == .one)
+		let childTakesBuilder = isPlainForSendableChild || random.percentChance(35)
+		let actorTakesSendableBuilderToo = childTakesBuilder && form == .sendableInstantiator && random.percentChance(60)
+		let makerForSendableChild: Maker = isPlainForSendableChild && drawnPlace == .heldByScreen ? random.element(of: Maker.allCases) : .initializer
+		let shared: Shared = isPlainForSendableChild || drawnPlace == .heldByActor ? random.element(of: Shared.allCases) : .nothing
+		let typesAreInLibrary = random.percentChance(50)
+		let propertiesAreReversed = random.percentChance(50)
+		let actorTakesPlainBuilderToo = form == .instantiator && childTakesBuilder && outside == .nothing && random.percentChance(60)
+		// More of these graphs hold the actor in `Screen`, where a builder or a lazy value may make it.
+		let place = actorTakesPlainBuilderToo && random.percentChance(60) ? .heldByScreen : drawnPlace
+		let maker = form == .instantiator && (actorTakesPlainBuilderToo || !isPlainForSendableChild) && place == .heldByScreen ? random.element(of: Maker.allCases) : makerForSendableChild
 		return Draw(
 			seed: seed,
 			place: place,
 			form: form,
 			childTakesBuilder: childTakesBuilder,
-			actorTakesBuilderToo: childTakesBuilder && form == .sendableInstantiator && random.percentChance(60),
-			maker: isPlainForSendableChild && place == .heldByScreen ? random.element(of: Maker.allCases) : .initializer,
+			actorTakesBuilderToo: actorTakesSendableBuilderToo || actorTakesPlainBuilderToo,
+			builderIsRenamed: random.percentChance(30),
+			maker: maker,
 			childSendability: childSendability,
 			outside: outside,
-			shared: isPlainForSendableChild || place == .heldByActor ? random.element(of: Shared.allCases) : .nothing,
+			shared: shared,
 			loopOwners: loopOwners,
-			typesAreInLibrary: random.percentChance(50),
-			propertiesAreReversed: random.percentChance(50),
+			typesAreInLibrary: typesAreInLibrary,
+			propertiesAreReversed: propertiesAreReversed,
 		)
 	}
 
@@ -196,7 +222,11 @@ enum GraphFuzzerBuilderForActorDraw {
 		case .heldByScreen, .heldDeeper: ["Cache"]
 		case .heldByActor: ["Screen", "Cache"]
 		}
-		let receivedService = Member(attribute: "@Received", label: service.label, type: service.type)
+		let receivedService = Member(
+			attribute: draw.builderIsRenamed ? "@Received(fulfilledByDependencyNamed: \"\(service.label)\", ofType: \(service.type).self)" : "@Received",
+			label: draw.takenBuilderLabel,
+			type: service.type,
+		)
 		let settingsType = draw.shared == .behindProtocol ? "any \(prefix)SettingsProtocol" : "\(prefix)Settings"
 		let actorsMembers = (draw.shared == .nothing ? [] : [Member(attribute: "@Instantiated", label: "settings", type: settingsType)])
 			+ (draw.childTakesBuilder ? [Member(attribute: "@Instantiated", label: "loader", type: "\(prefix)Loader")] : [])
@@ -326,7 +356,7 @@ enum GraphFuzzerBuilderForActorDraw {
 		}
 		let takers = (draw.childTakesBuilder ? [(name: "child", path: "screen\(cache).loader")] : [])
 			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [(name: "actor", path: "screen\(cache)")] : [])
-		let build = "holder.serviceBuilder.instantiate()"
+		let build = "holder.\(draw.takenBuilderLabel).instantiate()"
 		// What holds the loop's builders.
 		let owners = switch draw.outside {
 		case .nothing, .plainInstance:

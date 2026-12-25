@@ -46,7 +46,13 @@ struct RootCode {
 				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
 			}
 		}
-		rowNames = Self.rowNames(of: reads, in: module)
+		let rowNames = Self.rowNames(of: reads, in: module)
+		self.rowNames = rowNames
+		makerParameterNames = reads.rows.indices.reduce(into: [:]) { names, row in
+			if reads.rows[row].takesMaker, names[rowNames[row]] == nil {
+				names[rowNames[row]] = allocator.claim(InventedName(.maker, of: rowNames[row]))
+			}
+		}
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		for (function, place) in reads.places.enumerated() {
 			if let place {
@@ -64,6 +70,8 @@ struct RootCode {
 	private let makerNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
+	/// The name of the parameter that takes what makes a row's value (`RootReads.Row.takesMaker`), by the row's name.
+	private let makerParameterNames: [String: String]
 	/// The name the closures of each level's function take their cases' values under, by function
 	/// (`valuesNames(of:in:amongRowsNamed:)`).
 	private let valuesNames: [String]
@@ -246,13 +254,31 @@ struct RootCode {
 		return functionsByRootItem
 	}
 
-	/// What binds each builder of a loop that the function `index` makes itself (`RootReads.Row.madeMember`).
+	/// What binds each builder of a loop that the function `index` makes itself (`RootReads.Row.isMade`).
 	private func linesMakingMembers(in index: Int) -> [String] {
 		let function = reads.functions[index]
 		return module.bodies[function.body].rowsInParameterOrder.compactMap { row in
-			let held = reads.rows[function.firstRow + Int(row)]
-			guard held.isMade, let member = held.madeMember else { return nil }
-			return "let \(rowNames[function.firstRow + Int(row)]) = \(makerNames[member.function][member.item])()"
+			guard reads.rows[function.firstRow + Int(row)].isMade else { return nil }
+			return "let \(rowNames[function.firstRow + Int(row)]) = \(maker(ofRow: function.firstRow + Int(row)))()"
+		}
+	}
+
+	/// The function that makes the value of the row `row`, as the row's function calls it or hands it on: the function that
+	/// makes a member of a loop around it, or its parameter.
+	private func maker(ofRow row: Int) -> String {
+		reads.rows[row].madeMember.map { makerNames[$0.function][$0.item] } ?? makerParameterNames[rowNames[row]] ?? ""
+	}
+
+	/// The function that makes the value of `answer`, which the function `function` hands to one that takes what makes it.
+	private func maker(of answer: TypeBody.Answer, in function: Int) -> String {
+		switch answer {
+		case let .item(item), let .made(item):
+			return makerNames[function][Int(item)]
+		case let .row(row):
+			let index = reads.index(ofRow: row, in: function)
+			return reads.rows[index].exists ? maker(ofRow: index) : "{ nil }"
+		case .forwarded, .field, .handed, .nothing, .notBoundYet:
+			return "{ nil }"
 		}
 	}
 
@@ -729,6 +755,7 @@ struct RootCode {
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.isParameter else { return nil }
+			guard !taken.takesMaker else { return Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: call.answers[Int(row)], in: function)) }
 			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
 			let source = isInsideClosure ? found.insideClosure : found
 			let value = taken.form.contains(.isLazy)
@@ -760,7 +787,11 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return Property(label: rowNames[index], typeDescription: taken.isSending ? .attributed(type, specifiers: ["sending"], attributes: []) : type)
+		return if taken.takesMaker {
+			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
+		} else {
+			Property(label: rowNames[index], typeDescription: type)
+		}
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {

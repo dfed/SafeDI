@@ -64,18 +64,22 @@ struct RootReads {
 		var capturedItem: Int?
 		/// The member of a loop of builders that every call's value is, where a function that constructs an `actor` may make it.
 		var origin = Origin.notAsked
-		/// Whether a call hands a value that something else may hold too, and not one made for the call.
-		var isHandedSharedValue = false
-		/// Whether the function takes the value as `sending` (`markRowsSentToActors(of:)`).
-		var isSending = false
+		/// Whether some call hands a value that no function of its caller makes.
+		var isHandedOtherValue = false
+		/// Whether the function takes what makes the value and not the value (`markRowsHandedMakers(of:)`).
+		var takesMaker = false
+		/// Whether a function that takes what makes the value makes it, and doesn't only hand its parameter on.
+		var isMadeByParameter = false
 		/// The member the function makes itself in place of taking a parameter (`findMembersMadeForActors()`).
 		var madeMember: LoopMember?
+		/// Whether the function hands on what makes the member it may make itself.
+		var handsMakerOn = false
 		/// Whether the function only hands the value on to functions that make it themselves, or to none.
 		var isUnneeded = false
 
 		/// Whether the function makes the value itself.
 		var isMade: Bool {
-			madeMember != nil && !isUnneeded
+			madeMember != nil && !isUnneeded || isMadeByParameter
 		}
 
 		/// Whether the function takes the value as a parameter.
@@ -164,10 +168,13 @@ struct RootReads {
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findMembersMadeForActors()
 		findRootItems()
+		findValuesMadeByParameters()
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
 
 	private var rowSteps = 0
+	/// The rows whose functions take what makes the value (`markRowsHandedMakers(of:)`).
+	private var rowsTakingMakers = [(function: Int, row: Int32)]()
 
 	/// The function that builds the body of index `body`, which the root reaches.
 	func function(ofBody body: Int32) -> Int {
@@ -353,7 +360,7 @@ struct RootReads {
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
 				let property = rootItems[item].property
-				guard rows[row].madeMember == nil, item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				guard rows[row].madeMember == nil, !rows[row].takesMaker, item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedItem = item
 			}
 		}
@@ -382,8 +389,8 @@ struct RootReads {
 				reads.rows[called].origin = reads.rows[called].origin == .notAsked ? origin : .other
 				isChanged = true
 			}
-			if !reads.rows[called].isHandedSharedValue, reads.isShared(call.answers[row], in: caller) {
-				reads.rows[called].isHandedSharedValue = true
+			if !reads.rows[called].isHandedOtherValue, !reads.hasMaker(call.answers[row], in: caller) {
+				reads.rows[called].isHandedOtherValue = true
 				isChanged = true
 			}
 			return isChanged
@@ -400,12 +407,11 @@ struct RootReads {
 				makingRows.append((index, taken, member))
 			}
 		}
-		markRowsSentToActors(of: constructingActors)
-		guard !membersMade.isEmpty else { return }
+		markRowsHandedMakers(of: constructingActors)
 		leaveOutUnneededRows(of: membersMade)
 		var toDeclareInside = [(function: Int, place: Place)]()
 		var notSendable = [(function: Int, binding: Int)]()
-		for (index, row, member) in makingRows where !rows[row].isUnneeded {
+		for (index, row, member) in makingRows where !rows[row].isUnneeded || rows[row].handsMakerOn {
 			let binding = bodies[functions[member.function].body]
 			if bodies[functions[index].body].isSendable, !binding.isMadeInSendableFunction(member.item) {
 				notSendable.append((index, member.function))
@@ -442,31 +448,32 @@ struct RootReads {
 		}
 	}
 
-	/// Whether something other than the call that `answer` answers may hold its value.
-	private func isShared(_ answer: TypeBody.Answer, in caller: Int) -> Bool {
+	/// Whether the function `caller` can hand what makes the value of `answer`: the function that makes a member of a loop it
+	/// binds, or what it is handed itself. It hands one that gives `nil` where it has no value.
+	private func hasMaker(_ answer: TypeBody.Answer, in caller: Int) -> Bool {
 		switch answer {
 		case .made, .nothing:
-			false
-		case let .row(row):
-			rows[index(ofRow: row, in: caller)].isHandedSharedValue
-		case .item, .forwarded, .field, .handed, .notBoundYet:
 			true
+		case let .item(item):
+			bodies[functions[caller].body].items[Int(item)].loop >= 0
+		case let .row(row):
+			// The function of a level only writes a construction, which has no statement before it that could make a value.
+			!bodies[functions[caller].body].formsLevel && !rows[index(ofRow: row, in: caller)].isHandedOtherValue
+		case .forwarded, .field, .handed, .notBoundYet:
+			false
 		}
 	}
 
-	/// Marks as `sending` each builder that calls make in loops of several types, so that no function can make it itself, and
-	/// that the initializer of an `actor` takes, itself or in a builder or lazy value of the actor’s own, with each row above
-	/// that hands it on.
-	///
-	/// Code with a plain parameter surely doesn’t compile there, and only a value made for the call can be handed to a
-	/// `sending` parameter. Where the actor takes only something else built with the builder, such as another instance, plain
-	/// code compiles if that is `Sendable`, which SafeDI can’t know, so the parameter stays plain.
-	private mutating func markRowsSentToActors(of constructingActors: [Int]) {
+	/// Marks each builder of a function that constructs an `actor` which the calls make in loops of several types, so that the
+	/// function can make none of the members itself: it takes the function that makes the builder, and so does each function
+	/// that only hands the builder on to it. Swift counts what such a parameter gives as the function's own, as it does what a
+	/// function beside it gives, so nothing is asked about what is `Sendable`.
+	private mutating func markRowsHandedMakers(of constructingActors: [Int]) {
 		var toVisit = constructingActors.flatMap { index in
 			let body = bodies[functions[index].body]
 			return body.rows.indices.filter { row in
 				let taken = rows[functions[index].firstRow + row]
-				return taken.isParameter && !taken.isHandedSharedValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && body.isRowTakenByActor[row]
+				return taken.isParameter && !taken.isHandedOtherValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper
 			}.map { (function: index, row: Int32($0)) }
 		}
 		guard !toVisit.isEmpty else { return }
@@ -479,13 +486,34 @@ struct RootReads {
 		}
 		while let (function, row) = toVisit.popLast() {
 			let taken = index(ofRow: row, in: function)
-			guard !rows[taken].isSending else { continue }
-			rows[taken].isSending = true
+			guard !rows[taken].takesMaker else { continue }
+			rows[taken].takesMaker = true
+			rowsTakingMakers.append((function, row))
 			for (caller, call) in callers[function] {
 				rowSteps += 1
-				if case let .row(above) = bodies[functions[caller].body].calls[call].answers[Int(row)] {
-					toVisit.append((caller, above))
+				if case let .row(above) = bodies[functions[caller].body].calls[call].answers[Int(row)], rows[index(ofRow: above, in: caller)].exists {
+					if rows[index(ofRow: above, in: caller)].madeMember == nil {
+						toVisit.append((caller, above))
+					} else {
+						rows[index(ofRow: above, in: caller)].handsMakerOn = true
+					}
 				}
+			}
+		}
+	}
+
+	/// Finds the functions that take what makes a value and need the value too: they read it, or hand it to a function that
+	/// takes it. Swift warns about a constant nothing reads.
+	private mutating func findValuesMadeByParameters() {
+		for (function, row) in rowsTakingMakers {
+			let body = bodies[functions[function].body]
+			let uses = body.uses(ofRow: Int(row))
+			rowSteps += uses.count
+			rows[index(ofRow: row, in: function)].isMadeByParameter = !body.reads(ofRow: Int(row)).isEmpty || uses.contains { use in
+				let call = body.calls[Int(use.call)]
+				guard !call.isInPlace else { return true }
+				let taken = rows[index(ofRow: use.row, in: self.function(ofBody: call.body))]
+				return taken.isParameter && !taken.takesMaker
 			}
 		}
 	}
@@ -500,7 +528,7 @@ struct RootReads {
 			let body = bodies[function.body]
 			for row in body.rows.indices {
 				let taken = function.firstRow + row
-				guard case let .member(member) = rows[taken].origin, members.contains(member) else { continue }
+				guard case let .member(member) = rows[taken].origin, members.contains(member), !rows[taken].takesMaker else { continue }
 				candidates.append(taken)
 				if !body.reads(ofRow: row).isEmpty {
 					needed.insert(taken)
@@ -512,7 +540,7 @@ struct RootReads {
 						needed.insert(taken)
 					} else {
 						let called = index(ofRow: use.row, in: self.function(ofBody: call.body))
-						if rows[called].exists, rows[called].madeMember == nil {
+						if rows[called].exists, rows[called].madeMember == nil, !rows[called].takesMaker {
 							handedBy[called, default: []].append(taken)
 							if rows[called].origin != rows[taken].origin {
 								needed.insert(taken)

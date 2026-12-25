@@ -591,12 +591,9 @@ public struct GenerationWork: Sendable {
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each row a call of the loop hands on.
 		case orderingRowsOfTypeBodies
-		/// Finding which rows of a module's bodies the initializers of `actor`s take, once for the module (`TypeBodies`): for
-		/// each body that constructs an `actor`, each of its rows, and each read and call of one. It is 0 where no body does.
-		case findingRowsTakenByActors
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
-		/// find the builders such functions make themselves or take as `sending`. It grows with what the root writes.
+		/// find the builders such functions make themselves, by a function beside them or one they are handed. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.

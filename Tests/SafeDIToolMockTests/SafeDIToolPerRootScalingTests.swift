@@ -472,8 +472,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
-		// Which rows the initializers of actors take is found once per module.
-		.findingRowsTakenByActors: Unit(of: .record, asserting: .flatInRoots),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		// Each line a root writes is written once.
 		.writingFunctionLines: Unit(of: .productionRoot, asserting: .boundedByOutput),

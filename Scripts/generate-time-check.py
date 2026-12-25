@@ -1985,8 +1985,9 @@ GROWTH_ROWS = {
     # that each page's functions stand inside the function of the page before it. On the same machine: 0.224 s and 0.361 s
     # (1.61), 50.9 MB and 64.4 MB (1.26), 901,820 and 3,343,100 bytes of code (3.71), 0.73 G and 1.46 G instructions
     # (2.01). The indentation of functions inside one another grows with the square of the depth, as in 2.4.6, which writes
-    # 1,117,919 and 4,286,559 bytes; the work must not. Where each level indented the lines inside it again, the
-    # instructions grew 3.84 times.
+    # 1,117,919 and 4,286,559 bytes (`generate_writesNoLongerText_whenLoopsInsideOneAnotherEachHoldAnActor` in
+    # SafeDIToolTypeBodyWorkTests keeps the bytes at four depths); the work must not. Where each level indented the lines
+    # inside it again, the instructions grew 3.84 times.
     "RNA-nested-loops-with-actors": (lambda pages: shape_nested_loops_with_actors(pages), (160, 320), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 3.9}),
     # SS: 20 seams against 40, each writing the whole tree of 200 types, under the default limits: the code doubles
     # (1.9995), and the fixed cost of the module's types leaves the time and instructions under it. Each seam's world
