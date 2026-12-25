@@ -1,1 +1,1 @@
-running 1: 1 parts, 0 macbuilds, 0 values; load 29/34/52 on 18 cores; HELD 107 min: every matrix job, gate job 92fe3c48d260-part-15-of-15-mini.2026-12-25T110754Z runs
+running 0: 0 parts, 0 macbuilds, 0 values; idle; HELD 109 min: every matrix job, gate job 92fe3c48d260-part-15-of-15-mini.2026-12-25T110754Z runs
