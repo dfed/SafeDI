@@ -1718,6 +1718,306 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 		])
 	}
 
+	// MARK: Global actors of generated declarations
+
+	@Test(arguments: GlobalActorRootCase.allCases, ImportCompileMode.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsLevelRootNeeds_whenGeneratedInitializerSpellsGlobalActorOfAnotherModule(rootCase: GlobalActorRootCase, compileMode: ImportCompileMode) async throws {
+		// The root's `public init()` names `Commons`'s global actor in an attribute, which the compiler checks as it checks
+		// a parameter's type: at the initializer's level, capped by the root's.
+		// A run over module info learns of the actor only when `Commons`'s own declarations mention it.
+		for integration in MultiModuleIntegration.allCases {
+			let output = try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					Self.commonsModule(mentionsActor: integration == .moduleInfo, compileMode: compileMode),
+					ModuleFixture(
+						name: "App",
+						packageName: "Shop",
+						swiftFileContent: [
+							"""
+							\(rootCase.safeDIImport)
+							\(rootCase.commonsImport)
+
+							@Instantiable(isRoot: true, generatedInitializerAttributes: "@ShopActor")
+							\(rootCase.rootAccess)struct Root: Instantiable {
+							    \(rootCase.rootAccess)init(child: Child) {
+							        self.child = child
+							    }
+
+							    @Instantiated let child: Child
+							}
+
+							@Instantiable
+							\(rootCase.rootAccess)struct Child: Instantiable {
+							    \(rootCase.rootAccess)init() {}
+							}
+							""",
+						],
+						dependencies: ["Commons"],
+						compilerSettings: compileMode.settings,
+					),
+				],
+				integration: integration,
+				filesToDelete: &filesToDelete,
+			)
+			let fileName = switch integration {
+			case .moduleInfo:
+				"App.swift"
+			case .swiftPackagePlugin:
+				"Root+SafeDI.swift"
+			}
+			#expect(output.modules["App"]?.generatedFiles == [
+				fileName: generatedFileHeader + """
+				#if canImport(Commons)
+				\(rootCase.generatedCommonsImport)
+				#endif
+				#if canImport(SafeDI)
+				\(rootCase.generatedSafeDIImport)
+				#endif
+
+				extension Root {
+				    @ShopActor public init() {
+				        let child = Child()
+				        self.init(child: child)
+				    }
+				}
+				""",
+			], "\(integration)")
+		}
+	}
+
+	@Test(arguments: ImportCompileMode.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsPublic_whenGeneratedInitializerQualifiesGlobalActorSafeDIReadsNoDeclarationOf(compileMode: ImportCompileMode) async throws {
+		// `Commons`'s module info leaves out the actor, which no declaration of `Commons` mentions, so only the module name
+		// the attribute spells tells SafeDI which import the actor needs.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				Self.commonsModule(mentionsActor: false, compileMode: compileMode),
+				ModuleFixture(
+					name: "App",
+					packageName: "Shop",
+					swiftFileContent: [
+						"""
+						public import SafeDI
+						package import Commons
+
+						@Instantiable(isRoot: true, generatedInitializerAttributes: "@Commons.ShopActor")
+						public struct Root: Instantiable {
+						    public init(child: Child) {
+						        self.child = child
+						    }
+
+						    @Instantiated let child: Child
+						}
+
+						@Instantiable
+						public struct Child: Instantiable {
+						    public init() {}
+						}
+						""",
+					],
+					dependencies: ["Commons"],
+					compilerSettings: compileMode.settings,
+				),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Commons)
+			public import Commons
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			extension Root {
+			    @Commons.ShopActor public init() {
+			        let child = Child()
+			        self.init(child: child)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test(arguments: ImportCompileMode.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsNoLevel_whenGeneratedInitializerSpellsMainActor(compileMode: ImportCompileMode) async throws {
+		// No import provides `MainActor`, so it asks for no `public` import of Foundation, which would be unused.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public import SafeDI
+				public import Foundation
+
+				@Instantiable(isRoot: true, generatedInitializerAttributes: "@MainActor")
+				public struct Root: Instantiable {
+				    public init(child: Child) {
+				        self.child = child
+				    }
+
+				    @Instantiated let child: Child
+				}
+
+				@Instantiable
+				public struct Child: Instantiable {
+				    public init() {}
+
+				    public func open(_: URL) {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: compileMode.settings,
+		)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Foundation)
+			import Foundation
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			extension Root {
+			    @MainActor public init() {
+			        let child = Child()
+			        self.init(child: child)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test(arguments: ImportCompileMode.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsNoLevel_whenGeneratedInitializerSpellsGlobalActorOfItsOwnModule(compileMode: ImportCompileMode) async throws {
+		// The module's own file declares the actor, so it asks for no `public` import of Foundation, which would be unused.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@globalActor
+				public actor ShopActor {
+				    public static let shared = ShopActor()
+				}
+				""",
+				"""
+				public import SafeDI
+				public import Foundation
+
+				@Instantiable(isRoot: true, generatedInitializerAttributes: "@ShopActor")
+				public struct Root: Instantiable {
+				    public init(child: Child) {
+				        self.child = child
+				    }
+
+				    @Instantiated let child: Child
+				}
+
+				@Instantiable
+				public struct Child: Instantiable {
+				    public init() {}
+
+				    public func open(_: URL) {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: compileMode.settings,
+		)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			#if canImport(Foundation)
+			import Foundation
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			extension Root {
+			    @ShopActor public init() {
+			        let child = Child()
+			        self.init(child: child)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test(arguments: ImportCompileMode.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_spellsInternal_whenPublicMockSpellsGlobalActorOfAnotherModule(compileMode: ImportCompileMode, isReleaseConfiguration: Bool) async throws {
+		// The compiler checks the global actor of an initializer alone, so a `public` import for the actor of `mock()` would
+		// be unused.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				Self.commonsModule(mentionsActor: false, compileMode: compileMode),
+				ModuleFixture(
+					name: "App",
+					packageName: "Shop",
+					swiftFileContent: [
+						"""
+						public import SafeDI
+						package import Commons
+
+						@Instantiable(mockAttributes: "@ShopActor", generateMock: .public)
+						public struct Child: Instantiable {
+						    public init() {}
+						}
+						""",
+					],
+					dependencies: ["Commons"],
+					isReleaseConfiguration: isReleaseConfiguration,
+					compilerSettings: compileMode.settings,
+				),
+			],
+			integration: .swiftPackagePlugin,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["App"]?.generatedFiles == [
+			"Child+SafeDIMock.swift": generatedFileHeader + """
+			#if canImport(Commons)
+			internal import Commons
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Child {
+			    @ShopActor public static func mock() -> Child {
+			        Child.__safeDI_mock()
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    @ShopActor public static func __safeDI_mock() -> Child {
+			        Child()
+			    }
+			}
+
+			extension Child {
+			    public enum __safeDI_Child_mock_CBF29CE484222325 {}
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if canImport(Commons)
+			internal import Commons
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+
+			""",
+		])
+	}
+
 	// MARK: The module's own files decide
 
 	@Test(arguments: [true, false])
@@ -1850,6 +2150,57 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 
 		var testDescription: String {
 			"Swift \(swiftLanguageMode)\(enablesInternalImportsByDefault ? " with InternalImportsByDefault" : "")"
+		}
+	}
+
+	/// A root of some access whose generated initializer spells `Commons`'s global actor: how its file imports SafeDI and
+	/// `Commons`, and how the generated file does.
+	struct GlobalActorRootCase: CustomTestStringConvertible, Sendable {
+		static let allCases = [
+			GlobalActorRootCase(
+				rootAccess: "public ",
+				safeDIImport: "public import SafeDI",
+				commonsImport: "package import Commons",
+				generatedSafeDIImport: "import SafeDI",
+				generatedCommonsImport: "public import Commons",
+			),
+			GlobalActorRootCase(
+				rootAccess: "package ",
+				safeDIImport: "package import SafeDI",
+				commonsImport: "package import Commons",
+				generatedSafeDIImport: "internal import SafeDI",
+				generatedCommonsImport: "package import Commons",
+			),
+			GlobalActorRootCase(
+				rootAccess: "package ",
+				safeDIImport: "package import SafeDI",
+				commonsImport: "import Commons",
+				generatedSafeDIImport: "internal import SafeDI",
+				generatedCommonsImport: """
+				#if hasFeature(InternalImportsByDefault)
+				package import Commons
+				#else
+				import Commons
+				#endif
+				""",
+			),
+			GlobalActorRootCase(
+				rootAccess: "",
+				safeDIImport: "internal import SafeDI",
+				commonsImport: "internal import Commons",
+				generatedSafeDIImport: "internal import SafeDI",
+				generatedCommonsImport: "internal import Commons",
+			),
+		]
+
+		let rootAccess: String
+		let safeDIImport: String
+		let commonsImport: String
+		let generatedSafeDIImport: String
+		let generatedCommonsImport: String
+
+		var testDescription: String {
+			"\(rootAccess.isEmpty ? "internal " : rootAccess)root beside `\(commonsImport)`"
 		}
 	}
 
@@ -2177,6 +2528,32 @@ struct SafeDIToolImportAccessLevelTests: ~Copyable {
 			#endif
 			"""
 		}
+	}
+
+	/// A module that declares a global actor, which a declaration of its own mentions when `mentionsActor`.
+	private static func commonsModule(mentionsActor: Bool, compileMode: ImportCompileMode) -> ModuleFixture {
+		ModuleFixture(
+			name: "Commons",
+			packageName: "Shop",
+			swiftFileContent: [
+				"""
+				@globalActor
+				public actor ShopActor {
+				    public static let shared = ShopActor()
+				}
+				""",
+			] + (mentionsActor ? [
+				"""
+				public import SafeDI
+
+				@Instantiable(generatedInitializerAttributes: "@ShopActor")
+				public struct Clerk: Instantiable {
+				    public init() {}
+				}
+				""",
+			] : []),
+			compilerSettings: compileMode.settings,
+		)
 	}
 
 	/// The `#if canImport` block that imports `module` as `spelling` spells it.
