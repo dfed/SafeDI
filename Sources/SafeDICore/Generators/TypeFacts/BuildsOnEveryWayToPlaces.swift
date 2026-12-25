@@ -21,9 +21,10 @@
 /// Which builds every way from a declaration of a library's own tree to one of its open places goes through.
 ///
 /// A property that leads to a place only through the type that declares it, further around a cycle, is built before the places
-/// beside it (`SiblingOrder.Start.afterSiblings`). `WaysToPlaces` asks for the order the library's code builds in, and
-/// `TypeFactsGraph.carrierEdges(of:edgeIsFill:builtTypes:nodeProperties:childProperties:)` for the values the library publishes
-/// with each place. Both have to answer alike, or a place hands on a value that isn't built yet, or withholds one that is.
+/// beside it (`SiblingOrder.Start.afterSiblings`), but not in a mock, which keeps the declared order. `WaysToPlaces` asks for
+/// the order the library's code builds in, and
+/// `TypeFactsGraph.carrierEdges(of:forMockGeneration:edgeIsFill:builtTypes:nodeProperties:childProperties:)` for the values
+/// the library publishes with each place. Both have to answer alike, or a place hands on a value that isn't built yet, or withholds one that is.
 ///
 /// It turns the ways around, so that they lead from the places, and finds the dominators of each build once. The declarations
 /// that build one type for one property count as one build, since a call of a library builds a type of the cycle under a
