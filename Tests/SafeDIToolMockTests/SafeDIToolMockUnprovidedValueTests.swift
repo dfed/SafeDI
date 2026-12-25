@@ -111,6 +111,30 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		""")
 	}
 
+	/// `mock()` takes an override of `Badge`’s `q` by its label, as 2.4.6 does. One of `Section`’s, which has another type and
+	/// which 2.4.6 doesn’t offer, would rename it to `q_Item`, and a test that sets `q` would no longer compile.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsNameOfOverride_whenLoopWithSendableBuilderDeclaresAnotherValueOfItsLabel(reversed: Bool) async throws {
+		let shape = Shape(
+			title: "loop with a second way round through a `Sendable` builder, beside a receiver of another value of the label",
+			types: """
+			Root!: page:I<Page> badge:Badge
+			Page: section:I<Section> loader:Loader
+			Section: q page:I<Page>
+			Loader: loaded:SI<Page>
+			Badge: q:?Item?
+			Item:
+			""",
+			valuesInDeclaredOrder: [],
+			valuesInReversedOrder: [],
+		)
+		let output = try await executeSafeDIToolTest(swiftFileContent: shape.swiftFileContent(reversed: reversed), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let text = try #require(output.mockFiles["Root+SafeDIMock.swift"])
+		#expect(text.matches(of: /let (.*) = (.*safeDIOverrides\.q.*)/).map { "\($0.output.1) = \($0.output.2)" } == ["q: Item? = safeDIOverrides.q"], "Unexpected output \(text)")
+		#expect(text.matches(of: /let q: Q\? = (.*)/).map { String($0.output.1) } == ["nil", "nil"], "Unexpected output \(text)")
+	}
+
 	/// `Plain`’s mock takes `outside` as a value and `ThreadSafe`’s as a `@Sendable` autoclosure, and both write one function of
 	/// `Leaf`, which evaluates a closure: `Plain`’s mock makes one of its value. `Own` makes none, since no function of its mock
 	/// evaluates it.

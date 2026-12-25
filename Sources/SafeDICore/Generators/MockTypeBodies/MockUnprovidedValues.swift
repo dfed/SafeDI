@@ -47,10 +47,7 @@ struct MockUnprovidedValues: Sendable {
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
 		let callers = MockTypeHomes.callers(in: module)
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
-		let buildsSendableField = MockTypeHomes.reaching(module.bodies.indices.filter { index in
-			let body = module.bodies[index]
-			return !body.isRoot && !body.mockConstruction.fieldArguments.isEmpty && sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
-		}, callers: callers)
+		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
 	}
 
@@ -119,7 +116,7 @@ struct MockUnprovidedValues: Sendable {
 		var walkedRecords = Set<ObjectIdentifier>()
 		for (sendable, body) in builtInSendableFunctions {
 			let calls = module.bodies[body].calls
-			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !calls.contains(where: { buildsInFunction($0.body, in: module) }) else { return false }
+			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !Set(calls.map(\.body)).contains(where: { buildsInFunction($0, in: module) }) else { return false }
 			// The mocked type’s own record is on a loop of calls, which its records lay out.
 			guard sendable.record != rootRecord else { continue }
 			if buildsLoop {

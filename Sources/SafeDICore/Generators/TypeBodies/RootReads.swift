@@ -57,19 +57,14 @@ struct RootReads {
 		var isCaptured = false
 		/// Whether a closure that an `actor`’s initializer takes captures the value (`TypeBody.Row.isCapturedByActor`).
 		var isCapturedByActor = false
-		/// Whether the initializer of an `actor` takes the value, from the function or from one it hands the value on to.
+		/// Whether the value is a level that the function takes as `sending` (`TypeBody.Row.isSentToActor`).
 		var isSentToActor = false
-		/// Whether it takes the value only inside instances that are `Sendable` (`TypeBody.Row.isSentOnlyInsideSendable`).
-		var isSentOnlyInsideSendable = false
-		/// The value of the root's that every call hands, or one of the three below: the root's items, then what it forwards.
+		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
 		var rootValue = Self.noValue
 		/// No call was asked yet.
 		static let noValue: Int32 = -1
 		/// The calls hand different values, or one that is no value of the root's.
 		static let severalValues: Int32 = -2
-		/// Every call hands a member of a loop of builders that is made for the call and shares nothing with what is outside
-		/// the call, or `nil`, which shares nothing either.
-		static let madeForCall: Int32 = -3
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -83,13 +78,6 @@ struct RootReads {
 			(isCaptured || isCapturedByActor) && !form.contains(.isDeclaredLazy)
 		}
 
-		/// Whether the function takes the value as `sending`. A parameter without it can't be handed to an actor’s initializer:
-		/// Swift 6.2 reports "sending 'serviceBuilder' risks causing data races" in the Swift 6 language mode. Only a value made
-		/// for the call can be handed to a `sending` parameter, since nothing else holds it.
-		var isSending: Bool {
-			isSentToActor && rootValue == Self.madeForCall
-		}
-
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
 		var capturedValue: Int?
 	}
@@ -100,7 +88,6 @@ struct RootReads {
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
-	private let instantiables: [TypeDescription: Instantiable]
 	private let functionByBody: [Int: Int]
 
 	/// - Parameters:
@@ -130,7 +117,6 @@ struct RootReads {
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, countedAs step: GenerationWork.Step, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
-		instantiables = module.instantiables
 		var functionByBody = [Int: Int]()
 		var toVisit = roots.reversed().map { (body: $0, label: "", firstRootItem: 0) }
 		var sharedRows = [(function: Int, rows: [Row])]()
@@ -160,7 +146,6 @@ struct RootReads {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
 				rows[function.firstRow + row].isCapturedByActor = held.isCapturedByActor
 				rows[function.firstRow + row].isSentToActor = held.isSentToActor
-				rows[function.firstRow + row].isSentOnlyInsideSendable = held.isSentOnlyInsideSendable
 			}
 		}
 		for (function, shared) in sharedRows {
@@ -340,7 +325,6 @@ struct RootReads {
 	/// so no other scope stands between them.
 	private mutating func findRootValues() {
 		let root = bodies[functions[0].body]
-		let sharingOfMembers = findSharingOfMembers()
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].rootValue != Row.severalValues else { return false }
 			let value: Int32
@@ -351,25 +335,9 @@ struct RootReads {
 				value = caller == 0 ? Int32(root.items.count) + position : Row.severalValues
 			case let .row(above):
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
-				// A caller that has no value hands `nil`. What a shared function takes is no value it makes.
-				value = if above.exists {
-					caller > 0 ? above.rootValue : Row.severalValues
-				} else {
-					Row.madeForCall
-				}
-			case let .made(member):
-				value = switch sharingOfMembers[caller]?[member] {
-				case .wrapper:
-					Row.severalValues
-				case .instance:
-					// Only a type that is `Sendable` surely takes a value that may be shared without it being given away.
-					reads.rows[called].isSentOnlyInsideSendable ? Row.severalValues : Row.madeForCall
-				case nil:
-					Row.madeForCall
-				}
-			case .nothing:
-				value = Row.madeForCall
-			case .field, .handed, .level, .notBoundYet:
+				// What a shared function takes is no value it makes, and a caller that has no value hands `nil`.
+				value = above.exists && caller != 0 ? above.rootValue : Row.severalValues
+			case .made, .nothing, .field, .handed, .level, .notBoundYet:
 				value = Row.severalValues
 			}
 			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
@@ -391,97 +359,6 @@ struct RootReads {
 				guard isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 			}
-		}
-	}
-
-	/// What a member of a loop of builders shares with what is outside the loop.
-	private enum Sharing {
-		/// An instance or a forwarded value that no declaration says is `Sendable`.
-		case instance
-		/// A builder or a lazy wrapper that isn’t `Sendable`.
-		case wrapper
-	}
-
-	/// What the members of loops of builders share with what is outside the loop, by function and item, such as a second builder
-	/// the function around the loop is handed. Swift 6.2 lets nothing take such a member away, even one made for the call:
-	/// "sending value of non-Sendable type 'Instantiator<Screen>' risks causing data races".
-	///
-	/// It asks each answer of the calls that make members once, and each call that makes a member of another at most twice, and
-	/// nothing where no actor takes a value.
-	private mutating func findSharingOfMembers() -> [Int: [Int32: Sharing]] {
-		guard rows.contains(where: \.isSentToActor) else { return [:] }
-		var sharingByFunction = [Int: [Int32: Sharing]]()
-		for (index, function) in functions.enumerated() {
-			let body = bodies[function.body]
-			var sharingByMember = [Int32: Sharing]()
-			var makers = [Int32: [Int32]]()
-			var toVisit = [Int32]()
-			func note(_ sharing: Sharing, of member: Int32) {
-				switch (sharingByMember[member], sharing) {
-				case (nil, _), (.instance, .wrapper):
-					sharingByMember[member] = sharing
-					toVisit.append(member)
-				case (.instance, .instance), (.wrapper, _):
-					break
-				}
-			}
-			for call in body.calls where body.items[Int(call.spot)].loop >= 0 {
-				for (row, answer) in call.answers.enumerated() {
-					rowSteps += 1
-					if case let .made(mate) = answer {
-						makers[mate, default: []].append(call.spot)
-					} else if let sharing = sharing(of: answer, given: call.forms[row], in: index) {
-						note(sharing, of: call.spot)
-					}
-				}
-			}
-			while let member = toVisit.popLast() {
-				guard let sharing = sharingByMember[member] else { continue }
-				for maker in makers[member, default: []] {
-					rowSteps += 1
-					note(sharing, of: maker)
-				}
-			}
-			if !sharingByMember.isEmpty {
-				sharingByFunction[index] = sharingByMember
-			}
-		}
-		return sharingByFunction
-	}
-
-	/// What a member of a loop shares by holding `answer`, which the function `function` binds or is handed, or `nil` where that
-	/// is `Sendable` or no value.
-	private func sharing(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Sharing? {
-		let body = bodies[functions[function].body]
-		let property: Property
-		switch answer {
-		case let .item(item):
-			property = body.items[Int(item)].property
-		case let .row(row):
-			let value = values[Int(body.rows[Int(row)].value)]
-			guard value.level == nil else { return value.holdsPlainLevel ? .instance : nil }
-			property = value.property
-		case .forwarded, .field, .handed:
-			return .instance
-		case let .level(use):
-			// A level read from a member is made for the read.
-			let use = body.levelUses[Int(use)]
-			return use.isOfLevelItself && values[Int(use.level)].holdsPlainLevel ? .instance : nil
-		case .made, .nothing, .notBoundYet:
-			return nil
-		}
-		let form = self.form(of: answer, given: form, in: function)
-		if !form.contains(.exists) || property.propertyType.isSendable {
-			return nil
-		} else if property.propertyType.isNonSendableWrapper || form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) {
-			return .wrapper
-		} else if let instantiable = instantiables[property.typeDescription.unwrapped],
-		          instantiable.concreteInstantiable == property.typeDescription.unwrapped,
-		          instantiable.isDeclaredSendable || instantiable.attributesNameMainActor
-		{
-			return nil
-		} else {
-			return .instance
 		}
 	}
 }

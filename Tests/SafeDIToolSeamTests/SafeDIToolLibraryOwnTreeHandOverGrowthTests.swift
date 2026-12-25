@@ -96,6 +96,33 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		}
 	}
 
+	/// Nothing hands the library the level of the place `Piston` leaves open, so its tree is searched for who reads one.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheChain_whenItLeadsToFillWhosePlaceNothingHands() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for length in Self.lengths {
+			try await work.append(countedWork(of: Self.libraryWhosePlaceNothingHands((0..<length).map { type in
+				Self.type("Page\(type)", ["@Instantiated let next: \(type == length - 1 ? "Car" : "Page\(type + 1)")"])
+			} + [Self.type("Garage", isLibraryType: true, ["@Instantiated let page0Builder: Instantiator<Page0>"])])))
+		}
+		#expect(work.allSatisfy { $0[.answeringReadsFromAbove, default: 0] > 0 })
+		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheCalls_whenEachLeadsToFillWhosePlaceNothingHands() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for calls in Self.lengths {
+			try await work.append(countedWork(of: Self.libraryWhosePlaceNothingHands((0..<calls).map { type in
+				Self.type("Page\(type)", ["@Instantiated let car: Car"])
+			} + [Self.type("Garage", isLibraryType: true, (0..<calls).map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" })])))
+		}
+		#expect(work.allSatisfy { $0[.answeringReadsFromAbove, default: 0] > 0 })
+		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [])
+	}
+
 	/// A library names each value as often with 32 places beneath its values as with 8.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -162,6 +189,26 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			))
 		}
 		return modules
+	}
+
+	/// `types` in a module that fills the place of a library’s `Motor`, which fills the place of `Car`, with `Piston`. What
+	/// `Piston` leaves open is built only if available, and no library of the module asks its caller for it.
+	private static func libraryWhosePlaceNothingHands(_ types: [String]) -> [ModuleFixture] {
+		let imports = "import Cars\nimport Motors\n\n"
+		return [
+			ModuleFixture(name: "Cars", packageName: "Shop", swiftFileContent: [
+				"public protocol Drive: AnyObject {}",
+				type("Car", isLibraryType: true, [#"@Instantiated(fulfilledByType: "Motor") let drive: any Drive"#]),
+			]),
+			ModuleFixture(name: "Motors", packageName: "Shop", swiftFileContent: [
+				"public protocol Engine: AnyObject {}",
+				"import Cars\n\n" + type("Motor", isLibraryType: true, conformances: ", Drive", [#"@Instantiated(fulfilledByType: "Piston") let engine: any Engine"#]),
+			], dependencies: ["Cars"]),
+			ModuleFixture(name: "Garages", packageName: "Shop", swiftFileContent: [
+				"public protocol Spark: AnyObject {}",
+				imports + type("Piston", isLibraryType: true, conformances: ", Engine", [#"@Instantiated(fulfilledByType: "Plug", onlyIfAvailable: true) let spark: (any Spark)?"#]),
+			] + types.map { imports + $0 }, dependencies: ["Cars", "Motors"]),
+		]
 	}
 
 	private static func type(_ name: String, isLibraryType: Bool = false, conformances: String = "", _ declarations: [String] = []) -> String {

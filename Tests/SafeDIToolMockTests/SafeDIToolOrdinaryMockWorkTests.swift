@@ -146,6 +146,42 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type opens a loop of its own, so each mock enters places, and what the module declares for them is asked of
+	/// all the module’s calls.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesInWorkThatGrowsWithTheMocks_whenEachMockEntersLoopOfItsOwn() async throws {
+		var steps = [Int]()
+		for mockCount in [5, 10, 20] {
+			let types = (0..<mockCount).flatMap { mock in
+				[
+					Self.type("Hall\(mock)", ["@Instantiated pairBuilder: Instantiator<Pair\(mock)>"], hasMock: true),
+					Self.type("Pair\(mock)", ["@Instantiated sideBuilder: Instantiator<Side\(mock)>"]),
+					Self.type("Side\(mock)", ["@Instantiated pairBuilder: Instantiator<Pair\(mock)>"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Halls.swift": Self.file(types)]).work[.findingPlacesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// Each type a hub builds builds the hub again, so the hub is built by as many properties as it builds types itself.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksConfigurationFieldsInWorkThatGrowsWithTheTypes_whenEachTypeOfHubBuildsHubAgain() async throws {
+		var steps = [Int]()
+		for sideCount in [10, 20, 40] {
+			let types = [
+				Self.type("Root", ["@Instantiated hubBuilder: Instantiator<Hub>"], hasMock: true),
+				Self.type("Hub", (0..<sideCount).map { "@Instantiated side\($0)Builder: Instantiator<Side\($0)>" }),
+			] + (0..<sideCount).map { Self.type("Side\($0)", ["@Instantiated hubBuilder: Instantiator<Hub>"]) }
+			try await steps.append(cost(ofFiles: ["Hub.swift": Self.file(types)]).work[.askingConfigurationFieldArgument, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each pair of mocks takes a value that nothing builds, one plainly and one as a `@Sendable` autoclosure, so each mock
 	/// that takes it plainly asks which closures its functions evaluate.
 	@Test
@@ -182,6 +218,36 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 		// Each lamp is one forwarded value and one override, and a mock is asked twice: for its bodies and for its text.
 		#expect(steps == [40, 80, 160])
+	}
+
+	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheMocks_whenEachMockBuildsActorWithHandWrittenMockTwice() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		var steps = [Int]()
+		for screenCount in [10, 20, 40] {
+			let types = [session, Self.type("Client"), Self.type("Store", ["@Instantiated session: Session"], hasMock: true)] + (0..<screenCount).map { screen in
+				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated store: Store"], hasMock: true)
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	// MARK: Private

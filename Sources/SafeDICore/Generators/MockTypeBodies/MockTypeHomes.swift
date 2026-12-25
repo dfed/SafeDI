@@ -27,10 +27,11 @@
 ///
 /// Made once per module. The work grows with the module's bodies and their calls.
 struct MockTypeHomes: Sendable {
-	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, inlinePlaces: MockInlinePlaces, isDeclaredInModule: (Instantiable) -> Bool) {
+	init(of module: TypeBodies, roots: [(mockedType: TypeDescription, scope: ConstructionScope)], places: MockTypePlaces, inlinePlaces: MockInlinePlaces, sendableConfigurationTypeNames: Set<String>, isDeclaredInModule: (Instantiable) -> Bool) {
 		// A single mock shares nothing.
 		guard roots.count >= 2 else { return }
-		let shared = Self.recordsBuiltByOtherTypes(among: roots)
+		let table = MockWorldsTable(worlds: roots.map { (mockedType: $0.mockedType, root: $0.scope) })
+		let shared = Self.recordsBuiltByOtherTypes(in: table)
 		guard !shared.isEmpty else { return }
 		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
 		let callers = Self.callers(in: module)
@@ -51,10 +52,23 @@ struct MockTypeHomes: Sendable {
 			rowsByBody[function.body] = module.bodies[function.body].rows.indices.map { reads.rows[reads.index(ofRow: Int32($0), in: index)] }
 		}
 		rowsByBody = homes.reduce(into: [:]) { $0[$1] = rowsByBody[$1] }
+		let homesOfActors = homes.filter {
+			let body = module.bodies[$0]
+			return body.usesHandWrittenMock && body.scope.instantiable.declarationType == .actorType
+				&& body.forwarded.isEmpty && body.mockConstruction.fieldArguments.isEmpty
+				&& !sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
+		}
+		guard !homesOfActors.isEmpty else { return }
+		let readsSendableField = Self.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		let actors = Set(homesOfActors.lazy.filter { !readsSendableField[$0] }.map { module.bodies[$0].scope.instantiable.concreteInstantiable })
+		actorsCalledInHomes = Self.typesBuiltAsOnePropertyBeneathChildren(among: actors.subtracting(Self.typesBuiltInSendableFunctions(in: module)), in: table)
 	}
 
 	/// By the index of each body with a home: the forms its function takes its rows in.
 	private var rowsByBody = [Int: [RootReads.Row]]()
+	/// The actors whose home calls their hand-written mock and could be all that `mock()` calls: the module’s mocks build
+	/// each as one property beneath what they build themselves. At most one element per home.
+	private(set) var actorsCalledInHomes = Set<TypeDescription>()
 	/// The roots whose mock builds the mocked type again beneath it, which writes every function itself.
 	private var rootsBuiltBeneathThemselves = Set<Int>()
 	/// By root: the bodies its own body calls. Its mock writes the function of such a type without a mock of its own, also
@@ -73,8 +87,7 @@ struct MockTypeHomes: Sendable {
 
 	/// The records of the types that a type which is no mock root builds, unerased, where `MockWorldsTable` lets the mocks
 	/// share the declaration.
-	private static func recordsBuiltByOtherTypes(among roots: [(mockedType: TypeDescription, scope: ConstructionScope)]) -> Set<ObjectIdentifier> {
-		let table = MockWorldsTable(worlds: roots.map { (mockedType: $0.mockedType, root: $0.scope) })
+	private static func recordsBuiltByOtherTypes(in table: MockWorldsTable) -> Set<ObjectIdentifier> {
 		GenerationWork.record(table.declarationCount, by: .findingHomesOfMockTypes)
 		let rootDeclarations = Set((0..<table.worldCount).map(table.rootDeclaration(ofWorld:)))
 		var records = Set<ObjectIdentifier>()
@@ -92,6 +105,63 @@ struct MockTypeHomes: Sendable {
 		}
 		records.subtract(recordsEachMockWrites)
 		return records
+	}
+
+	/// The types built beneath a `Sendable` builder or for an actor’s initializer. One visit per body and call.
+	private static func typesBuiltInSendableFunctions(in module: TypeBodies) -> Set<TypeDescription> {
+		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
+		var isBuiltInSendableFunction = [Bool](repeating: false, count: module.bodies.count)
+		var pending = module.bodies.indices.filter { module.bodies[$0].isSendable }
+			+ module.bodies.lazy.filter(\.sendsArgumentsToActor).flatMap { $0.calls.map { Int($0.body) } }
+		while let body = pending.popLast() {
+			guard !isBuiltInSendableFunction[body] else { continue }
+			isBuiltInSendableFunction[body] = true
+			pending += module.bodies[body].calls.map { Int($0.body) }
+		}
+		return Set(module.bodies.indices.lazy.filter { isBuiltInSendableFunction[$0] }.map { module.bodies[$0].scope.instantiable.concreteInstantiable })
+	}
+
+	/// The types among `types` that the mocks build as one property beneath their roots’ own children, whatever each root
+	/// and its children build of it themselves.
+	///
+	/// Asked only of a module that has such types. The work grows with the declarations and the edges between them, and per
+	/// root with the edges among its own children.
+	private static func typesBuiltAsOnePropertyBeneathChildren(among types: Set<TypeDescription>, in table: MockWorldsTable) -> Set<TypeDescription> {
+		guard !types.isEmpty else { return [] }
+		var visitCount = table.declarationCount
+		var childrenByRoot = [Int32: Set<Int32>]()
+		var rootsByChild = [Int32: [Int32]]()
+		for root in (0..<table.worldCount).map(table.rootDeclaration(ofWorld:)) {
+			childrenByRoot[root] = Set(table.edges(of: root))
+			for child in table.edges(of: root) {
+				rootsByChild[child, default: []].append(root)
+			}
+		}
+		var pending = [Int32]()
+		for parent in 0..<Int32(table.declarationCount) where childrenByRoot[parent] == nil {
+			let roots = rootsByChild[parent, default: []]
+			for child in table.edges(of: parent) where table.shareableByDeclaration[Int(child)] {
+				let rootWithoutChild = roots.firstIndex { childrenByRoot[$0]?.contains(child) != true }
+				visitCount += rootWithoutChild ?? roots.count
+				// What a shareable parent beneath a root’s children builds is found from the parent.
+				if rootWithoutChild != nil || roots.isEmpty && !table.shareableByDeclaration[Int(parent)] {
+					pending.append(child)
+				}
+			}
+		}
+		var isBuiltBeneathChildren = [Bool](repeating: false, count: table.declarationCount)
+		var countByType = [TypeDescription: Int]()
+		while let declaration = pending.popLast() {
+			guard !isBuiltBeneathChildren[Int(declaration)] else { continue }
+			isBuiltBeneathChildren[Int(declaration)] = true
+			pending += table.edges(of: declaration)
+			let type = table.declaration(ofID: declaration).scope.instantiable.concreteInstantiable
+			if types.contains(type) {
+				countByType[type, default: 0] += 1
+			}
+		}
+		GenerationWork.record(visitCount, by: .findingHomesOfMockTypes)
+		return Set(countByType.lazy.filter { $0.value == 1 }.map(\.key))
 	}
 
 	/// By body: whether each mock writes its function, since it, or a body it calls, renames a property, builds one that
@@ -143,6 +213,14 @@ struct MockTypeHomes: Sendable {
 			pending += callers[body]
 		}
 		return isReaching
+	}
+
+	/// By body: whether it, or a body it calls, reads an argument’s default from a configuration whose members are `Sendable`.
+	static func bodiesReadingSendableField(in module: TypeBodies, callers: [[Int]], sendableConfigurationTypeNames: Set<String>) -> [Bool] {
+		reaching(module.bodies.indices.filter { index in
+			let body = module.bodies[index]
+			return !body.isRoot && !body.mockConstruction.fieldArguments.isEmpty && sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
+		}, callers: callers)
 	}
 
 	private static func mayDeclareHome(_ instantiable: Instantiable, mockedTypes: Set<TypeDescription>, isDeclaredInModule: (Instantiable) -> Bool) -> Bool {
