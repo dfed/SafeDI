@@ -594,6 +594,19 @@ public struct GenerationWork: Sendable {
 		/// Finding which rows of a module's bodies the initializers of `actor`s take, once for the module (`TypeBodies`): for
 		/// each body that constructs an `actor`, each of its rows, and each read and call of one. It is 0 where no body does.
 		case findingRowsTakenByActors
+		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
+		/// module.
+		case findingHomesOfMockTypes
+		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
+		case findingPlacesOfMockTypes
+		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
+		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.
+		case findingLoopsOfMock
+		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
+		case recordingConfigurationsOfMockTypes
+		/// Finding which overrides of a mock written from its module's bodies a value the mocked type is forwarded stands in for
+		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
+		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
 		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
 		/// find the builders such functions make themselves or take as `sending`. It grows with what the root writes.

@@ -121,10 +121,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ChildA {
-		        func __safeDI_childB() -> Other {
-		            if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder() } else { Other() }
+		        func __safeDI_childB(safeDIBuilder: (() -> Other)?) -> Other {
+		            if let safeDIBuilder { safeDIBuilder() } else { Other() }
 		        }
-		        let childB = Instantiator<Other>(__safeDI_childB)
+		        let childB = Instantiator<Other> {
+		            __safeDI_childB(safeDIBuilder: safeDIOverrides.childB)
+		        }
 		        return ChildA(childB: childB)
 		    }
 		}
@@ -236,12 +238,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childB(safeDIOverrides: (() -> Other)?) -> Other {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Other() }
+		        func __safeDI_childB(safeDIBuilder: (() -> Other)?) -> Other {
+		            if let safeDIBuilder { safeDIBuilder() } else { Other() }
 		        }
 		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
 		            let childB = Instantiator<Other> {
-		                __safeDI_childB(safeDIOverrides: safeDIOverrides.childB)
+		                __safeDI_childB(safeDIBuilder: safeDIOverrides.childB)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childB) } else { ChildA(childB: childB) }
 		        }
@@ -459,11 +461,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let service: LocalService? = safeDIOverrides.service
-		        func __safeDI_childA() -> ChildA {
-		            let service: ExternalService = service_ExternalService
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_ExternalService) } else { ChildA(service: service_ExternalService) }
 		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
 		        return Root(childA: childA, childB: childB)
 		    }
@@ -671,18 +669,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        presenter_PresenterB: PresenterB,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childABuilder(name: String) -> ChildA {
-		            let presenter: PresenterA = presenter_PresenterA
-		            return if let safeDIBuilder = safeDIOverrides.childABuilder { safeDIBuilder(name, presenter) } else { ChildA(name: name, presenter: presenter) }
+		        func __safeDI_childABuilder(name: String, safeDIBuilder: ((String, PresenterA) -> ChildA)?) -> ChildA {
+		            if let safeDIBuilder { safeDIBuilder(name, presenter_PresenterA) } else { ChildA(name: name, presenter: presenter_PresenterA) }
 		        }
 		        let childABuilder = Instantiator<ChildA> {
-		            __safeDI_childABuilder(name: $0)
+		            __safeDI_childABuilder(name: $0, safeDIBuilder: safeDIOverrides.childABuilder)
 		        }
-		        func __safeDI_childB() -> ChildB {
-		            let presenter: PresenterB = presenter_PresenterB
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(presenter) } else { ChildB(presenter: presenter) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(presenter_PresenterB) } else { ChildB(presenter: presenter_PresenterB) }
 		        return Root(childABuilder: childABuilder, childB: childB)
 		    }
 		}
@@ -782,18 +775,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        config_ConfigB: ConfigB,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_parentBuilder(name: String) -> Parent {
-		            let config: ConfigA = config_ConfigA
-		            return if let safeDIBuilder = safeDIOverrides.parentBuilder { safeDIBuilder(name, config) } else { Parent(name: name, config: config) }
+		        func __safeDI_parentBuilder(name: String, safeDIBuilder: ((String, ConfigA) -> Parent)?) -> Parent {
+		            if let safeDIBuilder { safeDIBuilder(name, config_ConfigA) } else { Parent(name: name, config: config_ConfigA) }
 		        }
 		        let parentBuilder = Instantiator<Parent> {
-		            __safeDI_parentBuilder(name: $0)
+		            __safeDI_parentBuilder(name: $0, safeDIBuilder: safeDIOverrides.parentBuilder)
 		        }
-		        func __safeDI_childB() -> ChildB {
-		            let config: ConfigB = config_ConfigB
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(config) } else { ChildB(config: config) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(config_ConfigB) } else { ChildB(config: config_ConfigB) }
 		        return Root(parentBuilder: parentBuilder, childB: childB)
 		    }
 		}
@@ -889,16 +877,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        engine_EngineB: EngineB,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_parent() -> Parent {
-		            let engine: EngineA = engine_EngineA
-		            return if let safeDIBuilder = safeDIOverrides.parent { safeDIBuilder(engine) } else { Parent(engine: engine) }
-		        }
-		        let parent: Parent = __safeDI_parent()
-		        func __safeDI_child() -> Child {
-		            let engine: EngineB = engine_EngineB
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(engine) } else { Child(engine: engine) }
-		        }
-		        let child: Child = __safeDI_child()
+		        let parent = if let safeDIBuilder = safeDIOverrides.parent { safeDIBuilder(engine_EngineA) } else { Parent(engine: engine_EngineA) }
+		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(engine_EngineB) } else { Child(engine: engine_EngineB) }
 		        return Root(parent: parent, child: child)
 		    }
 		}
@@ -996,11 +976,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let service: LocalService? = safeDIOverrides.service
-		        func __safeDI_childA() -> ChildA {
-		            let service: ExternalService = service_ExternalService
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_ExternalService) } else { ChildA(service: service_ExternalService) }
 		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
 		        return Root(childA: childA, childB: childB)
 		    }
@@ -1087,14 +1063,14 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childA() -> ChildA {
-		            return if let safeDIBuilder = safeDIOverrides.childA.safeDIBuilder { safeDIBuilder(safeDIOverrides.childA.onAction) } else { ChildA(onAction: safeDIOverrides.childA.onAction) }
+		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.onAction) } else { ChildA(onAction: safeDIOverrides.onAction) }
 		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            return if let safeDIBuilder = safeDIOverrides.childB.safeDIBuilder { safeDIBuilder(safeDIOverrides.childB.onAction) } else { ChildB(onAction: safeDIOverrides.childB.onAction) }
+		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
+		        func __safeDI_childB(safeDIOverrides: ChildB.SafeDIMockConfiguration) -> ChildB {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.onAction) } else { ChildB(onAction: safeDIOverrides.onAction) }
 		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB: ChildB = __safeDI_childB(safeDIOverrides: safeDIOverrides.childB)
 		        return Root(childA: childA, childB: childB)
 		    }
 		}
@@ -1209,21 +1185,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        service_ServiceC: ServiceC,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childA() -> ChildA {
-		            let service: ServiceA = service_ServiceA
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let service: ServiceB = service_ServiceB
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
-		        func __safeDI_childC() -> ChildC {
-		            let service: ServiceC = service_ServiceC
-		            return if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service) } else { ChildC(service: service) }
-		        }
-		        let childC: ChildC = __safeDI_childC()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_ServiceA) } else { ChildA(service: service_ServiceA) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_ServiceB) } else { ChildB(service: service_ServiceB) }
+		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service_ServiceC) } else { ChildC(service: service_ServiceC) }
 		        return Root(childA: childA, childB: childB, childC: childC)
 		    }
 		}
@@ -1344,27 +1308,27 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childBuilder(name: String, safeDIOverrides: ((String) -> ChildA)?) -> ChildA {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name) } else { ChildA(name: name) }
+		        func __safeDI_childBuilder(name: String, safeDIBuilder: ((String) -> ChildA)?) -> ChildA {
+		            if let safeDIBuilder { safeDIBuilder(name) } else { ChildA(name: name) }
 		        }
 		        let childBuilder = Instantiator<ChildA> {
-		            __safeDI_childBuilder(name: $0, safeDIOverrides: safeDIOverrides.childBuilder)
+		            __safeDI_childBuilder(name: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		        }
 		        func __safeDI_parentBuilder(safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
 		            let childBuilder = Instantiator<ChildA> {
-		                __safeDI_childBuilder(name: $0, safeDIOverrides: safeDIOverrides.childBuilder)
+		                __safeDI_childBuilder(name: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Parent(childBuilder: childBuilder) }
 		        }
 		        let parentBuilder = Instantiator<Parent> {
 		            __safeDI_parentBuilder(safeDIOverrides: safeDIOverrides.parentBuilder)
 		        }
-		        func __safeDI_childBuilder_(name: String, safeDIOverrides: ((String) -> ChildB)?) -> ChildB {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name) } else { ChildB(name: name) }
+		        func __safeDI_childBuilder_(name: String, safeDIBuilder: ((String) -> ChildB)?) -> ChildB {
+		            if let safeDIBuilder { safeDIBuilder(name) } else { ChildB(name: name) }
 		        }
 		        func __safeDI_other(safeDIOverrides: Other.SafeDIMockConfiguration) -> Other {
 		            let childBuilder = Instantiator<ChildB> {
-		                __safeDI_childBuilder_(name: $0, safeDIOverrides: safeDIOverrides.childBuilder)
+		                __safeDI_childBuilder_(name: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Other(childBuilder: childBuilder) }
 		        }
@@ -1515,17 +1479,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let service_UserService_ = if let safeDIBuilder = safeDIOverrides.service_UserService_ { safeDIBuilder() } else { UserService() }
-		        func __safeDI_childA() -> ChildA {
-		            let service: UserService = service_UserService_
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_UserService_) } else { ChildA(service: service_UserService_) }
 		        let service_AdminService = if let safeDIBuilder = safeDIOverrides.service_AdminService { safeDIBuilder() } else { AdminService() }
-		        func __safeDI_childB() -> ChildB {
-		            let service: AdminService = service_AdminService
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_AdminService) } else { ChildB(service: service_AdminService) }
 		        let service_UserService = if let safeDIBuilder = safeDIOverrides.service_UserService { safeDIBuilder() } else { OtherType() }
 		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service_UserService) } else { ChildC(service_UserService: service_UserService) }
 		        return Root(childA: childA, childB: childB, childC: childC)
@@ -1748,13 +1704,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_consumer(service: SharedService, safeDIOverrides: ((SharedService) -> Consumer)?) -> Consumer {
+		        func __safeDI_consumer(service: SharedService, safeDIBuilder: ((SharedService) -> Consumer)?) -> Consumer {
 		            let serviceAlias: SharedService = service // Declared as Consumer.serviceAlias
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(serviceAlias) } else { Consumer(serviceAlias: serviceAlias) }
+		            return if let safeDIBuilder { safeDIBuilder(serviceAlias) } else { Consumer(serviceAlias: serviceAlias) }
 		        }
 		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
 		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { SharedService() }
-		            let consumer: Consumer = __safeDI_consumer(service: service, safeDIOverrides: safeDIOverrides.consumer)
+		            let consumer: Consumer = __safeDI_consumer(service: service, safeDIBuilder: safeDIOverrides.consumer)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, consumer) } else { ChildA(service: service, consumer: consumer) }
 		        }
 		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
@@ -1880,18 +1836,18 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childA() -> ChildA {
-		            return if let safeDIBuilder = safeDIOverrides.childA.safeDIBuilder { safeDIBuilder(safeDIOverrides.childA.value) } else { ChildA(value: safeDIOverrides.childA.value) }
+		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value) } else { ChildA(value: safeDIOverrides.value) }
 		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            return if let safeDIBuilder = safeDIOverrides.childB.safeDIBuilder { safeDIBuilder(safeDIOverrides.childB.value) } else { ChildB(value: safeDIOverrides.childB.value) }
+		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
+		        func __safeDI_childB(safeDIOverrides: ChildB.SafeDIMockConfiguration) -> ChildB {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value) } else { ChildB(value: safeDIOverrides.value) }
 		        }
-		        let childB: ChildB = __safeDI_childB()
-		        func __safeDI_childC() -> ChildC {
-		            return if let safeDIBuilder = safeDIOverrides.childC.safeDIBuilder { safeDIBuilder(safeDIOverrides.childC.value) } else { ChildC(value: safeDIOverrides.childC.value) }
+		        let childB: ChildB = __safeDI_childB(safeDIOverrides: safeDIOverrides.childB)
+		        func __safeDI_childC(safeDIOverrides: ChildC.SafeDIMockConfiguration) -> ChildC {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.value) } else { ChildC(value: safeDIOverrides.value) }
 		        }
-		        let childC: ChildC = __safeDI_childC()
+		        let childC: ChildC = __safeDI_childC(safeDIOverrides: safeDIOverrides.childC)
 		        return Root(childA: childA, childB: childB, childC: childC)
 		    }
 		}
@@ -2018,17 +1974,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Root {
 		        let service_UserService = if let safeDIBuilder = safeDIOverrides.service_UserService { safeDIBuilder() } else { UserService() }
 		        let serviceAlias: UserService = service_UserService // Declared as Root.serviceAlias
-		        func __safeDI_childA() -> ChildA {
-		            let service: UserService = service_UserService
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_UserService) } else { ChildA(service: service_UserService) }
 		        let service_AdminService = if let safeDIBuilder = safeDIOverrides.service_AdminService { safeDIBuilder() } else { AdminService() }
-		        func __safeDI_childB() -> ChildB {
-		            let service: AdminService = service_AdminService
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_AdminService) } else { ChildB(service: service_AdminService) }
 		        return Root(serviceAlias: serviceAlias, childA: childA, childB: childB)
 		    }
 		}
@@ -2104,10 +2052,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childBuilder() -> Child {
-		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder() } else { Child() }
+		        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
+		            if let safeDIBuilder { safeDIBuilder() } else { Child() }
 		        }
-		        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+		        let childBuilder = Instantiator<Child> {
+		            __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
+		        }
 		        let aliasBuilder: Instantiator<Child> = childBuilder // Declared as Root.aliasBuilder
 		        return Root(childBuilder: childBuilder, aliasBuilder: aliasBuilder)
 		    }
@@ -2312,22 +2262,10 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
 		        let service_ServiceA = if let safeDIBuilder = safeDIOverrides.service_ServiceA { safeDIBuilder() } else { ServiceA() }
-		        func __safeDI_x() -> X {
-		            let service: ServiceA = service_ServiceA
-		            return if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service) } else { X(service: service) }
-		        }
-		        let x: X = __safeDI_x()
+		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service_ServiceA) } else { X(service: service_ServiceA) }
 		        let service_ServiceB = if let safeDIBuilder = safeDIOverrides.service_ServiceB { safeDIBuilder() } else { ServiceB() }
-		        func __safeDI_y() -> Y {
-		            let service: ServiceB = service_ServiceB
-		            return if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service) } else { Y(service: service) }
-		        }
-		        let y: Y = __safeDI_y()
-		        func __safeDI_z() -> Z {
-		            let service: ServiceA? = service_ServiceA
-		            return if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(service) } else { Z(service: service) }
-		        }
-		        let z: Z = __safeDI_z()
+		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service_ServiceB) } else { Y(service: service_ServiceB) }
+		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(service_ServiceA) } else { Z(service: service_ServiceA) }
 		        return Parent(x: x, y: y, z: z)
 		    }
 		}
@@ -2434,21 +2372,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        service_ExternalB: ExternalB,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_x() -> X {
-		            let service: ExternalA = service_ExternalA
-		            return if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service) } else { X(service: service) }
-		        }
-		        let x: X = __safeDI_x()
-		        func __safeDI_y() -> Y {
-		            let service: ExternalB = service_ExternalB
-		            return if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service) } else { Y(service: service) }
-		        }
-		        let y: Y = __safeDI_y()
-		        func __safeDI_z() -> Z {
-		            let service: ExternalA? = service_ExternalA
-		            return if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(service) } else { Z(service: service) }
-		        }
-		        let z: Z = __safeDI_z()
+		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service_ExternalA) } else { X(service: service_ExternalA) }
+		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service_ExternalB) } else { Y(service: service_ExternalB) }
+		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(service_ExternalA) } else { Z(service: service_ExternalA) }
 		        return Parent(x: x, y: y, z: z)
 		    }
 		}
@@ -2573,17 +2499,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Parent {
 		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(nil) } else { Z(service: nil) }
 		        let service_ServiceA = if let safeDIBuilder = safeDIOverrides.service_ServiceA { safeDIBuilder(z) } else { ServiceA(z: z) }
-		        func __safeDI_x() -> X {
-		            let service: ServiceA = service_ServiceA
-		            return if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service) } else { X(service: service) }
-		        }
-		        let x: X = __safeDI_x()
+		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(service_ServiceA) } else { X(service: service_ServiceA) }
 		        let service_ServiceB = if let safeDIBuilder = safeDIOverrides.service_ServiceB { safeDIBuilder() } else { ServiceB() }
-		        func __safeDI_y() -> Y {
-		            let service: ServiceB = service_ServiceB
-		            return if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service) } else { Y(service: service) }
-		        }
-		        let y: Y = __safeDI_y()
+		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(service_ServiceB) } else { Y(service: service_ServiceB) }
 		        return Parent(x: x, y: y, z: z)
 		    }
 		}
@@ -2673,16 +2591,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        items_Array_String: [String],
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_home() -> Home {
-		            let items: [String] = items_Array_String
-		            return if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(items) } else { Home(items: items) }
-		        }
-		        let home: Home = __safeDI_home()
-		        func __safeDI_settings() -> Settings {
-		            let items: Set<String> = items_Set__String
-		            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(items) } else { Settings(items: items) }
-		        }
-		        let settings: Settings = __safeDI_settings()
+		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(items_Array_String) } else { Home(items: items_Array_String) }
+		        let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(items_Set__String) } else { Settings(items: items_Set__String) }
 		        return Screen(home: home, settings: settings)
 		    }
 		}
@@ -2774,15 +2684,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x_X = if let safeDIBuilder = safeDIOverrides.x_X { safeDIBuilder() } else { X() }
-		        func __safeDI_x_Instantiator__X() -> X {
-		            if let safeDIBuilder = safeDIOverrides.x_Instantiator__X { safeDIBuilder() } else { X() }
+		        func __safeDI_x(safeDIBuilder: (() -> X)?) -> X {
+		            if let safeDIBuilder { safeDIBuilder() } else { X() }
 		        }
-		        let x_Instantiator__X = Instantiator<X>(__safeDI_x_Instantiator__X)
-		        func __safeDI_b() -> B {
-		            let x: Instantiator<X> = x_Instantiator__X
-		            return if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(x) } else { B(x: x) }
+		        let x_Instantiator__X = Instantiator<X> {
+		            __safeDI_x(safeDIBuilder: safeDIOverrides.x_Instantiator__X)
 		        }
-		        let b: B = __safeDI_b()
+		        let b = if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(x_Instantiator__X) } else { B(x: x_Instantiator__X) }
 		        return Screen(x: x_X, b: b)
 		    }
 		}
@@ -2895,17 +2803,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let service_Outer_Service = if let safeDIBuilder = safeDIOverrides.service_Outer_Service { safeDIBuilder() } else { Outer.Service() }
-		        func __safeDI_childA() -> ChildA {
-		            let service: Outer.Service = service_Outer_Service
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_Outer_Service) } else { ChildA(service: service_Outer_Service) }
 		        let service_Service = if let safeDIBuilder = safeDIOverrides.service_Service { safeDIBuilder() } else { Service() }
-		        func __safeDI_childB() -> ChildB {
-		            let service: Service = service_Service
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_Service) } else { ChildB(service: service_Service) }
 		        return Screen(childA: childA, childB: childB)
 		    }
 		}
@@ -3100,46 +3000,14 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        value_Proto: any Proto,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_childA() -> ChildA {
-		            let value: [String: Int] = value_Dictionary_String_Int
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(value) } else { ChildA(value: value) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let value: (Int, String) = value_Int_and_String
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(value) } else { ChildB(value: value) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
-		        func __safeDI_childC() -> ChildC {
-		            let value: any Proto = value_Proto
-		            return if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(value) } else { ChildC(value: value) }
-		        }
-		        let childC: ChildC = __safeDI_childC()
-		        func __safeDI_childD() -> ChildD {
-		            let value: Proto & OtherProto = value_Proto_and_OtherProto
-		            return if let safeDIBuilder = safeDIOverrides.childD { safeDIBuilder(value) } else { ChildD(value: value) }
-		        }
-		        let childD: ChildD = __safeDI_childD()
-		        func __safeDI_childE() -> ChildE {
-		            let value: Int.Type = value_Int_Type
-		            return if let safeDIBuilder = safeDIOverrides.childE { safeDIBuilder(value) } else { ChildE(value: value) }
-		        }
-		        let childE: ChildE = __safeDI_childE()
-		        func __safeDI_childF() -> ChildF {
-		            let value: Int? = value_Int_Optional
-		            return if let safeDIBuilder = safeDIOverrides.childF { safeDIBuilder(value) } else { ChildF(value: value) }
-		        }
-		        let childF: ChildF = __safeDI_childF()
-		        func __safeDI_childG() -> ChildG {
-		            let value: Result<Int, any Error> = value_Result__Int__any_Error
-		            return if let safeDIBuilder = safeDIOverrides.childG { safeDIBuilder(value) } else { ChildG(value: value) }
-		        }
-		        let childG: ChildG = __safeDI_childG()
-		        func __safeDI_childH() -> ChildH {
-		            let value: Outer.Inner = value_Outer_Inner
-		            return if let safeDIBuilder = safeDIOverrides.childH { safeDIBuilder(value) } else { ChildH(value: value) }
-		        }
-		        let childH: ChildH = __safeDI_childH()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(value_Dictionary_String_Int) } else { ChildA(value: value_Dictionary_String_Int) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(value_Int_and_String) } else { ChildB(value: value_Int_and_String) }
+		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(value_Proto) } else { ChildC(value: value_Proto) }
+		        let childD = if let safeDIBuilder = safeDIOverrides.childD { safeDIBuilder(value_Proto_and_OtherProto) } else { ChildD(value: value_Proto_and_OtherProto) }
+		        let childE = if let safeDIBuilder = safeDIOverrides.childE { safeDIBuilder(value_Int_Type) } else { ChildE(value: value_Int_Type) }
+		        let childF = if let safeDIBuilder = safeDIOverrides.childF { safeDIBuilder(value_Int_Optional) } else { ChildF(value: value_Int_Optional) }
+		        let childG = if let safeDIBuilder = safeDIOverrides.childG { safeDIBuilder(value_Result__Int__any_Error) } else { ChildG(value: value_Result__Int__any_Error) }
+		        let childH = if let safeDIBuilder = safeDIOverrides.childH { safeDIBuilder(value_Outer_Inner) } else { ChildH(value: value_Outer_Inner) }
 		        return Screen(childA: childA, childB: childB, childC: childC, childD: childD, childE: childE, childF: childF, childG: childG, childH: childH)
 		    }
 		}
@@ -3243,21 +3111,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        handler_Sendable_Void_to_Void: @escaping @Sendable () -> Void,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_childA() -> ChildA {
-		            let handler: () -> Void = handler_Void_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(handler) } else { ChildA(handler: handler) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let handler: @Sendable () -> Void = handler_Sendable_Void_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(handler) } else { ChildB(handler: handler) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
-		        func __safeDI_childC() -> ChildC {
-		            let handler: (Int) async throws -> String = handler_Int_async_throws_to_String
-		            return if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(handler) } else { ChildC(handler: handler) }
-		        }
-		        let childC: ChildC = __safeDI_childC()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(handler_Void_to_Void) } else { ChildA(handler: handler_Void_to_Void) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(handler_Sendable_Void_to_Void) } else { ChildB(handler: handler_Sendable_Void_to_Void) }
+		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(handler_Int_async_throws_to_String) } else { ChildC(handler: handler_Int_async_throws_to_String) }
 		        return Screen(childA: childA, childB: childB, childC: childC)
 		    }
 		}
@@ -3345,16 +3201,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        handler_nonisolatednonsending_Void_async_to_Void: nonisolated(nonsending) @escaping () async -> Void,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_childA() -> ChildA {
-		            let handler: nonisolated(nonsending) () async -> Void = handler_nonisolatednonsending_Void_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(handler) } else { ChildA(handler: handler) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let handler: () async -> Void = handler_Void_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(handler) } else { ChildB(handler: handler) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(handler_nonisolatednonsending_Void_async_to_Void) } else { ChildA(handler: handler_nonisolatednonsending_Void_async_to_Void) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(handler_Void_async_to_Void) } else { ChildB(handler: handler_Void_async_to_Void) }
 		        return Screen(childA: childA, childB: childB)
 		    }
 		}
@@ -3539,46 +3387,14 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        handler_nonisolatednonsending_Int_async_to_Void: nonisolated(nonsending) @escaping (Int) async -> Void,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_childA() -> ChildA {
-		            let handler: (Int) async -> Void = handler_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(handler) } else { ChildA(handler: handler) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let handler: nonisolated(nonsending) (Int) async -> Void = handler_nonisolatednonsending_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(handler) } else { ChildB(handler: handler) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
-		        func __safeDI_childC() -> ChildC {
-		            let handler: @MainActor (Int) async -> Void = handler_MainActor_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(handler) } else { ChildC(handler: handler) }
-		        }
-		        let childC: ChildC = __safeDI_childC()
-		        func __safeDI_childD() -> ChildD {
-		            let handler: @isolated(any) (Int) async -> Void = handler_isolatedany_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childD { safeDIBuilder(handler) } else { ChildD(handler: handler) }
-		        }
-		        let childD: ChildD = __safeDI_childD()
-		        func __safeDI_childE() -> ChildE {
-		            let handler: (inout Int) async -> Void = handler_inout_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childE { safeDIBuilder(handler) } else { ChildE(handler: handler) }
-		        }
-		        let childE: ChildE = __safeDI_childE()
-		        func __safeDI_childF() -> ChildF {
-		            let handler: (borrowing Int) async -> Void = handler_borrowing_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childF { safeDIBuilder(handler) } else { ChildF(handler: handler) }
-		        }
-		        let childF: ChildF = __safeDI_childF()
-		        func __safeDI_childG() -> ChildG {
-		            let handler: (consuming Int) async -> Void = handler_consuming_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childG { safeDIBuilder(handler) } else { ChildG(handler: handler) }
-		        }
-		        let childG: ChildG = __safeDI_childG()
-		        func __safeDI_childH() -> ChildH {
-		            let handler: (sending Int) async -> Void = handler_sending_Int_async_to_Void
-		            return if let safeDIBuilder = safeDIOverrides.childH { safeDIBuilder(handler) } else { ChildH(handler: handler) }
-		        }
-		        let childH: ChildH = __safeDI_childH()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(handler_Int_async_to_Void) } else { ChildA(handler: handler_Int_async_to_Void) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(handler_nonisolatednonsending_Int_async_to_Void) } else { ChildB(handler: handler_nonisolatednonsending_Int_async_to_Void) }
+		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(handler_MainActor_Int_async_to_Void) } else { ChildC(handler: handler_MainActor_Int_async_to_Void) }
+		        let childD = if let safeDIBuilder = safeDIOverrides.childD { safeDIBuilder(handler_isolatedany_Int_async_to_Void) } else { ChildD(handler: handler_isolatedany_Int_async_to_Void) }
+		        let childE = if let safeDIBuilder = safeDIOverrides.childE { safeDIBuilder(handler_inout_Int_async_to_Void) } else { ChildE(handler: handler_inout_Int_async_to_Void) }
+		        let childF = if let safeDIBuilder = safeDIOverrides.childF { safeDIBuilder(handler_borrowing_Int_async_to_Void) } else { ChildF(handler: handler_borrowing_Int_async_to_Void) }
+		        let childG = if let safeDIBuilder = safeDIOverrides.childG { safeDIBuilder(handler_consuming_Int_async_to_Void) } else { ChildG(handler: handler_consuming_Int_async_to_Void) }
+		        let childH = if let safeDIBuilder = safeDIOverrides.childH { safeDIBuilder(handler_sending_Int_async_to_Void) } else { ChildH(handler: handler_sending_Int_async_to_Void) }
 		        return Screen(childA: childA, childB: childB, childC: childC, childD: childD, childE: childE, childF: childF, childG: childG, childH: childH)
 		    }
 		}
@@ -3674,16 +3490,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        value_Outer_Inner_: Outer_Inner,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_childA() -> ChildA {
-		            let value: Outer.Inner = value_Outer_Inner
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(value) } else { ChildA(value: value) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let value: Outer_Inner = value_Outer_Inner_
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(value) } else { ChildB(value: value) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(value_Outer_Inner) } else { ChildA(value: value_Outer_Inner) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(value_Outer_Inner_) } else { ChildB(value: value_Outer_Inner_) }
 		        return Screen(childA: childA, childB: childB)
 		    }
 		}
@@ -3771,16 +3579,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        value_String_: String,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_childA() -> ChildA {
-		            let value: String = value_String_
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(value) } else { ChildA(value: value) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let value: Int = value_Int
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(value) } else { ChildB(value: value) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(value_String_) } else { ChildA(value: value_String_) }
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(value_Int) } else { ChildB(value: value_Int) }
 		        return Screen(childA: childA, childB: childB, value_String: value_String)
 		    }
 		}
@@ -3859,10 +3659,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let draft: Draft? = safeDIOverrides.draft
-		        func __safeDI_editorBuilder() -> Editor {
-		            if let safeDIBuilder = safeDIOverrides.editorBuilder { safeDIBuilder(draft) } else { Editor(draft: draft) }
+		        func __safeDI_editorBuilder(safeDIBuilder: ((Draft?) -> Editor)?) -> Editor {
+		            if let safeDIBuilder { safeDIBuilder(draft) } else { Editor(draft: draft) }
 		        }
-		        let editorBuilder = Instantiator<Editor>(__safeDI_editorBuilder)
+		        let editorBuilder = Instantiator<Editor> {
+		            __safeDI_editorBuilder(safeDIBuilder: safeDIOverrides.editorBuilder)
+		        }
 		        return ProfileView(user: user, editorBuilder: editorBuilder)
 		    }
 		}
@@ -4076,17 +3878,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Root {
 		        let service: Draft? = safeDIOverrides.service
 		        let service_ServiceA = if let safeDIBuilder = safeDIOverrides.service_ServiceA { safeDIBuilder() } else { ServiceA() }
-		        func __safeDI_childA() -> ChildA {
-		            let service: ServiceA = service_ServiceA
-		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service) } else { ChildA(service: service) }
-		        }
-		        let childA: ChildA = __safeDI_childA()
+		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(service_ServiceA) } else { ChildA(service: service_ServiceA) }
 		        let service_ServiceB = if let safeDIBuilder = safeDIOverrides.service_ServiceB { safeDIBuilder() } else { ServiceB() }
-		        func __safeDI_childB() -> ChildB {
-		            let service: ServiceB = service_ServiceB
-		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
-		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service_ServiceB) } else { ChildB(service: service_ServiceB) }
 		        let childC = if let safeDIBuilder = safeDIOverrides.childC { safeDIBuilder(service) } else { ChildC(service: service) }
 		        return Root(childA: childA, childB: childB, childC: childC)
 		    }
@@ -4265,10 +4059,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
-		        func __safeDI_user() -> User {
-		            if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        func __safeDI_user(safeDIBuilder: (() -> User)?) -> User {
+		            if let safeDIBuilder { safeDIBuilder() } else { User() }
 		        }
-		        let user = Instantiator<User>(__safeDI_user)
+		        let user = Instantiator<User> {
+		            __safeDI_user(safeDIBuilder: safeDIOverrides.user)
+		        }
 		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
 		        return ProfileView(editor: editor, user: user_Draft)
 		    }
@@ -4375,11 +4171,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> ProfileView {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
 		        let user_Note: Note? = safeDIOverrides.user_Note
-		        func __safeDI_notes() -> Notes {
-		            let user: Note? = user_Note
-		            return if let safeDIBuilder = safeDIOverrides.notes { safeDIBuilder(user) } else { Notes(user: user) }
-		        }
-		        let notes: Notes = __safeDI_notes()
+		        let notes = if let safeDIBuilder = safeDIOverrides.notes { safeDIBuilder(user_Note) } else { Notes(user: user_Note) }
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
 		        return ProfileView(editor: editor, notes: notes, user: user_Draft)
@@ -4460,11 +4252,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
-		        func __safeDI_editorBuilder() -> Editor {
-		            let user: Draft? = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editorBuilder { safeDIBuilder(user) } else { Editor(user: user) }
+		        func __safeDI_editorBuilder(safeDIBuilder: ((Draft?) -> Editor)?) -> Editor {
+		            if let safeDIBuilder { safeDIBuilder(user_Draft) } else { Editor(user: user_Draft) }
 		        }
-		        let editorBuilder = Instantiator<Editor>(__safeDI_editorBuilder)
+		        let editorBuilder = Instantiator<Editor> {
+		            __safeDI_editorBuilder(safeDIBuilder: safeDIOverrides.editorBuilder)
+		        }
 		        return ProfileView(user: user, editorBuilder: editorBuilder)
 		    }
 		}
@@ -4545,11 +4338,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
 		        let user_User: User? = safeDIOverrides.user_User
 		        let user: User? = user_User
-		        func __safeDI_editorBuilder() -> Editor {
-		            let user: Draft? = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editorBuilder { safeDIBuilder(user) } else { Editor(user: user) }
+		        func __safeDI_editorBuilder(safeDIBuilder: ((Draft?) -> Editor)?) -> Editor {
+		            if let safeDIBuilder { safeDIBuilder(user_Draft) } else { Editor(user: user_Draft) }
 		        }
-		        let editorBuilder = Instantiator<Editor>(__safeDI_editorBuilder)
+		        let editorBuilder = Instantiator<Editor> {
+		            __safeDI_editorBuilder(safeDIBuilder: safeDIOverrides.editorBuilder)
+		        }
 		        return ProfileView(user: user, editorBuilder: editorBuilder)
 		    }
 		}
@@ -4653,16 +4447,18 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let user_Note: Note? = safeDIOverrides.user_Note
 		        let user_User: User? = safeDIOverrides.user_User
 		        let user: User? = user_User
-		        func __safeDI_editorBuilder() -> Editor {
-		            let user: Draft? = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editorBuilder { safeDIBuilder(user) } else { Editor(user: user) }
+		        func __safeDI_editorBuilder(safeDIBuilder: ((Draft?) -> Editor)?) -> Editor {
+		            if let safeDIBuilder { safeDIBuilder(user_Draft) } else { Editor(user: user_Draft) }
 		        }
-		        let editorBuilder = Instantiator<Editor>(__safeDI_editorBuilder)
-		        func __safeDI_notesBuilder() -> Notes {
-		            let user: Note? = user_Note
-		            return if let safeDIBuilder = safeDIOverrides.notesBuilder { safeDIBuilder(user) } else { Notes(user: user) }
+		        let editorBuilder = Instantiator<Editor> {
+		            __safeDI_editorBuilder(safeDIBuilder: safeDIOverrides.editorBuilder)
 		        }
-		        let notesBuilder = Instantiator<Notes>(__safeDI_notesBuilder)
+		        func __safeDI_notesBuilder(safeDIBuilder: ((Note?) -> Notes)?) -> Notes {
+		            if let safeDIBuilder { safeDIBuilder(user_Note) } else { Notes(user: user_Note) }
+		        }
+		        let notesBuilder = Instantiator<Notes> {
+		            __safeDI_notesBuilder(safeDIBuilder: safeDIOverrides.notesBuilder)
+		        }
 		        return ProfileView(user: user, editorBuilder: editorBuilder, notesBuilder: notesBuilder)
 		    }
 		}
@@ -4738,11 +4534,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let editor_Draft: Draft? = safeDIOverrides.editor_Draft
-		        func __safeDI_editor() -> Editor {
-		            let editor: Draft? = editor_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(editor) } else { Editor(editor: editor) }
-		        }
-		        let editor: Editor = __safeDI_editor()
+		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(editor_Draft) } else { Editor(editor: editor_Draft) }
 		        return ProfileView(editor: editor)
 		    }
 		}
@@ -4824,12 +4616,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let editor_Draft: Draft? = safeDIOverrides.editor_Draft
-		        func __safeDI_toolbar(safeDIOverrides: ((Draft?) -> Toolbar)?) -> Toolbar {
-		            let editor: Draft? = editor_Draft
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editor) } else { Toolbar(editor: editor) }
-		        }
 		        func __safeDI_editor(safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
-		            let toolbar: Toolbar = __safeDI_toolbar(safeDIOverrides: safeDIOverrides.toolbar)
+		            let toolbar = if let safeDIBuilder = safeDIOverrides.toolbar { safeDIBuilder(editor_Draft) } else { Toolbar(editor: editor_Draft) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(toolbar) } else { Editor(toolbar: toolbar) }
 		        }
 		        let editor: Editor = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
@@ -5035,11 +4823,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user, preview) } else { Composer(user: user, preview: preview) }
 		        }
 		        let composer: Composer = __safeDI_composer(safeDIOverrides: safeDIOverrides.composer)
-		        func __safeDI_editor() -> Editor {
-		            let user: Draft? = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
-		        }
-		        let editor: Editor = __safeDI_editor()
+		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user_Draft) } else { Editor(user: user_Draft) }
 		        return ProfileView(user: user, composer: composer, editor: editor)
 		    }
 		}
@@ -5153,11 +4937,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(draft, user, preview) } else { Composer(draft: draft, user: user, preview: preview) }
 		        }
 		        let composer: Composer = __safeDI_composer(safeDIOverrides: safeDIOverrides.composer)
-		        func __safeDI_editor() -> Editor {
-		            let user: Draft? = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
-		        }
-		        let editor: Editor = __safeDI_editor()
+		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user_Draft) } else { Editor(user: user_Draft) }
 		        return ProfileView(user: user, composer: composer, editor: editor)
 		    }
 		}
@@ -5261,11 +5041,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let analytics_Analytics: Analytics? = safeDIOverrides.analytics_Analytics
 		        let analytics_lazilyInstantiated = analytics_Analytics.map { instance in LazilyInstantiated<Analytics> { instance } }
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics_lazilyInstantiated) } else { Home(analytics: analytics_lazilyInstantiated) }
-		        func __safeDI_settings() -> Settings {
-		            let analytics: Analytics? = analytics_Analytics
-		            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(analytics) } else { Settings(analytics: analytics) }
-		        }
-		        let settings: Settings = __safeDI_settings()
+		        let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(analytics_Analytics) } else { Settings(analytics: analytics_Analytics) }
 		        return Screen(analytics: analytics, home: home, settings: settings)
 		    }
 		}
@@ -5373,11 +5149,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let editorBuilder = Instantiator<Editor> {
 		            __safeDI_editorBuilder(user: $0, safeDIOverrides: safeDIOverrides.editorBuilder)
 		        }
-		        func __safeDI_notes() -> Notes {
-		            let user: Draft? = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides.notes { safeDIBuilder(user) } else { Notes(user: user) }
-		        }
-		        let notes: Notes = __safeDI_notes()
+		        let notes = if let safeDIBuilder = safeDIOverrides.notes { safeDIBuilder(user_Draft) } else { Notes(user: user_Draft) }
 		        return ProfileView(user: user, editorBuilder: editorBuilder, notes: notes)
 		    }
 		}
@@ -5637,10 +5409,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        user_Draft: Draft,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        func __safeDI_user() -> User {
-		            if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        func __safeDI_user(safeDIBuilder: (() -> User)?) -> User {
+		            if let safeDIBuilder { safeDIBuilder() } else { User() }
 		        }
-		        let user = Instantiator<User>(__safeDI_user)
+		        let user = Instantiator<User> {
+		            __safeDI_user(safeDIBuilder: safeDIOverrides.user)
+		        }
 		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
 		        return ProfileView(editor: editor, user: user_Draft)
 		    }
@@ -5743,11 +5517,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> ProfileView {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
-		        func __safeDI_notes() -> Notes {
-		            let user: Note = user_Note
-		            return if let safeDIBuilder = safeDIOverrides.notes { safeDIBuilder(user) } else { Notes(user: user) }
-		        }
-		        let notes: Notes = __safeDI_notes()
+		        let notes = if let safeDIBuilder = safeDIOverrides.notes { safeDIBuilder(user_Note) } else { Notes(user: user_Note) }
 		        return ProfileView(editor: editor, notes: notes, user: user_Draft)
 		    }
 		}
@@ -5819,11 +5589,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        editor_Draft: Draft,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        func __safeDI_editor() -> Editor {
-		            let editor: Draft = editor_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(editor) } else { Editor(editor: editor) }
-		        }
-		        let editor: Editor = __safeDI_editor()
+		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(editor_Draft) } else { Editor(editor: editor_Draft) }
 		        return ProfileView(editor: editor)
 		    }
 		}
@@ -5902,12 +5668,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        editor_Draft: Draft,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        func __safeDI_toolbar(safeDIOverrides: ((Draft) -> Toolbar)?) -> Toolbar {
-		            let editor: Draft = editor_Draft
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editor) } else { Toolbar(editor: editor) }
-		        }
 		        func __safeDI_editor(safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
-		            let toolbar: Toolbar = __safeDI_toolbar(safeDIOverrides: safeDIOverrides.toolbar)
+		            let toolbar = if let safeDIBuilder = safeDIOverrides.toolbar { safeDIBuilder(editor_Draft) } else { Toolbar(editor: editor_Draft) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(toolbar) } else { Editor(toolbar: toolbar) }
 		        }
 		        let editor: Editor = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
@@ -6028,33 +5790,34 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> ProfileView {
 		        let service: Service? = safeDIOverrides.service
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_sessionBuilder(editor: Editor?, safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
-		            let sessionBuilder = Instantiator<Session> {
-		                __safeDI_sessionBuilder(editor: $0, safeDIOverrides: safeDIOverrides)
+		        func __safeDI_anyProfileViewBuilder(editor: Editor?, sessionBuilder: Instantiator<Session>?, __safeDI_entered: __safeDI_Entered<ProfileView.SafeDIMockConfiguration>) -> ProfileView {
+		            let profileViewBuilder = Instantiator<ProfileView> {
+		                __safeDI_anyProfileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, ProfileView.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            let anyProfileViewBuilder = ErasedInstantiator<(), AnyProfileView> { __safeDI_anyProfileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anyProfileViewBuilder)) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(editor, anyProfileViewBuilder) } else { Session(editor: editor, anyProfileViewBuilder: anyProfileViewBuilder) }
-		        }
-		        func __safeDI_anyProfileViewBuilder(editor: Editor?, sessionBuilder: Instantiator<Session>?, __safeDI_entered: __safeDI_Entered<ProfileView.SafeDIMockConfiguration>) -> AnyProfileView {
-		            let profileViewBuilder = Instantiator<ProfileView> { __safeDI_profileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, ProfileView.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            let renamedService: ServiceProtocol? = service // Declared as ProfileView.renamedService
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyProfileView(safeDIBuilder(profileViewBuilder, renamedService, editor, sessionBuilder)) } else { AnyProfileView(ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService, editor: editor, sessionBuilder: sessionBuilder)) }
-		        }
-		        func __safeDI_profileViewBuilder(editor: Editor?, sessionBuilder: Instantiator<Session>?, __safeDI_entered: __safeDI_Entered<ProfileView.SafeDIMockConfiguration>) -> ProfileView {
-		            let profileViewBuilder = Instantiator<ProfileView> { __safeDI_profileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, ProfileView.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            let renamedService: ServiceProtocol? = service // Declared as ProfileView.renamedService
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(profileViewBuilder, renamedService, editor, sessionBuilder) } else { ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService, editor: editor, sessionBuilder: sessionBuilder) }
 		        }
-		        let sessionBuilder = Instantiator<Session> {
-		            __safeDI_sessionBuilder(editor: $0, safeDIOverrides: safeDIOverrides.sessionBuilder)
+		        func __safeDI_sessionBuilder(editor: Editor?, sessionBuilder: Instantiator<Session>?, safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+		            let anyProfileViewBuilder = ErasedInstantiator<(), AnyProfileView> {
+		                AnyProfileView(__safeDI_anyProfileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anyProfileViewBuilder)))
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(editor, anyProfileViewBuilder) } else { Session(editor: editor, anyProfileViewBuilder: anyProfileViewBuilder) }
 		        }
+		        func __safeDI_make_sessionBuilder() -> Instantiator<Session> {
+		            Instantiator<Session> {
+		                __safeDI_sessionBuilder(editor: $0, sessionBuilder: __safeDI_make_sessionBuilder(), safeDIOverrides: safeDIOverrides.sessionBuilder)
+		            }
+		        }
+		        let sessionBuilder = __safeDI_make_sessionBuilder()
 		        func __safeDI_editor(safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
 		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
 		            let sessionBuilderAlias: Instantiator<Session> = sessionBuilder // Declared as Editor.sessionBuilderAlias
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, sessionBuilderAlias, renamedService, sessionBuilder) } else { Editor(service: service, sessionBuilderAlias: sessionBuilderAlias, renamedService: renamedService, sessionBuilder: sessionBuilder) }
 		        }
-		        let editor: Editor = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
-		        let profileViewBuilder = Instantiator<ProfileView> { __safeDI_profileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.profileViewBuilder, nearestOfType: true)) }
+		        let editor: Editor? = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
+		        let profileViewBuilder = Instantiator<ProfileView> {
+		            __safeDI_anyProfileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.profileViewBuilder, nearestOfType: true))
+		        }
 		        let renamedService_ServiceProtocol: ServiceProtocol? = service // Declared as ProfileView.renamedService
 		        return ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService_ServiceProtocol, editor: editor, sessionBuilder: sessionBuilder)
 		    }
@@ -6186,11 +5949,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Mocked {
 		        let x_A = if let safeDIBuilder = safeDIOverrides.x_A { safeDIBuilder() } else { A() }
 		        let x_C = if let safeDIBuilder = safeDIOverrides.x_C { safeDIBuilder() } else { C() }
-		        func __safeDI_y() -> B {
-		            let x: C = x_C
-		            return if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(x) } else { B(x: x) }
-		        }
-		        let y: B = __safeDI_y()
+		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(x_C) } else { B(x: x_C) }
 		        return Mocked(x: x_A, y: y)
 		    }
 		}
@@ -6283,11 +6042,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Mocked {
 		        let x_C = if let safeDIBuilder = safeDIOverrides.x_C { safeDIBuilder() } else { C() }
-		        func __safeDI_b() -> B {
-		            let x: C = x_C
-		            return if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(x) } else { B(x: x) }
-		        }
-		        let b: B = __safeDI_b()
+		        let b = if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(x_C) } else { B(x: x_C) }
 		        let x_A = if let safeDIBuilder = safeDIOverrides.x_A { safeDIBuilder(b) } else { A(b: b) }
 		        return Mocked(x: x_A)
 		    }
@@ -6381,19 +6136,19 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Mocked {
-		        func __safeDI_xBuilder_C() -> C {
-		            if let safeDIBuilder = safeDIOverrides.xBuilder_C { safeDIBuilder() } else { C() }
+		        func __safeDI_xBuilder(safeDIBuilder: (() -> C)?) -> C {
+		            if let safeDIBuilder { safeDIBuilder() } else { C() }
 		        }
-		        let xBuilder_C = Instantiator<C>(__safeDI_xBuilder_C)
-		        func __safeDI_b() -> B {
-		            let xBuilder: Instantiator<C> = xBuilder_C
-		            return if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(xBuilder) } else { B(xBuilder: xBuilder) }
+		        let xBuilder_C = Instantiator<C> {
+		            __safeDI_xBuilder(safeDIBuilder: safeDIOverrides.xBuilder_C)
 		        }
-		        let b: B = __safeDI_b()
-		        func __safeDI_xBuilder_A() -> A {
-		            if let safeDIBuilder = safeDIOverrides.xBuilder_A { safeDIBuilder(b) } else { A(b: b) }
+		        let b = if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(xBuilder_C) } else { B(xBuilder: xBuilder_C) }
+		        func __safeDI_xBuilder_(safeDIBuilder: ((B) -> A)?) -> A {
+		            if let safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 		        }
-		        let xBuilder_A = Instantiator<A>(__safeDI_xBuilder_A)
+		        let xBuilder_A = Instantiator<A> {
+		            __safeDI_xBuilder_(safeDIBuilder: safeDIOverrides.xBuilder_A)
+		        }
 		        return Mocked(xBuilder: xBuilder_A)
 		    }
 		}
@@ -6497,24 +6252,28 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Mocked {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_nodeBuilder_Node(__safeDI_entered: __safeDI_Entered<Node.SafeDIMockConfiguration>) -> Node {
-		            let childBuilder = Instantiator<Child> { __safeDI_childBuilder(__safeDI_entered: __safeDI_entered.entering(1, Child.SafeDIMockConfiguration())) }
+		        func __safeDI_nodeBuilder(__safeDI_entered: __safeDI_Entered<Node.SafeDIMockConfiguration>) -> Node {
+		            let childBuilder = Instantiator<Child> {
+		                __safeDI_childBuilder(__safeDI_entered: __safeDI_entered.entering(1, Child.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(childBuilder) } else { Node(childBuilder: childBuilder) }
 		        }
 		        func __safeDI_childBuilder(__safeDI_entered: __safeDI_Entered<Child.SafeDIMockConfiguration>) -> Child {
-		            let nodeBuilder = Instantiator<Node> { __safeDI_nodeBuilder_Node(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.nodeBuilder)) }
-		            return Child(nodeBuilder: nodeBuilder)
+		            let nodeBuilder = Instantiator<Node> {
+		                __safeDI_nodeBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.nodeBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nodeBuilder) } else { Child(nodeBuilder: nodeBuilder) }
 		        }
-		        let nodeBuilder_Node = Instantiator<Node> { __safeDI_nodeBuilder_Node(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nodeBuilder_Node)) }
-		        func __safeDI_nodeBuilder_Leaf() -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides.nodeBuilder_Leaf { safeDIBuilder() } else { Leaf() }
+		        let nodeBuilder_Node = Instantiator<Node> {
+		            __safeDI_nodeBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nodeBuilder_Node))
 		        }
-		        let nodeBuilder_Leaf = Instantiator<Leaf>(__safeDI_nodeBuilder_Leaf)
-		        func __safeDI_other() -> Other {
-		            let nodeBuilder: Instantiator<Leaf> = nodeBuilder_Leaf
-		            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(nodeBuilder) } else { Other(nodeBuilder: nodeBuilder) }
+		        func __safeDI_nodeBuilder_(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        let other: Other = __safeDI_other()
+		        let nodeBuilder_Leaf = Instantiator<Leaf> {
+		            __safeDI_nodeBuilder_(safeDIBuilder: safeDIOverrides.nodeBuilder_Leaf)
+		        }
+		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(nodeBuilder_Leaf) } else { Other(nodeBuilder: nodeBuilder_Leaf) }
 		        return Mocked(nodeBuilder: nodeBuilder_Node, other: other)
 		    }
 		}
@@ -6606,16 +6365,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Mocked {
 		        let x_B = if let safeDIBuilder = safeDIOverrides.x_B { safeDIBuilder() } else { B() }
-		        func __safeDI_lazyX() -> A {
-		            let x: B = x_B
-		            return if let safeDIBuilder = safeDIOverrides.lazyX { safeDIBuilder(x) } else { A(x: x) }
+		        func __safeDI_lazyX(safeDIBuilder: ((B) -> A)?) -> A {
+		            if let safeDIBuilder { safeDIBuilder(x_B) } else { A(x: x_B) }
 		        }
-		        let lazyX = LazilyInstantiated<A>(__safeDI_lazyX)
-		        func __safeDI_x_A() -> A {
-		            let x: B = x_B
-		            return if let safeDIBuilder = safeDIOverrides.x_A { safeDIBuilder(x) } else { A(x: x) }
+		        let lazyX = LazilyInstantiated<A> {
+		            __safeDI_lazyX(safeDIBuilder: safeDIOverrides.lazyX)
 		        }
-		        let x_A: A = __safeDI_x_A()
+		        let x_A = if let safeDIBuilder = safeDIOverrides.x_A { safeDIBuilder(x_B) } else { A(x: x_B) }
 		        return Mocked(lazyX: lazyX, x: x_A)
 		    }
 		}
@@ -6729,16 +6485,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Mocked {
 		        let x_A = if let safeDIBuilder = safeDIOverrides.x_A { safeDIBuilder() } else { A() }
 		        let x_C = if let safeDIBuilder = safeDIOverrides.x_C { safeDIBuilder() } else { C() }
-		        func __safeDI_y() -> B {
-		            let x: C = x_C
-		            return if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(x) } else { B(x: x) }
-		        }
-		        let y: B = __safeDI_y()
-		        func __safeDI_z() -> Z {
-		            let x: A = x_A
-		            return if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(x) } else { Z(x: x) }
-		        }
-		        let z: Z = __safeDI_z()
+		        let y = if let safeDIBuilder = safeDIOverrides.y { safeDIBuilder(x_C) } else { B(x: x_C) }
+		        let z = if let safeDIBuilder = safeDIOverrides.z { safeDIBuilder(x_A) } else { Z(x: x_A) }
 		        return Mocked(x: x_A, y: y, z: z)
 		    }
 		}
@@ -6852,18 +6600,10 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session_GuestSession_: GuestSession,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        func __safeDI_accountView() -> AccountView {
-		            let session: AccountSession = session_AccountSession
-		            return if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session) } else { AccountView(session: session) }
-		        }
-		        let accountView: AccountView = __safeDI_accountView()
-		        func __safeDI_prompt(safeDIOverrides: ((GuestSession) -> SignInPrompt)?) -> SignInPrompt {
-		            let session: GuestSession = session_GuestSession_
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { SignInPrompt(session: session) }
-		        }
+		        let accountView = if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session_AccountSession) } else { AccountView(session: session_AccountSession) }
 		        func __safeDI_guestView(safeDIOverrides: GuestView.SafeDIMockConfiguration) -> GuestView {
 		            let session_GuestSession = if let safeDIBuilder = safeDIOverrides.session_GuestSession { safeDIBuilder() } else { Banner() }
-		            let prompt: SignInPrompt = __safeDI_prompt(safeDIOverrides: safeDIOverrides.prompt)
+		            let prompt = if let safeDIBuilder = safeDIOverrides.prompt { safeDIBuilder(session_GuestSession_) } else { SignInPrompt(session: session_GuestSession_) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
 		        }
 		        let guestView: GuestView = __safeDI_guestView(safeDIOverrides: safeDIOverrides.guestView)
@@ -6974,22 +6714,14 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session_GuestSession_: GuestSession,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        func __safeDI_accountView() -> AccountView {
-		            let session: AccountSession = session_AccountSession
-		            return if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session) } else { AccountView(session: session) }
+		        let accountView = if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session_AccountSession) } else { AccountView(session: session_AccountSession) }
+		        @Sendable nonisolated func __safeDI_guestViewBuilder(session_GuestSession: GuestSession, safeDIOverrides: GuestView.SafeDIMockConfiguration) -> GuestView {
+		            let prompt = if let safeDIBuilder = safeDIOverrides.prompt { safeDIBuilder(session_GuestSession_) } else { SignInPrompt(session: session_GuestSession_) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
 		        }
-		        let accountView: AccountView = __safeDI_accountView()
 		        let __safeDI_guestViewBuilder__overrides = safeDIOverrides.guestViewBuilder
-		        @Sendable nonisolated func __safeDI_prompt() -> SignInPrompt {
-		            let session: GuestSession = session_GuestSession_
-		            return if let safeDIBuilder = __safeDI_guestViewBuilder__overrides.prompt { safeDIBuilder(session) } else { SignInPrompt(session: session) }
-		        }
-		        @Sendable nonisolated func __safeDI_guestViewBuilder(session_GuestSession: GuestSession) -> GuestView {
-		            let prompt: SignInPrompt = __safeDI_prompt()
-		            return if let safeDIBuilder = __safeDI_guestViewBuilder__overrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
-		        }
 		        let guestViewBuilder = SendableInstantiator<GuestView> {
-		            __safeDI_guestViewBuilder(session_GuestSession: $0)
+		            __safeDI_guestViewBuilder(session_GuestSession: $0, safeDIOverrides: __safeDI_guestViewBuilder__overrides)
 		        }
 		        return ProfileView(accountView: accountView, guestViewBuilder: guestViewBuilder)
 		    }
@@ -7122,13 +6854,9 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let user: Draft? = safeDIOverrides.user
 		        let account = if let safeDIBuilder = safeDIOverrides.account { safeDIBuilder() } else { Account() }
 		        let user_Account_: Account = account // Declared as ProfileView.user
-		        func __safeDI_viewer(safeDIOverrides: ((Account) -> Viewer)?) -> Viewer {
-		            let user: Account = user_Account_
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user) } else { Viewer(user: user) }
-		        }
 		        func __safeDI_home(safeDIOverrides: Home.SafeDIMockConfiguration) -> Home {
 		            let user_Account = if let safeDIBuilder = safeDIOverrides.user_Account { safeDIBuilder() } else { Note() }
-		            let viewer: Viewer = __safeDI_viewer(safeDIOverrides: safeDIOverrides.viewer)
+		            let viewer = if let safeDIBuilder = safeDIOverrides.viewer { safeDIBuilder(user_Account_) } else { Viewer(user: user_Account_) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Account, viewer) } else { Home(user_Account: user_Account, viewer: viewer) }
 		        }
 		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
@@ -7893,20 +7621,14 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let x_Xyz = if let safeDIBuilder = safeDIOverrides.x_Xyz { safeDIBuilder() } else { Xyz() }
-		        func __safeDI_consumerA() -> ConsumerA {
-		            let x: Xyz = x_Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x) } else { ConsumerA(x: x) }
+		        let consumerA = if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x_Xyz) } else { ConsumerA(x: x_Xyz) }
+		        func __safeDI_x(safeDIBuilder: (() -> Xyz)?) -> Xyz {
+		            if let safeDIBuilder { safeDIBuilder() } else { Xyz() }
 		        }
-		        let consumerA: ConsumerA = __safeDI_consumerA()
-		        func __safeDI_x_Instantiator__Xyz() -> Xyz {
-		            if let safeDIBuilder = safeDIOverrides.x_Instantiator__Xyz { safeDIBuilder() } else { Xyz() }
+		        let x_Instantiator__Xyz = Instantiator<Xyz> {
+		            __safeDI_x(safeDIBuilder: safeDIOverrides.x_Instantiator__Xyz)
 		        }
-		        let x_Instantiator__Xyz = Instantiator<Xyz>(__safeDI_x_Instantiator__Xyz)
-		        func __safeDI_consumerB() -> ConsumerB {
-		            let x: Instantiator<Xyz> = x_Instantiator__Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x) } else { ConsumerB(x: x) }
-		        }
-		        let consumerB: ConsumerB = __safeDI_consumerB()
+		        let consumerB = if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x_Instantiator__Xyz) } else { ConsumerB(x: x_Instantiator__Xyz) }
 		        return Root(consumerA: consumerA, consumerB: consumerB)
 		    }
 		}
@@ -8067,29 +7789,25 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let x_Xyz = if let safeDIBuilder = safeDIOverrides.x_Xyz { safeDIBuilder() } else { Xyz() }
-		        func __safeDI_consumerA() -> ConsumerA {
-		            let x: Xyz = x_Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x) } else { ConsumerA(x: x) }
+		        let consumerA = if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x_Xyz) } else { ConsumerA(x: x_Xyz) }
+		        func __safeDI_x(safeDIBuilder: (() -> Xyz)?) -> Xyz {
+		            if let safeDIBuilder { safeDIBuilder() } else { Xyz() }
 		        }
-		        let consumerA: ConsumerA = __safeDI_consumerA()
-		        func __safeDI_x_Instantiator__Xyz() -> Xyz {
-		            if let safeDIBuilder = safeDIOverrides.x_Instantiator__Xyz { safeDIBuilder() } else { Xyz() }
+		        let x_Instantiator__Xyz = Instantiator<Xyz> {
+		            __safeDI_x(safeDIBuilder: safeDIOverrides.x_Instantiator__Xyz)
 		        }
-		        let x_Instantiator__Xyz = Instantiator<Xyz>(__safeDI_x_Instantiator__Xyz)
-		        func __safeDI_consumerB() -> ConsumerB {
-		            let x: Instantiator<Xyz> = x_Instantiator__Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x) } else { ConsumerB(x: x) }
+		        let consumerB = if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x_Instantiator__Xyz) } else { ConsumerB(x: x_Instantiator__Xyz) }
+		        func __safeDI_x_(safeDIBuilder: (() -> AnyXyz)?) -> AnyXyz {
+		            if let safeDIBuilder { safeDIBuilder() } else { AnyXyz(Xyz()) }
 		        }
-		        let consumerB: ConsumerB = __safeDI_consumerB()
-		        func __safeDI_x_AnyXyz() -> AnyXyz {
-		            if let safeDIBuilder = safeDIOverrides.x_AnyXyz { safeDIBuilder() } else { AnyXyz(Xyz()) }
+		        let x_AnyXyz = ErasedInstantiator<(), AnyXyz> {
+		            __safeDI_x_(safeDIBuilder: safeDIOverrides.x_AnyXyz)
 		        }
-		        let x_AnyXyz = ErasedInstantiator<(), AnyXyz>(__safeDI_x_AnyXyz)
-		        func __safeDI_consumerC() -> ConsumerC {
+		        func __safeDI_consumerC(safeDIBuilder: ((AnyXyzFactory) -> ConsumerC)?) -> ConsumerC {
 		            let xFactory: AnyXyzFactory = AnyXyzFactory(x_AnyXyz) // Declared as ConsumerC.xFactory
-		            return if let safeDIBuilder = safeDIOverrides.consumerC { safeDIBuilder(xFactory) } else { ConsumerC(xFactory: xFactory) }
+		            return if let safeDIBuilder { safeDIBuilder(xFactory) } else { ConsumerC(xFactory: xFactory) }
 		        }
-		        let consumerC: ConsumerC = __safeDI_consumerC()
+		        let consumerC: ConsumerC = __safeDI_consumerC(safeDIBuilder: safeDIOverrides.consumerC)
 		        return Root(consumerA: consumerA, consumerB: consumerB, consumerC: consumerC)
 		    }
 		}
@@ -8414,21 +8132,15 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let x_Xyz_Optional = if let safeDIBuilder = safeDIOverrides.x_Xyz_Optional { safeDIBuilder() } else { Xyz() }
-		        func __safeDI_consumerA() -> ConsumerA {
-		            let x: Xyz? = x_Xyz_Optional
-		            return if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x) } else { ConsumerA(x: x) }
+		        let x_Xyz_Optional: Xyz? = if let safeDIBuilder = safeDIOverrides.x_Xyz_Optional { safeDIBuilder() } else { Xyz() }
+		        let consumerA = if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x_Xyz_Optional) } else { ConsumerA(x: x_Xyz_Optional) }
+		        func __safeDI_x(safeDIBuilder: (() -> Xyz)?) -> Xyz {
+		            if let safeDIBuilder { safeDIBuilder() } else { Xyz() }
 		        }
-		        let consumerA: ConsumerA = __safeDI_consumerA()
-		        func __safeDI_x_Instantiator__Xyz_Optional() -> Xyz {
-		            if let safeDIBuilder = safeDIOverrides.x_Instantiator__Xyz_Optional { safeDIBuilder() } else { Xyz() }
+		        let x_Instantiator__Xyz_Optional: Instantiator<Xyz>? = Instantiator<Xyz> {
+		            __safeDI_x(safeDIBuilder: safeDIOverrides.x_Instantiator__Xyz_Optional)
 		        }
-		        let x_Instantiator__Xyz_Optional = Instantiator<Xyz>(__safeDI_x_Instantiator__Xyz_Optional)
-		        func __safeDI_consumerB() -> ConsumerB {
-		            let x: Instantiator<Xyz>? = x_Instantiator__Xyz_Optional
-		            return if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x) } else { ConsumerB(x: x) }
-		        }
-		        let consumerB: ConsumerB = __safeDI_consumerB()
+		        let consumerB = if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x_Instantiator__Xyz_Optional) } else { ConsumerB(x: x_Instantiator__Xyz_Optional) }
 		        return Root(consumerA: consumerA, consumerB: consumerB)
 		    }
 		}
@@ -8558,29 +8270,18 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_x_LazilyInstantiated__Xyz() -> Xyz {
-		            if let safeDIBuilder = safeDIOverrides.x_LazilyInstantiated__Xyz { safeDIBuilder() } else { Xyz() }
+		        func __safeDI_x(safeDIBuilder: (() -> Xyz)?) -> Xyz {
+		            if let safeDIBuilder { safeDIBuilder() } else { Xyz() }
 		        }
-		        let x_LazilyInstantiated__Xyz = LazilyInstantiated<Xyz>(__safeDI_x_LazilyInstantiated__Xyz)
-		        func __safeDI_consumerA() -> ConsumerA {
-		            let x: LazilyInstantiated<Xyz> = x_LazilyInstantiated__Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x) } else { ConsumerA(x: x) }
+		        let x_LazilyInstantiated__Xyz = LazilyInstantiated<Xyz> {
+		            __safeDI_x(safeDIBuilder: safeDIOverrides.x_LazilyInstantiated__Xyz)
 		        }
-		        let consumerA: ConsumerA = __safeDI_consumerA()
-		        func __safeDI_consumerB() -> ConsumerB {
-		            let x: LazilyInstantiated<Xyz> = x_LazilyInstantiated__Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x.instance) } else { ConsumerB(x: x.instance) }
+		        let consumerA = if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x_LazilyInstantiated__Xyz) } else { ConsumerA(x: x_LazilyInstantiated__Xyz) }
+		        let consumerB = if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x_LazilyInstantiated__Xyz.instance) } else { ConsumerB(x: x_LazilyInstantiated__Xyz.instance) }
+		        let x_Instantiator__Xyz = Instantiator<Xyz> {
+		            __safeDI_x(safeDIBuilder: safeDIOverrides.x_Instantiator__Xyz)
 		        }
-		        let consumerB: ConsumerB = __safeDI_consumerB()
-		        func __safeDI_x_Instantiator__Xyz() -> Xyz {
-		            if let safeDIBuilder = safeDIOverrides.x_Instantiator__Xyz { safeDIBuilder() } else { Xyz() }
-		        }
-		        let x_Instantiator__Xyz = Instantiator<Xyz>(__safeDI_x_Instantiator__Xyz)
-		        func __safeDI_consumerC() -> ConsumerC {
-		            let x: Instantiator<Xyz> = x_Instantiator__Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerC { safeDIBuilder(x) } else { ConsumerC(x: x) }
-		        }
-		        let consumerC: ConsumerC = __safeDI_consumerC()
+		        let consumerC = if let safeDIBuilder = safeDIOverrides.consumerC { safeDIBuilder(x_Instantiator__Xyz) } else { ConsumerC(x: x_Instantiator__Xyz) }
 		        return Root(consumerA: consumerA, consumerB: consumerB, consumerC: consumerC)
 		    }
 		}
@@ -8710,16 +8411,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Root {
 		        let x_lazilyInstantiated = LazilyInstantiated<Xyz> { x_Xyz }
 		        let consumerA = if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x_lazilyInstantiated) } else { ConsumerA(x: x_lazilyInstantiated) }
-		        func __safeDI_consumerB() -> ConsumerB {
-		            let x: Xyz = x_Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x) } else { ConsumerB(x: x) }
-		        }
-		        let consumerB: ConsumerB = __safeDI_consumerB()
-		        func __safeDI_x(name: String) -> Xyz {
-		            if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder(name) } else { Xyz(name: name) }
+		        let consumerB = if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x_Xyz) } else { ConsumerB(x: x_Xyz) }
+		        func __safeDI_x(name: String, safeDIBuilder: ((String) -> Xyz)?) -> Xyz {
+		            if let safeDIBuilder { safeDIBuilder(name) } else { Xyz(name: name) }
 		        }
 		        let x = Instantiator<Xyz> {
-		            __safeDI_x(name: $0)
+		            __safeDI_x(name: $0, safeDIBuilder: safeDIOverrides.x)
 		        }
 		        let consumerC = if let safeDIBuilder = safeDIOverrides.consumerC { safeDIBuilder(x) } else { ConsumerC(x: x) }
 		        return Root(consumerA: consumerA, consumerB: consumerB, consumerC: consumerC)
@@ -8817,16 +8514,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        x_Instantiator__Xyz: Instantiator<Xyz>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_consumerA() -> ConsumerA {
-		            let x: Xyz = x_Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x) } else { ConsumerA(x: x) }
-		        }
-		        let consumerA: ConsumerA = __safeDI_consumerA()
-		        func __safeDI_consumerB() -> ConsumerB {
-		            let x: Instantiator<Xyz> = x_Instantiator__Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x) } else { ConsumerB(x: x) }
-		        }
-		        let consumerB: ConsumerB = __safeDI_consumerB()
+		        let consumerA = if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x_Xyz) } else { ConsumerA(x: x_Xyz) }
+		        let consumerB = if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x_Instantiator__Xyz) } else { ConsumerB(x: x_Instantiator__Xyz) }
 		        return Root(consumerA: consumerA, consumerB: consumerB)
 		    }
 		}
@@ -8933,16 +8622,8 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Root {
 		        let x_Xyz: Xyz? = safeDIOverrides.x_Xyz
 		        let x_Instantiator__Xyz: Instantiator<Xyz>? = safeDIOverrides.x_Instantiator__Xyz
-		        func __safeDI_consumerA() -> ConsumerA {
-		            let x: Xyz? = x_Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x) } else { ConsumerA(x: x) }
-		        }
-		        let consumerA: ConsumerA = __safeDI_consumerA()
-		        func __safeDI_consumerB() -> ConsumerB {
-		            let x: Instantiator<Xyz>? = x_Instantiator__Xyz
-		            return if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x) } else { ConsumerB(x: x) }
-		        }
-		        let consumerB: ConsumerB = __safeDI_consumerB()
+		        let consumerA = if let safeDIBuilder = safeDIOverrides.consumerA { safeDIBuilder(x_Xyz) } else { ConsumerA(x: x_Xyz) }
+		        let consumerB = if let safeDIBuilder = safeDIOverrides.consumerB { safeDIBuilder(x_Instantiator__Xyz) } else { ConsumerB(x: x_Instantiator__Xyz) }
 		        return Root(consumerA: consumerA, consumerB: consumerB)
 		    }
 		}
@@ -9027,15 +8708,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session: Session,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session_Instantiator__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_Instantiator__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_Instantiator__Session = Instantiator<Session>(__safeDI_session_Instantiator__Session)
-		        func __safeDI_feed() -> Feed {
-		            let session: Instantiator<Session> = session_Instantiator__Session
-		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
+		        let session_Instantiator__Session = Instantiator<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Instantiator__Session)
 		        }
-		        let feed: Feed = __safeDI_feed()
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_Instantiator__Session) } else { Feed(session: session_Instantiator__Session) }
 		        return Screen(session: session, feed: feed)
 		    }
 		}
@@ -9132,16 +8811,14 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session: Session,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session_Instantiator__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_Instantiator__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_Instantiator__Session = Instantiator<Session>(__safeDI_session_Instantiator__Session)
+		        let session_Instantiator__Session = Instantiator<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Instantiator__Session)
+		        }
 		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session) } else { Cache(session: session) }
-		        func __safeDI_feed() -> Feed {
-		            let session: Instantiator<Session> = session_Instantiator__Session
-		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session, cache) } else { Feed(session: session, cache: cache) }
-		        }
-		        let feed: Feed = __safeDI_feed()
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_Instantiator__Session, cache) } else { Feed(session: session_Instantiator__Session, cache: cache) }
 		        return Screen(session: session, feed: feed)
 		    }
 		}
@@ -9224,15 +8901,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session: LazilyInstantiated<Session>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session_Instantiator__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_Instantiator__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_Instantiator__Session = Instantiator<Session>(__safeDI_session_Instantiator__Session)
-		        func __safeDI_feed() -> Feed {
-		            let session: Instantiator<Session> = session_Instantiator__Session
-		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
+		        let session_Instantiator__Session = Instantiator<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Instantiator__Session)
 		        }
-		        let feed: Feed = __safeDI_feed()
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_Instantiator__Session) } else { Feed(session: session_Instantiator__Session) }
 		        return Screen(session: session, feed: feed)
 		    }
 		}
@@ -9319,11 +8994,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let user_Draft = if let safeDIBuilder = safeDIOverrides.user_Draft { safeDIBuilder() } else { Draft() }
-		        func __safeDI_editor() -> Editor {
-		            let user: Draft = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
-		        }
-		        let editor: Editor = __safeDI_editor()
+		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user_Draft) } else { Editor(user: user_Draft) }
 		        return Screen(user: user, editor: editor)
 		    }
 		}
@@ -9406,11 +9077,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let session_Session = if let safeDIBuilder = safeDIOverrides.session_Session { safeDIBuilder() } else { Session() }
-		        func __safeDI_feed() -> Feed {
-		            let session: Session = session_Session
-		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
-		        }
-		        let feed: Feed = __safeDI_feed()
+		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_Session) } else { Feed(session: session_Session) }
 		        return Screen(feed: feed, session: session)
 		    }
 		}
@@ -9525,15 +9192,13 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_lazilyInstantiated, row) } else { Feed(session: session_lazilyInstantiated, row: row) }
 		        }
 		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
-		        func __safeDI_session_Instantiator__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_Instantiator__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_Instantiator__Session = Instantiator<Session>(__safeDI_session_Instantiator__Session)
-		        func __safeDI_cache() -> Cache {
-		            let session: Instantiator<Session> = session_Instantiator__Session
-		            return if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session) } else { Cache(session: session) }
+		        let session_Instantiator__Session = Instantiator<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Instantiator__Session)
 		        }
-		        let cache: Cache = __safeDI_cache()
+		        let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder(session_Instantiator__Session) } else { Cache(session: session_Instantiator__Session) }
 		        return Screen(session: session, feed: feed, cache: cache)
 		    }
 		}
@@ -9632,19 +9297,20 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        session: Session,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session_Instantiator__Session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session_Instantiator__Session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session_Instantiator__Session = Instantiator<Session>(__safeDI_session_Instantiator__Session)
+		        let session_Instantiator__Session = Instantiator<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_Instantiator__Session)
+		        }
 		        func __safeDI_list(safeDIOverrides: List.SafeDIMockConfiguration) -> List {
 		            let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
 		            let row = if let safeDIBuilder = safeDIOverrides.row { safeDIBuilder(session) } else { Row(session: session) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, row) } else { List(session: session, row: row) }
 		        }
 		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
-		            let session: Instantiator<Session> = session_Instantiator__Session
 		            let list: List = __safeDI_list(safeDIOverrides: safeDIOverrides.list)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, list) } else { Feed(session: session, list: list) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_Instantiator__Session, list) } else { Feed(session: session_Instantiator__Session, list: list) }
 		        }
 		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
 		        return Screen(session: session, feed: feed)
@@ -9754,39 +9420,31 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Parent {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_parentBuilder(shared: LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Parent.SafeDIMockConfiguration>) -> Parent {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(shared: shared, __safeDI_entered: __safeDI_entered.entering(0, Leaf.SafeDIMockConfiguration())) }
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder_(shared: shared, __safeDI_entered: __safeDI_entered.entering(0, Leaf.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, shared.instance) } else { Parent(leafBuilder: leafBuilder, shared: shared.instance) }
 		        }
-		        func __safeDI_leafBuilder(shared: LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            let parentBuilder = ErasedInstantiator<(), AnyParent> { __safeDI_parentBuilder_(shared: shared, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.parentBuilder, nearestOfType: true)) }
+		        func __safeDI_leafBuilder_(shared: LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		            let parentBuilder = ErasedInstantiator<(), AnyParent> {
+		                AnyParent(__safeDI_parentBuilder(shared: shared, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.parentBuilder, nearestOfType: true)))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(parentBuilder) } else { Leaf(parentBuilder: parentBuilder) }
 		        }
-		        func __safeDI_parentBuilder_(shared: LazilyInstantiated<Shared>, __safeDI_entered: __safeDI_Entered<Parent.SafeDIMockConfiguration>) -> AnyParent {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(shared: shared, __safeDI_entered: __safeDI_entered.entering(0, Leaf.SafeDIMockConfiguration())) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyParent(safeDIBuilder(leafBuilder, shared.instance)) } else { AnyParent(Parent(leafBuilder: leafBuilder, shared: shared.instance)) }
-		        }
-		        func __safeDI_leafBuilder_Middle(shared: LazilyInstantiated<Shared>, safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
-		            let parentBuilder = Instantiator<Parent> { __safeDI_parentBuilder(shared: shared, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.parentBuilder)) }
+		        func __safeDI_leafBuilder(shared: LazilyInstantiated<Shared>, safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let parentBuilder = Instantiator<Parent> {
+		                __safeDI_parentBuilder(shared: shared, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.parentBuilder))
+		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(shared, parentBuilder) } else { Middle(shared: shared, parentBuilder: parentBuilder) }
 		        }
 		        let leafBuilder_Middle = Instantiator<Middle> {
-		            __safeDI_leafBuilder_Middle(shared: $0, safeDIOverrides: safeDIOverrides.leafBuilder_Middle)
+		            __safeDI_leafBuilder(shared: $0, safeDIOverrides: safeDIOverrides.leafBuilder_Middle)
 		        }
-		        func __safeDI_shared() -> Shared {
-		            let leafBuilder: Instantiator<Middle> = leafBuilder_Middle
-		            return if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder(leafBuilder) } else { Shared(leafBuilder: leafBuilder) }
+		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder(leafBuilder_Middle) } else { Shared(leafBuilder: leafBuilder_Middle) }
+		        let leafBuilder_Leaf = Instantiator<Leaf> {
+		            __safeDI_leafBuilder_(shared: LazilyInstantiated<Shared> { shared }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.leafBuilder_Leaf))
 		        }
-		        let shared: Shared = __safeDI_shared()
-		        func __safeDI_leafBuilder_(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
-		            let parentBuilder = ErasedInstantiator<(), AnyParent> { __safeDI_parentBuilder__(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.parentBuilder, nearestOfType: true)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(parentBuilder) } else { Leaf(parentBuilder: parentBuilder) }
-		        }
-		        func __safeDI_parentBuilder__(__safeDI_entered: __safeDI_Entered<Parent.SafeDIMockConfiguration>) -> AnyParent {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder_(__safeDI_entered: __safeDI_entered.entering(0, Leaf.SafeDIMockConfiguration())) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyParent(safeDIBuilder(leafBuilder, shared)) } else { AnyParent(Parent(leafBuilder: leafBuilder, shared: shared)) }
-		        }
-		        let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder_(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.leafBuilder_Leaf)) }
-		        return Parent(leafBuilder: leafBuilder, shared: shared)
+		        return Parent(leafBuilder: leafBuilder_Leaf, shared: shared)
 		    }
 		}
 		#endif
@@ -9908,21 +9566,20 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        let __safeDI_builder_Second__builder_Second_count = safeDIOverrides.builder_Second.count
-		        let __safeDI_builder_Second__safeDIBuilder = safeDIOverrides.builder_Second.safeDIBuilder
-		        func __safeDI_builder_Second() -> Second {
-		            if let safeDIBuilder = __safeDI_builder_Second__safeDIBuilder { safeDIBuilder(__safeDI_builder_Second__builder_Second_count()) } else { Second(count: __safeDI_builder_Second__builder_Second_count()) }
+		        func __safeDI_builder(safeDIOverrides: Second.SafeDIMockConfiguration) -> Second {
+		            let __safeDI_count__default = safeDIOverrides.count
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_count__default()) } else { Second(count: __safeDI_count__default()) }
 		        }
-		        let builder_Second = Instantiator<Second>(__safeDI_builder_Second)
-		        func __safeDI_child() -> Child {
-		            let builder: Instantiator<Second> = builder_Second
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(builder) } else { Child(builder: builder) }
+		        let builder_Second = Instantiator<Second> {
+		            __safeDI_builder(safeDIOverrides: safeDIOverrides.builder_Second)
 		        }
-		        let child: Child = __safeDI_child()
-		        func __safeDI_builder_First() -> First {
-		            if let safeDIBuilder = safeDIOverrides.builder_First { safeDIBuilder() } else { First() }
+		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(builder_Second) } else { Child(builder: builder_Second) }
+		        func __safeDI_builder_(safeDIBuilder: (() -> First)?) -> First {
+		            if let safeDIBuilder { safeDIBuilder() } else { First() }
 		        }
-		        let builder_First = Instantiator<First>(__safeDI_builder_First)
+		        let builder_First = Instantiator<First> {
+		            __safeDI_builder_(safeDIBuilder: safeDIOverrides.builder_First)
+		        }
 		        return Parent(child: child, builder: builder_First)
 		    }
 		}

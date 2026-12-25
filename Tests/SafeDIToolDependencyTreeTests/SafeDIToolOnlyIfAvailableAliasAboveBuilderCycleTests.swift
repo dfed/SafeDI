@@ -251,7 +251,7 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_home(__safeDI_entered: __safeDI_Entered<Home.SafeDIMockConfiguration>) -> Home {
 		            let editorBuilder = Instantiator<Editor> {
-		                __safeDI_editorBuilder(safeDIOverrides: __safeDI_entered.configuration.editorBuilder)
+		                __safeDI_editorBuilder(safeDIBuilder: __safeDI_entered.configuration.editorBuilder)
 		            }
 		            let menuBuilder = Instantiator<Menu> {
 		                __safeDI_menuBuilder(editorBuilder: editorBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.menuBuilder))
@@ -259,18 +259,20 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(menuBuilder, editorBuilder) } else { Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder) }
 		        }
 		        func __safeDI_menuBuilder(editorBuilder: Instantiator<Editor>?, __safeDI_entered: __safeDI_Entered<Menu.SafeDIMockConfiguration>) -> Menu {
-		            let homeBuilder = Instantiator<Home> { __safeDI_home(__safeDI_entered: __safeDI_entered.entering(1, Home.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let homeBuilder = Instantiator<Home> {
+		                __safeDI_home(__safeDI_entered: __safeDI_entered.entering(1, Home.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            let pickerBuilder = Instantiator<Picker> {
-		                __safeDI_pickerBuilder(editorBuilder: editorBuilder, safeDIOverrides: __safeDI_entered.configuration.pickerBuilder)
+		                __safeDI_pickerBuilder(editorBuilder: editorBuilder, safeDIBuilder: __safeDI_entered.configuration.pickerBuilder)
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(homeBuilder, pickerBuilder) } else { Menu(homeBuilder: homeBuilder, pickerBuilder: pickerBuilder) }
 		        }
-		        func __safeDI_editorBuilder(safeDIOverrides: (() -> Editor)?) -> Editor {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Editor() }
+		        func __safeDI_editorBuilder(safeDIBuilder: (() -> Editor)?) -> Editor {
+		            if let safeDIBuilder { safeDIBuilder() } else { Editor() }
 		        }
-		        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: ((Instantiator<Editor>?) -> Picker)?) -> Picker {
+		        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?, safeDIBuilder: ((Instantiator<Editor>?) -> Picker)?) -> Picker {
 		            let editorBuilderAlias: Instantiator<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editorBuilderAlias) } else { Picker(editorBuilderAlias: editorBuilderAlias) }
+		            return if let safeDIBuilder { safeDIBuilder(editorBuilderAlias) } else { Picker(editorBuilderAlias: editorBuilderAlias) }
 		        }
 		        let home: Home = __safeDI_home(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.home))
 		        return Root(home: home)
@@ -580,31 +582,33 @@ struct SafeDIToolOnlyIfAvailableAliasAboveBuilderCycleTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_editorBuilder(safeDIOverrides: (() -> Editor)?) -> Editor {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Editor() }
+		        func __safeDI_editorBuilder(safeDIBuilder: (() -> Editor)?) -> Editor {
+		            if let safeDIBuilder { safeDIBuilder() } else { Editor() }
 		        }
 		        let editorBuilder = Instantiator<Editor> {
-		            __safeDI_editorBuilder(safeDIOverrides: safeDIOverrides.editorBuilder)
+		            __safeDI_editorBuilder(safeDIBuilder: safeDIOverrides.editorBuilder)
 		        }
 		        func __safeDI_menuBuilder(editorBuilder: Instantiator<Editor>?, __safeDI_entered: __safeDI_Entered<Menu.SafeDIMockConfiguration>) -> Menu {
-		            let homeBuilder = Instantiator<Home> { __safeDI_homeBuilder(__safeDI_entered: __safeDI_entered.entering(1, Home.SafeDIMockConfiguration())) }
+		            let homeBuilder = Instantiator<Home> {
+		                __safeDI_homeBuilder(__safeDI_entered: __safeDI_entered.entering(1, Home.SafeDIMockConfiguration()))
+		            }
 		            let pickerBuilder = Instantiator<Picker> {
-		                __safeDI_pickerBuilder(editorBuilder: editorBuilder, safeDIOverrides: __safeDI_entered.configuration.pickerBuilder)
+		                __safeDI_pickerBuilder(editorBuilder: editorBuilder, safeDIBuilder: __safeDI_entered.configuration.pickerBuilder)
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(homeBuilder, pickerBuilder) } else { Menu(homeBuilder: homeBuilder, pickerBuilder: pickerBuilder) }
 		        }
 		        func __safeDI_homeBuilder(__safeDI_entered: __safeDI_Entered<Home.SafeDIMockConfiguration>) -> Home {
 		            let editorBuilder = Instantiator<Editor> {
-		                __safeDI_editorBuilder(safeDIOverrides: __safeDI_entered.configuration.editorBuilder)
+		                __safeDI_editorBuilder(safeDIBuilder: __safeDI_entered.configuration.editorBuilder)
 		            }
 		            let menuBuilder = Instantiator<Menu> {
 		                __safeDI_menuBuilder(editorBuilder: editorBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.menuBuilder))
 		            }
-		            return Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder)
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(menuBuilder, editorBuilder) } else { Home(menuBuilder: menuBuilder, editorBuilder: editorBuilder) }
 		        }
-		        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?, safeDIOverrides: ((Instantiator<Editor>?) -> Picker)?) -> Picker {
+		        func __safeDI_pickerBuilder(editorBuilder: Instantiator<Editor>?, safeDIBuilder: ((Instantiator<Editor>?) -> Picker)?) -> Picker {
 		            let editorBuilderAlias: Instantiator<Editor>? = editorBuilder // Declared as Picker.editorBuilderAlias
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editorBuilderAlias) } else { Picker(editorBuilderAlias: editorBuilderAlias) }
+		            return if let safeDIBuilder { safeDIBuilder(editorBuilderAlias) } else { Picker(editorBuilderAlias: editorBuilderAlias) }
 		        }
 		        let menuBuilder = Instantiator<Menu> {
 		            __safeDI_menuBuilder(editorBuilder: editorBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.menuBuilder))

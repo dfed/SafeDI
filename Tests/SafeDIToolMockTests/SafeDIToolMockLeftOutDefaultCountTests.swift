@@ -69,6 +69,47 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenLeftOutTypeWithDefaultBuildsTypeWithoutConfiguration() async throws {
+		// `Alpha` builds `Leaf`, whose one override is a closure `Alpha`'s configuration holds beside its own default, and sorts
+		// first, so the configurations leave out `Bravo` → `Alpha`. Building `Leaf` there reads no override, and so evaluates no
+		// default of `Alpha`'s.
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: [
+				"Counter.swift": Self.counter,
+				"Root.swift": Self.root(entry: "Bravo"),
+				"Bravo.swift": Self.link("Bravo", next: "Alpha", buildsBadge: false),
+				"Alpha.swift": """
+				@Instantiable
+				public final class Alpha: Instantiable {
+				    public init(nextBuilder: Instantiator<Bravo>, leafBuilder: Instantiator<Leaf>, serial: Int = DefaultCount.next()) {
+				        self.nextBuilder = nextBuilder
+				        self.leafBuilder = leafBuilder
+				        self.serial = serial
+				    }
+
+				    @Instantiated public let nextBuilder: Instantiator<Bravo>
+				    @Instantiated public let leafBuilder: Instantiator<Leaf>
+				    public let serial: Int
+				}
+				""",
+				"Leaf.swift": """
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			probes: [
+				Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().leafBuilder.instantiate()"),
+				Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().leafBuilder.instantiate()"),
+				Self.countProbe("Bravo.mock().nextBuilder.instantiate().leafBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenSendableAutoclosureDefaultIsBuiltBeneathCycleNamedInEitherOrder() async throws {
 		// The names decide which edge of the cycle the configurations leave out: `Bravo` → `Alpha` where `Alpha` is the
 		// entry, and `Alpha` → `Bravo` where `Bravo` is. In the second, `Poll`, whose construction passes a `@Sendable`
