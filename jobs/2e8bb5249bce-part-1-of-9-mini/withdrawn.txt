@@ -1,1 +1,0 @@
-2026-12-25T10:55:47Z	cut: the Mac stopped reporting: no new phase line for 5 minutes (the last: 2026-12-25T10:50:47Z building)
