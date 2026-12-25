@@ -87,7 +87,7 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLayers_whenPublicMocksFillClosesCycleThroughLayersOfTwoWays() async throws {
 		var workByStep = [[GenerationWork.Step: Int]]()
-		for layerCount in [3, 5, 7] {
+		for layerCount in [4, 6, 8] {
 			try await workByStep.append(self.workByStep(in: Self.loopThroughFill(layerCount: layerCount)))
 		}
 		let stepsAddingMore = GenerationWork.Step.allCases.filter { step in
