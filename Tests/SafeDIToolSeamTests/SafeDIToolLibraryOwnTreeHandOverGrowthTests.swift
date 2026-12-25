@@ -199,10 +199,11 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.map { $0[.findingMembersOfFillersLevels, default: 0] } == [10, 18, 34])
 		#expect(work.map { $0[.namingMembersOfLevels, default: 0] } == [32, 56, 104])
 		// Each place is handed the values of the places before it, so these grow with the pairs of the places of `Row`, and are
-		// held to the exact counts.
+		// held to the exact counts. So do the forms of every label `Home` declares, held on the way to each of those places.
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }
 		#expect(Dictionary(uniqueKeysWithValues: stepsThatGrowFaster.map { step in (step, work.map { $0[step, default: 0] }) }) == [
-			.readingInnerRoutes: [55, 203, 787],
+			.comparingFormsOfSeamWays: [652, 1_836, 5_932],
+			.readingInnerRoutes: [54, 202, 786],
 			.findingPropertiesFillsBind: [360, 1_080, 3_672],
 			.holdingWorldFacts: [3_132, 5_300, 10_212],
 			.bindingTypeBodies: [190, 386, 970],
