@@ -280,6 +280,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The names are found once per module; each root then reads them from the records of its own world, with no walk.
 		.findingEscapingTypeNames: Unit(of: .module, asserting: .flatInRoots),
 		.readingInnerRoutes: Unit(of: .seam, asserting: .noInteraction),
+		.readingLevelsRecords: Unit(of: .seam, asserting: .noInteraction),
 		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
 		.listingVariantsOfFilledCalls: Unit(of: .world, asserting: .noInteraction),
 		.indexingOwnDeclarationsByLabel: Unit(of: .world, asserting: .noInteraction),
