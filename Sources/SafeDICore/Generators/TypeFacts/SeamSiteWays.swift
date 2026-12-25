@@ -493,11 +493,12 @@ struct SeamSiteWays {
 			if let bound = boundByLevel[level] {
 				return bound
 			} else {
-				let list = places.places.levels[level].declarationList
-				let bound = places.places.declarations(ofLevel: level).enumerated().map { index, declaration in
-					(
+				let placesLevel = places.places.levels[level]
+				let bound = places.places.declarationLists[placesLevel.declarationList].enumerated().map { index, declaration in
+					let binding = declaration.bindingBeforeNextProperty(of: placesLevel)
+					return (
 						label: declaration.field.property.label,
-						declaration: boundDeclarations.number(of: BoundDeclaration(list: list, declaration: index, reasonBoundLater: declaration.isBoundBeforeNextProperty ? nil : declaration.reason)),
+						declaration: boundDeclarations.number(of: BoundDeclaration(list: placesLevel.declarationList, declaration: index, reasonBoundLater: binding.isBound ? nil : binding.reason)),
 						isCycleParameter: declaration.isCycleParameter,
 						hides: declaration.fillFieldHiding != nil,
 					)

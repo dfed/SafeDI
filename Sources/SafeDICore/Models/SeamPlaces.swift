@@ -208,13 +208,35 @@ extension SeamSignature {
 				return declaration
 			}
 
-			/// The declaration as `level`'s scope binds it before its next property, as the per-site walk decides it for a child
-			/// of the scope on a site's path (`SeamBuilderParameters`): a child is bound before the next property where it is
-			/// built before it and is no member of the next property's loop of builders; a builder at the next property, or a
-			/// member of its loop, is building the place; a later child that builds a type or a place is built after the next
-			/// property, and a later child that builds a type is so for the reason its receives give.
+			/// The declaration as `level`'s scope binds it before its next property (`bindingBeforeNextProperty(of:)`).
 			func beforeNextProperty(of level: Level) -> Self {
-				guard let child, let next = level.nextPosition else { return self }
+				guard child != nil, level.nextPosition != nil else { return self }
+				let binding = bindingBeforeNextProperty(of: level)
+				return Self(
+					field: field,
+					isBoundBeforeNextProperty: binding.isBound,
+					builtAfter: binding.builtAfter,
+					reason: binding.reason,
+					isForwarded: isForwarded,
+					cycleParameterOrigin: cycleParameterOrigin,
+					alias: alias,
+					isBoundFromCallersArgument: isBoundFromCallersArgument,
+					isCycleParameter: isCycleParameter,
+					isReboundByBuilderFunction: isReboundByBuilderFunction,
+					isFieldOfSeamParameter: isFieldOfSeamParameter,
+					fillFieldHiding: fillFieldHiding,
+					buildability: buildability,
+				)
+			}
+
+			/// Whether `level`'s scope binds the declaration before its next property, and else after what and why, as the
+			/// per-site walk decides it for a child of the scope on a site's path (`SeamBuilderParameters`): a child is bound
+			/// before the next property where it is built before it and is no member of the next property's loop of builders; a
+			/// builder at the next property, or a member of its loop, is building the place; a later child that builds a type or
+			/// a place is built after the next property, and a later child that builds a type is so for the reason its receives
+			/// give.
+			func bindingBeforeNextProperty(of level: Level) -> (isBound: Bool, builtAfter: Property?, reason: Hole.UncarriedDeclaration.Reason) {
+				guard let child, let next = level.nextPosition else { return (isBoundBeforeNextProperty, builtAfter, reason) }
 				let isLoopMember = child.position < next && child.loop != nil && child.loop == level.nextLoop
 				var builtAfter: Property?
 				var reason = reason
@@ -232,21 +254,7 @@ extension SeamSignature {
 						builtAfter = nextProperty
 					}
 				}
-				return Self(
-					field: field,
-					isBoundBeforeNextProperty: child.position < next && !isLoopMember,
-					builtAfter: builtAfter,
-					reason: reason,
-					isForwarded: isForwarded,
-					cycleParameterOrigin: cycleParameterOrigin,
-					alias: alias,
-					isBoundFromCallersArgument: isBoundFromCallersArgument,
-					isCycleParameter: isCycleParameter,
-					isReboundByBuilderFunction: isReboundByBuilderFunction,
-					isFieldOfSeamParameter: isFieldOfSeamParameter,
-					fillFieldHiding: fillFieldHiding,
-					buildability: buildability,
-				)
+				return (child.position < next && !isLoopMember, builtAfter, reason)
 			}
 		}
 
