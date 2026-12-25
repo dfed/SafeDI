@@ -178,6 +178,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// laid out from its node records, which no seam shape here does.
 		// Finding the names functions spell `@escaping` runs once per module, and only where an initializer takes a typealias
 		// `@escaping`, which no seam shape here declares: `SafeDIToolEscapingTypealiasInLoopTests` counts it.
+		// Finding the ways to levels runs only where a type closes a loop at a level that no member of its own returns, which no
+		// seam shape here draws: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -250,6 +252,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCaptures,
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
+			.findingWaysToLevels,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
 			.foldingLoopReentries,

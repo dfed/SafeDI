@@ -376,16 +376,15 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_findsWaysToLevelsInLineWithTypes_whenItEntersEachLoopAtBothTypes() async throws {
-		// The mock closes each loop itself, at a level that only the loop's other type is handed, so it reads that level along a
-		// way from what `mock()` takes. One walk finds the ways to all levels: walked for each loop, the count quadruples as the
-		// loops double.
+	mutating func mock_findsWaysToLevelsInLineWithLoops_whenEachScreenOfChainIsInLoop() async throws {
+		// The mock reads the level that a loop closes on along a way from what `mock()` takes. One walk finds the ways to all
+		// levels and reaches each once: walked for each read, the count is three times as large.
 		var workByLoopCount = [Int: Int]()
 		for loopCount in [2, 4, 8] {
 			let workTotals = GenerationWorkTotals()
 			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
 				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.sharedDeclarations, Self.loopsEnteredAtBothTypes(count: loopCount)],
+					swiftFileContent: [Self.sharedDeclarations, Self.screensInLoopsWithTheirLoaders(count: loopCount)],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 					// Only the counted work is checked.
@@ -394,7 +393,7 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 			}
 			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .findingWaysToLevels }.map(\.elementCount).reduce(0, +)
 		}
-		#expect(workByLoopCount == [2: 6, 4: 10, 8: 18])
+		#expect(workByLoopCount == [2: 6, 4: 12, 8: 24])
 	}
 
 	// MARK: Private
@@ -478,19 +477,19 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 		"""
 	}
 
-	/// `Root`, which has a public mock and holds, of each of `count` loops, a `Page` and an `Instantiator` of the `Loader`. A
-	/// `Page` instantiates an `Engine` no type fulfills, a place of the mock's builder, and a `SendableInstantiator` of its
-	/// `Loader`, which holds an `Instantiator` of the `Page`.
-	private static func loopsEnteredAtBothTypes(count: Int) -> String {
-		let root = declaration(
-			of: "Root",
-			isMocked: true,
-			properties: (0..<count).flatMap { [("@Instantiated", "page\($0)", "Page\($0)"), ("@Instantiated", "loader\($0)Builder", "Instantiator<Loader\($0)>")] },
-		)
-		let loops = (0..<count).flatMap { loop in
+	/// `Root`, which has a public mock and holds the first of `count` screens. Each screen holds the next one and a
+	/// `SendableInstantiator` of its `Loader`, which holds an `Instantiator` of the screen, so each screen is in a loop, and
+	/// instantiates an `Engine` no type fulfills, a place of the mock's builder.
+	private static func screensInLoopsWithTheirLoaders(count: Int) -> String {
+		let root = declaration(of: "Root", isMocked: true, properties: [("@Instantiated", "screen0", "Screen0")])
+		let loops = (0..<count).flatMap { screen in
 			[
-				declaration(of: "Page\(loop)", isMocked: false, properties: [("@Instantiated", "loadedBuilder", "SendableInstantiator<Loader\(loop)>"), ("@Instantiated", "engine", "Engine")]),
-				declaration(of: "Loader\(loop)", isMocked: false, properties: [("@Instantiated", "pageBuilder", "Instantiator<Page\(loop)>")]),
+				declaration(
+					of: "Screen\(screen)",
+					isMocked: false,
+					properties: (screen + 1 < count ? [("@Instantiated", "screen\(screen + 1)", "Screen\(screen + 1)")] : []) + [("@Instantiated", "loaderBuilder", "SendableInstantiator<Loader\(screen)>")],
+				),
+				declaration(of: "Loader\(screen)", isMocked: false, properties: [("@Instantiated", "screenBuilder", "Instantiator<Screen\(screen)>"), ("@Instantiated", "engine", "Engine")]),
 			]
 		}
 		return ([root] + loops).joined(separator: "\n\n")
