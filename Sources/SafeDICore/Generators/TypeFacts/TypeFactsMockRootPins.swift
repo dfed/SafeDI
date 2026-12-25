@@ -200,6 +200,15 @@ struct TypeFactsMockRootPins: Sendable {
 		self.dependenciesByReceive = dependenciesByReceive
 	}
 
+	/// The same pins of `labels` alone.
+	func pinning(labels: Set<String>) -> Self {
+		var pins = self
+		pins.pinnableLabels.formIntersection(labels)
+		pins.pinnedWhereverBuilt = pinnedWhereverBuilt.filter { labels.contains($0.key) }
+		pins.requiredSetsByNodeAndLabel = requiredSetsByNodeAndLabel.map { sets in sets.filter { labels.contains($0.key) } }
+		return pins
+	}
+
 	/// Whether some required receive of the world pins some receive only if available, so that the mock passes `nil`
 	/// somewhere.
 	var pinsAnyReceive: Bool {
@@ -251,10 +260,10 @@ struct TypeFactsMockRootPins: Sendable {
 
 	private let nodes: [TypeFactsDeclaration]
 	private let pinSets: [Set<Property>]
-	private let pinnableLabels: Set<String>
+	private var pinnableLabels: Set<String>
 	/// Each pinnable label's receives pinned wherever their type is built, by the type that declares each.
-	let pinnedWhereverBuilt: [String: [TypeDescription: Set<Property>]]
-	private let requiredSetsByNodeAndLabel: [[String: [Int32]]]
+	private(set) var pinnedWhereverBuilt: [String: [TypeDescription: Set<Property>]]
+	private var requiredSetsByNodeAndLabel: [[String: [Int32]]]
 	/// The root's children it promotes, whose trees production builds above the mocked type.
 	private let promotedChildren: Set<Int>
 	private let onlyIfAvailableByNode: [[(property: Property, dependency: Dependency)]]

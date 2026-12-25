@@ -1947,10 +1947,12 @@ struct SafeDIToolMockGenerationCustomMockTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Engine() }
-		        func __safeDI_childServiceBuilder() -> ChildServiceProtocol {
-		            if let safeDIBuilder = safeDIOverrides.childServiceBuilder { safeDIBuilder(engine) } else { ChildService.customMock(engine: engine) }
+		        func __safeDI_childServiceBuilder(safeDIBuilder: ((Engine) -> ChildServiceProtocol)?) -> ChildServiceProtocol {
+		            if let safeDIBuilder { safeDIBuilder(engine) } else { ChildService.customMock(engine: engine) }
 		        }
-		        let childServiceBuilder: ErasedInstantiator<Void, ChildServiceProtocol> = ErasedInstantiator<Void, ChildServiceProtocol>(__safeDI_childServiceBuilder)
+		        let childServiceBuilder: ErasedInstantiator<Void, ChildServiceProtocol> = ErasedInstantiator<Void, ChildServiceProtocol> {
+		            __safeDI_childServiceBuilder(safeDIBuilder: safeDIOverrides.childServiceBuilder)
+		        }
 		        return Root(childServiceBuilder: childServiceBuilder, engine: engine)
 		    }
 		}
@@ -2045,11 +2047,13 @@ struct SafeDIToolMockGenerationCustomMockTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Engine() }
-		        let __safeDI_childServiceBuilder__safeDIBuilder = safeDIOverrides.childServiceBuilder
-		        @Sendable nonisolated func __safeDI_childServiceBuilder() -> ChildServiceProtocol {
-		            if let safeDIBuilder = __safeDI_childServiceBuilder__safeDIBuilder { safeDIBuilder(engine) } else { ChildService.customMock(engine: engine) }
+		        @Sendable nonisolated func __safeDI_childServiceBuilder(safeDIBuilder: ((Engine) -> ChildServiceProtocol)?) -> ChildServiceProtocol {
+		            if let safeDIBuilder { safeDIBuilder(engine) } else { ChildService.customMock(engine: engine) }
 		        }
-		        let childServiceBuilder: SendableErasedInstantiator<Void, ChildServiceProtocol> = SendableErasedInstantiator<Void, ChildServiceProtocol>(__safeDI_childServiceBuilder)
+		        let __safeDI_childServiceBuilder__overrides = safeDIOverrides.childServiceBuilder
+		        let childServiceBuilder: SendableErasedInstantiator<Void, ChildServiceProtocol> = SendableErasedInstantiator<Void, ChildServiceProtocol> {
+		            __safeDI_childServiceBuilder(safeDIBuilder: __safeDI_childServiceBuilder__overrides)
+		        }
 		        return Root(childServiceBuilder: childServiceBuilder, engine: engine)
 		    }
 		}
@@ -3161,11 +3165,7 @@ struct SafeDIToolMockGenerationCustomMockTests: ~Copyable {
 		        name: String,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
-		            let grandchild = if let safeDIBuilder = safeDIOverrides.grandchild { safeDIBuilder(name) } else { Grandchild.customMock(name: name) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grandchild, name) } else { ChildA.customMock(grandchild: grandchild, name: name) }
-		        }
-		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
+		        let childA: ChildA = ChildA.__safeDI_mockBuilder(name: name, safeDIOverrides: safeDIOverrides.childA)
 		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(name) } else { ChildB.customMock(name: name) }
 		        return Feature(childA: childA, childB: childB, name: name)
 		    }
@@ -3532,10 +3532,10 @@ struct SafeDIToolMockGenerationCustomMockTests: ~Copyable {
 		        engine: Engine,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(engine, safeDIOverrides.child.name) } else { Child.customMock(engine: engine, name: safeDIOverrides.child.name) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, safeDIOverrides.name) } else { Child.customMock(engine: engine, name: safeDIOverrides.name) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}

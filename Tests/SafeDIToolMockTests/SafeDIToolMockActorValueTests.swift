@@ -115,7 +115,7 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Store {
 		        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name()) } else { Tracker(name: safeDIOverrides.name()) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name()) } else { Tracker(name: safeDIOverrides.name()) }
 		        }
 		        func __safeDI_childBuilder(tracker: Tracker, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(tracker, safeDIOverrides.name()) } else { Child(tracker: tracker, name: safeDIOverrides.name()) }

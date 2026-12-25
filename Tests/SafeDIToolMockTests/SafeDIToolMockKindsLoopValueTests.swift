@@ -122,11 +122,11 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let value = if let safeDIBuilder = safeDIOverrides.value { safeDIBuilder() } else { Value() }
-		        func __safeDI_child() -> Child {
-		            let value: any Valuable = value // Declared as Child.value
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(value) } else { Child(value: value) }
+		        func __safeDI_child(value_above: Value, safeDIBuilder: ((any Valuable) -> Child)?) -> Child {
+		            let value: any Valuable = value_above // Declared as Child.value
+		            return if let safeDIBuilder { safeDIBuilder(value) } else { Child(value: value) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(value_above: value, safeDIBuilder: safeDIOverrides.child)
 		        return Root(value: value, child: child)
 		    }
 		}
