@@ -202,6 +202,25 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// The leaf that both mocks build takes more values, so the functions the mocks write bind more, and each is asked once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosuresOfValuesInWorkThatGrowsWithTheValues_whenFunctionsOfMockBindMore() async throws {
+		var steps = [Int]()
+		for partCount in [10, 20, 40] {
+			let parts = 0..<partCount
+			let types = ["public final class Outside {}\n"] + parts.map { Self.type("Part\($0)") } + [
+				Self.type("Plain", ["@Instantiated leaf: Leaf"], hasMock: true),
+				Self.type("ThreadSafe", ["@Instantiated leafBuilder: SendableInstantiator<Leaf>"], hasMock: true),
+				Self.type("Leaf", ["@Instantiated outside: Outside"] + parts.map { "@Instantiated part\($0): Part\($0)" }),
+			]
+			try await steps.append(cost(ofFiles: ["Leaf.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[1] > steps[0])
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// The mocked type forwards more optional values, and a type beneath renames each only if available, so the mock offers an
 	/// override in front of each.
 	@Test
@@ -216,9 +235,8 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 			]
 			try await steps.append(cost(ofFiles: ["Room.swift": Self.file(types)]).work[.readingForwardedValuesOfOverrides, default: 0])
 		}
-		// Each lamp is one forwarded value and one override. A mock is asked three times: for its bodies, for its text, and
-		// for the overrides its text binds alone, where a lamp is also one answer of the call that builds the desk.
-		#expect(steps == [70, 140, 280])
+		// Each lamp is one forwarded value and one override. A mock is asked twice: for its bodies and for its text.
+		#expect(steps == [40, 80, 160])
 	}
 
 	/// Each cabinet reads the lamp, builds a type that needs the label as another type, and builds the next cabinet, so
@@ -463,77 +481,111 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps == [45, 190, 780])
 	}
 
-	/// `Page` alone leads to the chain of links, whose every link builds a part that `Catalog` builds too.
+	/// No two mocks share a link, whose `Badge` reads a `Theme` that only `Page` has. `Hall` alone leads to the chain of links,
+	/// whose every link builds a part that `Catalog` builds too.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsHomesInWorkThatGrowsWithTheTypes_whenEachTypeOfAChainBuildsASharedType() async throws {
-		let session = """
-		@Instantiable(generateMock: true, customMockName: "preview")
-		public actor Session: Instantiable {
-			public init(client: Client) {
-				self.client = client
-			}
-
-			public static func preview(client: Client) -> Session {
-				Session(client: client)
-			}
-
-			@Instantiated let client: Client
-		}
-
-		"""
 		var steps = [Int]()
 		for linkCount in [10, 20, 40] {
-			let links = 0..<linkCount
-			let types = [session, Self.type("Client"), Self.type("Page", ["@Instantiated session: Session", "@Instantiated link0: Link0"], hasMock: true), Self.type("Catalog", ["@Instantiated session: Session"] + links.map { "@Instantiated part\($0): Part\($0)" }, hasMock: true)] + links.flatMap { link in
-				[
-					Self.type("Part\(link)"),
-					Self.type("Link\(link)", ["@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
-				]
-			}
-			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+			let mocks = [
+				Self.type("Hall", ["@Instantiated lounge: Lounge", "@Instantiated link0: Link0"], hasMock: true),
+				Self.type("Catalog", ["@Instantiated session: Session"] + (0..<linkCount).map { "@Instantiated part\($0): Part\($0)" }, hasMock: true),
+			]
+			try await steps.append(stepsFindingHomes(of: mocks + Self.chainOfTypesNoMocksShare(linkCount: linkCount)))
+			#expect(try await steps[steps.count - 1] > stepsFindingHomes(of: mocks + Self.chainOfTypesNoMocksShare(linkCount: linkCount, loungeBuildsActor: false)) + linkCount)
 		}
-		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
-	/// `Page` alone leads to the chain of links and builds every link’s part itself, and each part has a screen of its own too.
+	/// `Hall` alone leads to the chain of links and builds every link’s part itself, and each part has a screen of its own too.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsHomesInWorkThatGrowsWithTheTypes_whenEachTypeOfAChainBuildsATypeOfAnotherMock() async throws {
-		let session = """
-		@Instantiable(generateMock: true, customMockName: "preview")
-		public actor Session: Instantiable {
-			public init(client: Client) {
-				self.client = client
-			}
-
-			public static func preview(client: Client) -> Session {
-				Session(client: client)
-			}
-
-			@Instantiated let client: Client
-		}
-
-		"""
 		var steps = [Int]()
 		for linkCount in [10, 20, 40] {
-			let links = 0..<linkCount
-			let types = [session, Self.type("Client"), Self.type("Page", ["@Instantiated session: Session", "@Instantiated link0: Link0"] + links.map { "@Instantiated part\($0): Part\($0)" }, hasMock: true)] + links.map { screen in
+			let mocks = [Self.type("Hall", ["@Instantiated lounge: Lounge", "@Instantiated link0: Link0"] + (0..<linkCount).map { "@Instantiated part\($0): Part\($0)" }, hasMock: true)] + (0..<linkCount).map { screen in
 				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated part\(screen): Part\(screen)"], hasMock: true)
-			} + links.flatMap { link in
-				[
-					Self.type("Part\(link)"),
-					Self.type("Link\(link)", ["@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
-				]
 			}
-			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+			try await steps.append(stepsFindingHomes(of: mocks + Self.chainOfTypesNoMocksShare(linkCount: linkCount)))
+			#expect(try await steps[steps.count - 1] > stepsFindingHomes(of: mocks + Self.chainOfTypesNoMocksShare(linkCount: linkCount, loungeBuildsActor: false)) + linkCount)
 		}
-		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Every screen leads to the chain of links: a mock more costs the same whatever the length of the chain.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkOfTheMocksPlusWorkOfTheTypes_whenEachMockLeadsToChainOfTypesNoMocksShare(entersChainApart: Bool) async throws {
+		var stepsByScreenCount = [[Int]]()
+		for screenCount in [10, 20] {
+			var steps = [Int]()
+			for linkCount in [20, 40] {
+				let screens = (0..<screenCount).map { screen in
+					let link = entersChainApart ? screen : 0
+					return Self.type("Screen\(screen)", ["@Instantiated lounge: Lounge", "@Instantiated link\(link): Link\(link)", "@Instantiated part0: Part0"], hasMock: true)
+				}
+				try await steps.append(stepsFindingHomes(of: screens + Self.chainOfTypesNoMocksShare(linkCount: linkCount)))
+			}
+			stepsByScreenCount.append(steps)
+		}
+		let (few, many) = (stepsByScreenCount[0], stepsByScreenCount[1])
+		#expect(few[1] > few[0])
+		#expect(many[0] > few[0])
+		#expect(many[1] - many[0] == few[1] - few[0], "\(stepsByScreenCount)")
+	}
+
 	// MARK: Private
+
+	/// The steps that finding the shared functions of an app of `types` takes.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsFindingHomes(of types: [String]) async throws -> Int {
+		try await cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0]
+	}
+
+	/// A chain of links, each with a part of its own and a `Badge`, whose `Theme` only `Page` has, so that no two mocks share a
+	/// link. `Lounge`, which has no mock, builds an actor with a hand-written mock, so the children built without a mocked type
+	/// are looked for.
+	private static func chainOfTypesNoMocksShare(linkCount: Int, loungeBuildsActor: Bool = true) -> [String] {
+		[
+			"""
+			@Instantiable(generateMock: true, customMockName: "preview")
+			public actor Session: Instantiable {
+				public init(client: Client) {
+					self.client = client
+				}
+
+				public static func preview(client: Client) -> Session {
+					Session(client: client)
+				}
+
+				@Instantiated let client: Client
+			}
+
+			""",
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+				public init(theme: Theme?) {
+					self.theme = theme
+				}
+
+				@Received(onlyIfAvailable: true) let theme: Theme?
+			}
+
+			""",
+			type("Client"),
+			type("Theme"),
+			type("Footer", ["@Received theme: Theme"]),
+			type("Page", ["@Instantiated theme: Theme", "@Instantiated footer: Footer"], hasMock: true),
+			type("Lounge", loungeBuildsActor ? ["@Instantiated session: Session"] : []),
+		] + (0..<linkCount).flatMap { link in
+			[
+				type("Part\(link)"),
+				type("Link\(link)", ["@Instantiated badge: Badge", "@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
+			]
+		}
+	}
 
 	struct Text: Equatable, Sendable {
 		let bytes: Int

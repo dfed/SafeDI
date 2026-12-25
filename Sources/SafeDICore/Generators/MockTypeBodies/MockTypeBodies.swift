@@ -344,18 +344,15 @@ struct MockTypeBodies: Sendable {
 			if override.forwardedParameterName != nil, let position = positionByValue[property] {
 				bindings.namesHandedOn[property] = override.name
 				bindings.origins[position] = .declaredByTypeBehindOverride
-				bindings.overridesAlone[bindings.values.count] = TypeBody.OverrideAlone(
-					name: MockTypeCodeForm.localName(ofOverrideAlone: override.name),
-					memberName: override.name,
-				)
-				bindings.values.append(property)
-				bindings.origins.append(.overrideOfOnlyIfAvailable)
 				continue
 			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
 			// and those it builds read it, and every other type reads the override (`TypeBodies.valuesInOrder`).
 			guard bind(property, as: signature.unavailableDependencyOverrideNames[override.receivedProperty] ?? override.name, from: .overrideOfOnlyIfAvailable) else { return nil }
 		}
+		let propertiesPassedNil = MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: root.rootLevelNodes), receivesPassedNil: root.worldRoot.receivesPassedNil)
+		let overrides = Set(signature.onlyIfAvailableOverrides.map { Property(label: $0.receivedProperty.label, typeDescription: $0.typeDescription).instanceOrValue })
+		bindings.overridesReceived = Set(instantiable.dependencies.lazy.filter { $0.source == .received(onlyIfAvailable: true) && !propertiesPassedNil.contains($0.property) }.map(\.property.instanceOrValue)).intersection(overrides)
 		let labelsOfWrappersTaken = Set(signature.instancesReadThroughWrapperParameters.map(\.label))
 		for (label, namesByType) in signature.lazilyInstantiatedBindingNamesByLabelAndType.sorted(by: { $0.key < $1.key }) {
 			for (type, name) in namesByType.sorted(by: { $0.key < $1.key }) {

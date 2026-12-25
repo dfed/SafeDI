@@ -333,16 +333,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
 	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
 	func mayNameLocal(_ name: String) -> Bool {
-		[Self.overridesLocalSuffix, Self.overrideAloneSuffix].contains { name.spelledWithoutBackticks.hasSuffix($0) }
+		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
 	}
-
-	/// The local that holds the override offered as `name`, which `mock()` declares apart from the value the override stands in
-	/// front of (`TypeBody.OverrideAlone`).
-	static func localName(ofOverrideAlone name: String) -> String {
-		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name))\(overrideAloneSuffix)".spelledAsJoinedIdentifier
-	}
-
-	private static let overrideAloneSuffix = "__override"
 
 	// MARK: Constructions
 
