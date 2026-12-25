@@ -83,12 +83,14 @@ struct SeamSiteWays {
 	}
 
 	/// The declaration a level binds a label by, as far as a place beneath tells two apart: one bound before the next
-	/// property is the same before every property.
+	/// property is the same before every property, and one bound after it for the same reason is the same after every
+	/// property. Which property that is, only an error's remedy names (`SeamSignature.Hole.joining(_:)`): told apart by it,
+	/// each property of a type that leads to a shared scope would bring every label built after it in a form of its own.
 	private struct BoundDeclaration: Hashable {
 		let list: Int
 		let declaration: Int
-		/// The level, for a declaration bound after the level's next property, whose reason that property decides.
-		let level: Int
+		/// Why the declaration is bound after the level's next property, or `nil` where it's bound before it.
+		let reasonBoundLater: SeamSignature.Hole.UncarriedDeclaration.Reason?
 	}
 
 	/// What a cycle that closes on a scope declares of one label.
@@ -369,7 +371,7 @@ struct SeamSiteWays {
 				let bound = places.places.declarations(ofLevel: level).enumerated().map { index, declaration in
 					(
 						label: declaration.field.property.label,
-						declaration: boundDeclarations.number(of: BoundDeclaration(list: list, declaration: index, level: declaration.isBoundBeforeNextProperty ? Form.none : level)),
+						declaration: boundDeclarations.number(of: BoundDeclaration(list: list, declaration: index, reasonBoundLater: declaration.isBoundBeforeNextProperty ? nil : declaration.reason)),
 						isCycleParameter: declaration.isCycleParameter,
 						hides: declaration.fillFieldHiding != nil,
 					)

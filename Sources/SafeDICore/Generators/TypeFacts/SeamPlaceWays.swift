@@ -125,6 +125,43 @@ struct SeamPlaceWays {
 		)
 	}
 
+	/// The properties of `type`, a type of the tree of `place`'s library, that lead to the place or are it, in declaration
+	/// order; none where the types the module reads don't lead from `type` there. One that leads there only through `type`
+	/// again, or through a call that builds the library again, is on none of its ways. Work: each type once.
+	func properties(of type: TypeDescription, leadingTo place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace) -> [SeamSignature.Hole.DeclaredProperty] {
+		let library = Stop(type: place.seamType, seamType: place.seamType)
+		let start = Stop(type: type, seamType: place.seamType)
+		let end = Place(owner: Stop(type: place.ownerType, seamType: place.seamType), property: place.property)
+		let ownSteps = steps(from: start, inTreeOf: library.type)
+		var stopsLeadingTo = [Stop: [Stop]]()
+		var leading = [Stop]()
+		var visited: Set = [start, library]
+		var pending = ownSteps.compactMap { $0.isPlace ? nil : $0.stop }.filter { visited.insert($0).inserted }
+		while let stop = pending.popLast() {
+			let steps = steps(from: stop, inTreeOf: library.type)
+			GenerationWork.record(steps.count, by: .findingSeamWays)
+			for step in steps {
+				if step.isPlace {
+					if step.place == end {
+						leading.append(stop)
+					}
+				} else if let next = step.stop {
+					stopsLeadingTo[next, default: []].append(stop)
+					if visited.insert(next).inserted {
+						pending.append(next)
+					}
+				}
+			}
+		}
+		var leadingToPlace = Set(leading)
+		while let stop = leading.popLast() {
+			leading.append(contentsOf: (stopsLeadingTo[stop] ?? []).filter { leadingToPlace.insert($0).inserted })
+		}
+		return ownSteps.filter { step in
+			step.isPlace ? step.place == end : step.stop.map(leadingToPlace.contains) == true
+		}.map(\.declared)
+	}
+
 	/// What stands above each place that a call fills on the place's other ways, where the fill's tree may build it again.
 	func declarationsOnOtherWays() -> DeclarationsOnOtherWays {
 		DeclarationsOnOtherWays(ways: self)

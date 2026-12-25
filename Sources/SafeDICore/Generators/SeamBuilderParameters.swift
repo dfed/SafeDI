@@ -1988,6 +1988,11 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// Where the finding names several places, the first declared of the properties each place's declaration has to stand
 		/// before (`ownPropertyToDeclareBefore`), or `nil` where one of the places has none.
 		var mergedPropertyToDeclareBefore: SeamSignature.Hole.DeclaredProperty?
+		/// Where the reader's module can only build the finding's declaration beside what leads to the place
+		/// (`receiveInstantiatorRemedies`), every other property of the declaration's type that leads to a place the finding
+		/// names, in declaration order (`SeamPlaceWays.properties(of:leadingTo:)`): a library's file tells only the first that
+		/// the declaration is built after. Empty where the types the module reads don't show them.
+		private(set) var siblingsLeadingToPlaces = [SeamSignature.Hole.DeclaredProperty]()
 		/// For a cycle a fill closes on the seam's path, what makes two such findings one fix: the case, the closer, the
 		/// declaration it closes on, and how many declarations of the path lie beneath that declaration. The places of one
 		/// case reach the declaration along routes of their own, which only name a path; of those at one depth only the
@@ -2068,6 +2073,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			var finding = self
 			finding.mergedPlaces = []
 			finding.mergedPropertyToDeclareBefore = nil
+			finding.siblingsLeadingToPlaces = []
 			return finding.sourceDiagnostics.map(\.formatted)
 		}
 
@@ -2083,7 +2089,13 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			} else {
 				nil
 			}
+			merged.siblingsLeadingToPlaces = Self.inDeclarationOrder(siblingsLeadingToPlaces + other.siblingsLeadingToPlaces)
 			return merged
+		}
+
+		/// `siblings`, properties of one type, each once, in declaration order.
+		private static func inDeclarationOrder(_ siblings: [SeamSignature.Hole.DeclaredProperty]) -> [SeamSignature.Hole.DeclaredProperty] {
+			siblings.uniqued().sorted { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }
 		}
 
 		/// `places`, each once, in the order of their types, then their labels.
@@ -2138,14 +2150,15 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// Of `findings`, each cycle a fill closes on the way to its place named by the shortest way there through the
 		/// declaration it closes on, with a note at each declaration it repeats (`SeamPlaceWays.closedWay(to:through:)`): the
 		/// library's file tells one way alone. Two that differ only in how far above the place that declaration stands are then
-		/// one finding.
+		/// one finding. And each declaration bound after its place with every sibling that leads there too
+		/// (`siblingsLeadingToPlaces`).
 		static func namingShortestWays(in findings: [FillFinding], readFrom placeWays: SeamPlaceWays) -> [FillFinding] {
 			var named = Set<Closer>()
 			return findings.compactMap { finding in
 				guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = finding.kind,
 				      let closer = finding.closer,
 				      let way = placeWays.closedWay(to: finding.hole, through: closer.closedOnDeclaration)
-				else { return finding }
+				else { return finding.namingSiblings(readFrom: placeWays) }
 				let namedCloser = Closer(
 					caseKey: closer.caseKey,
 					closingProperty: closer.closingProperty,
@@ -2169,6 +2182,20 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					closer: namedCloser,
 				)
 			}
+		}
+
+		/// The finding with `siblingsLeadingToPlaces`, where its message names them.
+		private func namingSiblings(readFrom placeWays: SeamPlaceWays) -> FillFinding {
+			guard case let .declarationBoundAfterSite(_, declaration, _) = kind,
+			      ScopeGenerator.isBuilder(declaration.property),
+			      !declaration.isBuildableAboveSeam,
+			      !declaration.holdsPlaceFilledElsewhere,
+			      declaration.builtAfter != nil
+			else { return self }
+			var finding = self
+			finding.siblingsLeadingToPlaces = Self.inDeclarationOrder(namedPlaces.flatMap { placeWays.properties(of: declaration.declaringType, leadingTo: $0) })
+				.filter { $0.property != declaration.property }
+			return finding
 		}
 
 		/// The kind's name, which orders findings that tie on every location, and which tests count findings by.
@@ -2273,18 +2300,29 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			func fulfillRemedy(_ seamModule: ModuleIdentity) -> String {
 				SeamAccessExplanation.fulfillRemedy(fulfilling: hole.instantiatedType, seamModuleName: seamModule.moduleName, effect: nil)
 			}
+			/// What a type of the reader's module has to build beside a declaration of `declaringType` that is built after
+			/// `builtAfter`: every property of that type that leads to a place the finding names, the first 20 by name and the
+			/// rest by their count.
+			func siblingsToMove(besides builtAfter: Property, of declaringType: TypeDescription) -> [String] {
+				let siblings = siblingsLeadingToPlaces.isEmpty ? [builtAfter.label] : siblingsLeadingToPlaces.map(\.property.label)
+				let unnamedCount = siblings.count - 20
+				let named = siblings.prefix(20).map { "`\($0)`" }
+				return unnamedCount > 0
+					? named + ["\(unnamedCount) more \(unnamedCount > 1 ? "properties" : "property") of `\(declaringType.asSource)` that \(unnamedCount > 1 ? "lead" : "leads") to the same \(places.count > 1 ? "places" : "place")"]
+					: named
+			}
 			/// The remedies for `reader`'s receive in a fill's tree of `declaration`, an instantiator the seam's tree instantiates.
 			/// Where the seam's caller holds everything the instantiator's tree receives, a type above the seam can build it: a
 			/// parameter of the seam is bound before every site, and the seam's caller, which fills the builder, holds it.
-			/// Otherwise, where the declaration's type builds it after the property that leads to the place, the reader's module
-			/// can build both in one type of its own, which fills one hole in their place, so the reader is in the tree that
-			/// builds the instantiator, unless a place of that tree is one a module whose fill the reader's does not see fills.
+			/// Otherwise, where the declaration's type builds it after a property that leads to the place, the reader's module
+			/// can build it and each property that leads there in one type of its own, which fills one hole in their place, so the
+			/// reader is in the tree that builds the instantiator, unless a place of that tree is one a module whose fill the reader's does not see fills.
 			/// Otherwise none moves the instantiator.
 			func receiveInstantiatorRemedies(_ declaration: SeamSignature.Hole.UncarriedDeclaration, reader: Reader) -> [String] {
 				if declaration.isBuildableAboveSeam {
 					["instantiate `\(declaration.property.label)` on a type above \(seamName), and receive it on `\(declaration.declaringType.asSource)` in place of its @\(Dependency.Source.instantiatedRawValue) declaration, so that the caller’s tree builds it"]
 				} else if let builtAfter = declaration.builtAfter, !declaration.holdsPlaceFilledElsewhere {
-					["declare `\(declaration.property.label)` and `\(builtAfter.label)` on one type of \(module(reader.fillingModule)) instead, and have `\(declaration.declaringType.asSource)` instantiate a protocol that type fulfills in their place, so that type’s tree builds both"]
+					["declare \(listed(["`\(declaration.property.label)`"] + siblingsToMove(besides: builtAfter, of: declaration.declaringType))) on one type of \(module(reader.fillingModule)) instead, and have `\(declaration.declaringType.asSource)` instantiate a protocol that type fulfills in their place, so that type’s tree builds \(siblingsLeadingToPlaces.count > 1 ? "them all" : "both")"]
 				} else {
 					[]
 				}

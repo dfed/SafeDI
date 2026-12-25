@@ -4038,4 +4038,178 @@ let placeReachedOverSeveralWaysAppSources: [String: String] = [
 		@Instantiated public let screen: Screen
 	}
 	"""#,
+	"builder-declared-after-the-first-two-ways": #"""
+	// module: Library package: shop
+	public protocol Logger: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(header: Header, footer: Footer, menuBuilder: Instantiator<Menu>) {
+			self.header = header
+			self.footer = footer
+			self.menuBuilder = menuBuilder
+		}
+
+		@Instantiated public let header: Header
+
+		@Instantiated public let footer: Footer
+
+		@Instantiated public let menuBuilder: Instantiator<Menu>
+	}
+
+	@Instantiable
+	public final class Header: Instantiable {
+		public init(badge: Badge) {
+			self.badge = badge
+		}
+
+		@Instantiated public let badge: Badge
+	}
+
+	@Instantiable
+	public final class Footer: Instantiable {
+		public init(badge: Badge) {
+			self.badge = badge
+		}
+
+		@Instantiated public let badge: Badge
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+		public init(badge: Badge) {
+			self.badge = badge
+		}
+
+		@Instantiated public let badge: Badge
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+		public init(logger: any Logger) {
+			self.logger = logger
+		}
+
+		@Instantiated public let logger: any Logger
+	}
+
+	// module: App package: shop
+	import Library
+
+	@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+	public final class LiveLogger: Instantiable, Logger {
+		public init(menuBuilder: Instantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+
+		@Received public let menuBuilder: Instantiator<Menu>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
+	"builder-and-its-siblings-built-by-the-app": #"""
+	// module: Library package: shop
+	public protocol Logger: AnyObject {}
+
+	public protocol Tabs: AnyObject {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Screen: Instantiable {
+		public init(title: Title, tabs: any Tabs) {
+			self.title = title
+			self.tabs = tabs
+		}
+
+		@Instantiated public let title: Title
+
+		@Instantiated public let tabs: any Tabs
+	}
+
+	@Instantiable
+	public final class Header: Instantiable {
+		public init(badge: Badge) {
+			self.badge = badge
+		}
+
+		@Instantiated public let badge: Badge
+	}
+
+	@Instantiable
+	public final class Footer: Instantiable {
+		public init(badge: Badge) {
+			self.badge = badge
+		}
+
+		@Instantiated public let badge: Badge
+	}
+
+	@Instantiable
+	public final class Title: Instantiable {
+		public init() {}
+	}
+
+	@Instantiable
+	public final class Menu: Instantiable {
+		public init(title: Title, badge: Badge) {
+			self.title = title
+			self.badge = badge
+		}
+
+		@Received public let title: Title
+
+		@Instantiated public let badge: Badge
+	}
+
+	@Instantiable
+	public final class Badge: Instantiable {
+		public init(logger: any Logger) {
+			self.logger = logger
+		}
+
+		@Instantiated public let logger: any Logger
+	}
+
+	// module: App package: shop
+	import Library
+
+	@Instantiable(fulfillingAdditionalTypes: [Tabs.self])
+	public final class LiveTabs: Instantiable, Tabs {
+		public init(menuBuilder: Instantiator<Menu>, header: Header, footer: Footer) {
+			self.menuBuilder = menuBuilder
+			self.header = header
+			self.footer = footer
+		}
+
+		@Instantiated public let menuBuilder: Instantiator<Menu>
+
+		@Instantiated public let header: Header
+
+		@Instantiated public let footer: Footer
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+	public final class LiveLogger: Instantiable, Logger {
+		public init(menuBuilder: Instantiator<Menu>) {
+			self.menuBuilder = menuBuilder
+		}
+
+		@Received public let menuBuilder: Instantiator<Menu>
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+		public init(screen: Screen) {
+			self.screen = screen
+		}
+
+		@Instantiated public let screen: Screen
+	}
+	"""#,
 ]

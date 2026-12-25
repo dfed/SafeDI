@@ -374,7 +374,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheWays_whenManyWaysLeadToTheLibrarysPlaces() async throws {
 		var appWork = [[GenerationWork.Step: Int]]()
 		var ways = [Int]()
-		for layers in [6, 8, 10, 12] {
+		let layerCounts = [6, 8, 10, 12]
+		for layers in layerCounts {
 			let modules = Self.libraryOfLayers(layers)
 			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
 			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
@@ -383,6 +384,8 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
+			// Finding the ways copies what each leaves uncarried too, up to one declaration for each layer above the place.
+			let ways = step == .findingSeamWays ? zip(ways, layerCounts).map(*) : ways
 			return (1..<3).contains { index in
 				let counted = (from: counts[index] - counts[index - 1], to: counts[index + 1] - counts[index])
 				let led = (from: ways[index] - ways[index - 1], to: ways[index + 1] - ways[index])
