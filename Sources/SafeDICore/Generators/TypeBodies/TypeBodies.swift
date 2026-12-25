@@ -679,14 +679,14 @@ struct TypeBodies: Sendable {
 	private static func children(of declaration: Int, inTreeOf library: TypeBody.Library, isRoot: Bool, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
 		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
 		let labelsHandedByLabel = library.labelsHandedByLabel[library.describedType(ofBodyBuilding: type, isRoot: isRoot)] ?? [:]
-		var startingLast = library.propertiesStartingLast[type] ?? []
+		var startingLast = library.propertiesStartingLast[type] ?? [:]
 		while true {
 			let children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
 			var labelsHandedBefore = Set<String>()
 			var handedTooEarly = Set<Property>()
 			for child in children {
 				guard let property = declarations.graph.nodes[child.declaration].property, child.filledHole == nil else { continue }
-				if labelsHandedBefore.contains(property.label), startingLast.contains(property) {
+				if labelsHandedBefore.contains(property.label), startingLast[property] != nil {
 					handedTooEarly.insert(property)
 				}
 				labelsHandedBefore.formUnion(labelsHandedByLabel[property.label] ?? [])
@@ -694,7 +694,9 @@ struct TypeBodies: Sendable {
 			guard !handedTooEarly.isEmpty else { return children }
 			// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
 			// many as `startingLast` holds.
-			startingLast.subtract(handedTooEarly)
+			for property in handedTooEarly {
+				startingLast[property] = nil
+			}
 			GenerationWork.record(children.count, by: .bindingTypeBodies)
 		}
 	}

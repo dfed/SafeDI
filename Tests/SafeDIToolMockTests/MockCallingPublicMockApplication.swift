@@ -3442,4 +3442,79 @@ extension MockLibraryTypesApplication {
 		print("Camp.mock, bulb, custom lantern:", shown(.mock(candle_AnyLightingSendableBuilder: { AnyLighting(Bulb(text: "bulb \($0)")) }, safeDIOverrides: entries)))
 		"""# },
 	)
+
+	/// A type of a library builds an open place and the builder that leads back into the cycle the type is in, and what fills
+	/// the place in another module receives that builder.
+	static let publicMockBuildsPlaceBesideBuilderThatLeadsBack = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Reading: Sendable {}
+			public protocol Marking: Sendable {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    public init(bookBuilder: Instantiator<Book>) {
+			        self.bookBuilder = bookBuilder
+			    }
+			    @Instantiated public let bookBuilder: Instantiator<Book>
+			}
+
+			@Instantiable
+			public final class Book: Instantiable, @unchecked Sendable {
+			    public init(readingBuilder: SendableErasedInstantiator<(), any Reading>) {
+			        self.readingBuilder = readingBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Page") public let readingBuilder: SendableErasedInstantiator<(), any Reading>
+			}
+			"""#),
+			Module(name: "Library", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Hall: Instantiable, @unchecked Sendable {
+			    public init(bookBuilder: SendableInstantiator<Book>, firstShelfBuilder: SendableInstantiator<Shelf>) {
+			        self.bookBuilder = bookBuilder
+			        self.firstShelfBuilder = firstShelfBuilder
+			    }
+			    @Instantiated public let bookBuilder: SendableInstantiator<Book>
+			    @Instantiated public let firstShelfBuilder: SendableInstantiator<Shelf>
+			}
+
+			@Instantiable
+			final class Page: Instantiable, Reading, @unchecked Sendable {
+			    init(firstShelfBuilder: SendableInstantiator<Shelf>?, marking: (any Marking)?, shelfBuilder: SendableInstantiator<Shelf>) {
+			        self.firstShelfBuilder = firstShelfBuilder
+			        self.marking = marking
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Received(onlyIfAvailable: true) let firstShelfBuilder: SendableInstantiator<Shelf>?
+			    @Instantiated(onlyIfAvailable: true) let marking: (any Marking)?
+			    @Instantiated let shelfBuilder: SendableInstantiator<Shelf>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Library"], types: #"""
+			import Kit
+			import Library
+
+			@Instantiable(fulfillingAdditionalTypes: [Marking.self])
+			public final class Ribbon: Instantiable, Marking, @unchecked Sendable {
+			    public init(shelfBuilder: SendableInstantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Received public let shelfBuilder: SendableInstantiator<Shelf>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Desk: Instantiable, @unchecked Sendable {
+			    public init(hall: Hall) {
+			        self.hall = hall
+			    }
+			    @Instantiated public let hall: Hall
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Desk.mock", Desk.mock(), rounds: 5)
+		"""# },
+	)
 }

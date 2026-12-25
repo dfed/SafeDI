@@ -38,11 +38,11 @@ struct PublicMockPlacesWorld {
 			treesByRoot[position] = tree
 		}
 		self.treesByRoot = treesByRoot
-		var startsAfterSiblingsByRoot = [Int: [Bool]]()
-		for (position, startsAfterSiblings) in zip(positions, forms.startsAfterSiblingsAtRoots) {
-			startsAfterSiblingsByRoot[position] = startsAfterSiblings
+		var startsByRoot = [Int: [SiblingOrder.Start]]()
+		for (position, starts) in zip(positions, forms.startsAtRoots) {
+			startsByRoot[position] = starts
 		}
-		self.startsAfterSiblingsByRoot = startsAfterSiblingsByRoot
+		self.startsByRoot = startsByRoot
 	}
 
 	let world: TypeFactsGraph
@@ -50,7 +50,7 @@ struct PublicMockPlacesWorld {
 	let cycleParameters: SeamPlacesCycleParameters
 	/// The tree of each mock, by its position among the roots given.
 	let treesByRoot: [Int: TypeFactsTree]
-	/// Whether each child of the mocked type, in edge order, starts after its siblings that hold no place, by the mock's
-	/// position among the roots given.
-	let startsAfterSiblingsByRoot: [Int: [Bool]]
+	/// When each child of the mocked type, in edge order, starts among its siblings, by the mock's position among the roots
+	/// given.
+	let startsByRoot: [Int: [SiblingOrder.Start]]
 }

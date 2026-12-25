@@ -23,7 +23,7 @@ extension TypeFactsGraph {
 	struct BuildOrder {
 		let holesArePlaces: Bool
 		let casesBeneath: BitRows
-		let carrierEdges: Set<Int>
+		let carrierEdges: [Int: SiblingOrder.Start]
 		let positions: [Int32]
 		/// Each edge's position in the inline order: its parent's build order without a child that holds a place starting
 		/// after its siblings (`ScopeGenerator.inlineOrdered(_:property:)`), which orders a mock's overrides and its
@@ -43,7 +43,7 @@ extension TypeFactsGraph {
 	static func buildOrder(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeIsFill: [Bool],
-		carrierEdges knownCarrierEdges: Set<Int>? = nil,
+		carrierEdges knownCarrierEdges: [Int: SiblingOrder.Start]? = nil,
 		forMockGeneration: Bool,
 		seeds: [Seed]?,
 		readsEveryRoot: Bool = false,
@@ -82,7 +82,7 @@ extension TypeFactsGraph {
 		).rows : BitRows(rowCount: nodes.count, columnCount: 1) { _, _ in }
 		// A hole inside a fill is a place too, whose siblings in the fill's tree start before it.
 		let worldHoldsHoles = holesArePlaces && nodes.contains { $0.key.leaf == .hole }
-		let carrierEdges = knownCarrierEdges ?? (worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties) : [])
+		let carrierEdges = knownCarrierEdges ?? (worldHoldsHoles ? TypeFactsGraph.carrierEdges(of: graph, edgeIsFill: edgeIsFill, builtTypes: builtTypes, nodeProperties: nodeProperties, childProperties: childProperties) : [:])
 
 		// The order each scope builds its children in, and the loops of builders among them.
 		var positions = [Int32](repeating: -1, count: graph.edgeCount)
@@ -102,7 +102,7 @@ extension TypeFactsGraph {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
 			let children = childEdges.map { edge in
-				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, isCarrier: carrierEdges.contains(edge))
+				SiblingOrder.Child(of: Int(graph.edgeTargets[edge]), in: graph, nodeProperties: nodeProperties, childProperties: childProperties, start: carrierEdges[edge] ?? .withSiblings)
 			}
 			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
 			if let observer, !forMockGeneration, seeds == nil {
@@ -173,7 +173,7 @@ extension TypeFactsGraph {
 			// holds a place starts after the fills that hold none (`ScopeGenerator.startsAsCarrier`).
 			var fillPosition = Int32(childEdges.count)
 			for startsAsCarrier in [false, true] {
-				for edge in edges where !followsEdge(edge) && carrierEdges.contains(edge) == startsAsCarrier {
+				for edge in edges where !followsEdge(edge) && (carrierEdges[edge] == .last) == startsAsCarrier {
 					positions[edge] = fillPosition
 					fillPosition += 1
 				}

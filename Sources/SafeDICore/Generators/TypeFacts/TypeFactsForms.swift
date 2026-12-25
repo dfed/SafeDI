@@ -45,7 +45,7 @@ struct TypeFactsForms {
 		var keys = TypeFactsInterner<TypeFactsDeclaration.Key>()
 		var shapes = TypeFactsInterner<[Int32]>()
 		var formsByRoot = [[Int32]]()
-		var carrierEdgesByRoot = [Set<Int>]()
+		var carrierEdgesByRoot = [[Int: SiblingOrder.Start]]()
 		var rootByForm = [Int]()
 		for (root, walk) in walks.enumerated() {
 			let nodes = walk.graph.nodes
@@ -86,18 +86,18 @@ struct TypeFactsForms {
 		}
 	}
 
-	/// By root, whether the child each edge of the mocked type leads to starts after its siblings that hold no place.
-	var startsAfterSiblingsAtRoots: [[Bool]] {
-		zip(walks, carrierEdgesByRoot).map { walk, carrierEdges in walk.graph.edgeIndices(from: 0).map(carrierEdges.contains) }
+	/// By root, when the child each edge of the mocked type leads to starts among its siblings.
+	var startsAtRoots: [[SiblingOrder.Start]] {
+		zip(walks, carrierEdgesByRoot).map { walk, carrierEdges in walk.graph.edgeIndices(from: 0).map { carrierEdges[$0] ?? .withSiblings } }
 	}
 
-	/// The edges of `graph`, the joined one, whose children start after their siblings that hold no place.
-	func carrierEdges(in graph: OrderedGraph<TypeFactsDeclaration>) -> Set<Int> {
-		var carrierEdges = Set<Int>()
+	/// The edges of `graph`, the joined one, whose children start after their siblings that hold no place, and when.
+	func carrierEdges(in graph: OrderedGraph<TypeFactsDeclaration>) -> [Int: SiblingOrder.Start] {
+		var carrierEdges = [Int: SiblingOrder.Start]()
 		for (index, declaration) in graph.nodes.enumerated() where declaration.key.leaf == .none {
 			let (root, node) = source(of: declaration)
-			for (edge, sourceEdge) in zip(graph.edgeIndices(from: index), walks[root].graph.edgeIndices(from: node)) where carrierEdgesByRoot[root].contains(sourceEdge) {
-				carrierEdges.insert(edge)
+			for (edge, sourceEdge) in zip(graph.edgeIndices(from: index), walks[root].graph.edgeIndices(from: node)) {
+				carrierEdges[edge] = carrierEdgesByRoot[root][sourceEdge]
 			}
 		}
 		return carrierEdges
@@ -112,7 +112,7 @@ struct TypeFactsForms {
 	/// The form of each node of `graph`, one root's own walk.
 	private static func forms(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
-		carrierEdges: Set<Int>,
+		carrierEdges: [Int: SiblingOrder.Start],
 		keys: inout TypeFactsInterner<TypeFactsDeclaration.Key>,
 		shapes: inout TypeFactsInterner<[Int32]>,
 	) -> [Int32] {
@@ -158,7 +158,7 @@ struct TypeFactsForms {
 					let targetComponent = Int(componentByNode[target])
 					shape.append(targetComponent == component ? -1 - positionByNode[target] : formByComponent[targetComponent])
 					shape.append(keyIDs[target])
-					shape.append((graph.isReentered(edge) ? 1 : 0) + (carrierEdges.contains(edge) ? 2 : 0))
+					shape.append((graph.isReentered(edge) ? 1 : 0) + 2 * Int32((carrierEdges[edge] ?? .withSiblings).rawValue))
 				}
 			}
 			if members.count > 1 {
@@ -225,8 +225,8 @@ struct TypeFactsForms {
 	private let walks: [TypeFactsWalk]
 	/// By root, the form of each node of its walk.
 	private let formsByRoot: [[Int32]]
-	/// By root, the edges of its walk whose children start after their siblings that hold no place.
-	private let carrierEdgesByRoot: [Set<Int>]
+	/// By root, the edges of its walk whose children start after their siblings that hold no place, and when.
+	private let carrierEdgesByRoot: [[Int: SiblingOrder.Start]]
 	/// By form, the first root that builds it.
 	private let rootByForm: [Int]
 }

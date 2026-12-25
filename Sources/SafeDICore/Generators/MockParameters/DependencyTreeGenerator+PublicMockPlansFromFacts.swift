@@ -117,7 +117,7 @@ extension DependencyTreeGenerator {
 	) {
 		guard !promotedRoots.isEmpty else { return }
 		let places = PublicMockPlacesWorld(ofPublicMocksAmong: promotedRoots, recordFacts: &recordFacts)
-		let facts = MockParameterFacts(roots: promotedRoots.map(\.worldRoot), startsAfterSiblingsByRoot: places?.startsAfterSiblingsByRoot ?? [:], recordFacts: &recordFacts)
+		let facts = MockParameterFacts(roots: promotedRoots.map(\.worldRoot), startsByRoot: places?.startsByRoot ?? [:], recordFacts: &recordFacts)
 		let publicFacts = PublicMockParameterFacts(facts: facts, context: publicMockContext)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
 		var named = [(position: Int, instantiable: Instantiable, parameters: MockRootParameters, plan: PublicMockPlan)]()
