@@ -66,9 +66,9 @@ final class SeamFactsNode: SeamShapingNode {
 	let closesPropertyCycle: Bool
 	let levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter]
 	let reboundProperties: [Property]
-	/// The properties every receiver in the scope's tree receives only if available, unwrapped, from the facts' receives
-	/// (`TypeFactsGraph.receives`), as the tree's generator holds them; empty for a scope that declares no builder function,
-	/// whose level rebinds nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)`, the one reader).
+	/// The properties every receiver in the scope's tree, and in what fills a place in it, receives only if available,
+	/// unwrapped, from the facts' receives (`TypeFactsGraph.receives`); empty for a scope whose builder function rebinds
+	/// nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)` is the one reader).
 	let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
 
 	var fillKey: String? {
@@ -225,12 +225,13 @@ final class SeamFactsNode: SeamShapingNode {
 			let parameters = cycleParameters.solved.map { solved in
 				solved.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: solved.placeMembers(of: declaration, in: declarationsAbove, in: world)))
 			} ?? []
+			let reboundProperties = cycleParameters.reboundProperties(atVariant: variant, rootVariant: rootVariant, takingCycleParameters: parameters, in: world).map(\.property)
 			return BuilderFunction(
 				cycleParameters: parameters.map { parameter in
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
 				},
-				reboundProperties: cycleParameters.reboundProperties(atVariant: variant, rootVariant: rootVariant, takingCycleParameters: parameters, in: world).map(\.property),
-				onlyIfAvailableUnwrappedReceivedProperties: Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(declaration)).map { world.propertyTable[Int($0)] }),
+				reboundProperties: reboundProperties,
+				onlyIfAvailableUnwrappedReceivedProperties: reboundProperties.isEmpty ? [] : world.receives.onlyIfAvailableUnwrappedIncludingFills(inRow: Int(declaration), properties: world.propertyTable),
 			)
 		}
 
