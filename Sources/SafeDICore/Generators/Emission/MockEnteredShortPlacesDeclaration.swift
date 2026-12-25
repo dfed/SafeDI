@@ -164,7 +164,12 @@ extension MockEnteredSlot {
 				lines += nearestFunction(tellsConstructionsApart: false)
 			}
 			if use.slotCount > 0 {
-				lines += use.readsFieldBeforeNearest ? enteringFieldFirstFunction : enteringFunction
+				if use.readsFieldBeforeNearest {
+					lines += enteringFieldFirstFunction
+				}
+				if !use.readsFieldBeforeNearest || use.alsoEntersNearestFirst {
+					lines += enteringFunction
+				}
 			}
 			if use.entersNearest {
 				lines += [

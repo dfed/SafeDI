@@ -671,6 +671,9 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	var leavesRepeatsOut = false
 	/// Whether the calls read their own field before the nearest of their type (`MockEnteredSlots.readsFieldBeforeNearest`).
 	let readsFieldBeforeNearest: Bool
+	/// Whether other mocks of the module enter a slot without reading its own field first, where `readsFieldBeforeNearest`:
+	/// the module then declares the function of either kind.
+	var alsoEntersNearestFirst = false
 	/// Whether some call hands the other slots of its walk key (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
 	let sharesWalkKeys: Bool
 	/// Whether some call names the slots that build its type as it does (`MockTypePlaces.slotsBuiltAlike`).
@@ -707,6 +710,7 @@ extension MockEnteredPlacesUse {
 			leavesOut: uses.contains(where: \.leavesOut),
 			leavesRepeatsOut: uses.contains(where: \.leavesRepeatsOut),
 			readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
+			alsoEntersNearestFirst: uses.contains(where: \.readsFieldBeforeNearest) && uses.contains { !$0.readsFieldBeforeNearest && $0.slotCount > 0 },
 			sharesWalkKeys: uses.contains(where: \.sharesWalkKeys),
 			tellsConstructionsApart: uses.contains(where: \.tellsConstructionsApart),
 			slotCount: most,
