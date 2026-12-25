@@ -117,8 +117,9 @@ struct SeamRouteKey: Hashable, Sendable {
 	/// For a fill's own scope, the fill's edge index among the call's edges, whose one child is what the fill builds; -1
 	/// for the variant's own scope.
 	let fillEdge: Int32
-	/// The cycle identities on the route above that recur beneath the scope along calls some route builds in line, sorted:
-	/// the closings the subtree can meet. A call no route builds in line closes on every route whatever the key keeps.
+	/// The cycle identities on the route above that recur beneath the scope, outside the fills beneath it, along calls some
+	/// route builds in line, sorted: the closings the subtree can meet. A call no route builds in line closes on every route
+	/// whatever the key keeps, and a call beneath a fill closes on nothing above the fill but another one.
 	let cyclesAbove: [CycleID]
 	/// The cycle identities of the fills above that recur beneath the scope, sorted: a fill's route starts again from them.
 	let fillCyclesAbove: [CycleID]
@@ -872,10 +873,20 @@ struct SeamSiteWalk {
 		let wordCount: Int
 		/// `wordCount` words per variant of `variants`.
 		let words: [UInt64]
+		/// As `words`, of what each variant's subtree reaches along calls that pass no fill.
+		let wordsOutsideFills: [UInt64]
 		let variants: TypeFactsTreeIDs
 
 		func contains(_ bit: Int, beneath variant: VariantID) -> Bool {
-			words[variants.position(of: Int(variant)) * wordCount + bit / 64] & (1 << UInt64(bit % 64)) != 0
+			Self.contains(bit, at: variants.position(of: Int(variant)) * wordCount, of: words)
+		}
+
+		func containsOutsideFills(_ bit: Int, beneath variant: VariantID) -> Bool {
+			Self.contains(bit, at: variants.position(of: Int(variant)) * wordCount, of: wordsOutsideFills)
+		}
+
+		private static func contains(_ bit: Int, at firstWord: Int, of words: [UInt64]) -> Bool {
+			words[firstWord + bit / 64] & (1 << UInt64(bit % 64)) != 0
 		}
 	}
 
@@ -987,6 +998,9 @@ struct SeamSiteWalk {
 		func recursBeneath(_ cycle: CycleID) -> Bool {
 			reach.bitByCycle[cycle].map { reach.contains($0, beneath: variant) } ?? false
 		}
+		func recursBeneathOutsideFills(_ cycle: CycleID) -> Bool {
+			reach.bitByCycle[cycle].map { reach.containsOutsideFills($0, beneath: variant) } ?? false
+		}
 		let fillsTaken = above.fillsTakenAbove.compactMap { declaration, taken -> SeamRouteKey.FillTaken? in
 			guard let bit = reach.bitByFillTarget[declaration], reach.contains(bit, beneath: variant) else { return nil }
 			return SeamRouteKey.FillTaken(declaration: declaration, fill: taken.fill, variant: taken.variant)
@@ -994,7 +1008,8 @@ struct SeamSiteWalk {
 		return SeamRouteKey(
 			variant: call ?? variant,
 			fillEdge: fillEdge,
-			cyclesAbove: above.some.filter(recursBeneath).sorted(),
+			// A route beneath a fill starts again from the fills' own identities, so nothing beneath one reads the route's.
+			cyclesAbove: above.some.filter(recursBeneathOutsideFills).sorted(),
 			fillCyclesAbove: above.someFills.filter(recursBeneath).sorted(),
 			fillsTakenAbove: fillsTaken.sorted { $0.declaration < $1.declaration },
 		)
@@ -1098,6 +1113,7 @@ struct SeamSiteWalk {
 		let wordCount = max(1, (bitByCycle.count + bitByFillTarget.count + 63) / 64)
 		var words = [UInt64](repeating: 0, count: tree.variants.count * wordCount)
 		var callers = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
+		var callersOutsideFills = TypeFactsTreeColumn<[VariantID]>(repeating: [], for: tree.variants)
 		func set(_ bit: Int, of variant: Int) {
 			words[tree.variants.position(of: variant) * wordCount + bit / 64] |= 1 << UInt64(bit % 64)
 		}
@@ -1113,10 +1129,27 @@ struct SeamSiteWalk {
 			}
 			// Only the calls some route builds in line: the walk goes beneath no other.
 			let callOffset = world.variants.callOffset(of: Int(variant))
-			for (index, callee) in world.calls(of: variant).enumerated() where callee >= 0 && buildsInLine[callOffset + index] {
+			for (index, (callee, edge)) in zip(world.calls(of: variant), world.edgeFacts(from: declaration)).enumerated() where callee >= 0 && buildsInLine[callOffset + index] {
 				callers[Int(callee)].append(variant)
+				if !edge.isFill {
+					callersOutsideFills[Int(callee)].append(variant)
+				}
 			}
 		}
+		return ReachSets(
+			bitByCycle: bitByCycle,
+			bitByFillTarget: bitByFillTarget,
+			wordCount: wordCount,
+			words: joiningIntoCallers(words, wordCount: wordCount, of: tree, callers: callers),
+			wordsOutsideFills: joiningIntoCallers(words, wordCount: wordCount, of: tree, callers: callersOutsideFills),
+			variants: tree.variants,
+		)
+	}
+
+	/// `ownWords`, `wordCount` for each variant of `tree`, with those of every variant a variant reaches joined into its own,
+	/// up `callers`.
+	private static func joiningIntoCallers(_ ownWords: [UInt64], wordCount: Int, of tree: TypeFactsTree, callers: TypeFactsTreeColumn<[VariantID]>) -> [UInt64] {
+		var words = ownWords
 		var pending = Array(tree.variants)
 		while let variant = pending.popLast() {
 			let firstWord = tree.variants.position(of: Int(variant)) * wordCount
@@ -1135,7 +1168,7 @@ struct SeamSiteWalk {
 				}
 			}
 		}
-		return ReachSets(bitByCycle: bitByCycle, bitByFillTarget: bitByFillTarget, wordCount: wordCount, words: words, variants: tree.variants)
+		return words
 	}
 
 	/// Whether each variant's tree holds a hole or a call that passes builders up: a fold up every call.

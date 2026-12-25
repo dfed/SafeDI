@@ -79,6 +79,24 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 		#expect(counts == [18, 22, 26])
 	}
 
+	/// As above, over every step generation counts: each further layer doubles the ways to `Queue`'s place inside the fill, and
+	/// a step that went down each way would double with it. With as many layers added again, no step adds more than it did
+	/// but the two folds over the module's mock scope map, which insert a type's labels into the set of each layer above it:
+	/// the limit `MockRootCycleSubtrees` documents, which has nothing to do with public mocks' plans.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenPublicMocksFillClosesCycleThroughLayersOfTwoWays() async throws {
+		var workByStep = [[GenerationWork.Step: Int]]()
+		for layerCount in [3, 5, 7] {
+			try await workByStep.append(self.workByStep(in: Self.loopThroughFill(layerCount: layerCount)))
+		}
+		let stepsAddingMore = GenerationWork.Step.allCases.filter { step in
+			let work = workByStep.map { $0[step, default: 0] }
+			return work[2] - work[1] > work[1] - work[0]
+		}
+		#expect(stepsAddingMore == [.foldingMockRootCycleSubtrees, .foldingMockRootCycleErrorReach])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -92,13 +110,19 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 	/// The elements `step` records while every module of `modules` is generated.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func work(at step: GenerationWork.Step, in modules: [ModuleFixture]) async throws -> Int {
+		try await workByStep(in: modules)[step, default: 0]
+	}
+
+	/// The elements each step records while every module of `modules` is generated.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func workByStep(in modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
 		let workTotals = GenerationWorkTotals()
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesMade)
 		}
-		return workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
+		return Dictionary(workTotals.recorded.map { ($0.step, $0.elementCount) }, uniquingKeysWith: +)
 	}
 
 	/// `Drawing`, whose `Queue` has a public mock with a place, and `App`, whose `Harbor` fills it: `Harbor` builds `layerCount`

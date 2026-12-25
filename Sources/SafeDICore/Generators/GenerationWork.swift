@@ -594,10 +594,12 @@ public struct GenerationWork: Sendable {
 		case readingPlacesOfEveryHoleType
 		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
 		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the
-		/// parameters and wrappers of each type's functions, and for the places and calls (`placesAndCalls(in:)`). Scopes that
-		/// build one type alike share its children, and each walk visits such a scope once, the last one again only on the way
-		/// to a place that holds a hole. So where each layer of a library builds both types of the next, they grow with the
-		/// layers; visiting a scope along every way to it, they doubled with each layer.
+		/// parameters and wrappers of each type's functions, for what each build binds again of what it receives
+		/// (`receivesBoundAgainOfAnyBuild`), and for the places and calls (`placesAndCalls(in:)`). Scopes that build one type
+		/// alike share its children, and each walk visits such a scope once, the one for what builds bind again once for each
+		/// set of declarations above it, and the last one again only on the way to a place that holds a hole. So where each
+		/// layer of a library or of a public mock builds both types of the next, they grow with the layers; visiting a scope
+		/// along every way to it, they doubled with each layer.
 		case walkingTreeForBuilders
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
