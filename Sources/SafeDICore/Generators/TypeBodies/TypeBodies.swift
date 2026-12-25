@@ -402,7 +402,7 @@ struct TypeBodies: Sendable {
 
 	/// The group of each level the functions of `call`, made at `declaration`, form: by the facts of the levels that lead
 	/// back to one another, and of the groups they hold (`LibraryLevelGroup`). The work grows with the levels, the cases and the
-	/// values the called library's file lists.
+	/// values the called library's file lists, and with the parameters of loops that the call adds to its groups.
 	private mutating func groupLevels(of call: SeamCall, at declaration: Int, in declarations: TypeFactsModuleDeclarations, places: CallPlaces) throws -> [LibraryLevel: Int] {
 		var levels = places.builders.map { LibraryLevel(key: $0.enumKey, takesPlaceBuilder: false) }.uniqued()
 		var indexByLevel = [LibraryLevel: Int]()
@@ -465,9 +465,15 @@ struct TypeBodies: Sendable {
 				if places.reach.isNarrower(than: groups[index].calls.narrowest) {
 					groups[index].calls.narrowest = places.reach
 				}
-				groups[index].calls.loopParametersByLevel.merge(loopParametersByLevel) { met, found in
-					steps += found.reduce(0) { $0 + $1.count }
-					return zip(met, found).map { $0.union($1) }
+				for (level, found) in loopParametersByLevel {
+					// Into the sets the group keeps, so that a call costs what it adds and not what the calls before it added. A step is
+					// an element written to a set: making new sets here would write those of the calls before again, and count them.
+					for (enumCase, parameters) in found.enumerated() {
+						for parameter in parameters {
+							steps += 1
+							groups[index].calls.loopParametersByLevel[level, default: Array(repeating: [], count: found.count)][enumCase].insert(parameter)
+						}
+					}
 				}
 			}
 			for level in levels {
