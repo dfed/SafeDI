@@ -903,14 +903,14 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
-	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`).
+	/// (`closingCallSendableMarks(of:rootVariants:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`).
 	private(set) var variantIsMadeSendableByClosingCall: [Bool] {
 		get { storage.fields.variantIsMadeSendableByClosingCall }
 		set { changeFields { $0.variantIsMadeSendableByClosingCall = newValue } }
 	}
 
 	/// Whether the fold of closing calls dropped a closing of a variant met again
-	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`): a path on which the variant's subtree
+	/// (`closingCallSendableMarks(of:rootVariants:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`): a path on which the variant's subtree
 	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
 	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`); a library's signature reads its marks.
 	private(set) var dropsClosingOfVariantMetAgain: Bool {
