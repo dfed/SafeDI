@@ -294,6 +294,27 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		#expect(placesRead == [30, 60, 120])
 	}
 
+	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which
+	/// names every place that leads there. A clause is looked up once for each of its places each time the finding is
+	/// printed, and a finding is printed a fixed number of times, 23 over all runs of this test's check, however long it is.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksClausesUpInProportionToTheErrorsLength_whenItListsManyCallsBeneathManyDeclarations() async throws {
+		var lookups = [[Int]]()
+		for (types, calls, places) in [(2, 1, 2), (4, 1, 2), (8, 1, 2), (2, 2, 2), (2, 4, 2), (2, 1, 4), (2, 1, 8)] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.libraryBuiltAgainBeneathDeclarations(types: types, calls: calls, places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			lookups.append([types, calls, places, work.recorded.filter { $0.step == .printingLostValues }.reduce(0) { $0 + $1.elementCount }])
+		}
+		#expect(lookups == [[2, 1, 2, 92], [4, 1, 2, 184], [8, 1, 2, 368], [2, 2, 2, 184], [2, 4, 2, 368], [2, 1, 4, 184], [2, 1, 8, 368]])
+	}
+
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.
 	/// Every type is declared for one place, so the work may grow as the declarations do. A call reads its fills’ trees, the
 	/// calls inside them included, so `readingFillTrees` may grow as the declarations times the levels.
@@ -655,6 +676,49 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			+ (0..<typesInFill).map { finalClass("Part\($0)", ["@Received let value: Value"] + ($0 + 1 < typesInFill ? ["@Instantiated let part\($0 + 1): Part\($0 + 1)"] : [])) }
 			+ [root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"])]
 		return [module("Lib", library), module("App", app, importing: ["Lib"])]
+	}
+
+	/// `Feature` holds `Inner`, a library type that leaves `second` open, and `Outer`, which opens a type for each of `places`
+	/// that leaves a `First` open. `Middle` fills `first` with a chain of `types` types that each declare `value` and build
+	/// `Inner` again through `calls` builders, and fills `second` with a type that leaves `third` to the app. The app fills
+	/// `third` with a type that reads `value`, which no call of `Inner` hands on.
+	private static func libraryBuiltAgainBeneathDeclarations(types: Int, calls: Int, places: Int) -> [ModuleFixture] {
+		let feature = ["public protocol First {}\npublic protocol Second {}\npublic protocol Third {}"]
+			+ [seamFixtureType(named: "Value", isFinalClass: true, declarations: [])]
+			+ (0..<places).map { seamFixtureType(named: "Place\($0)", declarations: ["@Instantiated let first: any First"]) }
+			+ [
+				seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let second: any Second"]),
+				seamFixtureType(named: "Outer", isSeam: true, declarations: (0..<places).map { "@Instantiated let placeBuilder\($0): Instantiator<Place\($0)>" }),
+				seamFixtureType(named: "Top", isSeam: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let inner: Inner"]),
+			]
+		let declaringTypes = (0..<types).map { index in
+			seamFixtureType(
+				named: "Declaring\(index)",
+				declarations: ["@Instantiated let value: Value"]
+					+ (0..<calls).map { "@Instantiated let innerBuilder\($0): Instantiator<Inner>" }
+					+ (index + 1 < types ? ["@Instantiated let declaring\(index + 1): Declaring\(index + 1)"] : []),
+			)
+		}
+		let middle = declaringTypes + [
+			Self.fulfilling("LiveFirst", "First", ["@Instantiated let declaring0: Declaring0"]),
+			Self.fulfilling("LiveSecond", "Second", ["@Instantiated let third: any Third"]),
+			seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let top: Top"]),
+		]
+		let app = [
+			Self.fulfilling("LiveThird", "Third", ["@Received(onlyIfAvailable: true) let value: Value?"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
+		]
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: middle.map { "import Feature\n\n\($0)" }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: app.map { "import Feature\nimport Middle\n\n\($0)" }, dependencies: ["Feature", "Middle"]),
+		]
+	}
+
+	/// A public struct named `name` that fulfills `fulfilledType`, with `declarations`.
+	private static func fulfilling(_ name: String, _ fulfilledType: String, _ declarations: [String]) -> String {
+		seamFixtureType(named: name, declarations: declarations, conformances: ", \(fulfilledType)")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilledType).self])\n")
 	}
 
 	/// `Panel` holds `places` types with a place each, whose fill reads a value of an internal type the library declares.

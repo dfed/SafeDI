@@ -444,6 +444,10 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.FillFindingsMerge`): each place a merged finding names. Counted only by a run that reports
 		/// such findings.
 		case mergingFillFindings
+		/// Printing the error for a value that a declaration inside a library's loop hides
+		/// (`FillFinding.Kind.declarationBoundOnPathToReenteringCall`): each time a declaration's clause is looked up. Counted
+		/// only by a run that reports such an error.
+		case printingLostValues
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
 		/// the declarations on its path it hands its children.

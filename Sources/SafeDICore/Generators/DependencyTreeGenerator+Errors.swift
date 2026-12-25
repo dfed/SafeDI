@@ -327,8 +327,7 @@ extension DependencyTreeGenerator {
 					.map(\.sourceDiagnostic)
 					.sorted(by: SourceDiagnostic.precedesInSourceOrder)
 			case let .fillFindings(fillFindings):
-				fillFindings
-					.sorted { $0.precedesInSourceOrder($1) }
+				FillFinding.inSourceOrder(fillFindings)
 					.flatMap(\.sourceDiagnostics)
 			case let .unfilledHoles(unfilledHoles):
 				unfilledHoles
