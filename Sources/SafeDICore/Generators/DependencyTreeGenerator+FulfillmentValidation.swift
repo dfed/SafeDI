@@ -2129,6 +2129,9 @@ extension DependencyTreeGenerator {
 			)), key: nil)]
 			let root = rootScope.scope.instantiable.concreteInstantiable
 			while let walkItem = walkItems.popLast() {
+				// The walk of a loop can take minutes, and the mocks' runs beside the trees': once the trees throw, nothing reads what
+				// it finds (`GenerateCommand.generatingTreesAndMocks`).
+				try Task.checkCancellation()
 				switch walkItem {
 				case let .step(.scope(scopeToValidate), key):
 					validationWalkObserver?(.validatedScope)
