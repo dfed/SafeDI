@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import Testing
 
 /// The "place on several ways" draw: a library whose public mock `Hub` builds a loop of two to five types with one place
 /// that nothing in the library fills, and an app that fills it with a type that builds types of the loop again. The mock
