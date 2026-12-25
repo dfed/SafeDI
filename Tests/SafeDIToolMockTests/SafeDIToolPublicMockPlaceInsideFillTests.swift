@@ -896,6 +896,42 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		)
 	}
 
+	/// As above, with several mocks in `App` that each call every `Outer`: each mock reports the errors of its own calls, and
+	/// which mocks have an error is asked of all of them at once, which stops at the first. So the errors merged grow with
+	/// what the mocks report, and not with that times the mocks.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_judgesFillsInProportionToTheMocks_whenEveryMockReportsTheSameErrors() async throws {
+		var fillTreesRead = [Int]()
+		for mocks in [2, 4, 8] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let outers = ["Outer0", "Outer1", "Outer2", "Outer3"]
+			let outerMocks = outers.map { outer in
+				Self.publicMockType(named: outer, declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let inner: Inner"], conformances: ", Sendable")
+			}
+			let roots = (0..<mocks).map { mock in
+				Self.mockedRoot(declarations: outers.map { outer in "@Instantiated public let \(outer.lowercased()): \(outer)" }).replacingOccurrences(of: "struct Root", with: "struct Root\(mock)")
+			}
+			let modules = Self.modules(
+				feature: Self.inner(screen: ["@Forwarded public let id: Int"], innerScreenBuilder: "SendableInstantiator<Screen>", conformances: ", Sendable"),
+				middle: [
+					seamFixtureType(named: "Tag", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+					Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"], conformances: ", Sendable"),
+				] + outerMocks,
+				app: [Self.fulfillingType(named: "LiveGadget", fulfilling: "Gadget", declarations: ["@Received public let tag: Tag"], conformances: ", Sendable")] + roots,
+			)
+			await #expect(throws: (any Error).self) {
+				try await GenerationWork.$observer.withValue(work.observer) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
+				}
+			}
+			fillTreesRead.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
+		}
+		#expect(fillTreesRead == [1_002, 1_752, 3_252])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsTwinsErrorAtTheOnePlaceThatLacksValue_whenTypeInsideSendableFunctionBindsValueBeforeAnotherPlace() async {
