@@ -3,3 +3,4 @@
 2026-12-25T02:49:40Z started: 39 suites
 2026-12-25T02:50:40Z suites finished: 2 of 39
 2026-12-25T02:51:40Z suites finished: 7 of 39
+2026-12-25T02:52:17Z ended: the loop or the Mac restarted; no result from this run
