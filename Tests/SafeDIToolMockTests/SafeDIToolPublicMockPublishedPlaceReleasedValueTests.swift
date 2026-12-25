@@ -698,6 +698,22 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A loop of plain builders holds a place, and the mocked type enters the loop through a thread-safe lazy value at each of
+	/// its types. The rounds beneath those take the thread-safe builder, and those beneath a plain lazy value the plain one.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValues_whenLazyValuesEnterPlainLoopThatHoldsPlace(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInPlainLoopEnteredLazily,
+			order: order,
+			printed: """
+			thread-safe thread-safe thread-safe
+			thread-safe thread-safe thread-safe
+			plain plain plain
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
