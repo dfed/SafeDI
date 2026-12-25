@@ -49,10 +49,16 @@ extension DependencyTreeGenerator {
 	///   passed; an entry of a form then errs unless it is a builder, and a mock root's child whose label is the label may
 	///   be one (by label alone, which only names more).
 	///
-	/// Cost: each reached record, child edge and type once for instantiations; for each received property that is no
-	/// builder, each record its search meets in each of the two states, with each parent edge and declaration read, counted
-	/// in `GenerationWork.Step.findingMockRootCycleErrorSites`. Memory: the graph and one search's states at a time, until
-	/// the records are found.
+	/// Most received values are held by an entry whose own subtree receives none of them, so no path leads from the
+	/// receiver up to that entry. Two walks along the child edges, down from the entries of the property and up from its
+	/// receivers, one edge of each in turn, find that before the search starts (`CycleErrorEdgeWalk`): where either ends
+	/// without having met the other, the property has no site.
+	///
+	/// Cost: each reached record, child edge, declaration and type once for instantiations and the indexes; for each
+	/// received property that is no builder, twice the edges of the smaller of its two walks, and, only where they meet,
+	/// each record its search meets in each of the two states, with each parent edge read. Counted in
+	/// `GenerationWork.Step.findingMockRootCycleErrorSites`. Memory: the graph and one search's states at a time, until the
+	/// records are found.
 	static func recordsReachingCycleErrorSites(
 		in reachedRecords: [ScopeRecord],
 		table: ScopeTable,
@@ -76,7 +82,15 @@ extension DependencyTreeGenerator {
 		// Nodes: each record by its index, then each type by `recordCount` and its index.
 		var arrows = [Set<Int>](repeating: [], count: recordCount + recordsOfType.count)
 		var parentEdges = [[(parent: Int, property: Property)]](repeating: [], count: recordCount)
+		var childrenByRecord = [[Int]](repeating: [], count: recordCount)
+		// The records an entry the walk may err on builds, by that entry, and those a mock root may build, by their label.
+		var recordsByEntry = [Property: [Int]]()
+		var recordsByRootChildLabel = [String: [Int]]()
 		for (index, record) in reachedRecords.enumerated() {
+			for label in rootChildLabels[ObjectIdentifier(record), default: []] {
+				work += 1
+				recordsByRootChildLabel[label, default: []].append(index)
+			}
 			for case let .instantiated(declaredProperty, childID, _, _) in record.propertiesToGenerate {
 				work += 1
 				let child = table[childID]
@@ -84,6 +98,10 @@ extension DependencyTreeGenerator {
 				// A reached record's children are reached (`recordsMockRootCycleWalksReach`), so each has an index and a type.
 				if let childIndex = indexByRecord[ObjectIdentifier(child)] {
 					parentEdges[childIndex].append((index, property))
+					childrenByRecord[index].append(childIndex)
+					if !ScopeGenerator.isBuilder(property) {
+						recordsByEntry[property, default: []].append(childIndex)
+					}
 				}
 				if property.propertyType.isConstant, let typeIndex = typeIndexByType[child.instantiable.concreteInstantiable] {
 					arrows[index].insert(recordCount + typeIndex)
@@ -116,8 +134,25 @@ extension DependencyTreeGenerator {
 		}
 		// A state is a record's index twice over, plus one where a declaration of the label that is no form was passed.
 		var visitedSearch = [Int](repeating: -1, count: recordCount * 2)
+		var walkDown = CycleErrorEdgeWalk(recordCount: recordCount)
+		var walkUp = CycleErrorEdgeWalk(recordCount: recordCount)
+		// Each record's declarations by label, read once, when a search first asks the record.
+		var declarationsByRecord = [Int: [String: [Property]]]()
 		for (search, (property, receivers)) in receiversByProperty.enumerated() {
 			let receivedForms = [property, Property(label: property.label, typeDescription: .optional(property.typeDescription))]
+			let recordsOfEntries = receivedForms.flatMap { recordsByEntry[$0, default: []] } + recordsByRootChildLabel[property.label, default: []]
+			work += recordsOfEntries.count + receivers.count
+			walkDown.start(search, from: recordsOfEntries)
+			walkUp.start(search, from: receivers)
+			var walksMeet = receivers.contains { walkDown.hasVisited($0, in: search) }
+			while !walksMeet {
+				work += 2
+				guard case let .edge(child) = walkDown.next(edgeCount: { childrenByRecord[$0].count }, target: { childrenByRecord[$0][$1] }, in: search),
+				      case let .edge(parent) = walkUp.next(edgeCount: { parentEdges[$0].count }, target: { parentEdges[$0][$1].parent }, in: search)
+				else { break }
+				walksMeet = walkUp.hasVisited(child, in: search) || walkDown.hasVisited(parent, in: search)
+			}
+			guard walksMeet else { continue }
 			let receiverSet = Set(receivers)
 			var statesToVisit = [Int]()
 			for receiver in receivers where visitedSearch[receiver * 2] != search {
@@ -146,8 +181,16 @@ extension DependencyTreeGenerator {
 						if passedOtherDeclaration {
 							parentState = parent * 2 + 1
 						} else {
-							let parentRecord = reachedRecords[parent]
-							let declarations = declarations(of: property.label, by: parentRecord.instantiable, generating: parentRecord.propertiesToGenerate.map(\.property))
+							let declarationsByLabel: [String: [Property]]
+							if let known = declarationsByRecord[parent] {
+								declarationsByLabel = known
+							} else {
+								let parentRecord = reachedRecords[parent]
+								work += parentRecord.instantiable.dependencies.count + parentRecord.propertiesToGenerate.count
+								declarationsByLabel = Self.declarationsByLabel(by: parentRecord.instantiable, generating: parentRecord.propertiesToGenerate.map(\.property))
+								declarationsByRecord[parent] = declarationsByLabel
+							}
+							let declarations = declarationsByLabel[property.label, default: []]
 							// The nearest declaration settles the path: one of a form fulfills every entry above it.
 							parentState = if declarations.isEmpty {
 								parent * 2
@@ -195,5 +238,58 @@ extension DependencyTreeGenerator {
 		}
 		GenerationWork.record(work, by: .findingMockRootCycleErrorSites)
 		return recordsReachingSites
+	}
+}
+
+/// A walk of a graph's records along its edges, one edge at a time, so that two walks can take turns. One value walks for
+/// many searches: a record is marked with the search that visited it last, so a search costs what it visits and never the
+/// number of records.
+private struct CycleErrorEdgeWalk {
+	init(recordCount: Int) {
+		searchByRecord = [Int](repeating: -1, count: recordCount)
+	}
+
+	/// What `next` found.
+	enum Step {
+		/// The record at the end of the edge just followed.
+		case edge(Int)
+		/// Every edge has been followed.
+		case finished
+	}
+
+	/// Begins `search` at `records`.
+	mutating func start(_ search: Int, from records: [Int]) {
+		recordsToFollow.removeAll(keepingCapacity: true)
+		for record in records {
+			visit(record, in: search)
+		}
+	}
+
+	/// Follows the next edge of `search`: `edgeCount` gives how many a record has, and `target` the record at the end of one.
+	mutating func next(edgeCount: (Int) -> Int, target: (Int, Int) -> Int, in search: Int) -> Step {
+		while let (record, edge) = recordsToFollow.popLast() {
+			if edge < edgeCount(record) {
+				recordsToFollow.append((record, edge + 1))
+				let reached = target(record, edge)
+				visit(reached, in: search)
+				return .edge(reached)
+			}
+		}
+		return .finished
+	}
+
+	/// Whether `search` has visited `record`.
+	func hasVisited(_ record: Int, in search: Int) -> Bool {
+		searchByRecord[record] == search
+	}
+
+	private var searchByRecord: [Int]
+	/// The records whose edges are not all followed, each with its next edge.
+	private var recordsToFollow = [(record: Int, edge: Int)]()
+
+	private mutating func visit(_ record: Int, in search: Int) {
+		guard searchByRecord[record] != search else { return }
+		searchByRecord[record] = search
+		recordsToFollow.append((record, 0))
 	}
 }
