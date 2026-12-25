@@ -195,6 +195,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .base, seed: 2_675, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .base, seed: 4_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: freshOrSharedInstantiatorOfOneFunctionReason),
 			ListedSeed(corpus: .seam, seed: 391, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
+			ListedSeed(corpus: .seam, seed: 627, kind: .knownBreak, verdictClass: .valuesDiffer, reason: lazyValueCreatedAtFirstReadInSeamsCycleReason),
 			ListedSeed(corpus: .seam, seed: 1_311, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: beyondComparatorReason),
 		],
 	]
@@ -231,6 +232,11 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// another (4738, `t5BuilderAlias`). Both wrap the same function over the same captures, so every value they build is
 	/// equal; each seed's only difference is that builder's identity.
 	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 and 2.4.6 share or make another; values equal, builder identity only"
+
+	/// Seam seed 627: `CycleSeam`’s builder of `CycleA` hands the seam’s `LazilyInstantiated<CycleTag>` on, and
+	/// `CycleA`’s builder of `CycleB` reads its instance. 2.4.6 reads the instance where `CycleA` is built, so it creates
+	/// the tag before `CycleA` even if no `CycleB` is ever built; this tree creates it at that first read.
+	static let lazyValueCreatedAtFirstReadInSeamsCycleReason = "a lazy value a seam’s cycle hands on is created at its first read, where 2.4.6 creates it one builder earlier; values equal, creation order only"
 
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 
