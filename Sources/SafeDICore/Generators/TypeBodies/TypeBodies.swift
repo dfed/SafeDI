@@ -1462,7 +1462,12 @@ struct TypeBodies: Sendable {
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
 		// Only the root decides whether it is `nil`, so no plain function between answers it.
 		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
-		for binding in valuesInOrder(bindings[value.property.label] ?? [], for: value, at: spot, in: body) {
+		let declared = bindings[value.property.label] ?? []
+		// The nearest type that declares the value hides what a test sets further out.
+		if value.passesUnprovided || value.isGivenOnlyByOverride, !body.isRoot, declared.contains(where: { declares($0, value, in: body, at: spot) }) {
+			return (.nothing, [])
+		}
+		for binding in valuesInOrder(declared, for: value, at: spot, in: body) {
 			switch binding {
 			case let .item(index):
 				let item = body.items[Int(index)]
@@ -1470,7 +1475,7 @@ struct TypeBodies: Sendable {
 				if index == spot, case .alias = item.kind {
 					continue
 				}
-				if index != spot, Self.isUnprovided(item) {
+				if index != spot, !isRequired, Self.isUnprovided(item) {
 					continue
 				}
 				guard let form = Self.form(of: value, givenBy: item.property) else { continue }
@@ -1491,8 +1496,19 @@ struct TypeBodies: Sendable {
 		return ((value.isGivenOnlyByOverride || value.passesUnprovided) && body.isRoot ? .nothing : nil, [])
 	}
 
+	/// Whether `binding` declares a value that a read of `value` at `spot` finds: one that the body’s type builds or is forwarded.
+	private func declares(_ binding: Binding, _ value: TypeBody.ReadValue, in body: TypeBody, at spot: Int32) -> Bool {
+		switch binding {
+		case let .item(index):
+			index != spot && !Self.isUnprovided(body.items[Int(index)]) && Self.form(of: value, givenBy: body.items[Int(index)].property) != nil
+		case let .forwarded(position):
+			Self.form(of: value, givenBy: body.forwarded[Int(position)]) != nil
+		}
+	}
+
 	/// Whether `item` is what a type instantiates only if available and nothing in the module builds. The type reads it from
-	/// a mock's overrides and declares no value by it, so it hides nothing from what the type builds.
+	/// a mock's overrides and declares no value by it, so it hides nothing from what a type beneath reads only if available. A
+	/// type beneath that requires the optional value gets the type's own, also `nil`, as in an app.
 	private static func isUnprovided(_ item: TypeBody.Item) -> Bool {
 		if case .alias(_, _, _, reference: nil) = item.kind {
 			true

@@ -1721,10 +1721,11 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 	}
 
 	/// `Hold` is forwarded a `Lamp` and builds a `Vault`, which builds one only if available, though nothing in the module does.
-	/// `Vault`’s `Peek` gets what the test sets, and not what `Hold` is forwarded, as from published SafeDI 2.4.6.
+	/// `Vault`’s `Peek` gets neither what `Hold` is forwarded nor what the test sets, which the value of `Hold` hides, as from
+	/// published SafeDI 2.4.6.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideAndNoForwardedValuePastTypeThatCannotBuildIt_whenTypeBetweenIsForwardedLabel(reversesProperties: Bool) async throws {
+	mutating func mock_handsNoOverridePastTypeThatIsForwardedTheValue_whenTypeBeneathCannotBuildIt(reversesProperties: Bool) async throws {
 		try await expectReleasedPrint(
 			ofTypes: [
 				FixtureType("Screen", arguments: "generateMock: true", properties: [
@@ -1764,7 +1765,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			""",
 			printed: """
 			nil nil
-			set set
+			nil nil
 			""",
 		)
 	}
