@@ -43,17 +43,15 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: Loop.renaming)
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: Loop.renaming)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenFillRenamesUnderItsLabelTheValueALibraryForwardsAnew(loop: Loop) async throws {
-		guard compileVerificationIsEnabled else { return }
 		try await Self.expectSeamBuildsInlineValues(loop.modules, probes: [Self.guestsOfTwoRounds(loop.place)], filesToDelete: &filesToDelete)
 	}
 
-	@Test(arguments: [Loop.Place.lazy, .builder], [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [Loop.Place.lazy, .builder], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenTypeBetweenFillAndLibraryCallDeclaresTheLabel(place: Loop.Place, isReversed: Bool) async throws {
-		guard compileVerificationIsEnabled else { return }
 		// `LiveGuest` reads the round's `pass` and builds `Desk`, which makes a `pass` of its own and builds `Door`.
 		let loop = Loop(place: place, reader: .received, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed)
 		let modules = [loop.feature, Self.module("App", [
@@ -64,26 +62,23 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place, doorOfGuest: "desk.door", passOfDoor: "secondGuest.desk.pass")], filesToDelete: &filesToDelete)
 	}
 
-	@Test(arguments: [Loop.Place.lazy, .builder], [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [Loop.Place.lazy, .builder], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenNoTypeOfTheAppDeclaresTheValueTheLibraryForwardsAnew(place: Loop.Place, isReversed: Bool) async throws {
-		guard compileVerificationIsEnabled else { return }
 		let modules = Loop(place: place, reader: .received, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed).modules
 		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place)], filesToDelete: &filesToDelete)
 	}
 
-	@Test(arguments: [Loop.Place.plainLazy, .plainBuilder], [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [Loop.Place.plainLazy, .plainBuilder], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenLibraryHandsTheValueItForwardsAnewAtItsPlace(place: Loop.Place, isReversed: Bool) async throws {
-		guard compileVerificationIsEnabled else { return }
 		let modules = Loop(place: place, reader: .renamed, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed).modules
 		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place)], filesToDelete: &filesToDelete)
 	}
 
-	@Test(arguments: [Loop.Place.lazy, .builder], [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [Loop.Place.lazy, .builder], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenAppItselfForwardsTheValueAnewBeneathTheRename(place: Loop.Place, isReversed: Bool) async throws {
-		guard compileVerificationIsEnabled else { return }
 		// `Door` is the app's, so the app's code makes the call that builds `Room` again.
 		let loop = Loop(place: place, reader: .renamed, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed)
 		let modules = [
@@ -91,6 +86,125 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			Self.module("App", [loop.guest, loop.door(isSeam: false), Loop.root], importing: ["Feature"]),
 		]
 		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place)], filesToDelete: &filesToDelete)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [Loop.Place.lazy, .builder], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValues_whenAppCallsTheLibraryTypeThatPassesThePlaceUp(place: Loop.Place, isReversed: Bool) async throws {
+		// `Root` builds `Door`, which forwards nothing itself and forwards `pass` to the `Room` it builds.
+		let loop = Loop(place: place, reader: .renamed, isOnlyIfAvailable: false, reversesRoom: isReversed, reversesDoor: isReversed, reversesGuest: isReversed)
+		let modules = [
+			Self.module("Feature", Loop.values + [loop.room, Self.door]),
+			Self.module("App", [loop.guest, Self.root(["@Instantiated let pass: Pass", "@Instantiated let door: Door"], isReversed: isReversed)], importing: ["Feature"]),
+		]
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfTwoRounds(place, first: "Root().door.roomBuilder", passOfDoor: nil)], filesToDelete: &filesToDelete)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValuesInThreeRounds_whenOnlyTheCallThatFillsThePlaceForwardsTheValueAnew(isReversed: Bool) async throws {
+		// `Root` builds `Door`, which forwards `pass` to its `Room`. `Desk` makes a `pass` of its own and builds `Room` itself.
+		let modules = [
+			Self.module("Feature", Loop.values + [Self.roomWithLazyGuest(isReversed: isReversed), Self.door]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let desk: Desk"], isReversed: isReversed),
+				Self.type("Desk", ["@Instantiated public let pass: Pass", "@Instantiated public let roomBuilder: Instantiator<Room>"], isReversed: isReversed),
+				Self.root(["@Instantiated let pass: Pass", "@Instantiated let door: Door"], isReversed: isReversed),
+			], importing: ["Feature"]),
+		]
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfThreeRooms(first: "Root().door.roomBuilder", next: "guest.desk.roomBuilder")], filesToDelete: &filesToDelete)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValuesInThreeRounds_whenLibraryForwardsTheValueAnewAboveAnotherPlaceBeneathTheFill(isReversed: Bool) async throws {
+		// `LivePanel` builds `Door`, which forwards `pass` above `guest`, and `Desk`, which builds `Frame` again and with it
+		// `LivePanel`.
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				"public protocol Panel: AnyObject, Sendable {}",
+				Self.roomWithLazyGuest(isReversed: isReversed),
+				Self.type("Frame", isSeam: true, ["@Instantiated(fulfilledByType: \"LivePanel\") public let panelBuilder: SendableErasedInstantiator<(), any Panel>"]),
+				Self.door,
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass"]),
+				Self.fill("LivePanel", of: "Panel", ["@Instantiated public let desk: Desk", "@Instantiated public let door: Door"], isReversed: isReversed),
+				Self.type("Desk", ["@Instantiated public let pass: Pass", "@Instantiated public let frame: Frame"], isReversed: isReversed),
+				Self.root(["@Instantiated let pass: Pass", "@Instantiated let frame: Frame"], isReversed: isReversed),
+			], importing: ["Feature"]),
+		]
+		let probe = DifferentialValueProbe("""
+		{ () -> [Bool] in
+			var frame = Root().frame
+			return (0..<3).map { _ in
+				let panel = frame.panelBuilder.instantiate() as! LivePanel
+				frame = panel.desk.frame
+				let room = panel.door.roomBuilder.instantiate(Pass())
+				return (room.guest.instance as! LiveGuest).pass === room.pass
+			}
+		}()
+		""")
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [probe], filesToDelete: &filesToDelete)
+	}
+
+	/// `LeftDesk` and `RightDesk` build `Between`, which builds `Door`, and `LiveGuest` builds them in either order.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [["LeftDesk", "RightDesk"], ["LeftDesk"], ["RightDesk"]], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValuesInThreeRounds_whenTypesShareTheOneThatBuildsTheLibrary(declaring: [String], isReversed: Bool) async throws {
+		let modules = [
+			Self.module("Feature", Loop.values + [Self.roomWithLazyGuest(isReversed: isReversed), Self.door]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let left: LeftDesk", "@Instantiated public let right: RightDesk"], isReversed: isReversed),
+			] + ["LeftDesk", "RightDesk"].map { desk in
+				Self.type(desk, (declaring.contains(desk) ? ["@Instantiated public let pass: Pass"] : []) + ["@Instantiated public let between: Between"], isReversed: isReversed)
+			} + [Self.type("Between", ["@Instantiated public let door: Door"]), Loop.root], importing: ["Feature"]),
+		]
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [
+			Self.guestsOfThreeRooms(first: "Root().roomBuilder", next: "(round == 0 ? guest.left.between : guest.right.between).door.roomBuilder"),
+			Self.guestsOfThreeRooms(first: "Root().roomBuilder", next: "(round == 0 ? guest.right.between : guest.left.between).door.roomBuilder"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	/// `Frame`, a library type beneath the app's fill, makes a `pass` around its own place `panel`, whose fill builds `Door`.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [(type: "any Panel", opening: "panel"), (type: "SendableLazilyInstantiated<any Panel>", opening: "panel.instance")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValuesInThreeRounds_whenLibraryTypeBeneathTheFillDeclaresTheLabel(panel: (type: String, opening: String), isReversed: Bool) async throws {
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				"public protocol Panel: AnyObject, Sendable {}",
+				Self.roomWithLazyGuest(isReversed: isReversed),
+				Self.type("Frame", isSeam: true, ["@Instantiated public let pass: Pass", "@Instantiated public let panel: \(panel.type)"], isReversed: isReversed),
+				Self.door,
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let frame: Frame"], isReversed: isReversed),
+				Self.fill("LivePanel", of: "Panel", ["@Instantiated public let door: Door"]),
+				Loop.root,
+			], importing: ["Feature"]),
+		]
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfThreeRooms(first: "Root().roomBuilder", next: "(guest.frame.\(panel.opening) as! LivePanel).door.roomBuilder")], filesToDelete: &filesToDelete)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compares values, which are compiled only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsInlineValuesInThreeRounds_whenLibraryTypeBeneathTheFillOnlyTakesTheValueFromTheApp(isReversed: Bool) async throws {
+		// `Inner` receives `pass`, so `Frame` takes it from `LiveGuest` and declares none around `panel`.
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				"public protocol Panel: AnyObject, Sendable {}",
+				Self.roomWithLazyGuest(isReversed: isReversed),
+				Self.type("Inner", ["@Received public let pass: Pass"]),
+				Self.type("Frame", isSeam: true, ["@Instantiated public let inner: Inner", "@Instantiated public let panel: any Panel"], isReversed: isReversed),
+				Self.door,
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let frame: Frame"], isReversed: isReversed),
+				Self.fill("LivePanel", of: "Panel", ["@Instantiated public let door: Door"]),
+				Loop.root,
+			], importing: ["Feature"]),
+		]
+		try await Self.expectSeamBuildsInlineValues(modules, probes: [Self.guestsOfThreeRooms(first: "Root().roomBuilder", next: "(guest.frame.panel as! LivePanel).door.roomBuilder")], filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Fixtures
@@ -202,19 +316,49 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		]
 	}
 
-	/// Whether the guests of two rounds of the loop, whose door is `doorOfGuest`, hold the `pass` of their own round, and the
-	/// second round's door `passOfDoor`.
-	private static func guestsOfTwoRounds(_ place: Loop.Place, doorOfGuest: String = "door", passOfDoor: String = "secondRoom.pass") -> DifferentialValueProbe {
+	/// Whether the guests of two rounds of the loop hold the `pass` of their own round, and the second round's door
+	/// `passOfDoor`, unless the door holds none. The builder `first` opens the first room, and `doorOfGuest` is a guest's door.
+	private static func guestsOfTwoRounds(_ place: Loop.Place, first: String = "Root().roomBuilder", doorOfGuest: String = "door", passOfDoor: String? = "secondRoom.pass") -> DifferentialValueProbe {
 		DifferentialValueProbe("""
 		{ () -> [Bool] in
-			let firstRoom = Root().roomBuilder.instantiate(Pass())
+			let firstRoom = \(first).instantiate(Pass())
 			let firstGuest = firstRoom.\(place.opening) as! LiveGuest
 			let secondRoom = firstGuest.\(doorOfGuest).roomBuilder.instantiate(Pass())
 			let secondGuest = secondRoom.\(place.opening) as! LiveGuest
 			func instance(_ pass: Any) -> Pass? { (pass as? AnyPass)?.value ?? pass as? Pass }
-			return [instance(firstGuest.pass) === firstRoom.pass, instance(secondGuest.pass) === secondRoom.pass, instance(secondGuest.\(doorOfGuest).pass) === \(passOfDoor)]
+			return [instance(firstGuest.pass) === firstRoom.pass, instance(secondGuest.pass) === secondRoom.pass\(passOfDoor.map { ", instance(secondGuest.\(doorOfGuest).pass) === \($0)" } ?? "")]
 		}()
 		""")
+	}
+
+	/// Whether the guests of three rooms hold the `pass` of their own: the room that the builder `first` opens, and twice the
+	/// one that `next` opens from the `guest` before, in `round` 0 and 1.
+	private static func guestsOfThreeRooms(first: String, next: String) -> DifferentialValueProbe {
+		DifferentialValueProbe("""
+		{ () -> [Bool] in
+			var room = \(first).instantiate(Pass())
+			return (0..<3).map { round in
+				let guest = room.guest.instance as! LiveGuest
+				let holdsItsOwn = guest.pass === room.pass
+				room = \(next).instantiate(Pass())
+				return holdsItsOwn
+			}
+		}()
+		""")
+	}
+
+	private static let door = type("Door", isSeam: true, ["@Instantiated public let roomBuilder: Instantiator<Room>"])
+
+	private static func roomWithLazyGuest(isReversed: Bool) -> String {
+		type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration], isReversed: isReversed)
+	}
+
+	private static func fill(_ name: String, of place: String, _ declarations: [String], isReversed: Bool = false) -> String {
+		LibraryAppType(name, .fulfilling(place), declarations).source(reversed: isReversed, isInOneModule: false, isSendable: true)
+	}
+
+	private static func root(_ declarations: [String], isReversed: Bool) -> String {
+		seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: isReversed ? declarations.reversed() : declarations, conformances: ", @unchecked Sendable")
 	}
 
 	private static func type(_ name: String, isSeam: Bool = false, _ declarations: [String] = [], isReversed: Bool = false) -> String {

@@ -148,7 +148,7 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	mutating func generate_buildsNothingThatRuns_whenOneModuleCannotCaptureTheValueInSendableFunction(app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		// One module captures the value in the `@Sendable` function and doesn't compile; the split app may be refused or
 		// generate code that fails alike, but never builds.
-		try #require(compileVerificationIsEnabled, "Judging an app against one module compiles it.")
+		guard compileVerificationIsEnabled else { return }
 		let oneModule = try await executeSafeDIToolMultiModuleTest(modules: app.oneModule(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		#expect(try #require(oneModule.compilation).failure != nil)
 		do {
@@ -334,14 +334,16 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Expects `app`, each module generated on its own, to build for `Root()` what the same types build in one module, and to
-	/// keep no more of it alive. An app open in this order is expected to fail, so the test fails once it no longer does.
+	/// keep no more of it alive. An app open in this order is expected to be refused, so the test fails once it no longer is.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
 		defer { filesToDelete += files }
 		if let reason = app.openUntil(reversed: reversed) {
-			await withKnownIssue(Comment(rawValue: reason)) {
+			try await withKnownIssue(Comment(rawValue: reason)) {
 				try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
+			} matching: { issue in
+				issue.error is SafeDIToolMultiModuleTestError
 			}
 		} else {
 			try await Self.compareWithOneModule(app, reversed: reversed, filesToDelete: &files)
@@ -358,7 +360,8 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func compareWithOneModule(name: String, modules: [ModuleFixture], oneModule: [ModuleFixture], probe: String, splitProbe: String? = nil, filesToDelete: inout [URL]) async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		try #require(compileVerificationIsEnabled, "Judging an app against one module compiles and runs it.")
+		// A run that compiles nothing, as CI's repeated passes, checks that the app is generated.
+		guard compileVerificationIsEnabled else { return }
 		let oneModuleOutput = try await executeSafeDIToolMultiModuleTest(modules: oneModule, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		let graph = try DifferentialValueGraph(
 			name: name,

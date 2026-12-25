@@ -2021,6 +2021,42 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_acceptsAGraphSplitAcrossModules_whenATypeNamesACompositionOfTheModulesProtocols() async throws {
+		// The runtime lists a composition's protocols by the modules that declare them, so each of six orders of modules names
+		// the types below otherwise than one module does.
+		let names = ["Amber", "Birch", "Cedar"]
+		func protocolDeclaration(_ name: String) -> String {
+			"public protocol \(name) {}\n"
+		}
+		let root = """
+		public struct Everything: Amber, Birch, Cedar {}
+		public final class Root {
+		    public init() {}
+		    public let builder = ErasedInstantiator<(), any Amber & Birch & Cedar> { Everything() }
+		    public let pairs: [String: [any Cedar & Amber]] = [:]
+		}
+
+		"""
+		let knownRight = DifferentialValuePath(modules: [DifferentialValueModule(
+			name: "Everywhere",
+			fixtureFiles: ["Everything.swift": "import SafeDI\n" + names.map(protocolDeclaration).joined() + root],
+		)])
+		for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+			let modules = zip(order, ["First", "Second", "Third"]).map { position, module in
+				DifferentialValueModule(name: module, fixtureFiles: ["Protocol.swift": protocolDeclaration(names[position])])
+			}
+			let split = DifferentialValuePath(modules: modules + [DifferentialValueModule(
+				name: "App",
+				dependencyModuleNames: modules.map(\.name),
+				fixtureFiles: ["Root.swift": "import First\nimport SafeDI\nimport Second\nimport Third\n" + root],
+			)])
+			let comparison = try #require(try await DifferentialValueOracle.compare(feature: split, knownRight: knownRight, probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete))
+			#expect(comparison.differences == [], "\(order)")
+		}
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_keepsTheExtensionATypeIsDeclaredIn_whenItsModuleIsNotOneOfThePaths() async throws {
 		let fixture = """
 		import Foundation

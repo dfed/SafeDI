@@ -174,7 +174,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(
 			Self.app(
 				"library-receives-its-own-lazy-value",
-				openUntil: "SafeDI takes what a library receives only if available for a value, also where no call in the module hands it one, and refuses to capture it.",
+				openUntil: "2.4.6 builds this app. SafeDI takes what a library receives only if available for a value, also where every call hands it `nil`, and refuses to capture it, until `RootCaptures` follows what each call hands.",
 				root: "TopApp",
 				opening: """
 				{
@@ -456,7 +456,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Expects `app` to build the same values split as in one module, or to fail where it is known to.
+	/// Expects `app` to build the same values split as in one module, or to be refused where it is known to be.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectSameValuesAsOneModule(_ app: LibraryOwnTreeApp, reversed: Bool) async throws {
 		var files = [URL]()
@@ -468,7 +468,7 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 
 	private static func expectingKnownIssue(_ reason: String?, _ body: () async throws -> Void) async throws {
 		if let reason {
-			await withKnownIssue(Comment(rawValue: reason)) { try await body() }
+			try await withKnownIssue(Comment(rawValue: reason)) { try await body() } matching: { $0.error is SafeDIToolMultiModuleTestError }
 		} else {
 			try await body()
 		}

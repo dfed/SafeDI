@@ -126,6 +126,29 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [])
 	}
 
+	/// `Garage` binds a builder for each call, and the library hands the place beneath each call every builder bound before it.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheCalls_whenEachLeadsToFillThatLeavesPlaceOpen() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for calls in Self.lengths {
+			try await work.append(countedWork(of: Self.libraryWhoseFillLeavesPlaceOpen((0..<calls).map { type in
+				Self.type("Page\(type)", ["@Instantiated let car: Car"])
+			} + [Self.type("Garage", isLibraryType: true, (0..<calls).map { "@Instantiated let page\($0)Builder: Instantiator<Page\($0)>" })])))
+		}
+		#expect(work.allSatisfy { $0[.answeringReadsFromAbove, default: 0] > 0 })
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
+		}
+		#expect(stepsThatGrowFaster.filter { $0 != .answeringReadsFromAbove && $0 != .orderingRowsOfTypeBodies } == [])
+		withKnownIssue("`Garage` hands each of its places every value bound before it, one by one, as its `.safedi` lists them, until a place stores its position among its type’s declarations (piece 3’s head 4).") {
+			#expect(!stepsThatGrowFaster.contains(.answeringReadsFromAbove))
+		}
+		withKnownIssue("Each value handed to a place is put in order with the others, until a place stores its position among its type’s declarations (piece 3’s head 4).") {
+			#expect(!stepsThatGrowFaster.contains(.orderingRowsOfTypeBodies))
+		}
+	}
+
 	/// A library names each value as often with 32 places beneath its values as with 8.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
