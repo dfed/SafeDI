@@ -366,6 +366,10 @@ struct TypeBody: Sendable {
 		/// Whether the type is constructed where the item is bound, with no function: a constant of a type that binds nothing
 		/// and is forwarded nothing.
 		var isInPlace = false
+		/// Whether a `@Sendable` function on the loop of types that the called one is on makes the call again, where the loop
+		/// goes on around from here through a `Sendable` wrapper: a mock gives the types beneath the same of what nothing
+		/// provides in both.
+		var isRepeatedInSendableFunction = false
 	}
 
 	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.

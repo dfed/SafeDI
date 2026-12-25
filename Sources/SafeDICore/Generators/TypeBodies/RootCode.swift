@@ -920,7 +920,7 @@ struct RootCode {
 			for row in module.bodies[Int(call.body)].rowsInParameterOrder {
 				let taken = reads.rows[reads.index(ofRow: row, in: called)]
 				guard taken.isParameter else { continue }
-				let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
+				let source = source(of: reads.answer(toRow: Int(row), handedBy: call), given: call.forms[Int(row)], in: function)
 				if let name = source.nameInsideClosure, seen.insert(name).inserted {
 					captures.append("\(name) = \(source.expression)")
 				}
@@ -1185,9 +1185,9 @@ struct RootCode {
 		return body.rowsInParameterOrder.compactMap { row in
 			let index = reads.index(ofRow: row, in: called)
 			guard !reads.rows[index].isParameter || !reads.rows[index].takesMaker else {
-				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: call.answers[Int(row)], in: function))
+				return TypeConstruction.Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: reads.answer(toRow: Int(row), handedBy: call), in: function))
 			}
-			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
+			let found = source(of: reads.answer(toRow: Int(row), handedBy: call), given: call.forms[Int(row)], isHandedOn: true, in: function)
 			return argument(ofRow: Int(row), calling: called, from: isInsideClosure ? found.insideClosure : found)
 		} + added
 	}
