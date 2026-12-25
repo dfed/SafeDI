@@ -391,6 +391,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_growsWithThePlaces_whenFillClosesLoopBesideLibrariesThatLeadBackToTheirCaller() async throws {
 		var steps = [Int]()
+		var joined = [Int]()
 		for places in [3, 4, 5, 6] {
 			let work = GenerationWorkTotals()
 			var files = [URL]()
@@ -398,9 +399,12 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(work.observer) {
 				try await executeSafeDIToolMultiModuleTest(modules: Self.loopBesideLibrariesLeadingBack(places: places), integration: .moduleInfo, compileVerification: .skipped, checksEveryWorldReport: false, filesToDelete: &files)
 			}
-			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
+			steps.append(work.recorded.filter { $0.step != .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
+			joined.append(work.recorded.filter { $0.step == .joiningFieldsOfACase }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4_936, 7_300, 10_299, 13_963])
+		#expect(steps == [4_924, 7_270, 10_239, 13_858])
+		// Each field that the places of one case hand their fill, a step counted by itself since it got a name.
+		#expect(joined == [12, 30, 60, 105])
 	}
 
 	@Test
