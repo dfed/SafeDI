@@ -2112,7 +2112,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(runs(seamFile: "let first = S7_Reader(token: nil, mark: nil)").nilArgumentFailure?.details.prefix { $0 != "\n" } == "`S7_Reader(token:)` is passed `nil` 1 times with the seam and 0 without it.")
 	}
 
-	@Test
+	@Test(.enabled(if: compileVerificationIsEnabled, "The value comparator compiles generated code only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func results_findsNilPassedInPlaceOfAValue_whenInlinePassesNilAtAnotherPlaceOfTheSameFunction() async throws {
 		// In seam corpus seed 330, `HoleRouteImpl` reads `holeRouteToken` at two places: beneath `HoleRouteDesk`, which
@@ -4767,7 +4767,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// `lazyCycleEnteredFieldFirstFixture` with `T4` building `T2` under a `Sendable` builder: the two builders of `T2`
 	/// are two cycles of one walk key, so each call that enters either hands the other's slot
-	/// (`sharingWalkKeyWith: <slot>`), also where the configurations drop its field (base corpus seed 3196's shape).
+	/// (`sharedWalkKey: <number>`), also where the configurations drop its field (base corpus seed 3196's shape).
 	private static var lazyCycleSharingWalkKeyFixture: GraphFuzzerFixture {
 		let prefix = mockDifferencePrefix
 		return GraphFuzzerFixture(seed: 1_000_000_011, swiftFileContent: [
@@ -5946,7 +5946,7 @@ struct SafeDIToolGraphFuzzerTests {
 	func differences_nameNeitherReason_whenTheLocalASendableClosureUsesReadsAnotherFieldThanTheDroppedOne() async throws {
 		let fileName = Self.mockFileName(of: "T7")
 		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames, editingRenamedOutcome: { files in
-			files[fileName] = Self.replacing("let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.t7Builder", with: "let __safeDI_t7Builder__overrides = __safeDI_entered.configuration.count", in: files[fileName])
+			files[fileName] = Self.replacing("\(Self.mockDifferencePrefix)T7.SafeDIMockConfiguration() : __safeDI_entered.configuration.t7Builder", with: "\(Self.mockDifferencePrefix)T7.SafeDIMockConfiguration() : __safeDI_entered.configuration.count", in: files[fileName])
 		})
 
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])

@@ -30,15 +30,12 @@ extension MockLowering {
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
 		let form = MockTypeCodeForm(of: types, publicMock: publicMock)
-		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.name) = { \($0.valueName) }" }
-		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
-		if !formsOfPlaces.isEmpty {
-			var use = types.places.use(in: module)
-			use.forms = formsOfPlaces
-			moduleEnteredPlacesUse = use
-			lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
-		}
+		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
+		moduleEnteredPlacesUse?.forms = formsOfPlaces
+		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.name) = { \($0.valueName) }" }
+		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
+		lines += overrideAloneLines(of: module.bodies[module.roots[position]], reads: reads)
 		let statements = try RootCode(of: reads, in: module, writtenAs: form).statements()
 		if !statements.isEmpty {
 			lines.append(GeneratedCode.lines(statements).spelled())
@@ -62,6 +59,25 @@ extension MockLowering {
 			types.fulfillers(of: reads),
 		)
 	}
+
+	/// What binds each override that a type beneath `root` reads without the value it stands in front of
+	/// (`TypeBody.OverrideAlone`), in the order `mock()` declares them. The work grows with what the root's own calls hand,
+	/// in a mock that has such an override.
+	private static func overrideAloneLines(of root: TypeBody, reads: RootReads) -> [String] {
+		guard !root.overridesAlone.isEmpty else { return [] }
+		GenerationWork.record(root.calls.reduce(root.forwarded.count) { $0 + $1.answers.count }, by: .readingForwardedValuesOfOverrides)
+		var positionsRead = Set<Int>()
+		for call in root.calls where !call.isInPlace {
+			let called = reads.function(ofBody: call.body)
+			for case let (row, .forwarded(position)) in call.answers.enumerated() where reads.rows[reads.index(ofRow: Int32(row), in: called)].exists {
+				positionsRead.insert(Int(position))
+			}
+		}
+		return root.forwarded.indices.compactMap { position in
+			guard positionsRead.contains(position), let override = root.overridesAlone[position] else { return nil }
+			return "\(TypeKeyBody.rootStatementIndentation)let \(override.name): \(root.forwarded[position].typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.memberName)"
+		}
+	}
 }
 
 extension MockLowering.RootSignature {
@@ -82,7 +98,8 @@ extension MockLowering.RootSignature {
 	/// hides it there; a function written from the bodies takes the value as a parameter where it declares the label itself.
 	///
 	/// `instantiable` may forward the optional form of what the types beneath it receive only if available under another name.
-	/// An app hands them the forwarded value, so that value stands in for the override while nobody sets it.
+	/// An app hands them the forwarded value, so that value stands in for the override while nobody sets it. A forwarded
+	/// lazy wrapper stands in so for the wrapper that the mock makes of an override.
 	func bindingOverridesAsTypeBodiesReadThem(of instantiable: Instantiable) -> Self {
 		let instantiated = Set(instantiable.dependencies.filter(\.source.isInstantiated).map(\.property))
 		var signature = self
@@ -97,7 +114,13 @@ extension MockLowering.RootSignature {
 		for index in onlyIfAvailableOverrides.indices where !onlyIfAvailableOverrides[index].receivedProperty.typeDescription.isOptional {
 			signature.onlyIfAvailableOverrides[index].forwardedParameterName = forwardedNames[onlyIfAvailableOverrides[index].receivedProperty.asOptionalProperty]
 		}
-		GenerationWork.record(forwardedParameters.count + onlyIfAvailableOverrides.count, by: .readingForwardedValuesOfOverrides)
+		let labelsByBindingName = Dictionary(lazilyInstantiatedBindingNamesByLabelAndType.flatMap { label, names in names.values.map { ($0, label) } }, uniquingKeysWith: { first, _ in first })
+		for index in lazilyInstantiatedBindings.indices {
+			let binding = lazilyInstantiatedBindings[index]
+			guard let label = labelsByBindingName[binding.name], let forwarded = forwardedNames[Property(label: label, typeDescription: binding.boundType)] else { continue }
+			signature.lazilyInstantiatedBindings[index].value = "\(binding.value) ?? \(forwarded)"
+		}
+		GenerationWork.record(forwardedParameters.count + onlyIfAvailableOverrides.count + lazilyInstantiatedBindings.count, by: .readingForwardedValuesOfOverrides)
 		return signature
 	}
 }

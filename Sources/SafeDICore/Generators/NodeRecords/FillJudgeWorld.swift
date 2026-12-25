@@ -93,6 +93,43 @@ extension FillJudgeWorld {
 		}
 	}
 
+	/// What each fill of `call` declares for the scopes beneath it, by the fill's key,
+	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
+	/// places' structs do not carry, each label once, then the fields it binds from its struct.
+	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
+		let scope = scope(of: call)
+		let callFills = ScopeGeneratorUnderConstruction.callFills(
+			of: scope,
+			holeArguments: holeArguments(of: call),
+			callPath: [],
+			enclosingFills: [:],
+			enclosingFillNames: .init([]),
+			enclosingCarriedInnerScopes: [:],
+			seamHoles: SeamHoles(),
+			childNearestDeclarations: NearestDeclarations(),
+			fillLabelsReadOnlyAsPlaceField: [:],
+			fillSendableWrapperReads: [:],
+			// Made once for the call's record (`callDispatchers(ofCall:)`).
+			madeDispatchers: callDispatchers(ofCall: call),
+		)
+		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
+		for (fill, _, _) in callFills.fills {
+			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
+			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+			var seenLabels = Set<String>()
+			for place in boundFill.caseHoles {
+				for declaration in place.uncarriedDeclarations where seenLabels.insert(declaration.property.label).inserted {
+					declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other))
+				}
+			}
+			for field in boundFields {
+				declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType, builtAfter: nil, reason: .other))
+			}
+			declarationsByKey[fill.key] = declarations
+		}
+		return declarationsByKey
+	}
+
 	/// Whether `declaration` is built in a `@Sendable` function of its own (`NodeRecords.buildsInSendableFunction(_:in:)`).
 	func isBuiltInSendableFunctionOfItsOwn(_ declaration: DeclarationID) -> Bool {
 		switch kind(of: declaration) {
@@ -353,10 +390,12 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	/// those receives is read here alone, by a call that doesn't pass it.
 	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
 		var copyDeclarationsByKey = [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
-		var callsByValue = [ValuesForwardedAnew.Value: [DeclarationID]]()
+		var callsByKey = [String: [DeclarationID]]()
+		var forwardedLabels = Set<String>()
 		for declaration in declarationsInsideFills {
 			for fillEdge in reentryFillEdges(of: declaration) {
 				work += 1
+				forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
 				guard ownKeys.contains(fillEdge.key) else { continue }
 				for uncarried in fillEdge.hole.uncarriedDeclarations {
 					work += 1
@@ -364,23 +403,27 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 						copyDeclarationsByKey[fillEdge.key, default: [:]][uncarried.property.label, default: []].append(uncarried)
 					}
 				}
-				for label in labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work) {
-					callsByValue[ValuesForwardedAnew.Value(key: fillEdge.key, label: label), default: []].append(declaration)
-				}
+				callsByKey[fillEdge.key, default: []].append(declaration)
 			}
 		}
+		let ownFills = reentryFillEdges(of: call).filter { ownKeys.contains($0.key) }
+		for fillEdge in ownFills {
+			forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
+		}
 		var hidings = copyDeclarationsByKey.mapValues { DependencyTreeGenerator.FillReentryHidings(calledCopyDeclarations: $0) }
-		guard !callsByValue.isEmpty else { return .hidings(hidings) }
+		guard !forwardedLabels.isEmpty else { return .hidings(hidings) }
 		var values = ValuesForwardedAnew(
 			world: self,
-			fills: reentryFillEdges(of: call).filter { ownKeys.contains($0.key) },
+			fills: ownFills,
 			keysPassedOn: enclosingKeys.union(ownKeys),
 			work: &work,
 		)
-		for (value, calls) in callsByValue {
-			let declarations = values.declarations(of: value.label, before: calls, work: &work)
-			if !declarations.isEmpty {
-				hidings[value.key, default: .init()].pathDeclarations[value.label] = declarations
+		for (key, calls) in callsByKey {
+			for label in forwardedLabels {
+				let declarations = values.declarations(of: label, before: calls, work: &work)
+				if !declarations.isEmpty {
+					hidings[key, default: .init()].pathDeclarations[label] = declarations
+				}
 			}
 		}
 		return .hidings(hidings)

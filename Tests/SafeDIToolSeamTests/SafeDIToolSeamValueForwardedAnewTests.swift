@@ -151,6 +151,187 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnPath_whenTheLibraryCallItselfFillsThePlaceBesideTheDeclaration(isReversed: Bool) async {
+		// `Door` of the module between fills `panel` of `Frame`, which makes a `pass` of its own around it.
+		let modules = [
+			Self.module("Base", Loop.values + [
+				"public protocol Panel: AnyObject, Sendable {}",
+				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration], isReversed: isReversed),
+				Self.type("Frame", isSeam: true, ["@Instantiated public let pass: Pass", "@Instantiated public let panel: SendableLazilyInstantiated<any Panel>"], isReversed: isReversed),
+			]),
+			Self.module("Feature", [
+				"""
+				@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Panel.self])
+				public final class Door: Instantiable, Panel, @unchecked Sendable {
+				    public init(roomBuilder: Instantiator<Room>) {
+				        self.roomBuilder = roomBuilder
+				    }
+
+				    @Instantiated public let roomBuilder: Instantiator<Room>
+				}
+				""",
+			], importing: ["Base"]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let frame: Frame"], isReversed: isReversed),
+				Loop.root,
+			], importing: ["Base", "Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveGuest.swift"]):\(isReversed ? 12 : 11):5: error: `LiveGuest` receives `pass: Pass`, which `Frame` declares on the path from the builder for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) to the call by which `Frame` instantiates `Door` (`panel`), which instantiates `Room` again, but that call passes the builder on as module `App` fills it, which cannot hand it `Frame`’s values. Declare `@Received let pass: Pass` on `Room`, with `pass` declared on every route to `Room`, so SafeDI hands it to the builder; receive it only if available on `Room` and `LiveGuest`, with `@Received(onlyIfAvailable: true) let pass: Pass?`; or declare an @Instantiable type that fulfills `Guest` in module `Base` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Base"]!["Frame.swift"]):\(isReversed ? 9 : 8):5: note: `Frame` declares `pass: Pass` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnPath_whenAppCallsThePlacesOwnerAgainBeneathTheDeclaration(isReversed: Bool) async {
+		// `LiveAttic` makes a `pass` of its own and builds `Room`, whose fill `LiveHost` builds `Door`, where the library
+		// forwards another.
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				"public protocol Host: AnyObject, Sendable {}",
+				"public protocol Attic: AnyObject, Sendable {}",
+				Self.type("Room", isSeam: true, [Loop.Place.lazy.declaration, "@Instantiated public let host: SendableLazilyInstantiated<any Host>", "@Instantiated(fulfilledByType: \"LiveAttic\") public let atticBuilder: SendableErasedInstantiator<(), any Attic>"], isReversed: isReversed),
+				Self.type("Hall", isSeam: true, ["@Forwarded public let pass: Pass", "@Instantiated public let room: Room"], isReversed: isReversed),
+				Self.doorOf("Hall"),
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass"]),
+				Self.fill("LiveHost", of: "Host", ["@Instantiated public let door: Door"]),
+				Self.fill("LiveAttic", of: "Attic", ["@Instantiated public let pass: Pass", "@Instantiated public let room: Room"], isReversed: isReversed),
+				Self.root(["@Instantiated let pass: Pass", "@Instantiated let room: Room"], isReversed: isReversed),
+			], importing: ["Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveGuest.swift"]):9:5: error: `LiveGuest` receives `pass: Pass`, which `LiveAttic` declares on the path from the builder for `Room`’s `atticBuilder: SendableErasedInstantiator<(), any Attic>` (`atticBuilder` of `liveAttic_AtticSendableBuilder`) to the call by which `LiveAttic` instantiates `Room` again (`room`), but that call passes the builder on as module `App` fills it, which cannot hand it `LiveAttic`’s values. Declare `@Received let pass: Pass` on `Room`, with `pass` declared on every route to `Room`, so SafeDI hands it to the builder; receive it only if available on `Room` and `LiveGuest`, with `@Received(onlyIfAvailable: true) let pass: Pass?`; or declare an @Instantiable type that fulfills `Guest` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["LiveAttic.swift"]):\(isReversed ? 11 : 10):5: note: `LiveAttic` declares `pass: Pass` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnPath_whenOnlyTheCallThatFillsThePlaceForwardsTheValueAnew(isReversed: Bool) async {
+		// `Root` builds `Door`, which forwards `pass` to its `Room`. `Desk` makes a `pass` of its own and builds `Room` itself.
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration], isReversed: isReversed),
+				Self.doorOf("Room"),
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let desk: Desk"], isReversed: isReversed),
+				Self.type("Desk", ["@Instantiated public let pass: Pass", "@Instantiated public let roomBuilder: Instantiator<Room>"], isReversed: isReversed),
+				Self.root(["@Instantiated let pass: Pass", "@Instantiated let door: Door"], isReversed: isReversed),
+			], importing: ["Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveGuest.swift"]):\(isReversed ? 11 : 10):5: error: `LiveGuest` receives `pass: Pass`, which `Desk` declares on the path from the builder for `Room`’s `guest: SendableLazilyInstantiated<any Guest>` (`guest` of `guestSendableBuilder`) to the call by which `Desk` instantiates `Room` again (`roomBuilder`), but that call passes the builder on as module `App` fills it, which cannot hand it `Desk`’s values. Declare `@Received let pass: Pass` on `Room`, with `pass` declared on every route to `Room`, so SafeDI hands it to the builder; receive it only if available on `Room` and `LiveGuest`, with `@Received(onlyIfAvailable: true) let pass: Pass?`; or declare an @Instantiable type that fulfills `Guest` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Desk.swift"]):\(isReversed ? 11 : 10):5: note: `Desk` declares `pass: Pass` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	mutating func generate_throwsDeclarationBoundOnPath_whenLibraryForwardsTheValueAnewAboveAnotherPlaceBeneathTheFill(isReversed: Bool) async {
+		// `LivePanel` builds `Door`, which forwards `pass` above `guest`, and `Desk`, which builds `Frame` again and with it
+		// `LivePanel`.
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				"public protocol Panel: AnyObject, Sendable {}",
+				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration], isReversed: isReversed),
+				Self.type("Frame", isSeam: true, ["@Instantiated(fulfilledByType: \"LivePanel\") public let panelBuilder: SendableErasedInstantiator<(), any Panel>"]),
+				Self.doorOf("Room"),
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass"]),
+				Self.fill("LivePanel", of: "Panel", ["@Instantiated public let desk: Desk", "@Instantiated public let door: Door"], isReversed: isReversed),
+				Self.type("Desk", ["@Instantiated public let pass: Pass", "@Instantiated public let frame: Frame"], isReversed: isReversed),
+				Self.root(["@Instantiated let pass: Pass", "@Instantiated let frame: Frame"], isReversed: isReversed),
+			], importing: ["Feature"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveGuest.swift"]):9:5: error: `LiveGuest` receives `pass: Pass`, which `Desk` declares on the path from the builder for `Frame`’s `panelBuilder: SendableErasedInstantiator<(), any Panel>` (`panelBuilder` of `livePanel_PanelSendableBuilder`) to the call by which `Desk` instantiates `Frame` again (`frame`), but that call passes the builder on as module `App` fills it, which cannot hand it `Desk`’s values. Declare `@Received let pass: Pass` on `Frame`, with `pass` declared on every route to `Frame`, so SafeDI hands it to the builder; receive it only if available on `Frame` and `LiveGuest`, with `@Received(onlyIfAvailable: true) let pass: Pass?`; or declare an @Instantiable type that fulfills `LivePanel` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["App"]!["Desk.swift"]):\(isReversed ? 11 : 10):5: note: `Desk` declares `pass: Pass` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsTheAppsValueOn_whenLibraryTypeBeneathTheFillOnlyTakesTheValueFromTheApp(isReversed: Bool) async throws {
+		// `Inner` receives `pass`, so `Frame` takes it from `LiveGuest` and declares none around `panel`.
+		let modules = [
+			Self.module("Feature", Loop.values + [
+				"public protocol Panel: AnyObject, Sendable {}",
+				Self.type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration], isReversed: isReversed),
+				Self.type("Inner", ["@Received public let pass: Pass"]),
+				Self.type("Frame", isSeam: true, ["@Instantiated public let inner: Inner", "@Instantiated public let panel: any Panel"], isReversed: isReversed),
+				Self.doorOf("Room"),
+			]),
+			Self.module("App", [
+				Self.fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let frame: Frame"]),
+				Self.fill("LivePanel", of: "Panel", ["@Instantiated public let door: Door"]),
+				Loop.root,
+			], importing: ["Feature"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_guestSendableBuilder(pass: Pass) -> Room.__safeDI_GuestSendableCarrier<any Guest> {
+		            .init(guest: { __safeDI_guest(pass: pass) })
+		        }
+		        @Sendable nonisolated func __safeDI_guest(pass: Pass) -> LiveGuest {
+		            let frame: Frame = __safeDI_frame(pass: pass)
+		            return LiveGuest(pass: pass, frame: frame)
+		        }
+		        @Sendable nonisolated func __safeDI_frame(pass: Pass) -> Frame {
+		            _ = Frame.__safeDI_Frame_D5D3F2639B623B67.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Frame(__safeDI_pass: pass, __safeDI_panelBuilder: __safeDI_panelBuilder(pass: pass))
+		        }
+		        @Sendable nonisolated func __safeDI_panelBuilder(pass: Pass) -> Frame.__safeDI_PanelCarrier<any Panel> {
+		            .init(panel: { values_pass, values_inner in __safeDI_panel(pass: pass) })
+		        }
+		        @Sendable nonisolated func __safeDI_panel(pass: Pass) -> LivePanel {
+		            let door: Door = __safeDI_door(pass: pass)
+		            return LivePanel(door: door)
+		        }
+		        @Sendable nonisolated func __safeDI_door(pass: Pass) -> Door {
+		            _ = Door.__safeDI_Door_9B80D706549DC906.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Door(__safeDI_guestSendableBuilder: __safeDI_guestSendableBuilder_(pass: pass))
+		        }
+		        @Sendable nonisolated func __safeDI_guestSendableBuilder_(pass: Pass) -> Door.__safeDI_GuestSendableCarrier<any Guest> {
+		            .init(roomBuilder_Sendable: __safeDI_guestSendableBuilder(pass: pass))
+		        }
+		        func __safeDI_roomBuilder(pass: Pass) -> Room {
+		            _ = Room.__safeDI_Room_0D6570F8D6867666.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Room(__safeDI_pass: pass, __safeDI_guestSendableBuilder: __safeDI_guestSendableBuilder(pass: pass))
+		        }
+		        let roomBuilder = Instantiator<Room> {
+		            __safeDI_roomBuilder(pass: $0)
+		        }
+		        self.init(roomBuilder: roomBuilder)
+		    }
+		}
+		"""])
+	}
+
 	/// `LeftDesk` and `RightDesk` build `Between`, which builds `Door`, and `LiveGuest` builds them in either order.
 	@Test(arguments: [["LeftDesk", "RightDesk"], ["LeftDesk"], ["RightDesk"]], [false, true])
 	mutating func generate_throwsDeclarationBoundOnPathForEachTypeThatDeclaresTheLabel_whenTypesShareTheOneThatBuildsTheLibrary(declaring: [String], isReversed: Bool) async {
@@ -255,7 +436,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [171, 301, 561])
+		#expect(steps == [170, 300, 560])
 	}
 
 	/// `Room` reaches one place through each of its shelves, and the app fills it with one type, so what looking for the
@@ -286,7 +467,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			addedByForwarding.append(steps[1] - steps[0])
 		}
-		#expect(addedByForwarding == Array(repeating: 3 * typesInFill, count: 3))
+		#expect(addedByForwarding == Array(repeating: 3 * typesInFill - 1, count: 3))
 	}
 
 	// MARK: Fixtures

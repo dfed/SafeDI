@@ -195,7 +195,7 @@ struct GraphFuzzerRestoredHomesTests {
 		            A(b: __safeDI_b(__safeDI_entered: __safeDI_entered.entering(7, B.SafeDIMockConfiguration(), nearestOfType: true)))
 		        }
 		        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
-		            B(count: 3, a: __safeDI_a(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, A.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 4, 7)))
+		            B(count: 3, a: __safeDI_a(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, A.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 9, builtAlike: 4)))
 		        }
 		        return Root(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.a)))
 		    }
@@ -214,7 +214,7 @@ struct GraphFuzzerRestoredHomesTests {
 		            A(b: __safeDI_b(__safeDI_entered: __safeDI_entered.entering(0, B.SafeDIMockConfiguration(), nearestOfType: true)))
 		        }
 		        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
-		            B(count: 3, a: __safeDI_a(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, A.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0, unentered 4)))
+		            B(count: 3, a: __safeDI_a(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, A.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 0, builtAlike: 0)))
 		        }
 		        return Root(a: __safeDI_a(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.a)))
 		    }

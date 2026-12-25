@@ -50,9 +50,9 @@ struct MockTypeBodies: Sendable {
 		typesBuiltAsTwo = TypesBuiltAsTwo(in: module)
 		places = MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: !typesBuiltAsTwo.isEmpty, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		placesOfMocksBuildingEachTypeAsOne = typesBuiltAsTwo.isEmpty ? nil : MockTypePlaces(of: module, cycleEdges: cycleEdges, readsFieldBeforeNearest: false, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, isDeclaredInModule: isDeclaredInModule)
+		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, sendableConfigurationTypeNames: sendableConfigurationTypeNames, isDeclaredInModule: isDeclaredInModule)
 		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
-		configurations = MockTypeConfigurations(of: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+		configurations = MockTypeConfigurations(of: module, places: places, homes: homes, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
 
 	let module: TypeBodies
@@ -227,6 +227,12 @@ struct MockTypeBodies: Sendable {
 			if override.forwardedParameterName != nil, let position = positionByValue[property] {
 				bindings.namesHandedOn[property] = override.name
 				bindings.origins[position] = .declaredByTypeBehindOverride
+				bindings.overridesAlone[bindings.values.count] = TypeBody.OverrideAlone(
+					name: MockTypeCodeForm.localName(ofOverrideAlone: override.name),
+					memberName: override.name,
+				)
+				bindings.values.append(property)
+				bindings.origins.append(.overrideOfOnlyIfAvailable)
 				continue
 			}
 			// A value of the same label and type that the mock takes for a type that instantiates it is another value: that type
@@ -240,6 +246,12 @@ struct MockTypeBodies: Sendable {
 				// A public mock takes the wrapper itself where its tree reads the instance through one, bound above.
 				guard !labelsOfWrappersTaken.contains(label) || positionByValue[wrapper] == nil else { continue }
 				// A wrapper around an override is that override in the form a type reads it lazily in.
+				if forwarded.contains(wrapper), let position = positionByValue[wrapper] {
+					// The mocked type itself is constructed with the override too, as on 2.4.6.
+					bindings.namesApart[wrapper] = name
+					bindings.origins[position] = .declaredByTypeBehindOverride
+					continue
+				}
 				let isAroundOverride = positionByValue[wrapper.asValidatedForDependencyCycles].map { bindings.origins[$0].isOverride } ?? false
 				guard bind(wrapper, as: name, from: isAroundOverride ? .overrideOfOnlyIfAvailable : .takenForTypesBeneath) else { return nil }
 			}

@@ -820,9 +820,6 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		case let .attributed(type, specifiers, attributes):
 			if attributes.contains(where: { $0 == "escaping" }) {
 				.attributed(type, specifiers: specifiers, attributes: attributes)
-			} else if attributes.isEmpty, type.asFunctionParameter == type {
-				// A specifier alone (`sending`) stands before any type, and `@escaping` only before a function type.
-				.attributed(type, specifiers: specifiers, attributes: attributes)
 			} else {
 				.attributed(type, specifiers: specifiers, attributes: ["escaping"] + attributes)
 			}

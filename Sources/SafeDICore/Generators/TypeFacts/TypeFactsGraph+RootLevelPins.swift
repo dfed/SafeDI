@@ -87,7 +87,7 @@ extension TypeFactsGraph {
 	/// 2.4.6 does, and passes it to nothing (`TypeFactsReceives.offeredUnread`).
 	///
 	/// Its work is that of the world's receive folds over the pinnable receives' columns, four folds more, and one pass
-	/// over the root's children; it is built only for a world whose pins pin something, and dies with the graph.
+	/// over the root's children, and, where the root offers a value nothing reads, one over the graph; it is built only for a world whose pins pin something, and dies with the graph.
 	static func rootLevelReceives(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		pins: TypeFactsMockRootPins,
@@ -267,6 +267,23 @@ extension TypeFactsGraph {
 		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 
 		let read = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: readRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+		let offeredUnread = unwrappedRows[0, default: []].subtracting(read).sorted()
+		// How many types hold each type as a value, in one pass over the graph where the mock offers a value nothing reads.
+		var holdersByType = [TypeDescription: Int]()
+		if !offeredUnread.isEmpty {
+			for node in nodes.indices.dropFirst() {
+				for edge in graph.edgeIndices(from: node) where followsEdge(edge) {
+					let held = nodes[Int(graph.edgeTargets[edge])]
+					if held.key.leaf == .none, held.property?.propertyType.isConstant == true {
+						holdersByType[held.scope.instantiable.concreteInstantiable, default: 0] += 1
+					}
+				}
+			}
+			GenerationWork.record(nodes.count + graph.edgeTargets.count, by: .foldingReceivesBeneathOwnLabel)
+		}
+		let labelsOfTypesHeldTwice = Set(children.compactMap { child in
+			nodes[child].key.leaf == .none && holdersByType[nodes[child].scope.instantiable.concreteInstantiable, default: 0] > 1 ? nodes[child].property?.label : nil
+		})
 		return TypeFactsReceives(
 			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
 				guard let exact = exactRows[node] else { return }
@@ -285,7 +302,8 @@ extension TypeFactsGraph {
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
-			offeredUnread: unwrappedRows[0, default: []].subtracting(read).sorted(),
+			offeredUnread: offeredUnread,
+			offeredUnreadOfTypeHeldTwice: offeredUnread.filter { labelsOfTypesHeldTwice.contains(properties[Int($0)].label) },
 		)
 	}
 }

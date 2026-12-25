@@ -118,12 +118,15 @@ struct UnbuiltMockRoot: Sendable {
 	}
 
 	/// This root as the types' bodies build it (`MockTypeBodies`): with an override of each property a type built inside no
-	/// `Sendable` wrapper instantiates only if available and nothing fulfills, whichever order the types declare in.
+	/// `Sendable` wrapper instantiates only if available and nothing fulfills, whichever order the types declare in. One whose
+	/// label `mock()` or its overrides already take for another type gets none, since the two would be named apart by their
+	/// types, and a test that sets the other by its label would no longer compile.
 	func offeringOverridesOutsideSendableWrappers(of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
 		var names = treeNames.names
 		guard !names.unavailableDependencyPropertiesOutsideSendableWrappers.isEmpty else { return self }
+		let labelsTaken = Set(signature.onlyIfAvailableOverrides.map(\.receivedProperty.label) + signature.flatReceivedParameters.map(\.property.label))
 		// `mock()` sorts its overrides, so the order of these is no matter.
-		names.unavailableDependencyProperties += names.unavailableDependencyPropertiesOutsideSendableWrappers.sorted { $0.precedesInMockOrder($1) }
+		names.unavailableDependencyProperties += names.unavailableDependencyPropertiesOutsideSendableWrappers.filter { !labelsTaken.contains($0.label) }.sorted { $0.precedesInMockOrder($1) }
 		names.unavailableDependencyPropertiesOutsideSendableWrappers = []
 		var root = self
 		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
@@ -357,14 +360,15 @@ struct UnbuiltMockRoot: Sendable {
 		GenerationWork.record(1, by: .namingMockRoots)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader, answersPublicMockRoot: answersPublicMockRoot) else { return nil }
 		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived, surfacedByPublicMockCalls: surfacedByPublicMockCalls, leavesOutReceivesBoundNowhere: true)
+		let inputs = rootInputs.inputs.readingUnbuiltDependencies(of: names.names)
 		return UnbuiltMockRoot(
 			worldRoot: worldRoot,
 			namedFrom: graph,
 			treeNames: names,
-			inputs: rootInputs.inputs,
+			inputs: inputs,
 			childrenInBuildOrder: rootInputs.childrenInBuildOrder,
 			loopsOfChildren: rootInputs.loopsOfChildren,
-			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: rootInputs.inputs),
+			signature: ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: names, inputs: inputs),
 			rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: world),
 			loopMembersBoundNowhere: loopMembersBoundNowhere(of: instantiable, inWorld: world),
 			foreignPublicMockTypesBuiltInline: foreignPublicMockTypesBuiltInline,

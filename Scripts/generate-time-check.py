@@ -308,6 +308,14 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                one module: a binary tree of 200 types, each receiving `service`, and the row's number
                                of seams, each receiving `service` and instantiating the tree's first type, so every
                                seam writes the whole tree. It compares 20 seams with 40.
+  RA-app-roots-beside-each-other
+                               one module: as many roots of an app as the row's number, each building a model and a
+                               service of its own. What is asked of the whole module for each root grows with the roots
+                               times the types. It compares 400 roots with 800.
+  RL-library-types-beside-each-other
+                               the shape I800-seam (`shape_i`): module `Feature` with as many seams as the row's number,
+                               each building a model of its own, and a root in `App` that builds them all. It compares
+                               400 seams with 800.
   DC-chain-of-declarations-at-depth
                                one module: a chain of screens, two thousand for each of the row's number, each
                                instantiating the next, so the last has every other one above it. Its larger graph is
@@ -582,6 +590,16 @@ def shape_i(count):
         feature += declaration("@Instantiable", f"Model{seam}", [received])
     app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service")] + [("@Instantiated", f"seam{seam}", f"Seam{seam}") for seam in range(count)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_app_roots(count):
+    """One module: `count` roots of an app, each building a model and a service of its own, which the model receives."""
+    app = "import SafeDI\n\n"
+    for root in range(count):
+        app += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", f"model{root}", f"Model{root}"), ("@Instantiated", f"service{root}", f"Service{root}")])
+        app += declaration("@Instantiable", f"Model{root}", [("@Received", f"service{root}", f"Service{root}")])
+        app += declaration("@Instantiable", f"Service{root}", [])
+    return [("App", [], app)]
 
 
 def shape_h(count):
@@ -1928,6 +1946,13 @@ GROWTH_ROWS = {
     # 433,607 and 866,987 bytes of code, 3.02 G and 5.66 G instructions (1.88). Facts and records shared per declaration
     # across the seams of a module would make the instructions grow slower than the code.
     "SS-seams-over-one-shared-tree": (lambda seams: shape_seams_over_shared_tree(seams), (20, 40), {}),
+    # RA and RL: 400 roots or seams against 800, each with types of its own, so what a module holds and writes doubles. A
+    # tool that read every type of the module again for each root, to learn whether one of them holds a plain builder,
+    # executed 1.64 G and 4.39 G instructions for RA (2.68). Asked once per module it takes 1.04 G and 2.00 G (1.92); 2.4.6
+    # took 1.32 G and 2.56 G. A seam's tree doesn't ask it, so RL takes 2.10 G and 4.00 G (1.91) either way; 2.4.6 took
+    # 2.07 G and 3.98 G. The row fails once each seam reads the whole module.
+    "RA-app-roots-beside-each-other": (lambda roots: shape_app_roots(roots), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    "RL-library-types-beside-each-other": (lambda seams: shape_i(seams), (400, 800), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "CHM-mocked-chain-of-instantiators": (lambda features: shape_c(features), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "RGM-mocked-ring-of-instantiators": (lambda screens: shape_ring(screens, mock=True), (1000, 2000), {"time": 2.3, "memory": 2.3, "size": 2.3}),
     "DC-chain-of-declarations-at-depth": (lambda layers: shape_chain_of_declarations(2000 * layers), 2, {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),

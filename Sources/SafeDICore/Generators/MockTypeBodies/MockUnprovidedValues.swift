@@ -25,6 +25,7 @@
 /// compile although nobody sets it. 2.4.6 hands the override over only in mocks simple enough for its node records, and
 /// tests rely on it there. The conditions are those of its records:
 ///
+/// - no type beneath the mock receives that override, only declarations ask for it (`RootReads.overridesReceivedBeneathRoot`);
 /// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;
@@ -44,22 +45,82 @@
 struct MockUnprovidedValues: Sendable {
 	init(of module: TypeBodies, sendableConfigurationTypeNames: Set<String>) {
 		guard module.bodies.contains(where: \.declaresUnprovidedValue) else { return }
-		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.count }, by: .findingHomesOfMockTypes)
+		GenerationWork.record(module.bodies.reduce(module.bodies.count) { $0 + $1.calls.reduce($1.calls.count) { $0 + $1.answers.count } }, by: .findingHomesOfMockTypes)
 		let callers = MockTypeHomes.callers(in: module)
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
-		let buildsSendableField = MockTypeHomes.reaching(module.bodies.indices.filter { index in
-			let body = module.bodies[index]
-			return !body.isRoot && !body.mockConstruction.fieldArguments.isEmpty && sendableConfigurationTypeNames.contains(body.scope.instantiable.concreteInstantiable.asSource)
-		}, callers: callers)
+		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+		for (index, body) in module.bodies.enumerated() where body.isSendable && body.declaresUnprovidedValue {
+			let valuesHandedOn = Set(body.rows.lazy.map { module.values[Int($0.value)] }.filter { $0.passesUnprovided && $0.isUnprovidedInSendableFunction }.map(\.property))
+			for (row, held) in body.rows.enumerated() where valuesHandedOn.contains(module.values[Int(held.value)].property) {
+				if module.values[Int(held.value)].isUnprovidedInSendableFunction {
+					rowsHandedOn.insert(RowOfBody(body: index, row: row))
+				}
+			}
+		}
+		addCallers(ofRowsHandedOnIn: module)
 		rootsBuildingActorBesideField = Set(module.roots.filter { buildsActor[$0] && buildsSendableField[$0] })
 	}
 
 	private var rootsBuildingActorBesideField = Set<Int>()
+	/// The rows that a type built in a `@Sendable` function declares and hands on to one it builds, and those that lead to
+	/// them.
+	private var rowsHandedOn = Set<RowOfBody>()
+
+	/// Adds to `rowsHandedOn` each row that hands one of them on. The work grows with what the bodies' calls hand, in a module
+	/// that has such a row.
+	private mutating func addCallers(ofRowsHandedOnIn module: TypeBodies) {
+		guard !rowsHandedOn.isEmpty else { return }
+		var steps = 0
+		var callersByRow = [RowOfBody: [RowOfBody]]()
+		for (index, body) in module.bodies.enumerated() {
+			for call in body.calls {
+				steps += call.answers.count
+				for case let (row, .row(above)) in call.answers.enumerated() {
+					callersByRow[RowOfBody(body: Int(call.body), row: row), default: []].append(RowOfBody(body: index, row: Int(above)))
+				}
+			}
+		}
+		var pending = Array(rowsHandedOn)
+		while let row = pending.popLast() {
+			steps += 1
+			pending += callersByRow[row, default: []].filter { rowsHandedOn.insert($0).inserted }
+		}
+		GenerationWork.record(steps, by: .findingHomesOfMockTypes)
+	}
+
+	/// The values that a `@Sendable` function of the mock whose root is `root` gets the override of, whatever the other
+	/// conditions. Where the mocked type is forwarded a value of the same label and type, 2.4.6 hands the override to the
+	/// types that read it beneath the type that declares it, and that type gets it here for them. The work grows with the
+	/// root's own overrides.
+	func handed(besideForwardedValuesOf root: TypeBody) -> UnprovidedValuesHanded {
+		guard !root.overridesAlone.isEmpty else { return .init() }
+		return UnprovidedValuesHanded(rows: rowsHandedOn, forwarded: Set(root.overridesAlone.keys.map { root.forwarded[$0].asUnwrappedProperty }))
+	}
 
 	/// A type, built as one property.
 	private struct Built: Hashable {
 		let record: ObjectIdentifier
 		let property: Property
+	}
+
+	/// What a type is built as: at most two elements for each property.
+	private struct FormsBuilt {
+		private(set) var propertyCount = 0
+		private(set) var isBuiltInSendableWrapper = false
+		private(set) var lazyLabels = Set<String>()
+		private(set) var constantLabels = Set<String>()
+
+		/// Adds a property the type isn't yet counted as.
+		mutating func add(_ property: Property) {
+			propertyCount += 1
+			isBuiltInSendableWrapper = isBuiltInSendableWrapper || property.propertyType.isSendable
+			if property.propertyType.isLazilyInstantiated {
+				lazyLabels.insert(property.label)
+			}
+			if property.propertyType.isConstant {
+				constantLabels.insert(property.label)
+			}
+		}
 	}
 
 	/// The work grows with the functions the root writes and their calls, as `RootReads` does, in a mock that takes an
@@ -76,7 +137,7 @@ struct MockUnprovidedValues: Sendable {
 		}
 		let rootRecord = ObjectIdentifier(module.bodies[root].scope.identity)
 		var visitedBodies: Set = [root]
-		var propertiesByRecord = [ObjectIdentifier: [Property]]()
+		var formsByRecord = [ObjectIdentifier: FormsBuilt]()
 		var callersByBuilt = [Built: Set<ObjectIdentifier>]()
 		var builtInSendableFunctions = [(built: Built, body: Int)]()
 		var buildsLoop = false
@@ -86,7 +147,7 @@ struct MockUnprovidedValues: Sendable {
 			for call in module.bodies[body].calls {
 				let built = built(by: call, of: body)
 				if callersByBuilt[built] == nil {
-					propertiesByRecord[built.record, default: []].append(built.property)
+					formsByRecord[built.record, default: FormsBuilt()].add(built.property)
 					if built.property.propertyType.isSendable {
 						builtInSendableFunctions.append((built, Int(call.body)))
 					}
@@ -101,7 +162,7 @@ struct MockUnprovidedValues: Sendable {
 		guard !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {
-			propertiesByRecord[record, default: []].count + (record == rootRecord ? 1 : 0)
+			(formsByRecord[record]?.propertyCount ?? 0) + (record == rootRecord ? 1 : 0)
 		}
 		/// The type that builds `built`, where one call does.
 		func onlyCaller(of built: Built) -> ObjectIdentifier? {
@@ -111,15 +172,14 @@ struct MockUnprovidedValues: Sendable {
 		}
 		/// Whether the type is built in a `Sendable` wrapper, or lazily and plainly as properties of `property`’s label.
 		func isBuiltInConflictingForms(_ record: ObjectIdentifier, as property: Property) -> Bool {
-			let properties = propertiesByRecord[record, default: []]
-			let sameLabel = properties.filter { $0.label == property.label }
-			return properties.contains(where: \.propertyType.isSendable) || sameLabel.contains(where: \.propertyType.isLazilyInstantiated) && sameLabel.contains(where: \.propertyType.isConstant)
+			guard let forms = formsByRecord[record] else { return false }
+			return forms.isBuiltInSendableWrapper || forms.lazyLabels.contains(property.label) && forms.constantLabels.contains(property.label)
 		}
 		let mockedType = module.bodies[root].scope.instantiable.concreteInstantiable
 		var walkedRecords = Set<ObjectIdentifier>()
 		for (sendable, body) in builtInSendableFunctions {
 			let calls = module.bodies[body].calls
-			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !calls.contains(where: { buildsInFunction($0.body, in: module) }) else { return false }
+			guard module.bodies[body].scope.instantiable.concreteInstantiable != mockedType || !Set(calls.map(\.body)).contains(where: { buildsInFunction($0, in: module) }) else { return false }
 			// The mocked type’s own record is on a loop of calls, which its records lay out.
 			guard sendable.record != rootRecord else { continue }
 			if buildsLoop {

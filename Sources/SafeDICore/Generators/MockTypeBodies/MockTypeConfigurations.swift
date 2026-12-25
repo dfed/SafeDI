@@ -24,7 +24,8 @@
 /// Each body is visited once where a mock's overrides reach it and once where none does, whatever the number of mocks. The
 /// module's public mocks share configurations of their own, so their walks visit a body as often again.
 struct MockTypeConfigurations: Sendable {
-	init(of module: TypeBodies, places: MockTypePlaces, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
+	init(of module: TypeBodies, places: MockTypePlaces, homes: MockTypeHomes, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
+		actorsCalledInHomes = homes.actorsCalledInHomes
 		// By body, then by whether a call the configurations leave out is above it and whether a public mock reaches it.
 		var isVisited = [[Bool]](repeating: [Bool](repeating: false, count: 4), count: module.bodies.count)
 		var visitCount = 0
@@ -69,6 +70,7 @@ struct MockTypeConfigurations: Sendable {
 
 	/// By the root's position among the module's.
 	private(set) var recordsByRoot = [[MockLowering.ConfigurationRecord]]()
+	private let actorsCalledInHomes: Set<TypeDescription>
 
 	/// What `mock()` of the root at `position` declares of what it builds.
 	func surface(ofRoot position: Int, in module: TypeBodies, places: MockTypePlaces) -> MockLowering.RootSurface {
@@ -77,13 +79,22 @@ struct MockTypeConfigurations: Sendable {
 		var surface = MockLowering.RootSurface(
 			hasNodes: !body.items.isEmpty,
 			buildsPropertyNode: !body.calls.isEmpty,
-			overridesFields: Self.members(of: index, in: module, places: places).map(\.overridesField),
+			overridesFields: Self.members(of: index, in: module, places: places, sendsArgumentsToActor: sendsArgumentsToActor(rootOf: body)).map(\.overridesField),
 			configurations: recordsByRoot[position],
 		)
 		if body.isPublicMockRoot {
 			surface.publicOverridesMembers = Self.publicMembers(of: index, in: module, places: places)
 		}
 		return surface
+	}
+
+	/// Whether the overrides of the mock whose root is `body` are read for an actor's initializer.
+	///
+	/// The hand-written mock of an actor is sent nothing. Where the type's home calls it and `mock()` could be one call of
+	/// the home (`MockTypeHomes.actorsCalledInHomes`), the overrides are closures that aren’t `Sendable`, as the members of
+	/// the home's configuration are. Elsewhere they are `Sendable`, and so is `SafeDIOverrides`.
+	private func sendsArgumentsToActor(rootOf body: TypeBody) -> Bool {
+		body.sendsArgumentsToActor && !actorsCalledInHomes.contains(body.scope.instantiable.concreteInstantiable)
 	}
 
 	/// What the construction of the type of `body` reads of the type's configuration.
@@ -106,7 +117,7 @@ struct MockTypeConfigurations: Sendable {
 	}
 
 	/// The members the configuration of the body at `index` holds for what it builds, in build order.
-	private static func members(of index: Int, in module: TypeBodies, places: MockTypePlaces) -> [MockLowering.ConfigurationRecord.ChildFieldSource] {
+	private static func members(of index: Int, in module: TypeBodies, places: MockTypePlaces, sendsArgumentsToActor: Bool) -> [MockLowering.ConfigurationRecord.ChildFieldSource] {
 		let body = module.bodies[index]
 		return body.calls.enumerated().compactMap { call, called in
 			guard !places.calls[index][call].isCut else { return nil }
@@ -115,7 +126,7 @@ struct MockTypeConfigurations: Sendable {
 			return .built(
 				bindingName: body.name(of: property),
 				hasConfiguration: built.mockConstruction.hasConfiguration,
-				requiresSendable: body.isSendable || property.propertyType.isSendable || body.sendsArgumentsToActor,
+				requiresSendable: body.isSendable || property.propertyType.isSendable || sendsArgumentsToActor,
 				concreteType: built.scope.instantiable.concreteInstantiable,
 				builderParameters: MockLowering.BuilderParameters(of: built.scope.instantiable, usesMockInitializer: built.usesHandWrittenMock),
 				propertyType: property.typeDescription,
@@ -132,7 +143,7 @@ struct MockTypeConfigurations: Sendable {
 		var record = MockLowering.ConfigurationRecord(
 			concreteType: instantiable.concreteInstantiable,
 			usesMockInitializer: body.usesHandWrittenMock,
-			childFieldSources: members(of: visit.body, in: module, places: places),
+			childFieldSources: members(of: visit.body, in: module, places: places, sendsArgumentsToActor: body.sendsArgumentsToActor),
 			builderParameters: MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: body.usesHandWrittenMock),
 			defaultFields: construction.defaultParameters.filter { fieldLabels.contains($0.label) }.map { MockLowering.DefaultField(of: $0, handWrittenMockDefaultParameters: handWrittenDefaults) },
 		)

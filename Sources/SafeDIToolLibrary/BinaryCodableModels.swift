@@ -497,8 +497,6 @@ extension Instantiable: BinarySchemaMember {
 				BinaryLayoutField("sourceFilePath", \.sourceFilePath),
 				BinaryLayoutField("isInsideCompilerDecidedBlock", \.isInsideCompilerDecidedBlock),
 				BinaryLayoutField("conformanceListNamesSendable", \.conformanceListNamesSendable),
-				BinaryLayoutField("conformanceListNamesUncheckedSendable", \.conformanceListNamesUncheckedSendable),
-				BinaryLayoutField("attributesNameMainActor", \.attributesNameMainActor),
 				BinaryLayoutField("conformanceListNamesOtherTypes", \.conformanceListNamesOtherTypes),
 				BinaryLayoutField("dependencyLabelsInUnselectedClauses", \.dependencyLabelsInUnselectedClauses),
 				BinaryLayoutField("dependencyLabelsInsideConditionalBlocks", \.dependencyLabelsInsideConditionalBlocks),
@@ -569,8 +567,6 @@ extension Instantiable: BinarySchemaMember {
 		sourceFilePath = try reader.readOptional(flaggedIn: &fieldFlags) as String?
 		isInsideCompilerDecidedBlock = fieldFlags.next()
 		conformanceListNamesSendable = fieldFlags.next()
-		conformanceListNamesUncheckedSendable = fieldFlags.next()
-		attributesNameMainActor = fieldFlags.next()
 		conformanceListNamesOtherTypes = fieldFlags.next()
 		dependencyLabelsInUnselectedClauses = try reader.read()
 		dependencyLabelsInsideConditionalBlocks = try reader.read()
@@ -611,8 +607,6 @@ extension Instantiable: BinarySchemaMember {
 			writer.writeOptional(sourceFilePath, flaggedIn: &fieldFlags)
 			fieldFlags.append(isInsideCompilerDecidedBlock)
 			fieldFlags.append(conformanceListNamesSendable)
-			fieldFlags.append(conformanceListNamesUncheckedSendable)
-			fieldFlags.append(attributesNameMainActor)
 			fieldFlags.append(conformanceListNamesOtherTypes)
 			writer.write(dependencyLabelsInUnselectedClauses)
 			writer.write(dependencyLabelsInsideConditionalBlocks)

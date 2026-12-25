@@ -82,7 +82,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}
 		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
 		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
-			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.slotsSharingKey[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.slotsBuiltAlike[Int(entered.slot)])))"
+			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.sharedWalkKeyBySlot[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.constructionBySlot[Int(entered.slot)])))"
 		} else if entered.slot >= 0 {
 			"\(places).\(ReservedName.mockEnteringFunctionName)(\(entered.slot), \(override)\(entered.readsNearestOfType ? ", \(ReservedName.mockEnteringNearestOfTypeArgumentLabel): true" : ""))"
 		} else if entered.entersNearestOfType {
@@ -97,12 +97,12 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// reaches.
 	private func withoutOverrides(at call: TypeCodeCall) -> String {
 		let entered = types.places.calls[call.caller][Int(call.call)]
-		guard types.places.leavesRepeatsOut, !entered.isCut, !types.places.slotsSharingKey[Int(entered.slot)].isEmpty else { return "" }
+		guard types.places.leavesRepeatsOut, !entered.isCut, types.places.sharedWalkKeyBySlot[Int(entered.slot)] != nil else { return "" }
 		return ", \(ReservedName.mockEnteringWithoutOverridesArgumentLabel): \(noOverrides(at: call))"
 	}
 
-	private static func argument(_ label: String, _ slots: [Int]) -> String {
-		slots.isEmpty ? "" : ", \(label): \(slots.map(String.init).joined(separator: ", "))"
+	private static func argument(_ label: String, _ number: Int?) -> String {
+		number.map { ", \(label): \($0)" } ?? ""
 	}
 
 	func lines(before call: TypeCodeCall) -> [String] {
@@ -114,9 +114,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 			lines.append("let \(localNameOfPlaces(at: call)) = \(isLeftOut) ? \(none).\(ReservedName.mockEnteredLeavingOutMemberName) : \(none)")
 		}
 		if readsOverrideFromLocal(at: call) {
-			// Plain places make a configuration where it is first read, and never where the type is left out.
-			let isMadeWhereRead = types.places.mayBeLeftOut[call.caller] && !types.places.takesSendablePlaces[call.caller]
-			lines.append("let \(localName(of: call)) = \(isMadeWhereRead ? "\(isLeftOut) ? \(noOverrides(at: call)) : " : "")\(member(at: call))")
+			lines.append("let \(localName(of: call)) = \(member(at: call))")
 		}
 		return lines
 	}
@@ -139,36 +137,48 @@ struct MockTypeCodeForm: TypeCodeForm {
 		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))__places".spelledAsJoinedIdentifier
 	}
 
-	func linesBeforeConstruction(ofBody index: Int) -> [String] {
-		// A construction function takes each field's value, so its call captures no configuration.
-		guard publicMock == nil else { return [] }
-		return fieldsReadFromLocals(index).map { "let \(Self.localName(ofField: $0)) = \(configuration(readBy: index)).\($0.label.spelledAsMemberReference)" }
-	}
-
-	func spelled(_ construction: TypeConstruction, ofBody index: Int, inPlaceAt call: TypeCodeCall?) -> String {
+	/// Where the type may be left out, the function constructs it so before it reads a field into a local: reading the field
+	/// would make a configuration, and evaluate its defaults, that nothing reads.
+	func returning(_ construction: TypeConstruction, fromFunctionOfBody index: Int) -> (linesBefore: [String], value: String) {
 		let mockConstruction = bodies[index].mockConstruction
 		let override = ReservedName.configurationBuilderPropertyName
-		guard mockConstruction.hasConfiguration else {
-			// The closure is a parameter, or, where the type is constructed in place, read there.
-			guard let call else { return Self.spelled(construction, replacedBy: "let \(override)") }
-			guard !types.places.calls[call.caller][Int(call.call)].isCut else { return construction.expression.spelled }
-			return Self.spelled(construction, replacedBy: "let \(override) = \(self.override(at: call))")
-		}
-		guard publicMock == nil else { return publiclySpelled(construction, ofBody: index) }
+		// The closure is a parameter.
+		guard mockConstruction.hasConfiguration else { return ([], Self.spelled(construction, replacedBy: "let \(override)")) }
+		// A construction function takes each field's value, so its call captures no configuration.
+		guard publicMock == nil else { return ([], publiclySpelled(construction, ofBody: index)) }
 		let configuration = configuration(readBy: index)
-		let fieldsReadFromLocals = Set(fieldsReadFromLocals(index).map(\.label))
+		let fieldsReadFromLocals = fieldsReadFromLocals(index)
+		let labelsReadFromLocals = Set(fieldsReadFromLocals.map(\.label))
+		let locals = fieldsReadFromLocals.map { "let \(Self.localName(ofField: $0)) = \(configuration).\($0.label.spelledAsMemberReference)" }
 		let configured = Self.adding(mockConstruction.fieldArguments, to: construction, omitting: []) { field in
-			fieldsReadFromLocals.contains(field.label) ? "\(Self.localName(ofField: field))()" : self.field(field, of: configuration, readBy: index)
+			labelsReadFromLocals.contains(field.label) ? "\(Self.localName(ofField: field))()" : self.field(field, of: configuration, readBy: index)
 		}
-		let overridden = Self.spelled(configured, replacedBy: "let \(override) = \(configuration).\(override)")
-		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return overridden }
+		let configuredOverride = "let \(override) = \(configuration).\(override)"
+		let overridden = Self.spelled(configured, replacedBy: configuredOverride)
+		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return (locals, overridden) }
 		let instantiable = bodies[index].scope.instantiable
 		let readAfresh = NodeRecords.mockFieldArgumentsReadAfresh(of: instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments)
 		let leftOut = Self.adding(readAfresh, to: construction, omitting: mockConstruction.fieldArguments) { field in
 			self.field(field, of: "\(configurationType(of: instantiable).asSource)()", readBy: index)
+		}.expression.spelled
+		return if types.places.readsNoConfiguration[index] {
+			([], leftOut)
+		} else if locals.isEmpty, leftOut == configured.expression.spelled {
+			// One call serves a place left out and a place without a closure: a call names every argument, so writing it twice
+			// would grow with the type's dependencies.
+			([], Self.spelled(configured, replacedBy: "!\(isLeftOut), \(configuredOverride)"))
+		} else if locals.isEmpty {
+			([], "if \(isLeftOut) { \(leftOut) } else \(overridden)")
+		} else {
+			(["guard !\(isLeftOut) else { return \(leftOut) }"] + locals, overridden)
 		}
-		guard !types.places.readsNoConfiguration[index] else { return leftOut.expression.spelled }
-		return "if \(isLeftOut) { \(leftOut.expression.spelled) } else \(overridden)"
+	}
+
+	/// Only a type without a configuration is constructed in place: a closure alone overrides it, which the caller reads
+	/// there.
+	func spelled(_ construction: TypeConstruction, ofBody _: Int, inPlaceAt call: TypeCodeCall) -> String {
+		guard !types.places.calls[call.caller][Int(call.call)].isCut else { return construction.expression.spelled }
+		return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
 	}
 
 	// MARK: What overrides a type
@@ -185,8 +195,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// `typedNil` spells an override that is none where the call needs it to name its type.
 	private func member(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
 		let member = "\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
-		guard types.places.mayBeLeftOut[call.caller], !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) else { return member }
-		return "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? \(typedNil ?? noOverrides(at: call)) : \(member)"
+		// `Sendable` places keep the configuration itself, so the call that starts them reads the member itself too.
+		guard types.places.mayBeLeftOut[call.caller], !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) || startsSendablePlaces(at: call) else { return member }
+		return "\(isLeftOut) ? \(typedNil ?? noOverrides(at: call)) : \(member)"
 	}
 
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
@@ -231,8 +242,16 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
 	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
 	func mayNameLocal(_ name: String) -> Bool {
-		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
+		[Self.overridesLocalSuffix, Self.overrideAloneSuffix].contains { name.spelledWithoutBackticks.hasSuffix($0) }
 	}
+
+	/// The local that holds the override offered as `name`, which `mock()` declares apart from the value the override stands in
+	/// front of (`TypeBody.OverrideAlone`).
+	static func localName(ofOverrideAlone name: String) -> String {
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name))\(overrideAloneSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overrideAloneSuffix = "__override"
 
 	// MARK: Constructions
 

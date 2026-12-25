@@ -58,8 +58,6 @@ extension Instantiable {
 		)
 		instantiable.sourceFilePath = sourceFilePath
 		instantiable.conformanceListNamesSendable = conformanceListNamesSendable
-		instantiable.conformanceListNamesUncheckedSendable = conformanceListNamesUncheckedSendable
-		instantiable.attributesNameMainActor = attributesNameMainActor
 		instantiable.conformanceListNamesOtherTypes = conformanceListNamesOtherTypes
 		instantiable.dependencyLabelsInUnselectedClauses = dependencyLabelsInUnselectedClauses.map {
 			DependencyLabelInUnselectedClause(label: $0.label, clause: $0.clause, clauseLocation: nil, isDeclaredDirectlyInClause: $0.isDeclaredDirectlyInClause)
