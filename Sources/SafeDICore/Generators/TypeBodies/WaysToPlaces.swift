@@ -75,6 +75,7 @@ struct WaysToPlaces {
 		self.leadsToPlace = leadsToPlace
 		self.ways = ways
 		self.holdsPlace = holdsPlace
+		forMockGeneration = declarations.forMockGeneration
 		builds = declarations.graph.nodes.map { Build(type: $0.scope.instantiable.concreteInstantiable, property: $0.property?.asValidatedForDependencyCycles) }
 		declarationsByValue = declarations.declarationsByValue()
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
@@ -93,6 +94,9 @@ struct WaysToPlaces {
 	private let loopsWithSendableWay: Set<Int>
 	/// The types the declarations of each loop build.
 	private let typesByLoop: [Int: Set<TypeDescription>]
+
+	/// Whether the declarations are of the module's mocks.
+	private let forMockGeneration: Bool
 
 	private struct Way {
 		let target: Int
@@ -120,7 +124,8 @@ struct WaysToPlaces {
 
 	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
 	/// that hold an open place or lead to one along a way that closes no loop on every build. Of these, the ones that lead to
-	/// one only through the type itself, built again for the same property further around a loop, start before the others.
+	/// one only through the type itself, built again for the same property further around a loop, start before the others; in a
+	/// mock's tree, only where the way there goes through a fill.
 	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
 		var declarations = [root]
@@ -132,7 +137,8 @@ struct WaysToPlaces {
 			}
 			next += 1
 		}
-		let targets = declarations.map { declaration in ways[declaration].compactMap { indexByDeclaration[$0.target] } }
+		let waysAlongPlaces = declarations.map { declaration in ways[declaration].compactMap { way in indexByDeclaration[way.target].map { (target: $0, isFill: way.property == nil) } } }
+		let targets = waysAlongPlaces.map { $0.map(\.target) }
 		let dominatorTree = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets), root: 0)
 		// The same with a lazily instantiated property and the constant it stands for as one declaration: a loop entered as
 		// one closes at the other.
@@ -153,9 +159,13 @@ struct WaysToPlaces {
 			dominatorTree.dominates(dominator, declaration) || dominatorTreeByValue.dominates(byValue[dominator], byValue[declaration])
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
-		for (source, targets) in targets.enumerated() {
-			for target in targets where !dominates(target, source) {
+		var sourcesOutsideFills = sources
+		for (source, ways) in waysAlongPlaces.enumerated() {
+			for (target, isFill) in ways where !dominates(target, source) {
 				sources[target].append(source)
+				if forMockGeneration, !isFill {
+					sourcesOutsideFills[target].append(source)
+				}
 			}
 		}
 		var toVisit = declarations.indices.filter { holdsPlace[declarations[$0]] }
@@ -166,7 +176,7 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
+		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: forMockGeneration ? sourcesOutsideFills : nil) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
