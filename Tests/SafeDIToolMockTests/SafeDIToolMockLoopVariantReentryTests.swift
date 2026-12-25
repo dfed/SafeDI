@@ -1397,8 +1397,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		func __safeDI_next(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_C_MockConfiguration>) -> C {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		    let up_tBuilder = up.tBuilder(SafeDIMockScope_Engine.C_Scope.tBuilder_Values(mark: mark))
+		    let up_tBuilder2 = SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>(tBuilder: { _ in up.tBuilder(SafeDIMockScope_Engine.C_Scope.tBuilder_Values(mark: mark)) })
 		    let tBuilder = Instantiator<T> {
-		        __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
+		        __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, up_above: up_tBuilder2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
 		    }
 		    return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
