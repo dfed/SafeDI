@@ -171,6 +171,7 @@ extension SeamSignature.Hole {
 			otherWays += furtherFactsByWay.map(first.telling(leastUncarriedFacts()).telling)
 		}
 		GenerationWork.record(otherWays.reduce(0) { $0 + 1 + $1.uncarriedDeclarations.count }, by: .findingSeamWays)
+		GenerationWork.record(otherWays.reduce(0) { $0 + $1.fields.count }, by: .holdingFieldsOfSeamWays)
 		return [first] + otherWays + waysFromOtherRoot.flatMap(\.ways)
 	}
 

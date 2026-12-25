@@ -856,8 +856,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	/// The steps whose walks hand each scope a copy of what is above it, so that their work grows with the paths times the
 	/// layers: 2.4.1's walks of the same trees, which the fill channel of the per-type facts removes, and the walk that finds
-	/// the ways to a seam's places, whose every visit holds the form of each label declared above it.
-	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls, .comparingFormsOfSeamWays]
+	/// the ways to a seam's places, whose every visit holds the form of each label declared above it, and the hole a reader
+	/// makes of a place for each way, which holds the values declared above the place.
+	private static let stepsCopyingWhatIsAbove: Set<GenerationWork.Step> = [.readingFillTrees, .findingDeclarationsHiddenByReenteringCalls, .comparingFormsOfSeamWays, .holdingFieldsOfSeamWays]
 
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func measure(screenCount: Int, shape: Shape) async throws -> Measure {

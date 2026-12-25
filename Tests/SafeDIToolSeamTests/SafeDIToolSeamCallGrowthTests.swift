@@ -365,12 +365,21 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingFillTrees, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .readingFillTrees, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
 		}
-		#expect(stepsThatGrowFasterThanTheSquare == [])
+		// Few ways hand a place more than the first way does over the first layers, so that step's work grows faster there, and
+		// with the layers squared from fourteen on.
+		#expect(stepsThatGrowFasterThanTheSquare == [.holdingFieldsOfSeamWays])
+		var valuesHeld = [Int]()
+		for layers in [14, 18, 22] {
+			let modules = Self.libraryOfLayers(layers)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await valuesHeld.append(countedWork(of: modules)[.holdingFieldsOfSeamWays, default: 0] - libraryWork[.holdingFieldsOfSeamWays, default: 0])
+		}
+		#expect(valuesHeld == [972, 2_036, 3_344])
 	}
 
 	/// The app may work for each way to a library's places, but never for a way once more for another: four times the ways are
@@ -396,10 +405,11 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
+		// The steps that find the ways count what each holds of the layers above it, so their work grows with the layers squared
 		// (the test above), which over the first layers is more than the ways grow by.
-		#expect(stepsThatGrowFaster == [.findingSeamWays])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays])
 		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [32, 180, 544, 1_236])
+		#expect(appWork.map { $0[.holdingFieldsOfSeamWays, default: 0] } == [8, 60, 200, 528])
 	}
 
 	// MARK: Shapes

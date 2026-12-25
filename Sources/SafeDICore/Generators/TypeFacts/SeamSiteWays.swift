@@ -266,6 +266,7 @@ struct SeamSiteWays {
 	init(of graph: SeamRouteGraph, walk: inout SeamSiteWalk, in places: SeamAssembledPlaces) {
 		var builder = Builder(graph: graph, places: places)
 		builder.visitEachScope(of: &walk)
+		walk.reentryMemo = builder.reentryMemo
 		visits = builder.visits
 		visitCountByScope = builder.visitsByScope.map(\.count)
 		childVisits = builder.childVisits
@@ -308,7 +309,7 @@ struct SeamSiteWays {
 		private var sendableFunctions = Numbered<SeamSignature.Places.SendableFunctionOpened>()
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
-		private var reentryMemo = SeamCycleReentryMemo()
+		private(set) var reentryMemo = SeamCycleReentryMemo()
 		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
 			self.graph = graph
 			self.places = places
