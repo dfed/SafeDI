@@ -496,7 +496,7 @@ extension GraphFuzzerSpellingDraw {
 									let baseName = switch base {
 									case .readable: "protocol "
 									case .erasedReadable: "erased "
-									default: ""
+									case .document, .provided, .composition, .closure, .sendableClosure, .lazy, .sendableLazy, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator: ""
 									}
 									spellings.append(Spelling(
 										name: name,

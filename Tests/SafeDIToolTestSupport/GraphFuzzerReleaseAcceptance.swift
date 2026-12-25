@@ -623,7 +623,8 @@ enum GraphFuzzerReleaseAcceptance {
 	}
 
 	/// Completes a verdict that compared values with the comparison's result: B when no probe differs, F when one does,
-	/// and X when the comparator could not describe a path.
+	/// and X when the comparator could not describe a path. A graph whose generated code draws a new warning stays E only
+	/// where no probe differs.
 	static func verdict(
 		_ verdict: GraphFuzzerReleaseVerdict,
 		comparing result: Result<DifferentialValueComparison, DifferentialValueOracleError>,
@@ -643,11 +644,20 @@ enum GraphFuzzerReleaseAcceptance {
 				verdict.details = comparison.differences.map(\.description).joined(separator: "\n")
 			}
 		case let .failure(error):
-			if verdict.verdictClass != .currentDrawsNewGeneratedWarning {
-				verdict.verdictClass = .valuesNotCompared
-				verdict.details = "\(error)"
-			}
+			return valuesNotCompared(verdict, because: "\(error)")
 		}
+		return verdict
+	}
+
+	/// The verdict X on a graph whose values were to be compared and were not. A graph whose generated code draws a new
+	/// warning is X too, with that warning as an annotation, so that its listing as class E does not hide the failure.
+	static func valuesNotCompared(_ verdict: GraphFuzzerReleaseVerdict, because reason: String) -> GraphFuzzerReleaseVerdict {
+		var verdict = verdict
+		if verdict.verdictClass == .currentDrawsNewGeneratedWarning {
+			verdict.annotations.append(.newGeneratedWarning)
+		}
+		verdict.verdictClass = .valuesNotCompared
+		verdict.details = reason
 		return verdict
 	}
 
@@ -834,13 +844,7 @@ enum GraphFuzzerReleaseAcceptance {
 				return (seed, verdict)
 			case let .comparesValues(verdict, _):
 				guard let graph, let result = comparisonByName[graph.name] else {
-					guard verdict.verdictClass != .currentDrawsNewGeneratedWarning else {
-						return (seed, verdict)
-					}
-					var verdict = verdict
-					verdict.verdictClass = .valuesNotCompared
-					verdict.details = "The comparator returned no comparison: compile verification is off (SAFEDI_SKIP_COMPILE_CHECK)."
-					return (seed, verdict)
+					return (seed, valuesNotCompared(verdict, because: "The comparator returned no comparison: compile verification is off (SAFEDI_SKIP_COMPILE_CHECK)."))
 				}
 				return (seed, Self.verdict(verdict, comparing: result))
 			}

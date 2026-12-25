@@ -580,12 +580,12 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// probe crashes.
 	static let readsValueBeforeItIsMadeReason = "the generated initializer reads a value before it is made, and crashes"
 	static let createsMoreInstancesReason = "a mock creates more instances than 2.4.6 creates"
-	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
 	/// A mock builds the value a builder it is handed builds, as the manual promises, where 2.4.6 ignores the builder deeper in
 	/// a loop and builds its own: 2.4.6’s defect, which this tree fixed.
 	static let usesSuppliedBuilderTheLastReleaseIgnoresReason = "a mock uses a builder it is handed, as the manual promises, where 2.4.6 ignores it"
 	/// A mock ignores a builder it is handed and builds its own value, where 2.4.6 calls the builder.
 	static let ignoresSuppliedBuilderReason = "a mock ignores a builder it is handed, which 2.4.6 calls"
+	/// Each seed's values are equal, but some are created earlier or later than 2.4.6 creates them, lazy values above all.
 	static let createdAtAnotherTimeReason = "values equal, but created in another order than by 2.4.6"
 	static let onlyIfAvailableAnsweredOtherwiseReason = "a receive only if available gets nil where 2.4.6 passes a value"
 	static let onlyIfAvailableGetsValueWhereLastReleasePassesNilReason = "a receive only if available gets a value where 2.4.6 passes nil"
@@ -890,6 +890,14 @@ struct SafeDIToolReleaseAcceptanceTests {
 		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
 		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
 		#expect(verdict == warned)
+	}
+
+	@Test
+	func verdict_reportsValuesNotCompared_whenNewGeneratedWarningsGraphsComparisonFails() {
+		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
+		let error = DifferentialValueOracleError(path: .feature, stage: .runningProbes, description: "S0_Root0() crashed")
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .failure(error))
+		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesNotCompared, annotations: [.newGeneratedWarning], details: "\(error)"))
 	}
 
 	@Test
@@ -1332,7 +1340,7 @@ struct ReleaseAcceptanceLongRunConfiguration {
 	/// (the older release's built `SafeDITool`), `SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL` (its `SafeDIMacros-tool`),
 	/// `SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES` (its `Sources/SafeDI`) and `SAFEDI_RELEASE_ACCEPTANCE_REPORT` must
 	/// each be set and exist (the report's directory, for the report); `SAFEDI_RELEASE_ACCEPTANCE_CORPUS`, when set, names
-	/// the corpus (`base`, `base-large`, `seam`, `public-mock`, `loop-matrix`, `cross-module-filled`, `cross-module-fills`, `cross-module-connect`, `cross-module-above` or `cross-module-openapp`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
+	/// the corpus (`base`, `base-large`, `seam`, `public-mock`, `loop-matrix`, `cross-module-filled`, `cross-module-fills`, `cross-module-connect` or any other raw value of `GraphFuzzerReleaseAcceptanceCorpus`; `base` when unset); `SAFEDI_RELEASE_ACCEPTANCE_SHARD`,
 	/// when set to `<index>/<count>`, runs only that shard of the corpus's seeds; `SAFEDI_RELEASE_ACCEPTANCE_STARTING_SEED`,
 	/// when set, starts a drawn corpus's seeds there rather than at 0, so that a release cut judges seeds no run judged
 	/// before, where a pull request judges the corpus's own.
