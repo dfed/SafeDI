@@ -64,8 +64,9 @@ struct PromotionRecordFacts: Sendable {
 		var sendableWrapper = false
 		/// A seam's call, or a scope with a hole argument: a fill the check of fills judges, or a place.
 		var fillOrPlace = false
-		/// A hole's site (`holdsHole(_:)`), in the tree or inside a fill a record of it passes, at any depth: a place of the
-		/// public mock or seam whose tree holds it, which `MockRootTreeChecks` counts as a place of a public mock's own.
+		/// A hole's site (`holdsHole(_:)`), or a call that passes a builder up (`passesBuilderUp`), in the tree or inside a
+		/// fill a record of it passes, at any depth: a place of the public mock or seam whose tree holds it, which
+		/// `MockRootTreeChecks` counts as a place of a public mock's own.
 		var holeSite = false
 		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock. A builder a call
 		/// passes up is a parameter of the mock root's `mock()`, which the check of fills does not judge, so the root asks its
@@ -77,10 +78,6 @@ struct PromotionRecordFacts: Sendable {
 		var passesBuilderUp: Bool {
 			!calledTypeByPassedUpHoleType.isEmpty
 		}
-
-		/// Whether a call in the tree, or inside a fill a record of it passes, at any depth, passes a builder up
-		/// (`foldTreeOrders(of:table:into:)`): a place of the public mock whose tree holds it, as a site inside a fill is.
-		var passesBuilderUpAtAnyDepth = false
 
 		/// The called type whose call passes up each hole type the tree's calls pass up places of, the first one read.
 		private var calledTypeByPassedUpHoleType = [SeamSignature.HoleType: TypeDescription]()
@@ -131,7 +128,6 @@ struct PromotionRecordFacts: Sendable {
 			sendableWrapper = sendableWrapper || other.sendableWrapper
 			fillOrPlace = fillOrPlace || other.fillOrPlace
 			holeSite = holeSite || other.holeSite
-			passesBuilderUpAtAnyDepth = passesBuilderUpAtAnyDepth || other.passesBuilderUpAtAnyDepth
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			passesUpHoleTypeOfTwoCalledTypes = passesUpHoleTypeOfTwoCalledTypes || other.passesUpHoleTypeOfTwoCalledTypes
 			for (holeType, calledType) in other.calledTypeByPassedUpHoleType {
@@ -579,14 +575,12 @@ extension DependencyTreeGenerator {
 		}
 		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
 		let reachesCallUnderOtherMockCondition = reaching(ownHoldings.map(\.callUnderOtherMockCondition))
-		// A hole's site inside a fill is a place of the public mock whose tree holds the call, as one in its tree is.
-		let reachesHoleSite = reaching(ownHoldings.map(\.holeSite))
-		// So is a place that a call inside a fill passes up.
-		let reachesPassedUpBuilder = reaching(ownHoldings.map(\.passesBuilderUp))
+		// A hole's site inside a fill is a place of the public mock whose tree holds the call, as one in its tree is. So is a
+		// place that a call passes up, at any depth.
+		let reachesHoleSite = reaching(ownHoldings.map { $0.holeSite || $0.passesBuilderUp })
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
 			holdingsByIndex[index].callUnderOtherMockCondition = reachesCallUnderOtherMockCondition[index]
-			holdingsByIndex[index].passesBuilderUpAtAnyDepth = reachesPassedUpBuilder[index]
 			holdingsByIndex[index].holeSite = holdingsByIndex[index].holeSite || reachesHoleSite[index]
 		}
 
