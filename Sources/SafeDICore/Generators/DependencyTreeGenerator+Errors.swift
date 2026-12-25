@@ -54,6 +54,9 @@ extension DependencyTreeGenerator {
 		/// value SafeDI hands it cannot provide together, with a note at the declaration of the label the cycle builds the
 		/// type again beneath. See `UnpassableCycleLabel`.
 		case unpassableCycleLabel(UnpassableCycleLabel)
+		/// Reported at an open place of a library type that a dependency cycle leads to again where nothing hands the code what
+		/// the library type’s caller builds for it. See `UnreachableOpenPlace`.
+		case unreachableOpenPlace(UnreachableOpenPlace)
 		case instantiableHasForwardedProperty(ForwardedPropertyViolation)
 		/// Reported at the dependency declaration that closes the cycle – the `@Instantiated` or `@Received`
 		/// property whose type is already on the instantiation stack, and which is not an `@Instantiated`
@@ -350,6 +353,8 @@ extension DependencyTreeGenerator {
 				receivedPropertyHiddenInMockTree.sourceDiagnostics
 			case let .unpassableCycleLabel(unpassableCycleLabel):
 				Self.sourceDiagnostics(of: unpassableCycleLabel)
+			case let .unreachableOpenPlace(place):
+				[place.sourceDiagnostic]
 			case let .instantiableHasForwardedProperty(violation):
 				violation.sourceDiagnostics
 			case let .constantDependencyCycleDetected(cycle, closingDependency):
@@ -2155,6 +2160,28 @@ extension DependencyTreeGenerator {
 					message: "`\(redeclaration.property.asSource)` is declared here",
 				),
 			]
+		}
+
+		/// An open place of a library type, `seamType`, whose tree calls other library types that build the place's type again
+		/// inside a `@Sendable` function. That function can't capture the level of the library type's builders that leads to the
+		/// place, and the library type is handed none that such a function may read.
+		struct UnreachableOpenPlace: Hashable {
+			let seamType: TypeDescription
+			/// The type that declares the place.
+			let ownerType: TypeDescription
+			let property: Property
+			let instantiatedType: TypeDescription
+			/// Where the module's own code leads to the place (`SeamSignature.Hole.forwardingLocation`).
+			let location: Dependency.DeclarationLocation?
+			let seamModuleName: String?
+
+			var sourceDiagnostic: SourceDiagnostic {
+				SourceDiagnostic(
+					severity: .error,
+					location: location,
+					message: "SafeDI cannot hand every `\(ownerType.asSource)` in `\(seamType.asSource)`’s dependency tree what the caller of `\(seamType.asSource)` builds for `\(property.asSource)`: the tree builds `\(ownerType.asSource)` again inside a `@Sendable` function, which cannot read it. To fix this, \(SeamAccessExplanation.fulfillRemedy(fulfilling: instantiatedType, seamModuleName: seamModuleName, effect: .seamTreeBuildsIt(seamType))).",
+				)
+			}
 		}
 
 		/// A required receive in a mock's tree, beneath or beside a required receive of its label, on a type in that tree,

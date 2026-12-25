@@ -67,16 +67,12 @@ extension NodeRecords {
 	/// binds it (`MockLowering.AliasBinding`), rather than only where the declaration it reads is optional, as a production
 	/// tree binds it: a fact of the world, which no production world answers. A rename reads no override, so a mock root's
 	/// world decorates its record with nothing.
-	/// - Parameter autoclosureCall: Where the rename is a seam's own that keeps a deferred parameter's label, the call of
-	///   the parameter's autoclosure it is bound from (`ScopeGenerator.SeamRoot.autoclosureCallByLabel(of:)`), which reads
-	///   no declaration.
 	static func renameRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 		answers: OnlyIfAvailableAnswers,
 		rootWrapperInstances: Set<Property>,
-		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
 		wrapperReadApart: String? = nil,
 		fillBinding: Property? = nil,
@@ -128,7 +124,7 @@ extension NodeRecords {
 			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
 		case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance, readsWrapperFromOptionalParameter, readsOptionalWrapper, readsOptionalCycleParameter):
 			// A seam's root is handed a deferred parameter as a `LazilyInstantiated` of its declared form, optional or not,
-			// whose instance is read (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`); rule 1 keys that
+			// whose instance is read; rule 1 keys that
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
@@ -136,7 +132,7 @@ extension NodeRecords {
 			// has no instance, and the records keep the walk. A fill handed an optional wrapper, `nil` where its caller holds
 			// none, reads it through the optional (`readsOptionalWrapper`), as 2.4.6 reads it.
 			guard readsRootWrappersInstance || readsWrapperFromOptionalParameter || fulfillingWrapperIsBoundByFill || readsOptionalWrapper || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
-			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper && !readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, readsWrapperFromOptionalParameter: readsWrapperFromOptionalParameter, readsOptionalWrapper: readsOptionalWrapper && !readsRootWrappersInstance, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
 			// A rename only if available that reads a cycle member's optional cycle parameter requires nothing of the function
 			// it is in: the type key then takes that label optionally, as the path key's function does
 			// (`TypeKeyLayout.requiredReadsOfBody(_:)`).
@@ -145,22 +141,20 @@ extension NodeRecords {
 			// another call of the variant's one function sees one that gives it a value, binds `nil`
 			// (`TypeKeyLayout.spelledStatement(_:inClass:at:)`), as 2.4.6 writes it there, in a production root's world as in a
 			// mock's. The type key checks each such place against what the tree reads there.
-			if autoclosureCall == nil {
-				record.textBoundToNil = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
-				// A class whose look-up finds the wrapper itself, rather than its function's optional parameter, reads its
-				// instance directly (`TypeKeyLayout.spelledStatement(_:inClass:at:)`).
-				if readsWrapperFromOptionalParameter {
-					record.textReadingDeclaredWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: nil, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference).text
-				}
+			record.textBoundToNil = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
+			// A class whose look-up finds the wrapper itself, rather than its function's optional parameter, reads its
+			// instance directly (`TypeKeyLayout.spelledStatement(_:inClass:at:)`).
+			if readsWrapperFromOptionalParameter {
+				record.textReadingDeclaredWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference).text
 			}
 			// A function's `@Sendable` copy that only calls handing the wrapper reach takes it non-optional.
 			if readsWrapperFromOptionalParameter, !readsRootWrappersInstance {
-				record.textReadingNonOptionalWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference).text
+				record.textReadingNonOptionalWrapper = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: true, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference).text
 			}
 			return record
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)
+			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)
 		}
 	}
 
@@ -184,7 +178,6 @@ extension NodeRecords {
 		readsWrappersInstance: Bool,
 		readsWrapperFromOptionalParameter: Bool = false,
 		readsOptionalWrapper: Bool = false,
-		autoclosureCall: String?,
 		erasedToConcreteExistential: Bool,
 		fulfillingBindingIsOptional: Bool,
 		declarationReference: String,
@@ -192,23 +185,19 @@ extension NodeRecords {
 		let text = ScopeGenerator.referencingDeclaration(
 			of: ScopeGenerator.aliasDeclaration(
 				of: property,
-				fulfilledBy: autoclosureCall ?? (readsWrappersInstance
+				fulfilledBy: readsWrappersInstance
 					// A wrapper the function takes from its calls, `nil` where a call sees none, is read through its optional.
 					? readsWrapperFromOptionalParameter ? "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName) ?? nil"
 					// An optional wrapper a fill is handed is read through its optional, its instance the rename's optional value.
 					: readsOptionalWrapper ? "\(fulfillingProperty.label)?.\(Dependency.lazilyInstantiatedInstancePropertyName)"
 					: "\(fulfillingProperty.label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
-					: fulfillingProperty.label),
+					: fulfillingProperty.label,
 				ofType: fulfillingProperty.typeDescription,
 				erasedToConcreteExistential: erasedToConcreteExistential,
 				fulfillingValueMayBeOptional: fulfillingBindingIsOptional,
 			),
 			by: declarationReference,
 		)
-		// The autoclosure is the initializer's parameter, which no declaration answers.
-		guard autoclosureCall == nil else {
-			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
-		}
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: fulfillingProperty, text: text)
 		func spelled(reading fulfillingValue: String, fulfillingValueMayBeOptional: Bool) -> String {
 			ScopeGenerator.referencingDeclaration(

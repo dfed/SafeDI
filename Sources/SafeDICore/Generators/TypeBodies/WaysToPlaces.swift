@@ -1,0 +1,169 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// Which of a module's declarations lead to an open place of a library's own tree, a place no type of the module fills,
+/// and which loops of declarations have a `Sendable` way around them.
+/// Found once for the module, in one walk over its declarations and the calls between them, whatever the number of its
+/// libraries.
+struct WaysToPlaces {
+	init(in declarations: TypeFactsModuleDeclarations) {
+		let count = declarations.graph.nodes.count
+		var parents = [[Int]](repeating: [], count: count)
+		var ways = [[Way]](repeating: [], count: count)
+		var holdsPlace = [Bool](repeating: false, count: count)
+		var children = [Set<Int>](repeating: [], count: count)
+		var sendableEdges = [(parent: Int, child: Int)]()
+		var toVisit = [Int]()
+		for declaration in 0..<count {
+			let node = declarations.graph.nodes[declaration]
+			guard node.key.leaf == .none else { continue }
+			var filledHoleTypes = Set<SeamSignature.HoleType>()
+			var isPlaceHere = false
+			for child in declarations.children(of: declaration) {
+				let childNode = declarations.graph.nodes[child.declaration]
+				switch childNode.key.leaf {
+				case .hole:
+					isPlaceHere = true
+					ways[declaration].append(Way(target: child.declaration, property: childNode.property))
+					holdsPlace[child.declaration] = true
+				case .alias:
+					break
+				case .none:
+					guard !childNode.scope.isUnavailableDependency else { continue }
+					if let hole = child.filledHole {
+						filledHoleTypes.insert(hole.holeType)
+					}
+					parents[child.declaration].append(declaration)
+					ways[declaration].append(Way(target: child.declaration, property: child.filledHole == nil ? childNode.property : nil))
+					children[declaration].insert(child.declaration)
+					if (child.filledHole?.property ?? childNode.property)?.propertyType.isSendable == true || child.filledHole?.isSendable == true {
+						sendableEdges.append((declaration, child.declaration))
+					}
+				}
+			}
+			if isPlaceHere || node.scope.seamCall?.calledBuilders.builders.contains(where: { !filledHoleTypes.contains($0.enumKey.holeType) }) == true {
+				toVisit.append(declaration)
+			}
+		}
+		var leadsToPlace = [Bool](repeating: false, count: count)
+		while let declaration = toVisit.popLast() {
+			if !leadsToPlace[declaration] {
+				leadsToPlace[declaration] = true
+				toVisit += parents[declaration]
+			}
+		}
+		self.leadsToPlace = leadsToPlace
+		self.ways = ways
+		self.holdsPlace = holdsPlace
+		types = declarations.graph.nodes.map(\.scope.instantiable.concreteInstantiable)
+		declarationsByValue = declarations.declarationsByValue()
+		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
+		loopsWithSendableWay = Set(sendableEdges.lazy.filter { [loops] in loops[$0.parent] == loops[$0.child] }.map { [loops] in loops[$0.parent] })
+	}
+
+	/// Whether each declaration, by its index, builds an open place or leads to one.
+	let leadsToPlace: [Bool]
+	/// The loop each declaration is in, which declarations that lead to one another share.
+	private let loops: [Int]
+	private let loopsWithSendableWay: Set<Int>
+
+	private struct Way {
+		let target: Int
+		/// The property the target is built for; `nil` for what fills a place of a called library.
+		let property: Property?
+	}
+
+	/// The ways out of each declaration, open places among their targets.
+	private let ways: [[Way]]
+	/// Whether each declaration is an open place. A call of a library that passes one on starts in no particular place.
+	private let holdsPlace: [Bool]
+	/// The type each declaration builds.
+	private let types: [TypeDescription]
+
+	/// For each declaration, the one it is the same as where a build closes a cycle: a lazily instantiated property is built
+	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`).
+	private let declarationsByValue: [Int]
+
+	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
+	/// that hold an open place or lead to one along a way that closes no loop on every build.
+	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: Set<Property>] {
+		var indexByDeclaration = [root: 0]
+		var declarations = [root]
+		var next = 0
+		while next < declarations.count {
+			for way in ways[declarations[next]] where (leadsToPlace[way.target] || holdsPlace[way.target]) && indexByDeclaration[way.target] == nil {
+				indexByDeclaration[way.target] = declarations.count
+				declarations.append(way.target)
+			}
+			next += 1
+		}
+		let targets = declarations.map { declaration in ways[declaration].compactMap { indexByDeclaration[$0.target] } }
+		let dominators = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets)
+		// The same with a lazily instantiated property and the constant it stands for as one declaration: a loop entered as
+		// one closes at the other.
+		let firstByValue = Dictionary(declarations.enumerated().map { (declarationsByValue[$1], $0) }, uniquingKeysWith: { first, _ in first })
+		let byValue = declarations.map { firstByValue[declarationsByValue[$0], default: 0] }
+		var targetsByValue = [[Int]](repeating: [], count: declarations.count)
+		for (source, targets) in targets.enumerated() {
+			targetsByValue[byValue[source]] += targets.map { byValue[$0] }
+		}
+		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue)
+		var looksAtDominators = 0
+		func isDominated(_ declaration: Int, by dominator: Int, _ dominators: [Int]) -> Bool {
+			var current = declaration
+			while current > dominator {
+				current = dominators[current]
+				looksAtDominators += 1
+			}
+			return current == dominator
+		}
+		func dominates(_ dominator: Int, _ declaration: Int) -> Bool {
+			isDominated(declaration, by: dominator, dominators) || isDominated(byValue[declaration], by: byValue[dominator], dominatorsByValue)
+		}
+		var sources = [[Int]](repeating: [], count: declarations.count)
+		for (source, targets) in targets.enumerated() {
+			for target in targets where !dominates(target, source) {
+				sources[target].append(source)
+			}
+		}
+		var toVisit = declarations.indices.filter { holdsPlace[declarations[$0]] }
+		var leads = [Bool](repeating: false, count: declarations.count)
+		while let declaration = toVisit.popLast() {
+			if !leads[declaration] {
+				leads[declaration] = true
+				toVisit += sources[declaration]
+			}
+		}
+		var properties = [TypeDescription: Set<Property>]()
+		for (source, declaration) in declarations.enumerated() {
+			for way in ways[declaration] {
+				guard let property = way.property, let target = indexByDeclaration[way.target], leads[target], !dominates(target, source) else { continue }
+				properties[types[declaration], default: []].insert(property)
+			}
+		}
+		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +) + looksAtDominators, by: .bindingTypeBodies)
+		return properties
+	}
+
+	/// Whether `caller` builds `called` on a way around a loop, some way around which goes through a `Sendable` builder.
+	func isInLoopWithSendableWay(from caller: Int, to called: Int) -> Bool {
+		loops[caller] == loops[called] && loopsWithSendableWay.contains(loops[caller])
+	}
+}

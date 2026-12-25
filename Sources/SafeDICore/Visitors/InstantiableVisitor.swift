@@ -681,6 +681,8 @@ public final class InstantiableVisitor: SyntaxVisitor {
 					mockDeclarationAccess: mockDeclarationAccess,
 					declarationLocation: instantiableDeclarationLocation,
 					conformanceListNamesSendable: conformanceListNamesSendable,
+					conformanceListNamesUncheckedSendable: conformanceListNamesUncheckedSendable,
+					attributesNameMainActor: attributesNameMainActor,
 					conformanceListNamesOtherTypes: conformanceListNamesOtherTypes,
 				)]
 			} else {
@@ -759,6 +761,10 @@ public final class InstantiableVisitor: SyntaxVisitor {
 	private var instantiableAccess = AccessDeclaration(level: .internal)
 	/// See `Instantiable.conformanceListNamesSendable`.
 	private var conformanceListNamesSendable = false
+	/// See `Instantiable.conformanceListNamesUncheckedSendable`.
+	private var conformanceListNamesUncheckedSendable = false
+	/// See `Instantiable.attributesNameMainActor`.
+	private var attributesNameMainActor = false
 	/// See `Instantiable.conformanceListNamesOtherTypes`.
 	public private(set) var conformanceListNamesOtherTypes = false
 
@@ -952,12 +958,16 @@ public final class InstantiableVisitor: SyntaxVisitor {
 		processAttributes(node.attributes, on: macro)
 		processModifiers(on: node)
 		instantiableAccess = node.modifiers.access(introducedBy: node.keyword, sourceLocationConverter: sourceLocationConverter)
+		attributesNameMainActor = node.attributes.namesMainActor
 		for inheritedType in node.inheritanceClause?.inheritedTypes ?? [] {
 			let conformance = inheritedType.type.typeDescription
 			if Self.isSendable(conformance) {
 				conformanceListNamesSendable = true
 			} else if !Self.isInstantiable(conformance) {
 				conformanceListNamesOtherTypes = true
+				if Self.isUncheckedSendable(conformance) {
+					conformanceListNamesUncheckedSendable = true
+				}
 			}
 		}
 
@@ -1111,6 +1121,12 @@ extension InstantiableVisitor {
 	/// Whether `conformance`, an entry of a declaration’s conformance list, is `Sendable` as the compiler checks it.
 	fileprivate static func isSendable(_ conformance: TypeDescription) -> Bool {
 		conformance == .simple(name: "Sendable") || conformance == .nested(name: "Sendable", parentType: .simple(name: "Swift"))
+	}
+
+	/// Whether `conformance`, an entry of a type declaration’s conformance list, is Swift’s `Sendable`, `@unchecked`.
+	fileprivate static func isUncheckedSendable(_ conformance: TypeDescription) -> Bool {
+		guard case let .attributed(type, _, attributes) = conformance else { return false }
+		return attributes.contains("unchecked") && isSendable(type)
 	}
 
 	/// Whether `conformance`, an entry of a type declaration’s conformance list, is SafeDI’s `Instantiable`. Only an

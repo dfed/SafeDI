@@ -49,8 +49,8 @@ struct RootCaptures {
 	private struct Wrapper {
 		let row: Int32
 		let property: Property
-		/// Where it is declared.
-		let declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration
+		/// Where it is declared; `nil` for what a library root’s initializer is handed and its type declares nowhere.
+		let declaration: ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration?
 		/// The outermost `@Sendable` function between the declaration and the state.
 		var builder: Builder?
 		/// Whether that function is one of a library's that builds a level of its places. The place beneath it that the wrapper
@@ -145,7 +145,7 @@ struct RootCaptures {
 					steps += 1
 					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
-					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations[0])
+					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations.first)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
 					let isParameter = if case .field = call.answers[row] {
 						!call.within.contains { body.calls[Int($0)].handsSendableClosure }
@@ -217,7 +217,7 @@ struct RootCaptures {
 				ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration(declaringType: $0.declaringType, declarationLocation: $0.declarationLocation)
 			}
 		} else {
-			[declaration(of: declared.dependency, in: body)]
+			declaration(of: declared.dependency, in: body).map { [$0] } ?? []
 		}
 	}
 
@@ -231,8 +231,10 @@ struct RootCaptures {
 		}
 	}
 
-	/// The declaration of the wrapper that is the dependency `dependency` of the type of `body`.
-	private func declaration(of dependency: Int32, in body: Int) -> ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration {
+	/// The declaration of the wrapper that is the dependency `dependency` of the type of `body`; `nil` for what the initializer
+	/// of a library’s own root is handed for the types beneath it, which the root’s type declares nowhere.
+	private func declaration(of dependency: Int32, in body: Int) -> ScopeGenerator.NonSendableWrapperCapture.OtherWrapperDeclaration? {
+		guard dependency >= 0 else { return nil }
 		let instantiable = module.bodies[body].scope.instantiable
 		// An item of a library's call or level binds no dependency of the type (`TypeBody.Item.dependency`).
 		let declarationLocation = switch module.bodies[body].kind {
@@ -290,8 +292,8 @@ struct RootCaptures {
 			capturingFillSeamType: builder.fillSeamType,
 			capturingFillIsPassedOn: builder.fillIsPassedOn,
 			wrapperProperty: wrapper.property,
-			wrapperDeclaringType: declaration.declaringType,
-			wrapperDeclarationLocation: declaration.declarationLocation,
+			wrapperDeclaringType: declaration?.declaringType,
+			wrapperDeclarationLocation: declaration?.declarationLocation,
 		))
 	}
 
@@ -393,7 +395,7 @@ extension TypeBody {
 		case let .field(member, field):
 			// A field is no dependency of the body's type: its declarations are the field's (`declarationsOfFields`).
 			return (members[Int(member)].fields[Int(field)], -1)
-		case .row, .handed, .nothing, .notBoundYet:
+		case .row, .handed, .level, .nothing, .notBoundYet:
 			return nil
 		}
 	}

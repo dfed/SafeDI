@@ -43,25 +43,31 @@ struct RootReads {
 		/// The forms every call's value is in, joined.
 		var form = ReadForm()
 		var isCaptured = false
-		/// The item of the root's that every call's value is, or one of the two below.
-		var rootItem = Self.noItem
+		/// Whether a closure that an `actor`’s initializer takes captures the value (`TypeBody.Row.isCapturedByActor`).
+		var isCapturedByActor = false
+		/// Whether the value is a level that the function takes as `sending` (`TypeBody.Row.isSentToActor`).
+		var isSentToActor = false
+		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
+		var rootValue = Self.noValue
 		/// No call was asked yet.
-		static let noItem: Int32 = -1
-		/// The calls hand different values, or one that is no item of the root's.
-		static let severalItems: Int32 = -2
+		static let noValue: Int32 = -1
+		/// The calls hand different values, or one that is no value of the root's.
+		static let severalValues: Int32 = -2
 
 		var exists: Bool {
 			form.contains(.exists)
 		}
 
-		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it. Where some call has the
-		/// plain one, it takes and captures that: its value stays lazy, and the compiler reports the capture.
+		/// Whether the function takes the `Sendable` wrapper because a `@Sendable` function captures it, or a closure that an
+		/// `actor`’s initializer takes: with the plain one, Swift 6.2 reports "sending value of non-Sendable type '() -> Value'
+		/// risks causing data races" in the Swift 6 language mode. Where some call has the plain wrapper as a declaration, it
+		/// takes and captures that: its value stays lazy, and the compiler reports the capture.
 		var isCapturedAsSendable: Bool {
-			isCaptured && !form.contains(.isDeclaredLazy)
+			(isCaptured || isCapturedByActor) && !form.contains(.isDeclaredLazy)
 		}
 
-		/// The root's item the function captures in place of taking a parameter.
-		var capturedItem: Int?
+		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
+		var capturedValue: Int?
 		/// The member of a loop of builders that every call's value is, where a function that constructs an `actor` may make it.
 		var origin = Origin.notAsked
 		/// Whether some call hands a value that no function of its caller makes.
@@ -84,7 +90,7 @@ struct RootReads {
 
 		/// Whether the function takes the value as a parameter.
 		var isParameter: Bool {
-			exists && capturedItem == nil && madeMember == nil && !isUnneeded
+			exists && capturedValue == nil && madeMember == nil && !isUnneeded
 		}
 	}
 
@@ -162,12 +168,14 @@ struct RootReads {
 		for function in functions {
 			for (row, held) in bodies[function.body].rows.enumerated() {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
+				rows[function.firstRow + row].isCapturedByActor = held.isCapturedByActor
+				rows[function.firstRow + row].isSentToActor = held.isSentToActor
 			}
 		}
 		answerRows()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findMembersMadeForActors()
-		findRootItems()
+		findRootValues()
 		findValuesMadeByParameters()
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
@@ -205,7 +213,7 @@ struct RootReads {
 			above = rows[index(ofRow: row, in: function)]
 		case let .handed(call, row):
 			above = rows[index(ofRow: row, handedByCallAt: call, of: function)]
-		case .item, .made, .forwarded, .field, .nothing, .notBoundYet:
+		case .item, .made, .forwarded, .field, .level, .nothing, .notBoundYet:
 			return form
 		}
 		guard above.exists else { return [] }
@@ -330,38 +338,43 @@ struct RootReads {
 		return false
 	}
 
-	/// Finds the rows whose value every call takes from one item of the root's, which the function captures in place of
-	/// taking: the function is declared after the item, and no name of its own hides the item's.
-	private mutating func findRootItems() {
+	/// Finds the rows whose value every call takes from one value of the root's, which the function captures in place of
+	/// taking: the function is declared after the value, and no name of its own hides the value's.
+	private mutating func findRootValues() {
+		let root = bodies[functions[0].body]
 		settle { reads, caller, call, row, called in
-			guard reads.rows[called].exists, reads.rows[called].rootItem != Row.severalItems else { return false }
-			let item: Int32
+			guard reads.rows[called].exists, reads.rows[called].rootValue != Row.severalValues else { return false }
+			let value: Int32
 			switch call.answers[row] {
 			case let .item(index):
-				item = caller == 0 ? index : Row.severalItems
+				value = caller == 0 ? index : Row.severalValues
+			case let .forwarded(position):
+				value = caller == 0 ? Int32(root.items.count) + position : Row.severalValues
 			case let .row(above):
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// A caller that has no value hands `nil`.
-				item = above.exists ? above.rootItem : Row.severalItems
-			case .made, .forwarded, .nothing, .notBoundYet, .field, .handed:
-				item = Row.severalItems
+				value = above.exists ? above.rootValue : Row.severalValues
+			case .made, .nothing, .field, .handed, .level, .notBoundYet:
+				value = Row.severalValues
 			}
-			guard item != Row.noItem, item != reads.rows[called].rootItem else { return false }
-			reads.rows[called].rootItem = reads.rows[called].rootItem == Row.noItem ? item : Row.severalItems
+			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
+			reads.rows[called].rootValue = reads.rows[called].rootValue == Row.noValue ? value : Row.severalValues
 			return true
 		}
-		let rootItems = bodies[functions[0].body].items
+		let namesOfItems = root.forwarded.isEmpty ? [] : Set(root.items.map(\.property.label))
 		for function in functions.dropFirst() {
 			let body = bodies[function.body]
 			// A level's function hands its closure what the closure reads.
 			if case .placeBuilder = body.kind {
 				continue
 			}
-			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
-				let item = Int(rows[row].rootItem)
-				let property = rootItems[item].property
-				guard rows[row].madeMember == nil, !rows[row].takesMaker, item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
-				rows[row].capturedItem = item
+			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootValue >= 0 {
+				let value = Int(rows[row].rootValue)
+				let isForwarded = value >= root.items.count
+				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
+				let name = isForwarded ? root.name(ofForwarded: property) : property.label
+				guard rows[row].madeMember == nil, !rows[row].takesMaker, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				rows[row].capturedValue = value
 			}
 		}
 	}
@@ -443,7 +456,7 @@ struct RootReads {
 			let above = rows[index(ofRow: row, in: caller)]
 			// A caller that has no value hands `nil`.
 			return above.exists ? above.origin : .other
-		case .forwarded, .field, .handed, .nothing, .notBoundYet:
+		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
 			return .other
 		}
 	}
@@ -459,7 +472,7 @@ struct RootReads {
 		case let .row(row):
 			// The function of a level only writes a construction, which has no statement before it that could make a value.
 			!bodies[functions[caller].body].formsLevel && !rows[index(ofRow: row, in: caller)].isHandedOtherValue
-		case .forwarded, .field, .handed, .notBoundYet:
+		case .forwarded, .field, .handed, .level, .notBoundYet:
 			false
 		}
 	}

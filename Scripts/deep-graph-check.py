@@ -202,6 +202,29 @@ def graph_cycles_nested_in_seam(depth):
     return [("App", [], source)]
 
 
+# `generate`'s own work over the loop below grows faster than the loop, so a thousand steps take minutes.
+MAXIMUM_STEPS = 400
+
+
+def graph_loop_entered_at_two_types(depth):
+    """A library type above a loop of `depth` steps that each hold an `Instantiator` of the next. The library's `Shelf`
+    enters the loop at the first step and at the last, and the step before the last builds that one lazily and holds an
+    engine only the library's caller can build, so `Shelf` makes a level for the last step, with one in it for each step
+    on the way. At most four hundred steps, whatever `--depth` says."""
+    depth = min(depth, MAXIMUM_STEPS)
+    source = "import SafeDI\n\npublic protocol Engine {}\n\n"
+    for step in range(depth):
+        following = (step + 1) % depth
+        properties = [("@Instantiated", f"step{following}Builder", f"Instantiator<Step{following}>")]
+        if step == depth - 2:
+            properties = [("@Instantiated", f"step{following}", f"LazilyInstantiated<Step{following}>"), ("@Instantiated", "engine", "any Engine")]
+        source += declaration("@Instantiable", f"Step{step}", properties)
+    entries = [("@Instantiated", f"step{step}Builder", f"Instantiator<Step{step}>") for step in (0, depth - 1)]
+    source += declaration("@Instantiable", "Shelf", entries)
+    source += declaration("@Instantiable(generateDependencyTree: true)", "Library", [("@Instantiated", "shelf", "LazilyInstantiated<Shelf>")])
+    return [("Feature", [], source)]
+
+
 GRAPHS = {
     "chain of callers": graph_chain_of_callers,
     "received chain": graph_received_chain,
@@ -213,6 +236,7 @@ GRAPHS = {
     "chain beneath a Sendable builder": graph_chain_beneath_sendable_builder,
     "nested types": graph_nested_types,
     "cycles nested in a seam": graph_cycles_nested_in_seam,
+    "loop entered at two types": graph_loop_entered_at_two_types,
 }
 
 

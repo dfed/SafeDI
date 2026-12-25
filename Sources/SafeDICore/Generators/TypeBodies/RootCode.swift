@@ -28,7 +28,8 @@ struct RootCode {
 	init(of reads: RootReads, in module: TypeBodies) {
 		self.reads = reads
 		self.module = module
-		var allocator = GeneratedNameAllocator(reserving: [])
+		let library = reads.functions.first.flatMap { module.libraries[module.bodies[$0.body].scope.instantiable.concreteInstantiable] }
+		var allocator = GeneratedNameAllocator(reserving: library?.parameterNames ?? [])
 		functionNames = reads.functions.map { function in
 			let body = module.bodies[function.body]
 			return if body.isRoot {
@@ -46,6 +47,7 @@ struct RootCode {
 				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
 			}
 		}
+		spotsHandingValuesOn = reads.functions.map { Set(module.bodies[$0.body].levelUses.lazy.filter { $0.member != nil }.map(\.spot)) }
 		let rowNames = Self.rowNames(of: reads, in: module)
 		self.rowNames = rowNames
 		makerParameterNames = reads.rows.indices.reduce(into: [:]) { names, row in
@@ -60,6 +62,16 @@ struct RootCode {
 			}
 		}
 		handedNames = nameHandedValues()
+		// What the initializer takes and the functions it declares, whose names a function's own constants would hide.
+		let namesAround = (library?.parameterNames ?? []).union(functionNames).union(makerNames.joined())
+		levelNames = reads.functions.indices.map { namesOfLevelsReadFirst(in: $0, apartFrom: namesAround) }
+		for (function, names) in levelNames.enumerated() {
+			let body = module.bodies[reads.functions[function].body]
+			for (use, name) in names.enumerated() where !name.isEmpty {
+				levelsReadFirst[Spot(function: function, item: body.levelUses[use].spot), default: []].append(Int32(use))
+			}
+		}
+		runsHandedToMembers = reads.functions.indices.map { bindRuns(in: $0, apartFrom: namesAround) }
 	}
 
 	private let reads: RootReads
@@ -68,6 +80,9 @@ struct RootCode {
 	private let functionNames: [String]
 	/// The name of the function that makes each member of a loop of builders, by function and item.
 	private let makerNames: [[String]]
+	/// The items of each function that hand values on to a member of a level the function reads, by function. Each place of a
+	/// level's function asks it, so it is made once.
+	private let spotsHandingValuesOn: [Set<Int32>]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
 	/// The name of the parameter that takes what makes a row's value (`RootReads.Row.takesMaker`), by the row's name.
@@ -77,6 +92,208 @@ struct RootCode {
 	private let valuesNames: [String]
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
 	private var handedNames = [HandingCall: [String]]()
+
+	/// The name each function binds each of its uses of a level under before the closure that reads the level, by the use's
+	/// index; empty where the use is read in place.
+	private var levelNames = [[String]]()
+	/// The uses bound so before each item, in the order the body reads them.
+	private var levelsReadFirst = [Spot: [Int32]]()
+
+	/// The struct of a run of a level's values (`SeamCarrierValues`) that a function binds.
+	private struct BoundRun {
+		/// Where the run ends among the level's values.
+		let end: Int
+		let name: String
+	}
+
+	/// The longest run each function binds of what the member of each of its uses of a level is handed, by the use's index.
+	private var runsHandedToMembers = [[BoundRun?]]()
+	/// What binds the runs before each item.
+	private var linesOfRuns = [Spot: [String]]()
+
+	/// An item of a function's body.
+	private struct Spot: Hashable {
+		let function: Int
+		let item: Int32
+	}
+
+	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
+	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. A builder that
+	/// isn't `Sendable` reads every member before it, once, however often it is called: the member is a closure the library's
+	/// caller wrote. What an actor's initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
+	///
+	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
+	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
+	/// member of the closure's own loop of builders.
+	private func namesOfLevelsReadFirst(in function: Int, apartFrom namesAround: Set<String>) -> [String] {
+		let body = module.bodies[reads.functions[function].body]
+		switch body.kind {
+		case .type:
+			break
+		case .libraryCall, .level, .placeBuilder:
+			return []
+		}
+		guard !body.levelUses.isEmpty else { return [] }
+		let firstItemsReading = firstItemsReadingInstances(in: function)
+		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
+		return body.levelUses.map { use in
+			let wrapperType = body.items[Int(use.spot)].property.propertyType
+			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || !use.isOfLevelItself && !wrapperType.isSendable,
+			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
+			else { return "" }
+			for read in use.fields {
+				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
+			}
+			let handed = source(of: use.answer, given: [.exists], in: function).expression
+			let name = InventedName(.level, of: "\(handed)_\(scopeEnum.cases[position].name)").free { taken.contains($0) || namesAround.contains($0) }
+			taken.insert(name)
+			return name
+		}
+	}
+
+	/// The item whose lines hold those of the item `spot`: the first member of its loop, where it is in one.
+	private static func itemWritten(with spot: Int32, in body: TypeBody) -> Int32 {
+		body.items[Int(spot)].loop < 0 ? spot : body.items[Int(spot)].loop
+	}
+
+	/// Whether what `read` finds can be read just before `item` with nothing made for it: a value the function has bound, or
+	/// one of a lazy wrapper that what the function binds before has made already (`firstItemsReading`).
+	private func isBoundOrMade(_ read: TypeBody.Read, before item: Int32, firstItemsReading: [String: Int32], in function: Int) -> Bool {
+		if case .made = read.answer {
+			return false
+		} else {
+			let source = source(of: read.answer, given: read.form, in: function)
+			return source.value == source.expression || (firstItemsReading[source.expression] ?? item) < item
+		}
+	}
+
+	/// Binds the struct of each run of the values that the members of `function`'s levels are handed, once, just before the
+	/// first item that needs it, so that a run's values are written once however many members take them.
+	///
+	/// A run that holds a value the function hasn't bound, which a closure makes when it is called (`isBoundOrMade`), is formed
+	/// where the member is called, and so is one in a closure that returns a level (`TypeBody.LevelUse.isMadeInClosure`).
+	///
+	/// The work grows with what the function's members are handed.
+	/// - Returns: The longest run bound of what each use's member is handed.
+	private mutating func bindRuns(in function: Int, apartFrom namesAround: Set<String>) -> [BoundRun?] {
+		let body = module.bodies[reads.functions[function].body]
+		var runs = [BoundRun?](repeating: nil, count: body.levelUses.count)
+		guard case .type = body.kind, let carrierValues = body.library.flatMap({ module.libraries[$0]?.carrierValues }) else { return runs }
+		struct Binding {
+			let spot: Spot
+			let run: BoundRun
+			let type: String
+			let previous: String?
+			let values: [String]
+			/// The binding's place among the reads of runs.
+			let position: Int
+		}
+		var bindings = [Binding]()
+		var bindingByRun = [String: Int]()
+		var lastReadByName = [String: Int]()
+		var position = 0
+		func read(_ name: String?) {
+			if let name {
+				lastReadByName[name] = position
+			}
+			position += 1
+		}
+		let firstItemsReading = firstItemsReadingInstances(in: function)
+		let usesAsWritten = body.levelUses.enumerated()
+			.map { index, use in (item: Self.itemWritten(with: use.spot, in: body), spot: use.spot, index: index) }
+			.sorted { $0 < $1 }
+			.map(\.index)
+		for index in usesAsWritten {
+			let use = body.levelUses[index]
+			guard !use.isMadeInClosure, let member = use.member, let level = SeamCarrierValues.level(ofEnum: member.scopeEnum.type) else { continue }
+			let taken = carrierValues.use(ofLevel: level, count: use.fields.count)
+			guard let structEnd = taken.structEnd else { continue }
+			let item = Self.itemWritten(with: use.spot, in: body)
+			let isReadInPlace = body.items[Int(use.spot)].property.propertyType.isConstant
+			var previous: BoundRun?
+			for end in taken.ends where end <= structEnd {
+				let start = previous?.end ?? 0
+				let made = use.fields[start..<end].map { body.reads[Int($0)] }
+				guard isReadInPlace || made.allSatisfy({ isBoundOrMade($0, before: item, firstItemsReading: firstItemsReading, in: function) }) else { break }
+				let values = zip(member.scopeEnum.cases[member.position].values?.fields[start..<end] ?? [], made).map { field, read in
+					"\(field.property.label.spelledAsArgumentLabel): \(source(of: read.answer, given: read.form, in: function).value)"
+				}
+				let run = BoundRun(end: end, name: InventedName(.run, of: SeamCarrierValues.bindingName(ofLevel: level, end: end)).free { namesAround.contains($0) })
+				if let bound = bindingByRun[run.name] {
+					guard bindings[bound].previous == previous?.name, bindings[bound].values == values else { break }
+				} else {
+					bindingByRun[run.name] = bindings.count
+					bindings.append(Binding(
+						spot: Spot(function: function, item: use.spot),
+						run: run,
+						type: SeamCarrierValues.structType(ofLevel: level, end: end, qualifiedBy: nil).asSource,
+						previous: previous?.name,
+						values: values,
+						position: position,
+					))
+					read(previous?.name)
+				}
+				previous = run
+			}
+			if let previous {
+				runs[index] = previous
+				read(previous.name)
+			}
+		}
+		for binding in bindings {
+			// The run before is handed on with `consume` where this is its last read. Without it, Swift 6.2's -O copies the whole
+			// chain of runs at each one, which made a build of a wide library's tree five times slower. No function that makes a
+			// loop's member, which is called again, captures a run: what such a member is handed is bound where its first run is,
+			// so the level it returns is read before the loop (`namesOfLevelsReadFirst`).
+			let previous = binding.previous.map { name in
+				["\(SeamCarrierValues.previousName): \(lastReadByName[name] == binding.position ? "consume " : "")\(name)"]
+			} ?? []
+			linesOfRuns[binding.spot, default: []].append("let \(binding.run.name) = \(binding.type)(\((previous + binding.values).joined(separator: ", ")))")
+		}
+		return runs
+	}
+
+	/// The first item of `function`'s body that takes the instance out of each lazy wrapper where the item is bound, and not in
+	/// a closure, by the wrapper's expression: from there on the wrapper's value is made.
+	private func firstItemsReadingInstances(in function: Int) -> [String: Int32] {
+		let body = module.bodies[reads.functions[function].body]
+		var firstItems = [String: Int32]()
+		func record(_ answer: TypeBody.Answer, given form: ReadForm, at item: Int) {
+			// A level is in no wrapper.
+			guard !answer.isLevel else { return }
+			let source = source(of: answer, given: form, in: function)
+			if source.exists, source.value != source.expression, firstItems[source.expression] == nil {
+				firstItems[source.expression] = Int32(item)
+			}
+		}
+		for (index, item) in body.items.enumerated() where item.property.propertyType.isConstant {
+			switch item.kind {
+			case .unavailable, .place:
+				break
+			case let .alias(_, read, _, _):
+				record(body.reads[Int(read)].answer, given: body.reads[Int(read)].form, at: index)
+			case let .built(built, call, _):
+				let call = body.calls[Int(call)]
+				let called = call.isInPlace ? nil : reads.function(ofBody: built)
+				for row in module.bodies[Int(built)].rows.indices {
+					if let called {
+						let taken = reads.rows[reads.index(ofRow: Int32(row), in: called)]
+						guard taken.isParameter, !taken.form.contains(.isLazy) else { continue }
+					}
+					record(call.answers[row], given: call.forms[row], at: index)
+				}
+			}
+		}
+		return firstItems
+	}
+
+	/// What binds, before the item at `spot`, the runs of values its members take (`bindRuns(in:apartFrom:)`), then the levels its closure
+	/// reads (`namesOfLevelsReadFirst(in:apartFrom:)`).
+	private func linesOfLevels(before spot: Int, in function: Int) -> [String] {
+		(linesOfRuns[Spot(function: function, item: Int32(spot))] ?? []) + (levelsReadFirst[Spot(function: function, item: Int32(spot))] ?? []).map { use in
+			"let \(levelNames[function][Int(use)]) = \(levelRead(use, in: function))"
+		}
+	}
 
 	/// The functions declared in another function, by that function and the item they stand before.
 	private var functionsByPlace = [Int: [Int: [Int]]]()
@@ -162,14 +379,16 @@ struct RootCode {
 	/// every function of every root.
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
-		let rootItems = reads.functions.first.map { module.bodies[$0.body].items } ?? []
+		let namesOfRootValues = reads.functions.first.map { root in
+			module.bodies[root.body].items.map(\.property.label) + module.bodies[root.body].forwarded.map(module.bodies[root.body].name(ofForwarded:))
+		} ?? []
 		for function in reads.functions {
 			let body = module.bodies[function.body]
 			var taken = Set<String>()
 			for row in body.rows.indices {
-				if let item = reads.rows[function.firstRow + row].capturedItem {
-					names[function.firstRow + row] = rootItems[item].property.label
-					taken.insert(rootItems[item].property.label)
+				if let value = reads.rows[function.firstRow + row].capturedValue {
+					names[function.firstRow + row] = namesOfRootValues[value]
+					taken.insert(namesOfRootValues[value])
 				}
 			}
 			for row in body.rowsInParameterOrder {
@@ -277,7 +496,7 @@ struct RootCode {
 		case let .row(row):
 			let index = reads.index(ofRow: row, in: function)
 			return reads.rows[index].exists ? maker(ofRow: index) : "{ nil }"
-		case .forwarded, .field, .handed, .nothing, .notBoundYet:
+		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
 			return "{ nil }"
 		}
 	}
@@ -426,11 +645,14 @@ struct RootCode {
 			// A place held in an instantiator takes the builder the instantiator keeps: where the fill is a level of a library the
 			// called one calls, that builder hands the level, whatever the library forwards. A carrier's member forms the level
 			// from the values it is handed before it hands the builder; a builder struct's forms it when the builder is called.
+			// Where the level is made of one that this function is handed, its member returns a builder of that one too, which
+			// the closure calls with what the library forwards.
 			if enumCase.isHeldInInstantiator, calledBody(at: spot, in: index) >= 0, module.bodies[Int(calledBody(at: spot, in: index))].formsLevel {
-				let formsLevelFirst = ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
+				let opensHandedLevel = spotsHandingValuesOn[index].contains(Int32(spot))
+				let formsLevelFirst = !opensHandedLevel && ReservedName.seamCarrier(ofEnum: carrier?.type ?? key.seamType) != nil && !memberParameterNames(at: spot, in: index).isEmpty
 				value = formsLevelFirst
 					? "{ [level = \(levelCall(at: spot, in: index))] _ in level }"
-					: "{ \(Self.closureParameters(["_"], capturing: capturedFields(at: spot, in: index)))\(levelCall(at: spot, isInsideClosure: true, in: index)) }"
+					: "{ \(Self.closureParameters(opensHandedLevel && enumCase.isHandedValueByInstantiator ? [] : ["_"], capturing: capturedFields(at: spot, in: index)))\(levelCall(at: spot, isInsideClosure: true, in: index)) }"
 			} else {
 				value = try memberValue(at: spot, in: index)
 			}
@@ -469,7 +691,7 @@ struct RootCode {
 		return switch body.items[spot].kind {
 		case let .built(built, _, _):
 			built
-		case .alias, .unavailable:
+		case .alias, .unavailable, .place:
 			-1
 		}
 	}
@@ -511,7 +733,14 @@ struct RootCode {
 	///   call reads (`capturedFields(at:in:)`).
 	private func levelCall(at spot: Int, isInsideClosure: Bool = false, in function: Int) -> String {
 		let body = module.bodies[reads.functions[function].body]
-		guard case let .built(_, call, _) = body.items[spot].kind else { return "nil" }
+		guard case let .built(_, call, _) = body.items[spot].kind else {
+			return if case let .place(use) = body.items[spot].kind {
+				// A library this one calls and leaves places of open is handed the level its own caller hands this one.
+				levelRead(use, in: function)
+			} else {
+				"nil"
+			}
+		}
 		var spelled = ""
 		// A member's calls stand together, the last the innermost.
 		for index in body.calls[Int(call)...].prefix(while: { $0.spot == Int32(spot) }).indices.reversed() {
@@ -571,10 +800,11 @@ struct RootCode {
 		let body = module.bodies[reads.functions[function].body]
 		guard case let .level(key) = body.kind, let calledBuilders = body.scope.seamCall?.calledBuilders, let carrier = calledBuilders.enumsByKey[key], spot < carrier.cases.count else { return [] }
 		let fields = carrier.cases[spot].values?.fields ?? []
+		let handsValuesOn = spotsHandingValuesOn[function].contains(Int32(spot))
 		// A member of a builder struct whose case names a struct of values takes it, also with no field; a carrier's member
 		// takes its values one by one.
 		if Self.takesPayloadStruct(carrier.cases[spot], of: carrier) {
-			return [fields.isEmpty ? "_" : valuesNames[function]]
+			return [fields.isEmpty && !handsValuesOn ? "_" : valuesNames[function]]
 		} else if fields.isEmpty {
 			return []
 		} else if let use = calledBuilders.carrierUse(ofEnum: carrier, count: fields.count) {
@@ -652,7 +882,7 @@ struct RootCode {
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard body.items[spot].loop >= 0 else { return [binding(at: spot, in: function)] }
+		guard body.items[spot].loop >= 0 else { return linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
@@ -660,7 +890,7 @@ struct RootCode {
 			members.append(member)
 			member = Int(body.items[member].nextInLoop)
 		}
-		return members.flatMap { member in
+		return members.flatMap { linesOfLevels(before: $0, in: function) } + members.flatMap { member in
 			Self.function(named: makerNames[function][member], taking: "", isSendable: body.isMadeInSendableFunction(member), returning: body.items[member].property.typeDescription, writing: [value(at: member, in: function)])
 		} + members.map { member in
 			"let \(body.items[member].property.label) = \(makerNames[function][member])()"
@@ -672,7 +902,10 @@ struct RootCode {
 		let property = body.items[spot].property
 		switch body.items[spot].kind {
 		case .unavailable:
-			return "let \(property.asSource) = \(value(at: spot, in: function))"
+			return "let \(property.asSource) = nil"
+		case .place:
+			let isSpelledByConstruction = !property.propertyType.isConstant && property.typeDescription.asSource == property.typeDescription.unwrapped.spelledForConstruction
+			return "let \(isSpelledByConstruction ? property.label : property.asSource) = \(value(at: spot, in: function))"
 		case let .alias(fulfilling, read, isErased, reference):
 			let answer = body.reads[Int(read)].answer
 			let source = source(of: answer, given: body.reads[Int(read)].form, in: function)
@@ -704,6 +937,12 @@ struct RootCode {
 		switch body.items[spot].kind {
 		case .unavailable:
 			return "nil"
+		case let .place(use):
+			let built = levelRead(use, in: function)
+			guard !property.propertyType.isConstant else { return built }
+			let wrapper = property.typeDescription.unwrapped.spelledForConstruction
+			// An instantiator keeps the builder the place's member returns; any other wrapper is made around a call of it.
+			return property.propertyType.isAnyInstantiator ? "\(wrapper)(\(built))" : "\(wrapper) { \(built) }"
 		case let .alias(_, read, _, _):
 			return source(of: body.reads[Int(read)].answer, given: body.reads[Int(read)].form, in: function).value
 		case let .built(built, call, isErased):
@@ -790,7 +1029,8 @@ struct RootCode {
 		return if taken.takesMaker {
 			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
 		} else {
-			Property(label: rowNames[index], typeDescription: type)
+			// What an actor’s initializer takes holds the level its places are read from.
+			Property(label: rowNames[index], typeDescription: taken.isSentToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type)
 		}
 	}
 
@@ -828,6 +1068,8 @@ struct RootCode {
 		/// The name a closure captures the value under where `expression` reads it out of a struct of a level's values, which the
 		/// closure would capture whole.
 		var nameInsideClosure: String?
+		/// What follows that name where the value is what the closure calls it for.
+		var callInsideClosure = ""
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -835,7 +1077,7 @@ struct RootCode {
 
 		/// What a closure that captures the value reads.
 		var insideClosure: Source {
-			Source(expression: nameInsideClosure ?? expression, form: form)
+			Source(expression: nameInsideClosure.map { $0 + callInsideClosure } ?? expression, form: form)
 		}
 
 		/// The value, read out of the wrapper that holds it.
@@ -854,6 +1096,143 @@ struct RootCode {
 		return Source(expression: read.expression, form: form, nameInsideClosure: read.nameInsideClosure)
 	}
 
+	/// What the use `use` of a level by the body of `function` hands on: the level the body is handed, what the member of it
+	/// that the use names returns, or what the body makes of it.
+	private func levelRead(_ use: Int32, in function: Int) -> String {
+		let body = module.bodies[reads.functions[function].body]
+		let run = runsHandedToMembers[function][Int(use)]
+		let use = body.levelUses[Int(use)]
+		let found = source(of: use.answer, given: [.exists], in: function)
+		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : "")
+		let level = Self.source(readingAlong: use.way, from: handed)
+		guard let (scopeEnum, position) = use.member else {
+			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
+		}
+		let enumCase = scopeEnum.cases[position]
+		let member = "\(level).\(enumCase.name)"
+		let isCarrier = ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
+		guard !isCarrier || !enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) else { return member }
+		let isInLevel = if case .level = body.kind {
+			true
+		} else {
+			false
+		}
+		guard !isInLevel else {
+			return "\(member)(\(memberParameterNames(at: Int(use.spot), in: function).joined(separator: ", ")))"
+		}
+		let fields = enumCase.values?.fields ?? []
+		let values = zip(fields, use.fields).map { field, read in
+			let read = body.reads[Int(read)]
+			let source = source(of: read.answer, given: read.form, in: function)
+			return (label: field.property.label.spelledAsArgumentLabel, value: source.value)
+		}
+		if isCarrier {
+			var arguments = [String]()
+			let use = body.library.flatMap { module.libraries[$0] }.flatMap { library in
+				SeamCarrierValues.level(ofEnum: scopeEnum.type).map { library.carrierValues.use(ofLevel: $0, count: fields.count) }
+			}
+			if let use, let structEnd = use.structEnd {
+				var spelled = run?.name ?? ""
+				var start = run?.end ?? 0
+				for end in use.ends where start < end && end <= structEnd {
+					let run = (start == 0 ? [] : ["\(SeamCarrierValues.previousName): \(spelled)"]) + values[start..<end].map { "\($0.label): \($0.value)" }
+					spelled = "\(SeamCarrierValues.structType(ofLevel: use.level, end: end, qualifiedBy: nil).asSource)(\(run.joined(separator: ", ")))"
+					start = end
+				}
+				arguments.append(spelled)
+			}
+			arguments += values[(use?.extras.lowerBound ?? 0)...].map(\.value)
+			return "\(member)(\(arguments.joined(separator: ", ")))"
+		} else {
+			let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
+			let valuesType = TypeDescription.nested(name: enumCase.memberValuesTypeName ?? "", parentType: enumType, generics: [])
+			return "\(member)(\(valuesType.asSource)(\(values.map { "\($0.label): \($0.value)" }.joined(separator: ", "))))"
+		}
+	}
+
+	/// The reads of the members of `way`, which take no values, one after another from the level `level`. A member that a closure
+	/// holds is called.
+	private static func source(readingAlong way: some Sequence<TypeBody.LevelStep>, from level: String) -> String {
+		way.reduce(level) { level, step in
+			let enumCase = step.scopeEnum.cases[step.position]
+			let isLet = ReservedName.seamCarrier(ofEnum: step.scopeEnum.type) != nil && enumCase.isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
+			return "\(level).\(enumCase.name)" + (isLet ? "" : "(\(valuesOfNone(of: enumCase, in: step.scopeEnum)))")
+		}
+	}
+
+	/// The level `level`, all of whose places hold `held`, or `nil` where that is `nil`, by functions that a closure called at
+	/// once declares.
+	private func source(ofLevel level: TypeBody.Level, around held: String?, in body: TypeBody) -> String {
+		var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: body.library.flatMap { module.libraries[$0]?.scopeEnums(for: level.keys) } ?? [])
+		// The level itself is what its library's own root is handed.
+		let keys = held == nil ? level.keys : level.keys.dropLast()
+		let value = keys.reversed().reduce(held) { held, key in
+			levelsWithoutScope.call(ofLevel: key, handing: levelsWithoutScope.builder(ofLevel: key, returning: held ?? "nil"))
+		} ?? "nil"
+		let bodyIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
+		let functions = levelsWithoutScope.functionDeclarations(reachedFrom: Array(keys), indent: bodyIndent).joined(separator: "\n")
+		let made = "{\n\(functions)\n\(bodyIndent)return \(value)\n\(ScopeGenerator.standardIndent)}()"
+		return level.isReturnedByClosure ? "{ \(made) }" : made
+	}
+
+	/// The level `made`, which the function of `body` makes of `handed`, the level it is handed.
+	private func source(ofMade made: TypeBody.MadeLevel, of handed: String, in body: TypeBody) -> String {
+		let library = body.library.flatMap { module.libraries[$0] }
+		// A part holds only parts after it.
+		var sources = [String](repeating: "", count: made.parts.count)
+		for (index, part) in made.parts.enumerated().reversed() {
+			let isCarrier = ReservedName.seamCarrier(ofEnum: part.scopeEnum.type) != nil
+			let members = zip(part.scopeEnum.cases, part.members).map { enumCase, member in
+				let value = switch member {
+				case let .read(way): Self.source(readingAlong: way, from: handed)
+				case let .made(held): sources[held]
+				}
+				let isLet = isCarrier && enumCase.isLetChildOfCarrier(inSendableEnum: part.scopeEnum.key.isSendable)
+				return "\(enumCase.name.spelledAsArgumentLabel): " + (isLet ? value : "{ \(Self.closureParameters(Self.namesOfUnreadValues(of: enumCase, in: part.scopeEnum, passedAs: library?.carrierValues)))\(value) }")
+			}
+			let type = library?.type(of: TypeBody.Level(keys: [part.scopeEnum.key])) ?? part.scopeEnum.type
+			sources[index] = "\(type.asSource)(\(members.joined(separator: ", ")))"
+		}
+		return sources[0]
+	}
+
+	/// The names under which a closure takes what a library's own type hands the member of `enumCase`, and reads none of it.
+	/// The member of a level that is no carrier's takes one struct, since the library makes only levels that hold others.
+	private static func namesOfUnreadValues(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum, passedAs carrierValues: SeamCarrierValues?) -> [String] {
+		let count = enumCase.values?.fields.count ?? 0
+		guard let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).flatMap({ carrierValues?.use(ofLevel: $0, count: count) }) else { return ["_"] }
+		return [String](repeating: "_", count: (use.structEnd == nil ? 0 : 1) + use.extras.count)
+	}
+
+	/// What a member that takes no values is called with: nothing, or the struct of its values, which holds none.
+	private static func valuesOfNone(of enumCase: SeamSignature.ScopeEnum.Case, in scopeEnum: SeamSignature.ScopeEnum) -> String {
+		guard ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil, let name = enumCase.memberValuesTypeName else { return "" }
+		let enumType = SeamSignature.ScopeEnum.nestedType(named: scopeEnum.typeName, in: scopeEnum.rootTypeName)
+		return "\(TypeDescription.nested(name: name, parentType: enumType, generics: []).asSource)()"
+	}
+
+	/// The use `use` of a level. A member of a level's function at a place held in an instantiator returns a builder, of what
+	/// the closure that builds the fill hands the fill: that closure captures the builder.
+	private func levelSource(_ use: Int32, given form: ReadForm, in function: Int) -> Source {
+		let body = module.bodies[reads.functions[function].body]
+		let nameInType = if case .type = body.kind {
+			levelNames[function][Int(use)]
+		} else {
+			""
+		}
+		guard nameInType.isEmpty else { return Source(expression: nameInType, form: form) }
+		guard !body.levelUses[Int(use)].isMadeInClosure else { return Source(expression: "{ \(levelRead(use, in: function)) }", form: form) }
+		let expression = levelRead(use, in: function)
+		let spot = Int(body.levelUses[Int(use)].spot)
+		guard case .level = body.kind, let (scopeEnum, position) = body.levelUses[Int(use)].member, scopeEnum.cases[position].isHeldInInstantiator, case let .built(built, _, _) = body.items[spot].kind else {
+			return Source(expression: expression, form: form)
+		}
+		let called = module.bodies[Int(built)]
+		let takesValue = called.formsLevel ? scopeEnum.cases[position].isHandedValueByInstantiator : !called.forwarded.isEmpty
+		let name = "\(ReservedName.levelParameterName)_builder\(use == 0 ? "" : "\(use)")"
+		return Source(expression: expression, form: form, nameInsideClosure: name, callInsideClosure: takesValue ? "($0)" : "(())")
+	}
+
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
@@ -862,11 +1241,13 @@ struct RootCode {
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):
-			Source(expression: body.forwarded[Int(position)].label, form: form)
+			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)]), form: form)
 		case let .row(row):
 			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
 		case let .handed(call, row):
 			source(ofRow: reads.index(ofRow: row, handedByCallAt: call, of: function), named: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", answering: answer, given: form, in: function)
+		case let .level(use):
+			levelSource(use, given: form, in: function)
 		case .nothing, .notBoundYet:
 			Source()
 		case let .field(member, field):

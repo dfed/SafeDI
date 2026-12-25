@@ -1183,7 +1183,7 @@ enum MockTreeNamesFromWorld {
 
 	/// The immediate dominator of each node of a graph given by `successors` from `root`, -1 for one `root` does not reach
 	/// (`root`'s is itself).
-	private static func immediateDominators(count: Int, root: Int, successors: [[Int]]) -> [Int] {
+	static func immediateDominators(count: Int, root: Int, successors: [[Int]]) -> [Int] {
 		var postorderNumber = [Int](repeating: -1, count: count)
 		var postorder = [Int]()
 		var isVisited = [Bool](repeating: false, count: count)

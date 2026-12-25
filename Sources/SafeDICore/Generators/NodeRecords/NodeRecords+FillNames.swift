@@ -67,7 +67,7 @@ struct FillNames: Sendable {
 
 	/// - Parameters:
 	///   - reservedNames: The names enclosing the call, which no function of the call takes: for a call in a seam's tree,
-	///     those the seam binds for its builders (`RootScopeInfo.SeamTree.namesBoundForBuilders`), and for a call inside a
+	///     those the seam binds for its builders, and for a call inside a
 	///     fill, the names of the fills and dispatchers enclosing it.
 	///   - fills: The call's fills, in the order its hole arguments list them, without those an enclosing call fills.
 	///   - dispatchers: The call's dispatchers, in the order it declares them, without those an enclosing call declares.

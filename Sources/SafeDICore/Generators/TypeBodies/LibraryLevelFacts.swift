@@ -23,6 +23,8 @@
 struct LibraryLevel: Hashable, Sendable {
 	let key: SeamSignature.ScopeEnum.Key
 	let takesPlaceBuilder: Bool
+	/// The levels the function builds at the level's places itself, the outermost first (`TypeBody.levelsHeldAtPlaces`).
+	var levelsHeldAtPlaces = [SeamSignature.ScopeEnum.Key]()
 }
 
 /// What the function of a library's level is made of, as one call reaches the level: everything a level's body reads of the
@@ -31,8 +33,8 @@ struct LibraryLevel: Hashable, Sendable {
 struct LibraryLevelFacts: Hashable {
 	/// The enum the level is declared as, which its function's result spells.
 	let enumType: TypeDescription
-	/// What the level's places build, as the call's builder of that hole type spells it; `nil` where the function is generic
-	/// over it.
+	/// What the level's places build, or those of the last of the levels it builds at them, as the call's builder of that hole
+	/// type spells it; `nil` where the function is generic over it.
 	let builtType: TypeDescription?
 	/// Whether the closure the function takes for what the places hold is `@Sendable`.
 	let isPlaceBuilderSendable: Bool
@@ -82,6 +84,8 @@ struct LibraryLevelFacts: Hashable {
 		let isBuiltBySendableBuilder: Bool
 		/// Whether the library hands the place a value under the place's own label.
 		let isHandedItsOwnLabel: Bool
+		/// The library whose own tree makes the call, where the type leads to an open place of it.
+		let library: TypeDescription?
 	}
 
 	/// A level a case holds.

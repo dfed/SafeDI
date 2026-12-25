@@ -55,7 +55,7 @@ public struct GenerationWork: Sendable {
 		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
 		case findingDispatchersOfAFilledCall
 		/// Mapping each variant of a world to its first caller, for the sources of its fills' caller reads
-		/// (`FillCallerSources.init(world:seamTree:)`) and for the calls whose fills enclose a filled call on its route
+		/// (`FillCallerSources.init(world:)`) and for the calls whose fills enclose a filled call on its route
 		/// (`FilledCallRecordsMemo`), the first of which also lists each declaration's variants in its pass, for the records of
 		/// each route of a call of another module's public mock (`FillCallerSources.variants(of:)`): one element per variant
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
@@ -79,7 +79,7 @@ public struct GenerationWork: Sendable {
 		/// once for all of its filled calls, so the step grows with the variants, never with the variants times the calls.
 		case listingVariantsOfFilledCalls
 		/// Numbering the labels of what each declaration of a world declares itself, its children that are not fills and what
-		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:seamTree:)`):
+		/// its type receives or forwards, for the sources of its fills' caller reads (`FillCallerSources.init(world:)`):
 		/// one element per declaration, child and received property each time. A world makes it once for all of its filled
 		/// calls, so the step grows with the world, never with the world times the calls.
 		case indexingOwnDeclarationsByLabel
@@ -272,6 +272,10 @@ public struct GenerationWork: Sendable {
 		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
 		/// visit, a scope's edges counted once per walk that passes it.
 		case findingSeamReentrySteps
+		/// Finding which properties each fill of a library type's calls binds from the struct of its place, for the library's
+		/// signature (`SeamSignatureFolds`): each property the fill binds and each it finds, never the other properties of the
+		/// library's world.
+		case findingPropertiesFillsBind
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
@@ -595,13 +599,14 @@ public struct GenerationWork: Sendable {
 		/// for a level of a library, each value handed at each of its cases and each value in reach of each of its places.
 		case bindingTypeBodies
 		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
-		/// once for each call (`TypeBodies.groupLevels(of:at:in:places:)`): each case of each level the called library's file lists,
+		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,
 		/// each value handed at it, and each value in reach of each of its places. And putting the calls in an order
 		/// (`TypeBodies.positionsAsFirstReached(in:)`): each place the called library's file lists.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
-		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, and each call that is
-		/// handed a more explicit spelling of a row.
+		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
+		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
+		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
@@ -621,6 +626,10 @@ public struct GenerationWork: Sendable {
 		/// (`DependencyTreeGenerator.namesNonSendableWrapperAndSendableBuilder`): each dependency of each of the module's
 		/// types, once for the module. Read again for every root, it grew with the roots times the types.
 		case findingWrappersAndSendableBuilders
+		/// Finding whether a table of scopes holds a call of a seam tier that omits a parameter
+		/// (`ScopeTable.holdsSeamCallOmittingParameter`): each record put over the map's, once, as it is put there. Read again
+		/// for every root, it grew with the roots times the module's types.
+		case findingSeamCallsOmittingParameters
 		/// Finding the wrappers that are not `Sendable` which the `@Sendable` functions of a root the build refuses would
 		/// capture (`RootCaptures`): each row a call hands on, each read a row with such a wrapper answers, each caller and each
 		/// declaration noted for a row, each part of two sets of declarations that are joined where they differ, and each part
@@ -896,7 +905,7 @@ public struct GenerationWork: Sendable {
 		/// grew 2.8 times with each level of cycles.
 		case layingOutMockRootSendableNamesPerPath
 		/// Folding what each call of a world's variants sees of the labels its reads only if available follow into what the
-		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:seamTree:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
+		/// variant sees (`OnlyIfAvailableAnswers.init(world:rootParameters:rootLazilyInstantiatedInstanceProperties:receivesPassedNil:madeFilledCalls:)`): one element each time the walk reads a variant, which it does again
 		/// only where a call's merge grew what the variant sees (`OnlyIfAvailableAnswers.bindings(merging:with:)`).
 		case foldingOnlyIfAvailableCallContexts
 	}
@@ -988,9 +997,8 @@ struct NamesConsultedInTurn: Sendable {
 /// Whether a test binds the observers a run reads on its production path. Each such observer's task-local holds its
 /// own function type, so the first read of it makes that generic type's metadata, which every module's run paid at
 /// start-up although no build binds one; behind this flag, whose task-local type the tool's command already makes, a
-/// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver`,
-/// `NodeRecordsOracleObservation.report(_:)` and
-/// `SeamRootAnswersObservation.compare(_:builtFrom:rootDeclarations:ofSeam:)`. A test that binds one of
+/// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver` and
+/// `NodeRecordsOracleObservation.report(_:)`. A test that binds one of
 /// them binds this too, which the test support does around every run it makes.
 public enum TestObservation {
 	@TaskLocal public static var bindsObservers = false
