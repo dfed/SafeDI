@@ -682,7 +682,7 @@ struct RootCode {
 			// A library this one calls and leaves places of open is handed the level its own caller hands this one.
 			return levelRead(use, in: function)
 		}
-		guard case let .built(built, call, _) = body.items[spot].kind else { return "nil" }
+		guard case let .built(_, call, _) = body.items[spot].kind else { return "nil" }
 		var spelled = ""
 		// A member's calls stand together, the last the innermost.
 		for index in body.calls[Int(call)...].prefix(while: { $0.spot == Int32(spot) }).indices.reversed() {
