@@ -281,9 +281,6 @@ struct TypeBody: Sendable {
 	/// Whether the function hands the initializer of an `actor` something: its own type's, or that of a type it constructs in
 	/// place. An extension’s `instantiate` method is no initializer of the type.
 	var handsValuesToActor = false
-	/// Whether the initializer of an `actor` that the function calls takes the value of each row itself, or in a builder or
-	/// lazy value of the actor’s own that isn’t `Sendable`, by row: empty in a body that hands an `actor` nothing.
-	var isRowTakenByActor = [Bool]()
 	/// The loop members made inside a `@Sendable` function, by item: empty in a body without a loop.
 	var isMadeInSendableFunction = [Bool]()
 
@@ -320,15 +317,6 @@ struct TypeBody: Sendable {
 		case .type: items.isEmpty && forwarded.isEmpty && !isRoot
 		// The call's function says first which generated code the call needs (`SeamCall.callGuard`).
 		case .libraryCall, .level, .placeBuilder: false
-		}
-	}
-
-	/// Whether the type’s own initializer takes the value of `read`, one of the body's: as it is, or under a new name.
-	func initializerTakes(_ read: Read) -> Bool {
-		guard Int(read.spot) < items.count else { return true }
-		return switch items[Int(read.spot)].kind {
-		case let .alias(_, _, isErased, _): !isErased
-		case .built, .unavailable: false
 		}
 	}
 
