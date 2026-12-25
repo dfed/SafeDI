@@ -847,6 +847,8 @@ extension DependencyTreeGenerator {
 						fulfillersBySeamType[seamType] = fulfillers
 						return fulfillers
 					}()
+					// Each library type that calls this one goes over the types found.
+					GenerationWork.record(fulfillers.count, by: .findingFulfillersOfPlaces)
 					return fulfillers.contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
 				}
 				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills)

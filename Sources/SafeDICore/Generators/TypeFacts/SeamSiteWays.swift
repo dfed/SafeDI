@@ -53,17 +53,6 @@ struct SeamRouteGraph {
 		let isInSendableFunction: Bool
 		/// The edges to the scopes beneath it that the walk enters on its first route, in build order.
 		var children = [Child]()
-
-		/// The edge to the scope the key's child at `index` builds, or `nil` where the walk enters none. The edges stand in the
-		/// order of the key's children, so a search in halves finds it.
-		func child(at index: Int) -> Child? {
-			var candidates = children[...]
-			while candidates.count > 1 {
-				let middle = candidates.startIndex + candidates.count / 2
-				candidates = children[middle].index <= index ? candidates[middle...] : candidates[..<middle]
-			}
-			return candidates.first { $0.index == index }
-		}
 	}
 
 	struct Child {
@@ -200,8 +189,19 @@ struct SeamSiteWays {
 		if let childVisit = childVisits[visit][index] {
 			.entering(visit: childVisit)
 		} else {
-			childrenByVisit[visit].first { $0.index == index }.map { .visitedBefore(firstVisit: firstVisitByScope[$0.scope]) }
+			child(at: index, in: childrenByVisit[visit]).map { .visitedBefore(firstVisit: firstVisitByScope[$0.scope]) }
 		}
+	}
+
+	/// The one of `children` at `index`, or `nil` where the walk enters none there. They stand in the order of their indices,
+	/// so a search in halves finds it.
+	private func child(at index: Int, in children: [SeamRouteGraph.Child]) -> SeamRouteGraph.Child? {
+		var candidates = children[...]
+		while candidates.count > 1 {
+			let middle = candidates.startIndex + candidates.count / 2
+			candidates = children[middle].index <= index ? candidates[middle...] : candidates[..<middle]
+		}
+		return candidates.first { $0.index == index }
 	}
 
 	/// The scope `visit` visits, by its number in the graph.
@@ -320,14 +320,25 @@ struct SeamSiteWays {
 			numberByScope = graph.numberByScope
 			firstVisitByScope = Array(repeating: -1, count: graph.scopes.count)
 			visitsByScope = Array(repeating: [], count: graph.scopes.count)
-			var isShared = graph.callerCounts.map { $0 > 1 }
+			// A later visit of a scope in a loop can lead to any scope of the loop, and so to what is beneath it, though one edge
+			// leads there on the first routes: the loop's scopes are those with a type of a loop above them that they build
+			// again, and those of such types. A chain beside the loop is met on its one route.
+			let world = places.drafts.world
+			var typesOfLoops = Set<CycleID>()
+			for scope in graph.scopes {
+				typesOfLoops.formUnion(scope.key.cyclesAbove)
+				typesOfLoops.formUnion(scope.key.fillCyclesAbove)
+			}
+			var isShared = zip(graph.callerCounts, graph.scopes).map { callerCount, scope in
+				callerCount > 1 || !scope.key.cyclesAbove.isEmpty || !scope.key.fillCyclesAbove.isEmpty
+					|| !typesOfLoops.isEmpty && typesOfLoops.contains(world.cycle(of: world.declaration(of: scope.key.variant)))
+			}
 			for scope in graph.fromTheRootDown where isShared[scope] {
 				for child in graph.scopes[scope].children {
 					isShared[child.scope] = true
 				}
 			}
-			// A later visit of a scope in a loop can lead to any scope of the loop.
-			var leadsToSharedScope = graph.scopes.contains { !$0.key.cyclesAbove.isEmpty } ? Array(repeating: true, count: isShared.count) : isShared
+			var leadsToSharedScope = isShared
 			for scope in graph.fromTheRootDown.reversed() where graph.scopes[scope].children.contains(where: { leadsToSharedScope[$0.scope] }) {
 				leadsToSharedScope[scope] = true
 			}

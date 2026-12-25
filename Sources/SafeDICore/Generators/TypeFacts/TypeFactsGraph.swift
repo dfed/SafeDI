@@ -3780,11 +3780,16 @@ struct TypeFactsGraph: Sendable {
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
 		// one does, so a world whose every edge opens none marks nothing, with none of the walks below.
 		guard edgeOpens.contains(where: { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }) else { return (marks, false) }
-		var dropsClosingOfVariantMetAgain = false
+		// The trees of one world share no declaration (`TypeFactsDeclaration.Key.tree`), so what the walks of one tree tell the
+		// next step or the next round is kept for that tree alone: a library type's marks never follow the library types it is
+		// settled with.
+		let treeByRoot = rootVariants.map { Int(graph.nodes[Int(variants.node(of: $0))].key.tree) }
+		let treeCount = (treeByRoot.max() ?? -1) + 1
+		var dropsClosingOfVariantMetAgain = [Bool](repeating: false, count: treeCount)
 		/// The variants of each loop, and by variant the loop it is in, found where a loop is first walked again.
 		var loops: (variants: [[Int]], loopByVariant: [Int])?
 		// Without a `@Sendable` function no closing marks anything, in the tree or here, so a dropped closing changes nothing.
-		var someCallOpensSendableFunction = false
+		var someCallOpensSendableFunction = [Bool](repeating: false, count: treeCount)
 		let identityCount = Int(cycleIDs.max() ?? -1) + 1
 		/// A closing in a body's subtree that leaves the body: the depth of the variant it closes on, and the depth of the
 		/// deepest `@Sendable` function at or above the closing call, its own wrapper counted.
@@ -3810,10 +3815,11 @@ struct TypeFactsGraph: Sendable {
 			let depth: Int
 			let escapes: [Escape]
 		}
-		// Walks again while a walk or a group adds a mark (see above).
-		var marksBeforeWalk: [Bool]
-		repeat {
-			marksBeforeWalk = marks
+		// Walks a tree again while a walk or a group adds a mark in it (see above).
+		var isWalkedNext = [Bool](repeating: true, count: treeCount)
+		while isWalkedNext.contains(true) {
+			let isWalked = isWalkedNext
+			isWalkedNext = [Bool](repeating: false, count: treeCount)
 			var state = [UInt8](repeating: 0, count: variants.count)
 			// By variant, its finished walks: one, or two where its loop is walked again.
 			var finishedWalksByVariant = [[FinishedWalk]](repeating: [], count: variants.count)
@@ -3853,6 +3859,9 @@ struct TypeFactsGraph: Sendable {
 			var loopsWalkedAgain = Set<Int>()
 			func identity(of variant: Int) -> Int {
 				Int(cycleIDs[Int(variants.node(of: variant))])
+			}
+			func tree(of variant: Int) -> Int {
+				Int(graph.nodes[Int(variants.node(of: variant))].key.tree)
 			}
 			func isFill(_ variant: Int) -> Bool {
 				isLibrarysOwnTree && graph.nodes[Int(variants.node(of: variant))].key.isFill
@@ -3903,8 +3912,10 @@ struct TypeFactsGraph: Sendable {
 			/// function is at `sendableDepth` and whose deepest fill is at `fillDepth`, marking that variant where the function
 			/// is beneath it.
 			func close(on closedOnDepth: Int, sendableDepth: Int, fillDepth: Int) {
-				if sendableDepth > closedOnDepth {
-					marks[frames[closedOnDepth].variant] = true
+				let closedOn = frames[closedOnDepth].variant
+				if sendableDepth > closedOnDepth, !marks[closedOn] {
+					marks[closedOn] = true
+					isWalkedNext[tree(of: closedOn)] = true
 				}
 				let key = 2 * frames[closedOnDepth].identity + (fillDepth > closedOnDepth ? 1 : 0)
 				record(Closing(closedOnDepth: closedOnDepth, sendableDepth: sendableDepth, fillDepth: fillDepth), by: key, inBodyAt: frames.count - 1)
@@ -3923,7 +3934,7 @@ struct TypeFactsGraph: Sendable {
 				guard !loopsWalkedAgain.contains(index) else { return nil }
 				return (index, foundLoops.variants[index])
 			}
-			for rootVariant in rootVariants {
+			for (rootVariant, tree) in zip(rootVariants, treeByRoot) where isWalked[tree] {
 				push(rootVariant, opensSendableFunction: false)
 				while let frame = frames.last {
 					let callees = variants.callees(of: frame.variant)
@@ -3931,7 +3942,7 @@ struct TypeFactsGraph: Sendable {
 						frames[frames.count - 1].nextEdge += 1
 						let callee = Int(callees[callees.startIndex + frame.nextEdge])
 						let opens = familyOfCall(opening: edgeOpens[graph.edgeOffset(of: Int(variants.node(of: frame.variant))) + frame.nextEdge], callerFamily: .plain) == .sendable
-						someCallOpensSendableFunction = someCallOpensSendableFunction || opens
+						someCallOpensSendableFunction[tree] = someCallOpensSendableFunction[tree] || opens
 						let calleeDepth = frames.count
 						let fillDepth = isFill(callee) ? calleeDepth : frame.fillDepth
 						let closedOnDepth = depthClosedOn(by: identity(of: callee), beneathFillAt: fillDepth)
@@ -3942,10 +3953,10 @@ struct TypeFactsGraph: Sendable {
 						} else if state[callee] == 1 {
 							// A library called again beneath its own fill, whose tree is being walked: the call hands on that tree's fills.
 							continue
-						} else if someCallOpensSendableFunction, let loop = loopToWalkAgain(at: callee) {
+						} else if someCallOpensSendableFunction[tree], let loop = loopToWalkAgain(at: callee) {
 							// This path builds again a node that the variant's first walk closed on, so the loop beneath it closes
 							// elsewhere here: the loop is walked on this path, once more at most.
-							dropsClosingOfVariantMetAgain = true
+							dropsClosingOfVariantMetAgain[tree] = true
 							loopsWalkedAgain.insert(loop.index)
 							for variant in loop.variants where state[variant] == 2 {
 								state[variant] = 0
@@ -3956,7 +3967,7 @@ struct TypeFactsGraph: Sendable {
 							let calleeSendableDepth = opens || marks[callee] ? calleeDepth : frame.sendableDepth
 							// An escape whose identity this path's stack lacks builds its node again here (the drop above).
 							if buildsNodeClosedOnBefore(at: callee) {
-								dropsClosingOfVariantMetAgain = true
+								dropsClosingOfVariantMetAgain[tree] = true
 							}
 							for walk in finishedWalksByVariant[callee] {
 								for escape in walk.escapes {
@@ -4021,12 +4032,13 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 			for members in oneFunctionGroups where members.contains(where: { marks[$0] }) {
-				for member in members {
+				for member in members where !marks[member] {
 					marks[member] = true
+					isWalkedNext[tree(of: member)] = true
 				}
 			}
-		} while marks != marksBeforeWalk
-		return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction)
+		}
+		return (marks, zip(dropsClosingOfVariantMetAgain, someCallOpensSendableFunction).contains { $0 && $1 })
 	}
 
 	/// The variants of each loop of calls, a variant on none alone, and by variant the index of its own.

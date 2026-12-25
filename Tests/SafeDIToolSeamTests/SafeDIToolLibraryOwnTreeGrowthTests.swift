@@ -118,6 +118,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
+	/// The chain stands beside two types that build each other, so the scopes of the loop are visited on several routes and
+	/// those of the chain on one: what the labels above a type of the chain do is never compared.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheDepth_whenThePlaceStandsDeepBesideALoop() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for depth in [50, 100, 200] {
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, isBesideLoop: true)]))
+		}
+		#expect(work.allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 })
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
+	}
+
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
 	/// (`DependencyTreeGenerator.settledTogether`) on the one task that settles them: the first sizes grow inside one group, the
 	/// others are whole groups.
@@ -292,13 +305,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		})
 	}
 
-	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills.
-	private static func placeBeneathChain(libraryTypes: Int, depth: Int) -> ModuleFixture {
+	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills, and with
+	/// `isBesideLoop` over two types as well that build each other, one of which holds the place too.
+	private static func placeBeneathChain(libraryTypes: Int, depth: Int, isBesideLoop: Bool = false) -> ModuleFixture {
+		let place = #"@Instantiated(fulfilledByType: "Filler") let api: any Api"#
+		let loop = isBesideLoop ? [
+			finalClass("Ping", [place, "@Instantiated let pongBuilder: Instantiator<Pong>"]),
+			finalClass("Pong", ["@Instantiated let pingBuilder: Instantiator<Ping>"]),
+		] : []
 		let chain = (0..<depth).map { index in
-			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : [#"@Instantiated(fulfilledByType: "Filler") let api: any Api"#])
+			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : [place])
 		}
-		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let shared0: Shared0"]) }
-		return module([placeProtocol("Api")] + chain + libraries)
+		let declarations = ["@Instantiated let shared0: Shared0"] + (isBesideLoop ? ["@Instantiated let pingBuilder: Instantiator<Ping>", "@Instantiated let pongBuilder: Instantiator<Pong>"] : [])
+		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: declarations) }
+		return module([placeProtocol("Api")] + chain + loop + libraries)
 	}
 
 	/// `Home` holds `placeCount` places. `Host` builds it and fills each with a type that holds a place for a `Gadget`, which

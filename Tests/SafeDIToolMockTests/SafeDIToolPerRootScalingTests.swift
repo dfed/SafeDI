@@ -480,7 +480,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
-		// The list is worked out once for the module, and each library or public mock reads its own row of it.
 		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
 		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),

@@ -62,7 +62,8 @@ public struct GenerationWork: Sendable {
 		/// the variants times the calls.
 		case findingCallersOfVariants
 		/// Finding the types of a module that fill the places of a library type another one calls, which decides which library
-		/// types are settled together (`DependencyTreeGenerator.seamSignatures`): each place, once per library type.
+		/// types are settled together (`DependencyTreeGenerator.seamSignatures`): each place, once per library type, and each type
+		/// found, once per library type that calls that one.
 		case findingFulfillersOfPlaces
 		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
 		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
