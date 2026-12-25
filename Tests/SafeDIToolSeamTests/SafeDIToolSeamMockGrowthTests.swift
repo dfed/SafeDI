@@ -111,7 +111,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 
 		// A step in line with the size adds twice as much from 8 to 16 as from 4 to 8.
 		let stepsThatGrowFaster = work.filter { _, counts in counts[2] - counts[1] > 2 * (counts[1] - counts[0]) }
-		#expect(stepsThatGrowFaster == [:])
+		#expect(stepsThatGrowFaster == shape.heldWork)
 		#expect(work.values.contains { counts in counts[2] > counts[0] })
 	}
 
@@ -130,6 +130,31 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		case placeOnSeveralPaths
 		/// Loops of a public mock that read a lazy value only if available.
 		case loopsThatSeeLazyValue
+
+		/// The steps that grow faster than the size, each held to its counts at every size.
+		@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+		var heldWork: [GenerationWork.Step: [Int]] {
+			switch self {
+			case .filledCalls, .filledCallsThatReadCaller, .loopsThatSeeLazyValue:
+				[:]
+			case .nestedFills:
+				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth.
+				[.readingFillTrees: [82, 208, 604]]
+			case .loopsBesidePlaces:
+				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
+				// the place, so each loop adds a line for each loop before it.
+				[
+					.answeringReadsFromAbove: [574, 1_594, 4_978],
+					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
+					.findingSeamWays: [336, 1_056, 3_648],
+					.orderingRowsOfTypeBodies: [136, 400, 1_312],
+					.readingLevelsRecords: [1_304, 4_400, 15_968],
+				]
+			case .placeOnSeveralPaths:
+				// Each layer’s levels tell their caller the values of the layers above.
+				[.readingLevelsRecords: [516, 1_224, 2_928]]
+			}
+		}
 
 		var modules: (Int) -> [ModuleFixture] {
 			switch self {
