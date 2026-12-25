@@ -693,7 +693,9 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 
 	/// The most places a lookup of the short form may pass.
 	static let mostPlacesOfShortForm = 16
+}
 
+extension MockEnteredPlacesUse {
 	/// What the calls of every use ask, for the types a module declares once for them; nil where there is none.
 	init?(joining uses: [Self], form: MockEnteredPlacesDeclarationForm) {
 		let uses = uses.filter { $0.forms.contains(form) }
