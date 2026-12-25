@@ -57,6 +57,7 @@ struct TypeBodies: Sendable {
 					bodies[body].calls[call].forms[row] = []
 				}
 			}
+			joinRowsAnsweredAlike()
 		}
 		listUsesOfHandedValues()
 		orderRowsOfPlaceBuilders()
@@ -1086,6 +1087,11 @@ struct TypeBodies: Sendable {
 				past.isUnprovidedInSendableFunction = bodies[index].isSendable
 				return (.row(addRow(of: self.index(of: past), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
 			} else if !values[Int(value)].isGivenOnlyByOverride, let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
+				guard !values[Int(value)].passesUnprovided else {
+					var past = values[Int(value)]
+					past.passesTaken = true
+					return (.row(addRow(of: self.index(of: past), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
+				}
 				// The type declares the value, which hides every declaration further out, though a mock makes it above.
 				return (.row(addRow(of: taken.value, isRequired: true, readers: .declaring, spelledAs: taken.spelling, in: index)), form)
 			} else {
@@ -1348,6 +1354,75 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Joins the row of what is read past a type that instantiates a value only if available, where nothing builds it
+	/// (`TypeBody.ReadValue.passesUnprovided`), with the row of what such a type itself gets, or else the row of the value
+	/// itself, where every call of the body answers the two alike, so that a function takes the value once. A `@Sendable`
+	/// function keeps both, since a mock decides for each whether the function may capture it.
+	///
+	/// Two rows are alike until a call answers them differently, which each pair of rows above learns once from each it is
+	/// handed to. The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
+	private mutating func joinRowsAnsweredAlike() {
+		var steps = 0
+		var ownRows = [RowOfBody: Int]()
+		for (index, body) in bodies.enumerated() where !body.isRoot {
+			let rowsPast = body.rows.indices.filter { values[Int(body.rows[$0].value)].passesUnprovided && !values[Int(body.rows[$0].value)].isUnprovidedInSendableFunction }
+			guard !rowsPast.isEmpty else { continue }
+			steps += body.rows.count
+			let rowByValue = Dictionary(body.rows.indices.filter { !body.rows[$0].isReadOnlyBeneath }.map { (values[Int(body.rows[$0].value)], $0) }, uniquingKeysWith: { first, _ in first })
+			for row in rowsPast {
+				var own = values[Int(body.rows[row].value)]
+				own.passesUnprovided = false
+				own.passesTaken = false
+				let value = own
+				own.isGivenOnlyByOverride = true
+				ownRows[RowOfBody(body: index, row: row)] = rowByValue[own] ?? rowByValue[value]
+			}
+		}
+		guard !ownRows.isEmpty else { return }
+		var rowsBeneath = [RowOfBody: [RowOfBody]]()
+		var rowsApart = [RowOfBody]()
+		for (index, body) in bodies.enumerated() {
+			for called in body.calls {
+				steps += called.answers.count
+				for row in called.answers.indices {
+					let past = RowOfBody(body: Int(called.body), row: row)
+					guard let own = ownRows[past], called.answers[row] != called.answers[own] || called.forms[row] != called.forms[own] else { continue }
+					if case let .row(above) = called.answers[row], case let .row(ownAbove) = called.answers[own], ownRows[RowOfBody(body: index, row: Int(above))] == Int(ownAbove) {
+						rowsBeneath[RowOfBody(body: index, row: Int(above)), default: []].append(past)
+					} else {
+						rowsApart.append(past)
+					}
+				}
+			}
+		}
+		while let row = rowsApart.popLast() {
+			steps += 1
+			if ownRows.removeValue(forKey: row) != nil {
+				rowsApart += rowsBeneath[row] ?? []
+			}
+		}
+		func joined(_ answer: TypeBody.Answer, in index: Int) -> TypeBody.Answer {
+			if case let .row(row) = answer, let own = ownRows[RowOfBody(body: index, row: Int(row))] {
+				.row(Int32(own))
+			} else {
+				answer
+			}
+		}
+		for index in bodies.indices {
+			steps += bodies[index].reads.count
+			for read in bodies[index].reads.indices {
+				bodies[index].reads[read].answer = joined(bodies[index].reads[read].answer, in: index)
+			}
+			for call in bodies[index].calls.indices {
+				for row in bodies[index].calls[call].answers.indices {
+					bodies[index].calls[call].answers[row] = joined(bodies[index].calls[call].answers[row], in: index)
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		leaveOutUnusedRows(Array(ownRows.keys))
 	}
 
 	/// Splits each row that a body other than a mock's root hands a type only from an override, because what the type's body
