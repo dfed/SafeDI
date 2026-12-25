@@ -3,7 +3,8 @@
 Checks release acceptance across the reports of release-acceptance.yml's
 comparing shards, each in a folder of its own under REPORTS-DIRECTORY, and
 prints a Markdown summary. Each CORPUS=SHARD-COUNT names a corpus the run
-compares (base, base-large, seam or public-mock) and how many shards it is split into.
+compares (base, base-large, seam, public-mock or loop-matrix) and how many shards it
+is split into.
 Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
 
     release-acceptance release=<older release> corpus=<corpus> seeds=<first>..<<end>
@@ -11,6 +12,7 @@ Each shard's long run (SafeDIToolReleaseAcceptanceTests/longRun) writes
     known-break <seed> <reason>      (a listed break the seed shows)
     exempted <seed> <reason>         (a listed defect of the older release)
     beyond-comparator <seed> <reason> (a listed graph the comparator cannot describe)
+    open-defect <seed> <reason>      (a listed defect of this tree, not fixed yet)
     failure <seed> <class> <detail>  (an unlisted break, or values not compared)
     stale <seed> <class> <reason>    (a listed seed that no longer shows its class)
     problem <text>                   (anything wrong with the run itself)
@@ -36,8 +38,9 @@ import os
 import sys
 
 # SafeDIToolGraphFuzzerTests.corpusSeedCount, seamCorpusSeedCount and
-# publicMockCorpusSeedCount.
-CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000}
+# publicMockCorpusSeedCount, and the number of graphs GraphFuzzerLoopMatrix
+# lists.
+CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mock": 1000, "loop-matrix": 687}
 # The graphs both releases accept and compile cleanly, which the values
 # compare, per corpus: about a tenth below what a run compared, so a runner
 # that stops comparing a whole shard's worth fails, while the count may move a
@@ -60,7 +63,7 @@ CORPUS_SEED_COUNTS = {"base": 5000, "base-large": 5000, "seam": 2000, "public-mo
 # against 2.4.6; fewer than the base corpus, because a larger graph more often
 # holds a shape one of the two releases rejects. That run drew base-large from
 # the base corpus's streams; the next run, from streams of its own, checks it.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650}
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500}
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
@@ -137,7 +140,7 @@ for path in report_paths:
             values = dict(field.split("=", 1) for field in fields)
             corpus.compared_count += int(values["count"])
             corpus.compared_sum = (corpus.compared_sum + int(values["sum"])) % (1 << 64)
-        elif kind in ("known-break", "exempted", "beyond-comparator"):
+        elif kind in ("known-break", "exempted", "beyond-comparator", "open-defect"):
             corpus.listed.append(line)
         elif kind in ("failure", "stale", "problem"):
             findings.append(f"{corpus_name}: {line}")
