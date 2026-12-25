@@ -77,6 +77,16 @@ struct SeamSiteWalkStep: Equatable, Sendable {
 	let opensSendableFunction: Bool
 	/// Whether a `@Sendable` function, a fill's included, encloses the step's child: this step or one above opens one.
 	let isInSendableFunction: Bool
+
+	/// Whether the step is a fill the call passes.
+	var isFill: Bool {
+		switch kind {
+		case .fill:
+			true
+		case .property, .filled:
+			false
+		}
+	}
 }
 
 extension SeamSiteWalkStep {
@@ -583,11 +593,13 @@ struct SeamSiteWalk {
 		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
 			// The keys of the fills of the calls enclosing each step's, as the tree's walk of a call's fills reaches them
 			// (`TypeFactsGraph.reentryCalls()`): a fill's tree is inside every fill of its call.
+			let innermostFill = route.lastIndex(where: \.isFill) ?? route.endIndex
 			var enclosingKeysByStep = [Set<String>]()
 			var enclosingKeys = Set<String>()
-			for step in route {
+			for (position, step) in route.enumerated() {
 				enclosingKeysByStep.append(enclosingKeys)
-				if case .fill = step.kind {
+				// Only a fill farther down reads the keys.
+				if step.isFill, position < innermostFill {
 					let call = world.declaration(of: step.level.variant)
 					let keys = fillKeysByCall[call] ?? world.reentryFillEdges(of: call).map(\.key)
 					fillKeysByCall[call] = keys
@@ -597,21 +609,16 @@ struct SeamSiteWalk {
 			var contexts = [FillContext]()
 			var declaredBeneath = Set<String>()
 			// What the scopes above the outermost fill declare is beneath no fill.
-			let outermostFill = route.firstIndex { step in
-				if case .fill = step.kind {
-					true
-				} else {
-					false
-				}
-			} ?? route.endIndex
+			let outermostFill = route.firstIndex(where: \.isFill) ?? route.endIndex
 			for (position, step) in route.enumerated().dropFirst(outermostFill).reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
-					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeysByStep[position], hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
+					let filledHole = walk.filledHole(ofEdge: step.level)
+					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeysByStep[position], hole: filledHole, declaredLabels: declaredBeneath))
 					// A fill declares for the scopes beneath it the property it builds and the fields of its hole it binds
 					// (`ScopeGenerator.fieldForms(of:boundLabels:)`): a field passed by value. A deferred field it binds from the
 					// site's struct only where a pass before found it read so, which the facts do not hold yet.
-					if let filledHole = walk.filledHole(ofEdge: step.level) {
+					if let filledHole {
 						for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 							declaredBeneath.insert(property.label)
 						}
@@ -1081,18 +1088,8 @@ struct SeamSiteWalk {
 	/// The hole the fill edge at `level` fills, read from the call's scope: only text reads it.
 	func filledHole(ofEdge level: SeamPlacesLevelID) -> SeamSignature.Hole? {
 		let declaration = world.declaration(of: level.variant)
-		let scope = world.graph.nodes[Int(declaration)].scope
-		let fills = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
-			switch argument {
-			case let .fill(hole, _, _):
-				hole
-			case .passUp:
-				nil
-			}
-		}
 		// The scope's fill edges follow its property edges, which hold each property once (`TypeFactsDeclaration.edges`).
-		let fillIndex = Int(level.edge) - (world.edges(from: declaration).count - fills.count)
-		return fills.indices.contains(fillIndex) ? fills[fillIndex] : nil
+		return world.graph.nodes[Int(declaration)].scope.hole(ofFillBeforeLast: world.edges(from: declaration).count - 1 - Int(level.edge))
 	}
 
 	private func edgesInBuildOrder(of variant: VariantID) -> [Int32] {
