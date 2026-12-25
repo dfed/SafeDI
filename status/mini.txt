@@ -1,1 +1,1 @@
-running 0: 0 parts, 0 macbuilds, 0 values; idle; HELD 101 min: every matrix job, gate job f2223c2bfc97-part-8-of-15-mini.2026-12-25T124407Z runs
+running 0: 0 parts, 0 macbuilds, 0 values; matrix texts; matrix texts; fuzzer suite f2223c2bfc97; load 15/30/30 on 18 cores
