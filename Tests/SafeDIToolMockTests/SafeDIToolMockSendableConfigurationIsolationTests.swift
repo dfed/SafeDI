@@ -121,17 +121,15 @@ struct SafeDIToolMockSendableConfigurationIsolationTests: ~Copyable {
 			    @MainActor static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
+			        func __safeDI_client() -> Client {
+			            return if let safeDIBuilder = safeDIOverrides.client.safeDIBuilder { safeDIBuilder(safeDIOverrides.client.timeout(), safeDIOverrides.client.policy(), safeDIOverrides.client.name()) } else { Client(timeout: safeDIOverrides.client.timeout(), policy: safeDIOverrides.client.policy(), name: safeDIOverrides.client.name()) }
 			        }
-			        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
-			        @Sendable nonisolated func __safeDI_clientBuilder(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
-			        }
+			        let client: Client = __safeDI_client()
 			        let __safeDI_clientBuilder__overrides = safeDIOverrides.clientBuilder
-			        let clientBuilder = SendableInstantiator<Client> {
-			            __safeDI_clientBuilder(safeDIOverrides: __safeDI_clientBuilder__overrides)
+			        @Sendable nonisolated func __safeDI_clientBuilder() -> Client {
+			            if let safeDIBuilder = __safeDI_clientBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_clientBuilder__overrides.timeout(), __safeDI_clientBuilder__overrides.policy(), __safeDI_clientBuilder__overrides.name()) } else { Client(timeout: __safeDI_clientBuilder__overrides.timeout(), policy: __safeDI_clientBuilder__overrides.policy(), name: __safeDI_clientBuilder__overrides.name()) }
 			        }
+			        let clientBuilder = SendableInstantiator<Client>(__safeDI_clientBuilder)
 			        return Root(client: client, clientBuilder: clientBuilder)
 			    }
 			}
@@ -265,17 +263,15 @@ struct SafeDIToolMockSendableConfigurationIsolationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
+			        func __safeDI_client() -> Client {
+			            return if let safeDIBuilder = safeDIOverrides.client.safeDIBuilder { safeDIBuilder(safeDIOverrides.client.timeout(), safeDIOverrides.client.policy(), safeDIOverrides.client.name()) } else { Client(timeout: safeDIOverrides.client.timeout(), policy: safeDIOverrides.client.policy(), name: safeDIOverrides.client.name()) }
 			        }
-			        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
-			        @Sendable nonisolated func __safeDI_clientBuilder(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
-			        }
+			        let client: Client = __safeDI_client()
 			        let __safeDI_clientBuilder__overrides = safeDIOverrides.clientBuilder
-			        let clientBuilder = SendableInstantiator<Client> {
-			            __safeDI_clientBuilder(safeDIOverrides: __safeDI_clientBuilder__overrides)
+			        @Sendable nonisolated func __safeDI_clientBuilder() -> Client {
+			            if let safeDIBuilder = __safeDI_clientBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_clientBuilder__overrides.timeout(), __safeDI_clientBuilder__overrides.policy(), __safeDI_clientBuilder__overrides.name()) } else { Client(timeout: __safeDI_clientBuilder__overrides.timeout(), policy: __safeDI_clientBuilder__overrides.policy(), name: __safeDI_clientBuilder__overrides.name()) }
 			        }
+			        let clientBuilder = SendableInstantiator<Client>(__safeDI_clientBuilder)
 			        return Root(client: client, clientBuilder: clientBuilder)
 			    }
 			}
@@ -409,10 +405,10 @@ struct SafeDIToolMockSendableConfigurationIsolationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout, safeDIOverrides.policy, safeDIOverrides.theme, safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout, policy: safeDIOverrides.policy, theme: safeDIOverrides.theme, name: safeDIOverrides.name()) }
+			        func __safeDI_client() -> Client {
+			            return if let safeDIBuilder = safeDIOverrides.client.safeDIBuilder { safeDIBuilder(safeDIOverrides.client.timeout, safeDIOverrides.client.policy, safeDIOverrides.client.theme, safeDIOverrides.client.name()) } else { Client(timeout: safeDIOverrides.client.timeout, policy: safeDIOverrides.client.policy, theme: safeDIOverrides.client.theme, name: safeDIOverrides.client.name()) }
 			        }
-			        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
+			        let client: Client = __safeDI_client()
 			        return Root(client: client)
 			    }
 			}
@@ -546,10 +542,10 @@ struct SafeDIToolMockSendableConfigurationIsolationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout, safeDIOverrides.policy, safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout, policy: safeDIOverrides.policy, name: safeDIOverrides.name()) }
+			        func __safeDI_client() -> Client {
+			            return if let safeDIBuilder = safeDIOverrides.client.safeDIBuilder { safeDIBuilder(safeDIOverrides.client.timeout, safeDIOverrides.client.policy, safeDIOverrides.client.name()) } else { Client(timeout: safeDIOverrides.client.timeout, policy: safeDIOverrides.client.policy, name: safeDIOverrides.client.name()) }
 			        }
-			        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
+			        let client: Client = __safeDI_client()
 			        return Root(client: client)
 			    }
 			}
@@ -686,17 +682,15 @@ struct SafeDIToolMockSendableConfigurationIsolationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
+			        func __safeDI_client() -> Client {
+			            return if let safeDIBuilder = safeDIOverrides.client.safeDIBuilder { safeDIBuilder(safeDIOverrides.client.timeout(), safeDIOverrides.client.policy(), safeDIOverrides.client.name()) } else { Client(timeout: safeDIOverrides.client.timeout(), policy: safeDIOverrides.client.policy(), name: safeDIOverrides.client.name()) }
 			        }
-			        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
-			        @Sendable nonisolated func __safeDI_clientBuilder(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout(), safeDIOverrides.policy(), safeDIOverrides.name()) } else { Client(timeout: safeDIOverrides.timeout(), policy: safeDIOverrides.policy(), name: safeDIOverrides.name()) }
-			        }
+			        let client: Client = __safeDI_client()
 			        let __safeDI_clientBuilder__overrides = safeDIOverrides.clientBuilder
-			        let clientBuilder = SendableInstantiator<Client> {
-			            __safeDI_clientBuilder(safeDIOverrides: __safeDI_clientBuilder__overrides)
+			        @Sendable nonisolated func __safeDI_clientBuilder() -> Client {
+			            if let safeDIBuilder = __safeDI_clientBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_clientBuilder__overrides.timeout(), __safeDI_clientBuilder__overrides.policy(), __safeDI_clientBuilder__overrides.name()) } else { Client(timeout: __safeDI_clientBuilder__overrides.timeout(), policy: __safeDI_clientBuilder__overrides.policy(), name: __safeDI_clientBuilder__overrides.name()) }
 			        }
+			        let clientBuilder = SendableInstantiator<Client>(__safeDI_clientBuilder)
 			        return Root(client: client, clientBuilder: clientBuilder)
 			    }
 			}

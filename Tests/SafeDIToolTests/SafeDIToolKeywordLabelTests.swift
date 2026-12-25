@@ -697,10 +697,10 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.default) } else { Child(default: safeDIOverrides.default) }
+		        func __safeDI_child() -> Child {
+		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.`default`) } else { Child(default: safeDIOverrides.child.`default`) }
 		        }
-		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		        let child: Child = __safeDI_child()
 		        return Root(child: child)
 		    }
 		}
@@ -1061,9 +1061,17 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let default_EngineA = if let safeDIBuilder = safeDIOverrides.default_EngineA { safeDIBuilder() } else { EngineA() }
-		        let childA = if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(default_EngineA) } else { ChildA(default: default_EngineA) }
+		        func __safeDI_childA() -> ChildA {
+		            let `default`: EngineA = default_EngineA
+		            return if let safeDIBuilder = safeDIOverrides.childA { safeDIBuilder(`default`) } else { ChildA(default: `default`) }
+		        }
+		        let childA: ChildA = __safeDI_childA()
 		        let default_EngineB = if let safeDIBuilder = safeDIOverrides.default_EngineB { safeDIBuilder() } else { EngineB() }
-		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(default_EngineB) } else { ChildB(default: default_EngineB) }
+		        func __safeDI_childB() -> ChildB {
+		            let `default`: EngineB = default_EngineB
+		            return if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(`default`) } else { ChildB(default: `default`) }
+		        }
+		        let childB: ChildB = __safeDI_childB()
 		        return Root(childA: childA, childB: childB)
 		    }
 		}
@@ -1213,14 +1221,12 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        @Sendable nonisolated func __safeDI_thingBuilder(safeDIOverrides: Thing.SafeDIMockConfiguration) -> Thing {
-		            let `default` = if let safeDIBuilder = safeDIOverrides.`default` { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(`default`) } else { Thing(default: `default`) }
-		        }
 		        let __safeDI_thingBuilder__overrides = safeDIOverrides.thingBuilder
-		        let thingBuilder = SendableInstantiator<Thing> {
-		            __safeDI_thingBuilder(safeDIOverrides: __safeDI_thingBuilder__overrides)
+		        @Sendable nonisolated func __safeDI_thingBuilder() -> Thing {
+		            let `default` = if let safeDIBuilder = __safeDI_thingBuilder__overrides.`default` { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = __safeDI_thingBuilder__overrides.safeDIBuilder { safeDIBuilder(`default`) } else { Thing(default: `default`) }
 		        }
+		        let thingBuilder = SendableInstantiator<Thing>(__safeDI_thingBuilder)
 		        return Root(thingBuilder: thingBuilder)
 		    }
 		}

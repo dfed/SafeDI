@@ -248,14 +248,12 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder() } else { Grand() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.capacity()) } else { Child(grand: grand, capacity: safeDIOverrides.capacity()) }
-			        }
 			        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
-			        let childBuilder = SendableInstantiator<Child> {
-			            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
+			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+			            let grand = if let safeDIBuilder = __safeDI_childBuilder__overrides.grand { safeDIBuilder() } else { Grand() }
+			            return if let safeDIBuilder = __safeDI_childBuilder__overrides.safeDIBuilder { safeDIBuilder(grand, __safeDI_childBuilder__overrides.capacity()) } else { Child(grand: grand, capacity: __safeDI_childBuilder__overrides.capacity()) }
 			        }
+			        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
 			        return Root(childBuilder: childBuilder)
 			    }
 			}
@@ -375,13 +373,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.capacity()) } else { Child(capacity: safeDIOverrides.capacity()) }
-			        }
 			        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
-			        let childBuilder = SendableInstantiator<Child> {
-			            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
+			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+			            if let safeDIBuilder = __safeDI_childBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_childBuilder__overrides.capacity()) } else { Child(capacity: __safeDI_childBuilder__overrides.capacity()) }
 			        }
+			        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
 			        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
 			        return Root(childBuilder: childBuilder, service: service)
 			    }
@@ -508,13 +504,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let user: User? = safeDIOverrides.user
-			        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+			        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
+			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+			            if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder() } else { Child() }
 			        }
-			        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
-			        let childBuilder = SendableInstantiator<Child> {
-			            __safeDI_childBuilder(safeDIBuilder: __safeDI_childBuilder__overrides)
-			        }
+			        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
 			        return Root(childBuilder: childBuilder, user: user)
 			    }
 			}

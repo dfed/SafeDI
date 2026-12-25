@@ -3790,18 +3790,14 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
+		        func __safeDI_settingsBuilder() -> Settings {
+		            if let safeDIBuilder = safeDIOverrides.settingsBuilder { safeDIBuilder(analytics.instance) } else { Settings(analytics: analytics.instance) }
 		        }
-		        func __safeDI_settingsBuilder(safeDIBuilder: ((Analytics) -> Settings)?) -> Settings {
-		            if let safeDIBuilder { safeDIBuilder(analytics.instance) } else { Settings(analytics: analytics.instance) }
-		        }
-		        let settingsBuilder = Instantiator<Settings> {
-		            __safeDI_settingsBuilder(safeDIBuilder: safeDIOverrides.settingsBuilder)
-		        }
+		        let settingsBuilder = Instantiator<Settings>(__safeDI_settingsBuilder)
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics) } else { Home(analytics: analytics) }
 		        return Root(analytics: analytics, settingsBuilder: settingsBuilder, home: home)
 		    }
@@ -3871,12 +3867,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        return Home(analytics: analytics)
 		    }
 		}
@@ -3978,12 +3972,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics) } else { Home(analytics: analytics) }
 		        let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(analytics.instance) } else { Settings(analytics: analytics.instance) }
 		        return Screen(home: home, settings: settings)
@@ -4200,13 +4192,11 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_nodeBuilder(safeDIBuilder: ((LazilyInstantiated<Node>?) -> Node)?) -> Node {
+		        func __safeDI_nodeBuilder() -> Node {
 		            let child: LazilyInstantiated<Node>? = nil // Declared as Node.child
-		            return if let safeDIBuilder { safeDIBuilder(child) } else { Node(child: child) }
+		            return if let safeDIBuilder = safeDIOverrides.nodeBuilder { safeDIBuilder(child) } else { Node(child: child) }
 		        }
-		        let nodeBuilder = LazilyInstantiated<Node> {
-		            __safeDI_nodeBuilder(safeDIBuilder: safeDIOverrides.nodeBuilder)
-		        }
+		        let nodeBuilder = LazilyInstantiated<Node>(__safeDI_nodeBuilder)
 		        return Screen(nodeBuilder: nodeBuilder)
 		    }
 		}
@@ -4426,12 +4416,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics) } else { Home(analytics: analytics) }
 		        return Screen(analytics: analytics.instance, home: home)
 		    }
@@ -4504,12 +4492,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let eventTracker: EventTracker = analytics.instance // Declared as Feature.eventTracker
 		        return Feature(analytics: analytics, eventTracker: eventTracker)
 		    }
@@ -4582,12 +4568,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let eventTracker: EventTracker = analytics.instance // Declared as Root.eventTracker
 		        return Root(analytics: analytics, eventTracker: eventTracker)
 		    }
@@ -4675,12 +4659,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics.instance) } else { Logger(analytics: analytics.instance) }
 		        return Screen(analytics: analytics, logger: logger)
 		    }
@@ -4784,12 +4766,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics) } else { Home(analytics: analytics) }
 		        let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(analytics.instance) } else { Settings(analytics: analytics.instance) }
 		        return Screen(home: home, settings: settings)
@@ -4900,15 +4880,17 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let tracker_LazilyInstantiated__Tracker: LazilyInstantiated<Tracker>? = safeDIOverrides.tracker_LazilyInstantiated__Tracker
-		        @Sendable nonisolated func __safeDI_tracker(safeDIBuilder: (() -> Tracker)?) -> Tracker {
-		            if let safeDIBuilder { safeDIBuilder() } else { Tracker() }
+		        let __safeDI_tracker__safeDIBuilder = safeDIOverrides.tracker
+		        @Sendable nonisolated func __safeDI_tracker() -> Tracker {
+		            if let safeDIBuilder = __safeDI_tracker__safeDIBuilder { safeDIBuilder() } else { Tracker() }
 		        }
-		        let __safeDI_tracker__overrides = safeDIOverrides.tracker
-		        let tracker = SendableLazilyInstantiated<Tracker> {
-		            __safeDI_tracker(safeDIBuilder: __safeDI_tracker__overrides)
-		        }
+		        let tracker = SendableLazilyInstantiated<Tracker>(__safeDI_tracker)
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(tracker) } else { Home(tracker: tracker) }
-		        let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(tracker_LazilyInstantiated__Tracker) } else { Settings(tracker: tracker_LazilyInstantiated__Tracker) }
+		        func __safeDI_settings() -> Settings {
+		            let tracker: LazilyInstantiated<Tracker>? = tracker_LazilyInstantiated__Tracker
+		            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(tracker) } else { Settings(tracker: tracker) }
+		        }
+		        let settings: Settings = __safeDI_settings()
 		        return Screen(home: home, settings: settings)
 		    }
 		}
@@ -5340,7 +5322,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let userService: AnyUserService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(DefaultUserService()) }
+		        let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(DefaultUserService()) }
 		        return Screen(userService: userService)
 		    }
 		}
@@ -5600,12 +5582,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let tracker: LazilyInstantiated<Analytics> = analytics // Declared as Feature.tracker
 		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(tracker.instance) } else { Child(tracker: tracker.instance) }
 		        return Feature(tracker: tracker, child: child)
@@ -5684,12 +5664,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_service(safeDIBuilder: (() -> ServiceProtocol)?) -> ServiceProtocol {
-		            if let safeDIBuilder { safeDIBuilder() } else { ThirdPartyService.mock() }
+		        func __safeDI_service() -> ServiceProtocol {
+		            if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { ThirdPartyService.mock() }
 		        }
-		        let service = LazilyInstantiated<ServiceProtocol> {
-		            __safeDI_service(safeDIBuilder: safeDIOverrides.service)
-		        }
+		        let service = LazilyInstantiated<ServiceProtocol>(__safeDI_service)
 		        return Parent(service: service)
 		    }
 		}
@@ -5777,12 +5755,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics) } else { Logger(analytics: analytics) }
 		        return Screen(analytics: analytics.instance, logger: logger)
 		    }
@@ -5916,21 +5892,26 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics_Analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics_Analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics_Analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics_Analytics)
+		        let analytics_Analytics = LazilyInstantiated<Analytics>(__safeDI_analytics_Analytics)
+		        func __safeDI_home() -> Home {
+		            let analytics: LazilyInstantiated<Analytics> = analytics_Analytics
+		            return if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics) } else { Home(analytics: analytics) }
 		        }
-		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics_Analytics) } else { Home(analytics: analytics_Analytics) }
-		        func __safeDI_settingsBuilder(safeDIBuilder: ((Analytics) -> Settings)?) -> Settings {
-		            if let safeDIBuilder { safeDIBuilder(analytics_Analytics.instance) } else { Settings(analytics: analytics_Analytics.instance) }
+		        let home: Home = __safeDI_home()
+		        func __safeDI_settingsBuilder() -> Settings {
+		            let analytics: LazilyInstantiated<Analytics> = analytics_Analytics
+		            return if let safeDIBuilder = safeDIOverrides.settingsBuilder { safeDIBuilder(analytics.instance) } else { Settings(analytics: analytics.instance) }
 		        }
-		        let settingsBuilder = Instantiator<Settings> {
-		            __safeDI_settingsBuilder(safeDIBuilder: safeDIOverrides.settingsBuilder)
-		        }
+		        let settingsBuilder = Instantiator<Settings>(__safeDI_settingsBuilder)
 		        let analytics_Legacy = if let safeDIBuilder = safeDIOverrides.analytics_Legacy { safeDIBuilder() } else { Legacy() }
-		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(analytics_Legacy) } else { Other(analytics: analytics_Legacy) }
+		        func __safeDI_other() -> Other {
+		            let analytics: Legacy = analytics_Legacy
+		            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(analytics) } else { Other(analytics: analytics) }
+		        }
+		        let other: Other = __safeDI_other()
 		        return Screen(home: home, settingsBuilder: settingsBuilder, other: other)
 		    }
 		}
@@ -6045,15 +6026,21 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics_Analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics_Analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics_Analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics_Analytics)
+		        let analytics_Analytics = LazilyInstantiated<Analytics>(__safeDI_analytics_Analytics)
+		        func __safeDI_home() -> Home {
+		            let analytics: LazilyInstantiated<Analytics> = analytics_Analytics
+		            return if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics) } else { Home(analytics: analytics) }
 		        }
-		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics_Analytics) } else { Home(analytics: analytics_Analytics) }
+		        let home: Home = __safeDI_home()
 		        let analytics_Legacy = if let safeDIBuilder = safeDIOverrides.analytics_Legacy { safeDIBuilder() } else { Legacy() }
-		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(analytics_Legacy) } else { Other(analytics: analytics_Legacy) }
+		        func __safeDI_other() -> Other {
+		            let analytics: Legacy = analytics_Legacy
+		            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(analytics) } else { Other(analytics: analytics) }
+		        }
+		        let other: Other = __safeDI_other()
 		        return Screen(analytics: analytics_Analytics.instance, home: home, other: other)
 		    }
 		}
@@ -6761,12 +6748,12 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
-		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
-		            if let safeDIBuilder { safeDIBuilder() } else { SessionImplementation() }
+		        func __safeDI_session(safeDIOverrides: (() -> Session)?) -> Session {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { SessionImplementation() }
 		        }
 		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let session = LazilyInstantiated<Session> {
-		                __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+		                __safeDI_session(safeDIOverrides: safeDIOverrides.session)
 		            }
 		            let grandchild = if let safeDIBuilder = safeDIOverrides.grandchild { safeDIBuilder(session) } else { Grandchild(session: session) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, grandchild) } else { Child(session: session, grandchild: grandchild) }
@@ -6957,12 +6944,12 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
-		        func __safeDI_grandchild(session: LazilyInstantiated<Session>, safeDIBuilder: ((LazilyInstantiated<Session>) -> Grandchild)?) -> Grandchild {
+		        func __safeDI_grandchild(session: LazilyInstantiated<Session>, safeDIOverrides: ((LazilyInstantiated<Session>) -> Grandchild)?) -> Grandchild {
 		            let renamedSession: LazilyInstantiated<Session> = session // Declared as Grandchild.renamedSession
-		            return if let safeDIBuilder { safeDIBuilder(renamedSession) } else { Grandchild(renamedSession: renamedSession) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(renamedSession) } else { Grandchild(renamedSession: renamedSession) }
 		        }
 		        func __safeDI_childBuilder(session: LazilyInstantiated<Session>, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
-		            let grandchild: Grandchild = __safeDI_grandchild(session: session, safeDIBuilder: safeDIOverrides.grandchild)
+		            let grandchild: Grandchild = __safeDI_grandchild(session: session, safeDIOverrides: safeDIOverrides.grandchild)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, grandchild) } else { Child(session: session, grandchild: grandchild) }
 		        }
 		        let childBuilder = Instantiator<Child> {
@@ -7156,12 +7143,12 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        session: Session,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
-		            if let safeDIBuilder { safeDIBuilder() } else { SessionImplementation() }
+		        func __safeDI_session(safeDIOverrides: (() -> Session)?) -> Session {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { SessionImplementation() }
 		        }
 		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let session = LazilyInstantiated<Session> {
-		                __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+		                __safeDI_session(safeDIOverrides: safeDIOverrides.session)
 		            }
 		            let grandchild = if let safeDIBuilder = safeDIOverrides.grandchild { safeDIBuilder(session.instance) } else { Grandchild(session: session.instance) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, grandchild) } else { Child(session: session, grandchild: grandchild) }
@@ -7652,11 +7639,11 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics_lazilyInstantiated = LazilyInstantiated<Analytics> { analytics }
-		        func __safeDI_home(safeDIBuilder: ((LazilyInstantiated<Analytics>, Analytics) -> Home)?) -> Home {
+		        func __safeDI_home() -> Home {
 		            let tracker: Analytics = analytics // Declared as Home.tracker
-		            return if let safeDIBuilder { safeDIBuilder(analytics_lazilyInstantiated, tracker) } else { Home(analytics: analytics_lazilyInstantiated, tracker: tracker) }
+		            return if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(analytics_lazilyInstantiated, tracker) } else { Home(analytics: analytics_lazilyInstantiated, tracker: tracker) }
 		        }
-		        let home: Home = __safeDI_home(safeDIBuilder: safeDIOverrides.home)
+		        let home: Home = __safeDI_home()
 		        return Screen(home: home)
 		    }
 		}
@@ -7774,18 +7761,20 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics_Legacy = if let safeDIBuilder = safeDIOverrides.analytics_Legacy { safeDIBuilder() } else { Legacy() }
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics_Analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics_Analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics_Analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics_Analytics)
-		        }
-		        func __safeDI_logger(safeDIBuilder: ((Analytics) -> Logger)?) -> Logger {
+		        let analytics_Analytics = LazilyInstantiated<Analytics>(__safeDI_analytics_Analytics)
+		        func __safeDI_logger() -> Logger {
 		            let renamed: Analytics = analytics_Analytics.instance // Declared as Logger.renamed
-		            return if let safeDIBuilder { safeDIBuilder(renamed) } else { Logger(renamed: renamed) }
+		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(renamed) } else { Logger(renamed: renamed) }
 		        }
-		        let logger: Logger = __safeDI_logger(safeDIBuilder: safeDIOverrides.logger)
-		        let tracker = if let safeDIBuilder = safeDIOverrides.tracker { safeDIBuilder(analytics_Analytics) } else { Tracker(analytics: analytics_Analytics) }
+		        let logger: Logger = __safeDI_logger()
+		        func __safeDI_tracker() -> Tracker {
+		            let analytics: LazilyInstantiated<Analytics> = analytics_Analytics
+		            return if let safeDIBuilder = safeDIOverrides.tracker { safeDIBuilder(analytics) } else { Tracker(analytics: analytics) }
+		        }
+		        let tracker: Tracker = __safeDI_tracker()
 		        return Screen(analytics: analytics_Legacy, logger: logger, tracker: tracker)
 		    }
 		}
@@ -7902,18 +7891,20 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics_Legacy = if let safeDIBuilder = safeDIOverrides.analytics_Legacy { safeDIBuilder() } else { Legacy() }
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics_Analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics_Analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics_Analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics_Analytics)
-		        }
-		        func __safeDI_logger(safeDIBuilder: ((LazilyInstantiated<Analytics>?, Analytics) -> Logger)?) -> Logger {
+		        let analytics_Analytics = LazilyInstantiated<Analytics>(__safeDI_analytics_Analytics)
+		        func __safeDI_logger() -> Logger {
 		            let renamed: Analytics = analytics_Analytics.instance // Declared as Logger.renamed
-		            return if let safeDIBuilder { safeDIBuilder(analytics_Analytics, renamed) } else { Logger(analytics: analytics_Analytics, renamed: renamed) }
+		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics_Analytics, renamed) } else { Logger(analytics: analytics_Analytics, renamed: renamed) }
 		        }
-		        let logger: Logger = __safeDI_logger(safeDIBuilder: safeDIOverrides.logger)
-		        let tracker = if let safeDIBuilder = safeDIOverrides.tracker { safeDIBuilder(analytics_Analytics) } else { Tracker(analytics: analytics_Analytics) }
+		        let logger: Logger = __safeDI_logger()
+		        func __safeDI_tracker() -> Tracker {
+		            let analytics: LazilyInstantiated<Analytics> = analytics_Analytics
+		            return if let safeDIBuilder = safeDIOverrides.tracker { safeDIBuilder(analytics) } else { Tracker(analytics: analytics) }
+		        }
+		        let tracker: Tracker = __safeDI_tracker()
 		        return Screen(analytics: analytics_Legacy, logger: logger, tracker: tracker)
 		    }
 		}
@@ -8029,19 +8020,21 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics_Analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics_Analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics_Analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics_Analytics)
+		        let analytics_Analytics = LazilyInstantiated<Analytics>(__safeDI_analytics_Analytics)
+		        func __safeDI_tracker() -> Tracker {
+		            let analytics: LazilyInstantiated<Analytics> = analytics_Analytics
+		            return if let safeDIBuilder = safeDIOverrides.tracker { safeDIBuilder(analytics) } else { Tracker(analytics: analytics) }
 		        }
-		        let tracker = if let safeDIBuilder = safeDIOverrides.tracker { safeDIBuilder(analytics_Analytics) } else { Tracker(analytics: analytics_Analytics) }
+		        let tracker: Tracker = __safeDI_tracker()
 		        let analytics_Legacy = if let safeDIBuilder = safeDIOverrides.analytics_Legacy { safeDIBuilder() } else { Legacy() }
-		        func __safeDI_logger(safeDIBuilder: ((Analytics, LazilyInstantiated<Analytics>?) -> Logger)?) -> Logger {
+		        func __safeDI_logger() -> Logger {
 		            let renamed: Analytics = analytics_Analytics.instance // Declared as Logger.renamed
-		            return if let safeDIBuilder { safeDIBuilder(renamed, analytics_Analytics) } else { Logger(renamed: renamed, analytics: analytics_Analytics) }
+		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(renamed, analytics_Analytics) } else { Logger(renamed: renamed, analytics: analytics_Analytics) }
 		        }
-		        let logger: Logger = __safeDI_logger(safeDIBuilder: safeDIOverrides.logger)
+		        let logger: Logger = __safeDI_logger()
 		        return Screen(tracker: tracker, analytics: analytics_Legacy, logger: logger)
 		    }
 		}
@@ -8144,12 +8137,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_userService(safeDIBuilder: (() -> AnyUserService)?) -> AnyUserService {
-		            if let safeDIBuilder { safeDIBuilder() } else { AnyUserService(DefaultUserService()) }
+		        func __safeDI_userService() -> AnyUserService {
+		            if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(DefaultUserService()) }
 		        }
-		        let userService = LazilyInstantiated<AnyUserService> {
-		            __safeDI_userService(safeDIBuilder: safeDIOverrides.userService)
-		        }
+		        let userService = LazilyInstantiated<AnyUserService>(__safeDI_userService)
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(userService) } else { Home(userService: userService) }
 		        return Screen(userService: userService.instance, home: home)
 		    }
@@ -8254,12 +8245,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_userService(safeDIBuilder: (() -> AnyUserService)?) -> AnyUserService {
-		            if let safeDIBuilder { safeDIBuilder() } else { AnyUserService(DefaultUserService()) }
+		        func __safeDI_userService() -> AnyUserService {
+		            if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(DefaultUserService()) }
 		        }
-		        let userService = LazilyInstantiated<AnyUserService> {
-		            __safeDI_userService(safeDIBuilder: safeDIOverrides.userService)
-		        }
+		        let userService = LazilyInstantiated<AnyUserService>(__safeDI_userService)
 		        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(userService) } else { Home(userService: userService) }
 		        return Screen(userService: userService.instance, home: home)
 		    }
@@ -8340,11 +8329,11 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics_lazilyInstantiated = LazilyInstantiated<Analytics> { analytics }
-		        func __safeDI_home(safeDIBuilder: ((LazilyInstantiated<Analytics>) -> Home)?) -> Home {
+		        func __safeDI_home() -> Home {
 		            let tracker: LazilyInstantiated<Analytics> = analytics_lazilyInstantiated // Declared as Home.tracker
-		            return if let safeDIBuilder { safeDIBuilder(tracker) } else { Home(tracker: tracker) }
+		            return if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(tracker) } else { Home(tracker: tracker) }
 		        }
-		        let home: Home = __safeDI_home(safeDIBuilder: safeDIOverrides.home)
+		        let home: Home = __safeDI_home()
 		        return Screen(home: home)
 		    }
 		}
@@ -8663,11 +8652,11 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        let session_lazilyInstantiated_SessionA = LazilyInstantiated<SessionA> { session_SessionA }
 		        let session_lazilyInstantiated_SessionB = LazilyInstantiated<SessionB> { session_SessionB }
 		        let a = if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(session_lazilyInstantiated_SessionA) } else { A(session: session_lazilyInstantiated_SessionA) }
-		        func __safeDI_b(safeDIBuilder: ((SessionB, LazilyInstantiated<SessionB>) -> B)?) -> B {
+		        func __safeDI_b() -> B {
 		            let other: LazilyInstantiated<SessionB> = session_lazilyInstantiated_SessionB // Declared as B.other
-		            return if let safeDIBuilder { safeDIBuilder(session_SessionB, other) } else { B(session: session_SessionB, other: other) }
+		            return if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(session_SessionB, other) } else { B(session: session_SessionB, other: other) }
 		        }
-		        let b: B = __safeDI_b(safeDIBuilder: safeDIOverrides.b)
+		        let b: B = __safeDI_b()
 		        return Root(a: a, b: b)
 		    }
 		}
@@ -8958,13 +8947,15 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        session: Session,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
-		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
+		        func __safeDI_session_LazilyInstantiated__Session() -> Session {
+		            if let safeDIBuilder = safeDIOverrides.session_LazilyInstantiated__Session { safeDIBuilder() } else { Session() }
 		        }
-		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session> {
-		            __safeDI_session(safeDIBuilder: safeDIOverrides.session_LazilyInstantiated__Session)
+		        let session_LazilyInstantiated__Session = LazilyInstantiated<Session>(__safeDI_session_LazilyInstantiated__Session)
+		        func __safeDI_feed() -> Feed {
+		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
+		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
 		        }
-		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_LazilyInstantiated__Session) } else { Feed(session: session_LazilyInstantiated__Session) }
+		        let feed: Feed = __safeDI_feed()
 		        return Screen(session: session, feed: feed)
 		    }
 		}
@@ -9937,14 +9928,16 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        session: LazilyInstantiated<Session>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        @Sendable nonisolated func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
-		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
+		        let __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder = safeDIOverrides.session_SendableLazilyInstantiated__Session
+		        @Sendable nonisolated func __safeDI_session_SendableLazilyInstantiated__Session() -> Session {
+		            if let safeDIBuilder = __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let __safeDI_session_SendableLazilyInstantiated__Session__overrides = safeDIOverrides.session_SendableLazilyInstantiated__Session
-		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session> {
-		            __safeDI_session(safeDIBuilder: __safeDI_session_SendableLazilyInstantiated__Session__overrides)
+		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session>(__safeDI_session_SendableLazilyInstantiated__Session)
+		        func __safeDI_feed() -> Feed {
+		            let session: SendableLazilyInstantiated<Session> = session_SendableLazilyInstantiated__Session
+		            return if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session) } else { Feed(session: session) }
 		        }
-		        let feed = if let safeDIBuilder = safeDIOverrides.feed { safeDIBuilder(session_SendableLazilyInstantiated__Session) } else { Feed(session: session_SendableLazilyInstantiated__Session) }
+		        let feed: Feed = __safeDI_feed()
 		        return Screen(session: session, feed: feed)
 		    }
 		}
@@ -10387,12 +10380,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics) } else { Logger(analytics: analytics) }
 		        return Screen(analytics: analytics.instance, logger: logger)
 		    }
@@ -10511,12 +10502,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let config = if let safeDIBuilder = safeDIOverrides.config { safeDIBuilder() } else { Config() }
-		        func __safeDI_analytics(safeDIBuilder: ((Config) -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder(config) } else { Analytics(config: config) }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder(config) } else { Analytics(config: config) }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics) } else { Logger(analytics: analytics) }
 		        let uploader = if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(analytics.instance) } else { Uploader(analytics: analytics.instance) }
 		        return Screen(analytics: analytics.instance, logger: logger, uploader: uploader)
@@ -10619,12 +10608,10 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics(safeDIBuilder: (() -> Analytics)?) -> Analytics {
-		            if let safeDIBuilder { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
-		        let analytics = LazilyInstantiated<Analytics> {
-		            __safeDI_analytics(safeDIBuilder: safeDIOverrides.analytics)
-		        }
+		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics) } else { Logger(analytics: analytics) }
 		        let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(logger) } else { First(logger: logger) }
 		        return Screen(first: first, analytics: analytics.instance)

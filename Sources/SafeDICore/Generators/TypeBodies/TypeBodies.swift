@@ -24,8 +24,6 @@
 /// Made in the driver's serial phase from the module's declarations (`TypeFactsModuleDeclarations`), and dropped once the
 /// roots' code is laid out from it.
 struct TypeBodies: Sendable {
-	/// - Parameter boundByRoots: What each root of the declarations binds before its items, in their order; empty where none
-	///   binds anything.
 	/// - Throws: What an initializer's arguments throw, and an error for a library's place that is left unfilled though the
 	///   module may hold a type for it (`PlaceWithoutFillError`).
 	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
@@ -38,7 +36,7 @@ struct TypeBodies: Sendable {
 			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking)
 			handNothingForOptionalLevels()
 		}
-		finish(forMockGeneration: declarations.forMockGeneration)
+		finish()
 	}
 
 	/// The bodies with their reads settled, where each type of a loop makes a level it is handed none of if `levelsLacking`, which
@@ -70,7 +68,7 @@ struct TypeBodies: Sendable {
 			try bind(next.body, as: next.declaration, in: declarations, declaredTypeNames: declaredTypeNames, pending: &pending)
 		}
 		readLevelsThroughWidestCalls(in: declarations)
-		settleReads(handsOverridesInLoops: declarations.forMockGeneration)
+		settleReads()
 	}
 
 	/// Fills the places of a level with `nil` where nothing hands a library's own tree the level of places built only if
@@ -201,13 +199,9 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Finds what the bodies' reads, once settled, decide for the functions written of them.
-	private mutating func finish(forMockGeneration: Bool) {
-		if forMockGeneration {
-			hideValuesOfOtherForms()
-		} else {
-			handNothingToNextRoundBeneathActors()
-			handNothingToActorsFilledInsideFills()
-		}
+	private mutating func finish() {
+		handNothingToNextRoundBeneathActors()
+		handNothingToActorsFilledInsideFills()
 		listUsesOfHandedValues()
 		orderRowsOfPlaceBuilders()
 		orderRows()
@@ -217,7 +211,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
-		markRowsSentToActors()
+		markLevelsSentToActors()
 		findFunctionsDeclaredOncePerModule()
 	}
 
@@ -236,25 +230,10 @@ struct TypeBodies: Sendable {
 	private enum Key: Hashable {
 		/// The body of a type, or of a library's call, by its record. A root another root builds has a body of its own as the
 		/// root it is, which constructs nothing.
-		case type(ObjectIdentifier, isSendable: Bool, isRoot: Bool, form: MockForm, library: TypeDescription?)
+		case type(ObjectIdentifier, isSendable: Bool, isRoot: Bool, library: TypeDescription?)
 		/// A level of a library, by the facts of the levels that lead back to it (`LibraryLevelGroup`), for every call that
 		/// gives it the same ones.
 		case level(LibraryLevel, group: Int, isSendable: Bool, library: TypeDescription?)
-	}
-
-	/// How a mock builds a type, beside its record.
-	private struct MockForm: Hashable {
-		init(_ construction: TypeBody.MockConstruction) {
-			usesHandWrittenMock = construction.usesHandWrittenMock
-			builtAs = construction.builtAs
-			isErasedToBuiltAs = construction.isErasedToBuiltAs
-		}
-
-		/// A mock builds a type with its hand-written mock method where the method's type fits the property.
-		let usesHandWrittenMock: Bool
-		/// A mock's function of a type without a configuration returns the type its property asks for.
-		let builtAs: TypeDescription?
-		let isErasedToBuiltAs: Bool
 	}
 
 	/// What a library call's levels read of the call, made once for each call the module's types make. It is held until the
@@ -346,8 +325,6 @@ struct TypeBodies: Sendable {
 	/// What a body being added holds until its reads are settled.
 	private struct Unsettled {
 		var bindingsByLabel = [String: [Binding]]()
-		/// The reads of what the type instantiates and nothing in the module builds, by label. A mock takes these values.
-		var readsOfTakenValues = [String: Int]()
 		var rowByValue = [Int32: Int32]()
 		var callers = [(body: Int, call: Int)]()
 		/// Whether a call of another library's initializer is handed the level the body builds.
@@ -356,15 +333,14 @@ struct TypeBodies: Sendable {
 
 	private mutating func index(of declaration: Int, in declarations: TypeFactsModuleDeclarations, isSendable: Bool, isRoot: Bool, boundByRoot: TypeBody.RootBindings = TypeBody.RootBindings(), library: TypeDescription? = nil, pending: inout [(body: Int, declaration: Int)]) -> Int {
 		let scope = declarations.graph.nodes[declaration].scope
-		let mockConstruction = declarations.forMockGeneration && !isRoot ? Self.mockConstruction(of: declaration, in: declarations) : TypeBody.MockConstruction()
-		let key = Key.type(ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, form: MockForm(mockConstruction), library: library)
+		let key = Key.type(ObjectIdentifier(scope.identity), isSendable: isSendable, isRoot: isRoot, library: library)
 		if let index = indexByKey[key] {
 			return Int(index)
 		} else {
 			let index = bodies.count
 			indexByKey[key] = Int32(index)
 			// The body holds the scope, so no other record takes the address its key names.
-			bodies.append(TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, kind: !isRoot && scope.seamCall != nil ? .libraryCall : .type, mockConstruction: mockConstruction, boundByRoot: boundByRoot, leadsToPlaceOf: library))
+			bodies.append(TypeBody(scope: scope, isSendable: isSendable, isRoot: isRoot, kind: !isRoot && scope.seamCall != nil ? .libraryCall : .type, boundByRoot: boundByRoot, leadsToPlaceOf: library))
 			pending.append((index, declaration))
 			return index
 		}
@@ -398,25 +374,6 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// How a mock builds `declaration`, no root. A type is configured where it builds another type or its construction takes
-	/// a field of its configuration (`NodeRecords.isOverriddenByConfiguration(_:in:)`).
-	private static func mockConstruction(of declaration: Int, in declarations: TypeFactsModuleDeclarations) -> TypeBody.MockConstruction {
-		let node = declarations.graph.nodes[declaration]
-		let construction = TypeFactsGraph.construction(of: node, forMockGeneration: true)
-		var mockConstruction = TypeBody.MockConstruction()
-		mockConstruction.usesHandWrittenMock = construction == .handWrittenMock
-		mockConstruction.fieldArguments = NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction)
-		mockConstruction.hasConfiguration = !mockConstruction.fieldArguments.isEmpty || declarations.graph.edges(from: declaration).contains { child in
-			let child = declarations.graph.nodes[Int(child)]
-			return child.key.leaf == .none && !child.scope.isUnavailableDependency
-		}
-		if !mockConstruction.hasConfiguration, let type = node.property?.typeDescription.asInstantiatedTypeSpelledAsDeclared, type != node.scope.instantiable.concreteInstantiable {
-			mockConstruction.builtAs = type
-			mockConstruction.isErasedToBuiltAs = node.key.erasedToConcreteExistential
-		}
-		return mockConstruction
-	}
-
 	/// The index of `value` among the values the bodies read, which holds it from now on.
 	private mutating func index(of value: TypeBody.ReadValue) -> Int32 {
 		if let index = indexByValue[value] {
@@ -429,10 +386,10 @@ struct TypeBodies: Sendable {
 	}
 
 	/// A read of `property`, made at `spot` for the type's dependency at the position `dependency`.
-	private mutating func read(_ property: Property, onlyIfAvailable: Bool, isUnprovided: Bool = false, isInSendableFunction: Bool = false, at spot: Int, for dependency: Int32) -> TypeBody.Read {
+	private mutating func read(_ property: Property, onlyIfAvailable: Bool, at spot: Int, for dependency: Int32) -> TypeBody.Read {
 		let unwrapped = property.asUnwrappedProperty
-		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional, isUnprovidedInSendableFunction: isUnprovided && isInSendableFunction))
-		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, isUnprovided: isUnprovided, dependency: dependency)
+		let valueIndex = index(of: TypeBody.ReadValue(property: unwrapped, acceptsOptional: onlyIfAvailable || property.typeDescription.isOptional))
+		return TypeBody.Read(spot: Int32(spot), value: valueIndex, spelling: index(ofSpelling: unwrapped, of: valueIndex), isRequired: !onlyIfAvailable, dependency: dependency)
 	}
 
 	/// The index of `property`, its type unwrapped, among the spellings of the value of the index `value`.
@@ -536,30 +493,19 @@ struct TypeBodies: Sendable {
 		for (position, dependency) in instantiable.dependencies.enumerated() {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
-		// A mock root may bind the label of its own dependency a second time, as another type, for the types beneath it.
 		let children = if let library = body.library.flatMap({ libraries[$0] }) {
 			Self.children(of: declaration, inTreeOf: library, isRoot: body.isRoot, in: declarations)
 		} else {
-			Self.children(of: declaration, boundBy: body, in: declarations)
+			declarations.children(of: declaration)
 		}
-		let propertiesOfChildren = declarations.forMockGeneration && body.isRoot
-			? Set(children.compactMap { declarations.graph.nodes[$0.declaration].property })
-			: []
 		var bound = Set<Property>()
 		var firstMemberByLoop = [Int32: Int32]()
 		for child in children where child.filledHole == nil {
 			let node = declarations.graph.nodes[child.declaration]
 			if node.key.leaf == .none {
-				body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: node, buildingMock: declarations.forMockGeneration))
+				body.fulfillers.formUnion(TypeFactsImports.fulfillers(of: node, buildingMock: false))
 			}
-			guard let property = node.property, bound.insert(property).inserted else { continue }
-			// A mock root builds what types beneath it receive too, which is no dependency of its own type.
-			let bindsForOthers = declarations.forMockGeneration && body.isRoot
-			var labeled = dependencyByLabel[property.label]
-			if bindsForOthers, let position = labeled, instantiable.dependencies[Int(position)].property != property, propertiesOfChildren.contains(instantiable.dependencies[Int(position)].property) {
-				labeled = nil
-			}
-			guard let dependency = labeled ?? (bindsForOthers ? Int32(instantiable.dependencies.count) : nil) else { continue }
+			guard let property = node.property, bound.insert(property).inserted, let dependency = dependencyByLabel[property.label] else { continue }
 			let spot = Int32(body.items.count)
 			var loop = child.loop
 			if loop >= 0 {
@@ -582,19 +528,11 @@ struct TypeBodies: Sendable {
 				guard let fulfilling = node.alias?.fulfillingProperty, let reference = references[property] else { continue }
 				body.items.append(TypeBody.Item(property: property, kind: .alias(of: fulfilling, read: Int32(body.reads.count), isErased: node.key.erasedToConcreteExistential, reference: reference), dependency: dependency, loop: loop))
 				body.reads.append(read(fulfilling, onlyIfAvailable: node.isOnlyIfAvailableAlias, at: Int(spot), for: dependency))
-			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration && body.isRoot:
-				// The root itself binds it, from its overrides.
-				continue
-			case .none where node.scope.isUnavailableDependency && declarations.forMockGeneration:
-				// The root's overrides may hold what nothing builds.
-				body.declaresUnprovidedValue = true
-				body.items.append(TypeBody.Item(property: property, kind: .alias(of: property, read: Int32(body.reads.count), isErased: false, reference: nil), dependency: dependency, loop: -1))
-				body.reads.append(read(property, onlyIfAvailable: true, isUnprovided: true, isInSendableFunction: body.isSendable, at: Int(spot), for: dependency))
 			case .none where node.scope.isUnavailableDependency:
 				body.items.append(TypeBody.Item(property: property, kind: .unavailable, dependency: dependency, loop: -1))
 			case .none:
 				let called = self.index(of: child.declaration, in: declarations, isSendable: body.isSendable || property.propertyType.isSendable, isRoot: false, library: self.library(body.library, handing: child.declaration), pending: &pending)
-				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential && bodies[called].mockConstruction.builtAs == nil), dependency: dependency, loop: loop))
+				body.items.append(TypeBody.Item(property: property, kind: .built(body: Int32(called), call: Int32(body.calls.count), isErased: node.key.erasedToConcreteExistential), dependency: dependency, loop: loop))
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
@@ -613,54 +551,23 @@ struct TypeBodies: Sendable {
 			}
 		}
 		if !body.isRoot {
-			try readInitializerArguments(of: &body, binding: bound, forMockGeneration: declarations.forMockGeneration)
+			try readInitializerArguments(of: &body)
 		}
 		GenerationWork.record(1 + body.items.count + body.reads.count, by: .bindingTypeBodies)
 		bodies[index] = body
 	}
 
-	/// The children of `declaration` in the order `body` builds them: the declarations' own, or, for a mock root, that of its
-	/// world.
-	private static func children(of declaration: Int, boundBy body: TypeBody, in declarations: TypeFactsModuleDeclarations) -> [TypeFactsModuleDeclarations.Child] {
-		let children = declarations.children(of: declaration)
-		guard !body.placesOfChildren.isEmpty else { return children }
-		return children.map { child in
-			(child: child, place: declarations.graph.nodes[child.declaration].property.flatMap { body.placesOfChildren[$0] } ?? TypeBody.ChildPlace(position: children.count, loop: -1))
-		}
-		.enumerated()
-		.sorted { ($0.element.place.position, $0.offset) < ($1.element.place.position, $1.offset) }
-		.map { TypeFactsModuleDeclarations.Child(declaration: $0.element.child.declaration, loop: $0.element.place.loop, filledHole: $0.element.child.filledHole) }
-	}
-
 	/// Reads what the initializer of `body`'s type is handed from above, and spells the rest of its arguments.
-	private mutating func readInitializerArguments(of body: inout TypeBody, binding bound: Set<Property> = [], forMockGeneration: Bool = false) throws {
+	private mutating func readInitializerArguments(of body: inout TypeBody) throws {
 		let instantiable = body.scope.instantiable
-		guard let initializer = body.constructionFunction else { return }
+		guard let initializer = instantiable.initializer else { return }
 		var dependencyByLabel = [String: Int32]()
 		for (position, dependency) in instantiable.dependencies.enumerated() {
 			dependencyByLabel[dependency.property.label] = Int32(position)
 		}
-		let arguments: [(argument: CallArgument, dependency: Dependency?)] = if forMockGeneration {
-			initializer.createMockArguments(given: instantiable.dependencies)
-		} else {
-			try initializer.createInitializerArguments(given: instantiable.dependencies).map { (argument: $0.argument, dependency: $0.dependency) }
-		}
-		for (argument, dependency) in arguments {
-			guard let dependency else {
-				body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.source.spelled))
-				continue
-			}
-			// What a mock's types instantiate and nothing in the module can build, the mock takes.
-			let onlyIfAvailable: Bool? = switch dependency.source {
-			case let .received(onlyIfAvailable):
-				onlyIfAvailable
-			case .instantiated:
-				forMockGeneration && !bound.contains(dependency.property) ? false : nil
-			case .aliased, .forwarded:
-				nil
-			}
-			guard let onlyIfAvailable, let position = dependencyByLabel[dependency.property.label] else {
-				body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.source.spelled))
+		for (argument, dependency) in try initializer.createInitializerArguments(given: instantiable.dependencies) {
+			guard case let .received(onlyIfAvailable) = dependency.source, let position = dependencyByLabel[dependency.property.label] else {
+				body.arguments.append(.spelled(argument.spelled))
 				continue
 			}
 			body.arguments.append(.read(label: argument.label.spelledAsArgumentLabel, read: Int32(body.reads.count)))
@@ -864,16 +771,8 @@ struct TypeBodies: Sendable {
 		guard !enumCase.placeSites.isEmpty, places.fill(of: enumCase) == nil else { return false }
 		let holes = enumCase.placeSites.compactMap { call.calledBuilders.holeBySite[$0] }
 		return holes.isEmpty || holes.contains { hole in
-			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { declaration(of: $0) != nil }
+			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { instantiables.declaration(of: $0) != nil }
 		}
-	}
-
-	/// The declaration of `type`, which a library's file names, or `nil` where the module that declares it isn't listed. A type
-	/// the library keeps to itself may have the name of one the module sees, and is then known by its module's name and its own.
-	private func declaration(of type: SeamSignature.Hole.PathType) -> Instantiable? {
-		let named = instantiables[type.type]
-		guard let moduleName = type.moduleName, named?.moduleName != moduleName else { return named }
-		return type.type.qualified(byModuleNamed: moduleName).flatMap { instantiables[$0] }
 	}
 
 	/// The facts of `level` as `call` reaches it. A level it holds that has no group yet leads back to it.
@@ -917,9 +816,11 @@ struct TypeBodies: Sendable {
 						}
 						if let takingType = field.parameterTakingType, labelsReadAsLazyWrappers.contains(field.property.label) {
 							steps += place.typesToOwner.count
-							let parameter = TypeBody.LoopParameter(property: field.property, takingType: declaration(of: takingType, onTheWayTo: place)?.concreteInstantiable ?? takingType)
-							if !loopParameters.contains(parameter) {
-								loopParameters.append(parameter)
+							for takingType in typesNamed(takingType, onTheWayTo: place, inCallOf: calledType) {
+								let parameter = TypeBody.LoopParameter(property: field.property, takingType: takingType)
+								if !loopParameters.contains(parameter) {
+									loopParameters.append(parameter)
+								}
 							}
 						}
 					}
@@ -1206,11 +1107,13 @@ struct TypeBodies: Sendable {
 
 	/// Where each type on the way to `hole` declares the next among its dependencies, from the library's type to the place.
 	private mutating func pathAsDeclared(to hole: SeamSignature.Hole) -> [Int] {
-		// Two libraries may each keep a type of one name on the way, so the types are matched in their order.
+		// Two libraries may each keep a type of one name on the way, and one deeper down a type of the called type's name, so
+		// the types are matched in their order, the called type, which declares the first step and has one name in every
+		// module, before them.
 		var typesAhead = hole.typesToOwner[...]
-		return (hole.passedUpRoute + hole.declaredSitePath).map { declared -> Int in
+		return (hole.passedUpRoute + hole.declaredSitePath).enumerated().map { offset, declared -> Int in
 			guard let declaringType = declared.declaringType else { return 0 }
-			guard let index = typesAhead.firstIndex(where: { $0.type == declaringType }) else {
+			guard offset > 0, let index = typesAhead.firstIndex(where: { $0.type == declaringType }) else {
 				return positionAsDeclared(declared.property, by: SeamSignature.Hole.PathType(type: declaringType, moduleName: nil))
 			}
 			typesAhead = typesAhead[index...]
@@ -1223,16 +1126,17 @@ struct TypeBodies: Sendable {
 		if let positions = positionsByLabelAndType[type] {
 			return positions[property.label] ?? positions.count
 		} else {
-			let positions = Dictionary((declaration(of: type)?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+			let positions = Dictionary((instantiables.declaration(of: type)?.dependencies ?? []).enumerated().map { ($1.property.label, $0) }, uniquingKeysWith: { first, _ in first })
 			positionsByLabelAndType[type] = positions
 			return positions[property.label] ?? positions.count
 		}
 	}
 
-	/// The declaration of `type`, which a library's file names on the way to `hole`. The called type itself isn't on the way,
-	/// and has one name in every module.
-	private func declaration(of type: TypeDescription, onTheWayTo hole: SeamSignature.Hole) -> Instantiable? {
-		declaration(of: hole.typesToOwner.first { $0.type == type } ?? SeamSignature.Hole.PathType(type: type, moduleName: nil))
+	/// The types that `type`, which a library's file names without its module as one whose function encloses `hole`, may be: the
+	/// called type and each type on the way of that name. Two libraries may each keep one, and the file doesn't say which it
+	/// means, so a label it takes counts as one that each takes: a type in no loop takes none.
+	private func typesNamed(_ type: TypeDescription, onTheWayTo hole: SeamSignature.Hole, inCallOf calledType: TypeDescription) -> [TypeDescription] {
+		(calledType == type ? [calledType] : []) + hole.typesToOwner.filter { $0.type == type }.compactMap { instantiables.declaration(of: $0)?.concreteInstantiable }
 	}
 
 	/// The levels `enumCase` of `level` leads to, the outermost first, each as its function is called: the places of a level of
@@ -1284,13 +1188,9 @@ struct TypeBodies: Sendable {
 	// MARK: What a body reads from above
 
 	/// Answers each read and each row, and finds each body's rows: what it reads itself or
-	/// hands a body it calls, and binds nowhere. A row is added once, turns required and gains each kind of reader once, and
-	/// takes a more explicit spelling as often as its value has one, and each time asks every call of its body once.
-	///
-	/// - Parameter handsOverridesInLoops: Whether a type that needs a label from above in one form still hands what a mock's
-	///   override gives in another to the type it calls to go on around a loop, so that the override reaches its reader in
-	///   every round.
-	private mutating func settleReads(handsOverridesInLoops: Bool) {
+	/// hands a body it calls, and binds nowhere. A row is added once, turns required once and takes a more explicit
+	/// spelling as often as its value has one, and each time asks every call of its body once.
+	private mutating func settleReads() {
 		var unsettled = [Unsettled](repeating: Unsettled(), count: bodies.count)
 		var changedRows = [(body: Int, row: Int32)]()
 		// Rows of lazy wrappers, handed on once every row of a value is known (`besideInstance(_:ofBody:)`).
@@ -1304,11 +1204,7 @@ struct TypeBodies: Sendable {
 			for (position, property) in bodies[index].forwarded.enumerated() {
 				unsettled[index].bindingsByLabel[property.label, default: []].append(.forwarded(Int32(position)))
 			}
-			bodies[index].ownNames = Set((bodies[index].items.map(\.property) + bodies[index].forwarded).map(bodies[index].name(of:)))
-			let dependencies = bodies[index].scope.instantiable.dependencies
-			for (position, read) in bodies[index].reads.enumerated() where !bodies[index].isRoot && bodies[index].library == nil && read.isRequired && dependencies[Int(read.dependency)].isInstantiated {
-				unsettled[index].readsOfTakenValues[dependencies[Int(read.dependency)].property.label] = position
-			}
+			bodies[index].ownNames = Set((bodies[index].items.map(\.property) + bodies[index].forwarded).map(\.label))
 			for (call, called) in bodies[index].calls.enumerated() {
 				let isConstant = bodies[index].items[Int(called.spot)].property.propertyType.isConstant
 				bodies[index].calls[call].isInPlace = isConstant && bodies[Int(called.body)].constructsConstantsInPlace
@@ -1326,21 +1222,17 @@ struct TypeBodies: Sendable {
 				changedRows.append((index, row))
 			}
 		}
-		func addRow(of value: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int) -> Int32 {
+		func addRow(of value: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int) -> Int32 {
 			guard let row = unsettled[index].rowByValue[value] else {
 				let row = Int32(bodies[index].rows.count)
 				unsettled[index].rowByValue[value] = row
-				bodies[index].rows.append(TypeBody.Row(value: value, spelling: spelling, isRequired: isRequired, readers: readers))
+				bodies[index].rows.append(TypeBody.Row(value: value, spelling: spelling, isRequired: isRequired))
 				noteChange(ofRow: row, in: index)
 				return row
 			}
 			var changes = false
 			if isRequired, !bodies[index].rows[Int(row)].isRequired {
 				bodies[index].rows[Int(row)].isRequired = true
-				changes = true
-			}
-			if !bodies[index].rows[Int(row)].readers.isSuperset(of: readers) {
-				bodies[index].rows[Int(row)].readers.formUnion(readers)
 				changes = true
 			}
 			let held = bodies[index].rows[Int(row)].spelling
@@ -1353,23 +1245,13 @@ struct TypeBodies: Sendable {
 			}
 			return row
 		}
-		/// Whether the type itself instantiates `value`, which nothing in the module provides, though it binds it later.
-		func declaresUnprovided(_ value: TypeBody.ReadValue, in index: Int) -> Bool {
-			bodies[index].declaresUnprovidedValue && unsettled[index].bindingsByLabel[value.property.label, default: []].contains { binding in
-				if case let .item(item) = binding, case .alias(_, _, _, reference: nil) = bodies[index].items[Int(item)].kind {
-					Self.form(of: value, givenBy: bodies[index].items[Int(item)].property) != nil
-				} else {
-					false
-				}
-			}
-		}
-		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
+		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			if let level = values[Int(value)].level {
 				if let builder = bodies[index].positionByBuilder[level.keys[0]], level.keys.count == 1, !level.isReturnedByClosure {
 					return (.forwarded(builder), [.exists, .isNotSendableWrapper])
 				} else {
-					return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
+					return (.row(addRow(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
 				}
 			}
 			let (answer, form) = switch bodies[index].kind {
@@ -1383,15 +1265,10 @@ struct TypeBodies: Sendable {
 					Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index])
 				}
 			}
-			if let answer {
-				return (answer, form)
-			} else if let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
-				// The type declares the value, which hides every declaration further out, though a mock makes it above.
-				return (.row(addRow(of: taken.value, isRequired: true, readers: .receiving, spelledAs: taken.spelling, in: index)), form)
-			} else {
-				let readers = declaresUnprovided(values[Int(value)], in: index) ? readers.subtracting(.receiving) : readers
-				return (.row(addRow(of: value, isRequired: isRequired, readers: readers, spelledAs: spelling, in: index)), [])
+			guard let answer else {
+				return (.row(addRow(of: value, isRequired: isRequired, spelledAs: spelling, in: index)), [])
 			}
+			return (answer, form)
 		}
 		// The levels whose functions take a closure for what their places hold: the members that hand each label, and the levels
 		// whose members call each.
@@ -1442,17 +1319,17 @@ struct TypeBodies: Sendable {
 			let readsInstance = [false, true].contains { acceptsOptional in
 				indexByValue[TypeBody.ReadValue(property: instance, acceptsOptional: acceptsOptional)].map { unsettled[body].rowByValue[$0] != nil } ?? false
 			}
-			return readsInstance ? index(of: TypeBody.ReadValue(property: wrapper.property, acceptsOptional: wrapper.acceptsOptional, isUnprovidedInSendableFunction: wrapper.isUnprovidedInSendableFunction, isGivenOnlyByOverride: wrapper.isGivenOnlyByOverride, isBesideInstance: true)) : value
+			return readsInstance ? index(of: TypeBody.ReadValue(property: wrapper.property, acceptsOptional: wrapper.acceptsOptional, isBesideInstance: true)) : value
 		}
 		/// The value `value` where it leaves the levels of a library's call: what the caller declares gives it as any read's.
 		func besideNoInstance(_ value: Int32) -> Int32 {
 			let read = values[Int(value)]
-			return read.isBesideInstance || read.passesWrappers ? index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional, isUnprovidedInSendableFunction: read.isUnprovidedInSendableFunction, isGivenOnlyByOverride: read.isGivenOnlyByOverride)) : value
+			return read.isBesideInstance || read.passesWrappers ? index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional)) : value
 		}
 		/// The value `value` where a fill's body hands it a level at a place whose field of its label passes wrappers.
 		func pastWrappers(_ value: Int32) -> Int32 {
 			let read = values[Int(value)]
-			return index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional, isUnprovidedInSendableFunction: read.isUnprovidedInSendableFunction, isGivenOnlyByOverride: read.isGivenOnlyByOverride, passesWrappers: true))
+			return index(of: TypeBody.ReadValue(property: read.property, acceptsOptional: read.acceptsOptional, passesWrappers: true))
 		}
 		func set(_ answer: TypeBody.Answer, _ form: ReadForm, atRow row: Int32, ofCall call: Int, of index: Int) {
 			while bodies[index].calls[call].answers.count <= Int(row) {
@@ -1465,14 +1342,14 @@ struct TypeBodies: Sendable {
 		/// Answers the read `read` of the body `index`.
 		func answer(read: Int, in index: Int) {
 			let made = bodies[index].reads[read]
-			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, readers: made.isUnprovided ? .declaring : .receiving, spelledAs: made.spelling, in: index)
+			let (answer, form) = answer(made.value, at: made.spot, isRequired: made.isRequired, spelledAs: made.spelling, in: index)
 			bodies[index].reads[read].answer = answer
 			bodies[index].reads[read].form = form
 		}
 		/// Answers the use `use` of a level by the body `index`.
 		func answer(levelUse use: Int, in index: Int) {
 			let level = bodies[index].levelUses[use].level
-			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, readers: .receiving, spelledAs: spelling(ofLevel: level), in: index).0
+			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, spelledAs: spelling(ofLevel: level), in: index).0
 		}
 		var waysByLevel = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key: [TypeBody.LevelStep]]]()
 		var waysThroughFillsByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
@@ -1593,7 +1470,7 @@ struct TypeBodies: Sendable {
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)
 			} else {
 				let value = bodies[body].rows[Int(row)].value
-				let (answer, form) = answer(value, at: made.spot, isRequired: true, readers: .receiving, spelledAs: spelling(ofLevel: value), in: index)
+				let (answer, form) = answer(value, at: made.spot, isRequired: true, spelledAs: spelling(ofLevel: value), in: index)
 				set(answer, form, atRow: row, ofCall: call, of: index)
 			}
 		}
@@ -1616,9 +1493,9 @@ struct TypeBodies: Sendable {
 				// level's function reads the value from above itself.
 				let handing = bodies[index].calls[call].within.last { providers(of: value).contains(Int(bodies[index].calls[Int($0)].body)) }
 				let (answer, form) = if let handing {
-					(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
+					(TypeBody.Answer.handed(call: handing, row: addRow(of: value, isRequired: called.isRequired, spelledAs: called.spelling, in: Int(bodies[Int(bodies[index].calls[Int(handing)].body)].placeBuilder))), ReadForm())
 				} else {
-					answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, readers: called.readers, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
+					answer(value, at: bodies[index].calls[call].spot, isRequired: called.isRequired, spelledAs: called.spelling, in: index, fromHeldLevel: isHeldLevel)
 				}
 				set(answer, form, atRow: row, ofCall: call, of: index)
 			}
@@ -1631,183 +1508,22 @@ struct TypeBodies: Sendable {
 				answer(levelUse: use, in: index)
 			}
 		}
-		func handChangedRows() {
-			while let (body, row) = changedRows.popLast() ?? changedWrapperRows.popLast() {
-				for (caller, call) in unsettled[body].callers {
-					hand(row: row, ofBody: body, atCall: call, of: caller)
-				}
+		while let (body, row) = changedRows.popLast() ?? changedWrapperRows.popLast() {
+			for (caller, call) in unsettled[body].callers {
+				hand(row: row, ofBody: body, atCall: call, of: caller)
 			}
-		}
-		handChangedRows()
-		if handsOverridesInLoops {
-			// Every row knows its readers now. What this adds is read only if available, so no type needs anything more.
-			let loops = ScopeGenerator.stronglyConnectedComponents(of: bodies.map { body in
-				GenerationWork.record(1 + body.calls.count, by: .answeringReadsFromAbove)
-				return Set(body.calls.map { Int($0.body) })
-			})
-			for index in bodies.indices where !bodies[index].isRoot {
-				for (call, row, above) in rowsHiddenByType(ofBody: index, handedInLoopsAmong: loops) {
-					var value = values[Int(bodies[index].rows[Int(above)].value)]
-					value.isGivenOnlyByOverride = true
-					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: .receiving, spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
-				}
-			}
-			handChangedRows()
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
 	}
 
-	/// Hands a type `nil` for what it, or a type beneath it, reads only if available, where the app that builds it could not
-	/// give the value: the nearest declaration above gives a label in one form only, while a mock root holds every form its
-	/// types ask for. A type that needs the label from above in another form decides that form for all it builds, whatever
-	/// the mock's caller passes, but for two values. One is what the type declares itself under the label, as a rename that
-	/// keeps its label does: that declaration is the nearest to what the type builds. The other is an override that the type
-	/// hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round. Where only a type beneath the reader needs the other form,
-	/// the reader still gets an override that the mock offers for reads that are made only if available, unless the reader is
-	/// built in a `@Sendable` function that cannot capture it. A type that
-	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so none decides
-	/// its form.
-	///
-	/// The work grows with the dependencies and rows of the bodies and what each call hands.
-	private mutating func hideValuesOfOtherForms() {
-		var steps = 0
-		/// The rows of each body that a caller may leave without a value, each with whether what the body needs hides it.
-		let optionalRowsByBody = bodies.map { body in
-			let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter(\.isRequired).map { values[Int($0.value)] }, by: \.property.label)
-			steps += body.rows.count
-			return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
-				(row: row, isHidden: Self.isHidden(values[Int(body.rows[row].value)], by: needed))
-			}
-		}
-		for index in bodies.indices {
-			let body = bodies[index]
-			let dependencies = body.scope.instantiable.dependencies
-			let neededByType = neededFromAbove(by: body)
-			steps += dependencies.count
-			for (call, called) in body.calls.enumerated() {
-				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
-				let position = Int(body.items[Int(called.spot)].dependency)
-				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
-				for (row, isHiddenByCalledBody) in optionalRowsByBody[Int(called.body)] {
-					let isCaptured = isCapturedNonSendableWrapper(values[Int(bodies[Int(called.body)].rows[row].value)], readBy: bodies[Int(called.body)])
-					let isWithoutValue = if isInstantiatedByType, !isDeclaredByType(called.answers[row], in: body), !isGivenOnlyByOverride(called.answers[row], in: body), Self.isHidden(values[Int(bodies[Int(called.body)].rows[row].value)], by: neededByType) {
-						true
-					} else if isHiddenByCalledBody {
-						switch called.answers[row] {
-						case .item, .made:
-							body.isRoot
-						case let .forwarded(position):
-							body.isRoot && (isCaptured || !body.overridesOfOnlyIfAvailable.contains(body.forwarded[Int(position)]))
-						case let .row(above):
-							// What another type beneath the caller needs is no override.
-							isCaptured || body.rows[Int(above)].isRequired
-						case .field, .handed, .level, .nothing, .notBoundYet:
-							false
-						}
-					} else {
-						false
-					}
-					if isWithoutValue {
-						bodies[index].calls[call].answers[row] = .nothing
-						bodies[index].calls[call].forms[row] = []
-					}
-				}
-				steps += optionalRowsByBody[Int(called.body)].count
-			}
-		}
-		GenerationWork.record(steps, by: .answeringReadsFromAbove)
-	}
-
-	/// Whether a type that needs `needed` from above, by label, has no value to give a read of `value` that is further out.
-	private static func isHidden(_ value: TypeBody.ReadValue, by needed: [String: [TypeBody.ReadValue]]) -> Bool {
-		needed[value.property.label, default: []].contains { form(of: value, givenBy: $0.property) == nil && form(of: $0, givenBy: value.property) == nil }
-	}
-
-	/// What the type of `body` itself needs from above, by label.
-	private func neededFromAbove(by body: TypeBody) -> [String: [TypeBody.ReadValue]] {
-		[String: [TypeBody.ReadValue]](grouping: body.scope.instantiable.dependencies.compactMap { dependency in
-			switch dependency.source {
-			case .received(onlyIfAvailable: false):
-				dependency.property
-			case let .aliased(fulfillingProperty, _, onlyIfAvailable: false):
-				fulfillingProperty
-			case .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true), .instantiated, .forwarded:
-				nil
-			}
-		}.map { TypeBody.ReadValue(property: $0.asUnwrappedProperty, acceptsOptional: $0.typeDescription.isOptional) }, by: \.property.label)
-	}
-
-	/// The rows that the body of index `index` hands on around a loop, for reads made only if available, where its type needs
-	/// their label from above in another form: the call, the row of the body it calls, and the body's own. `loops` numbers the
-	/// loop of calls each body is in. A `@Sendable` function cannot capture a wrapper that isn’t `Sendable`, so what a type
-	/// built in one reads stays `nil` there, as in 2.4.6, and the mock compiles.
-	///
-	/// The work grows with the type's dependencies and what the body's calls hand.
-	private func rowsHiddenByType(ofBody index: Int, handedInLoopsAmong loops: [Int]) -> [(call: Int, row: Int, above: Int32)] {
-		let body = bodies[index]
-		let dependencies = body.scope.instantiable.dependencies
-		let neededByType = neededFromAbove(by: body)
-		GenerationWork.record(dependencies.count, by: .answeringReadsFromAbove)
-		guard !neededByType.isEmpty else { return [] }
-		return body.calls.enumerated().flatMap { call, called in
-			let position = Int(body.items[Int(called.spot)].dependency)
-			guard loops[index] == loops[Int(called.body)], dependencies.indices.contains(position), dependencies[position].isInstantiated else { return [(call: Int, row: Int, above: Int32)]() }
-			GenerationWork.record(called.answers.count, by: .answeringReadsFromAbove)
-			return called.answers.enumerated().compactMap { row, answer in
-				let held = bodies[Int(called.body)].rows[row]
-				guard case let .row(above) = answer, !isCapturedNonSendableWrapper(values[Int(held.value)], readBy: bodies[Int(called.body)]), !held.isRequired, !held.readers.contains(.declaring), Self.isHidden(values[Int(held.value)], by: neededByType) else { return nil }
-				return (call, row, above)
-			}
-		}
-	}
-
-	/// Whether `body`, where it reads `value` from above, would be a `@Sendable` function that captures a wrapper that isn’t
-	/// `Sendable`.
-	private func isCapturedNonSendableWrapper(_ value: TypeBody.ReadValue, readBy body: TypeBody) -> Bool {
-		body.isSendable && value.property.propertyType.isNonSendableWrapper
-	}
-
-	/// Whether `answer` is a row of `body` that only an override of a mock gives.
-	private func isGivenOnlyByOverride(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
-		if case let .row(above) = answer {
-			values[Int(body.rows[Int(above)].value)].isGivenOnlyByOverride
-		} else {
-			false
-		}
-	}
-
-	/// Whether `answer` is a value that the type of `body` declares itself. A mock root also binds what types beneath its own
-	/// ask for.
-	private func isDeclaredByType(_ answer: TypeBody.Answer, in body: TypeBody) -> Bool {
-		switch answer {
-		case let .item(index), let .made(index):
-			// What a mock root builds for types beneath its own may share a label with a dependency of its type.
-			let item = body.items[Int(index)]
-			let declared = body.scope.instantiable.dependencies
-			return declared.indices.contains(Int(item.dependency)) && declared[Int(item.dependency)].property.asUnwrappedProperty == item.property.asUnwrappedProperty
-		case let .forwarded(position):
-			return !body.isRoot || body.valuesDeclaredByType.contains(body.forwarded[Int(position)])
-		case .row, .field, .handed, .level, .nothing, .notBoundYet:
-			return false
-		}
-	}
-
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
-		// Only the root decides whether it is `nil`, so no plain function between answers it.
-		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
-		guard !value.isGivenOnlyByOverride else { return lookUpOverride(value, in: body, bindings: bindings) }
-		for binding in nearestFirst(bindings[value.property.label] ?? [], giving: value, at: spot, in: body) {
+		for binding in bindings[value.property.label] ?? [] {
 			switch binding {
 			case let .item(index):
 				let item = body.items[Int(index)]
 				// A rename that keeps its label reads the declaration above it, never itself.
 				if index == spot, case .alias = item.kind {
-					continue
-				}
-				// What nothing in the module builds, a mock's root holds for each type that instantiates it only if available,
-				// so a type that binds it later hides nothing from what it builds before.
-				if index > spot, case .alias(_, _, _, reference: nil) = item.kind {
 					continue
 				}
 				guard let form = Self.form(of: value, givenBy: item.property) else { continue }
@@ -1826,56 +1542,6 @@ struct TypeBodies: Sendable {
 			}
 		}
 		return (nil, [])
-	}
-
-	/// What `value`, which only an override of a mock gives, finds in `body`: the override a mock root offers. A type
-	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
-	/// label from above in another form, which such a declaration would hide, and SafeDI reports that before it writes code.
-	private func lookUpOverride(_ value: TypeBody.ReadValue, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
-		guard body.isRoot else { return (nil, []) }
-		for case let .forwarded(position) in bindings[value.property.label] ?? [] {
-			let property = body.forwarded[Int(position)]
-			guard body.overridesOfOnlyIfAvailable.contains(property), let form = Self.form(of: value, givenBy: property) else { continue }
-			return (.forwarded(position), form)
-		}
-		return (.nothing, [])
-	}
-
-	/// The bindings of one label in the order a read of `value` tries them. An app's type binds a label once. A mock root may
-	/// bind it in several forms, for the types beneath it that ask for each. What the root hands on comes first from a value
-	/// that `mock()` takes for the types beneath in front of a forwarded one. Then comes what the root's type declares itself,
-	/// as in an app. Then a read made only if available takes the override the mock offers for it, and not what the mock takes
-	/// for a type that instantiates the value itself. Then a read by value takes the binding of the value itself, and only
-	/// without one the instance of a lazy wrapper, a `Sendable` one first where a `@Sendable` function reads it. Every such
-	/// wrapper stands before the read.
-	private func nearestFirst(_ bindings: [Binding], giving value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
-		guard body.isRoot, bindings.count > 1 else { return bindings }
-		// A read by the root's own construction stands after its last item.
-		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
-			(bodies[Int(built)].isSendable, true)
-		} else {
-			(false, false)
-		}
-		func rank(_ binding: Binding) -> Int {
-			let property: Property
-			let isDeclaredByType: Bool
-			var isOverride = false
-			switch binding {
-			case let .item(item):
-				property = body.items[Int(item)].property
-				isDeclaredByType = self.isDeclaredByType(.item(item), in: body)
-			case let .forwarded(position):
-				property = body.forwarded[Int(position)]
-				isDeclaredByType = self.isDeclaredByType(.forwarded(position), in: body)
-				isOverride = body.overridesOfOnlyIfAvailable.contains(property)
-			}
-			guard let form = Self.form(of: value, givenBy: property) else { return 6 }
-			guard !isHandedOn || !body.valuesHandedOnFirst.contains(property) else { return 0 }
-			guard !isDeclaredByType else { return 1 }
-			guard form.contains(.isLazy) else { return isOverride ? 2 : 3 }
-			return property.propertyType.isSendable == isReadInSendableFunction ? 4 : 5
-		}
-		return (0...6).flatMap { sought in bindings.filter { rank($0) == sought } }
 	}
 
 	/// Whether a read of a body of `kind` finds the body's items.
@@ -2143,7 +1809,7 @@ struct TypeBodies: Sendable {
 	func isInLoop(typeOf body: TypeBody) -> Bool {
 		let sendableKey: Key = switch body.kind {
 		case .type, .libraryCall, .placeBuilder:
-			.type(ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false, form: MockForm(body.mockConstruction), library: body.library)
+			.type(ObjectIdentifier(body.scope.identity), isSendable: true, isRoot: false, library: body.library)
 		case let .level(key):
 			.level(LibraryLevel(key: key, takesPlaceBuilder: body.placeBuilder >= 0, levelsHeldAtPlaces: body.levelsHeldAtPlaces), group: body.levelGroup, isSendable: true, library: body.library)
 		}
@@ -2487,6 +2153,8 @@ struct TypeBodies: Sendable {
 				return value.holdsPlainLevel && value.level?.keys.last?.holeType.builtType.isOptional == true
 			}.map { RowOfBody(body: index, row: $0) }
 		}
+		guard !toVisit.isEmpty else { return }
+		let isOnlyInsideFills = levelsOnlyInsideFills(calledBy: callers, countingStepsIn: &steps)
 		var visited = Set(toVisit)
 		while let taken = toVisit.popLast() {
 			steps += 1 + callers[taken.body].count
@@ -2495,7 +2163,7 @@ struct TypeBodies: Sendable {
 				if case let .level(use) = made.answers[taken.row], let member = bodies[caller].levelUses[Int(use)].member {
 					let value = bodies[taken.body].rows[taken.row].value
 					guard let level = values[Int(value)].level,
-					      isLevelOfFillInsideFill(level, handedBy: caller, calledBy: callers, countingStepsIn: &steps),
+					      level.keys.last?.describedType != nil || isOnlyInsideFills[caller],
 					      !takesOnlySendableValues(member)
 					else { continue }
 					bodies[caller].calls[call].answers[taken.row] = .level(Int32(bodies[caller].levelUses.count))
@@ -2508,25 +2176,31 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Whether the library whose tree reads `level` lists its places only for a fill inside a fill: `level` ends in that of a
-	/// library that fills a place and is filled itself, or `index` is a function of such a library’s levels.
-	private func isLevelOfFillInsideFill(_ level: TypeBody.Level, handedBy index: Int, calledBy callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Bool {
-		guard level.keys.last?.describedType == nil else { return true }
-		var visited = Set([index])
-		var toVisit = [index]
-		while let body = toVisit.popLast() {
-			// Only a library's call, which a level's function builds where it fills a place, calls the function of a level.
-			guard bodies[body].formsLevel else { return false }
-			for caller in callers[body] where visited.insert(caller.body).inserted {
-				steps += 1
-				if bodies[caller.body].formsLevel {
-					toVisit.append(caller.body)
-				} else if !callers[caller.body].allSatisfy({ bodies[$0.body].formsLevel }) {
-					return false
-				}
+	/// Whether each body is a function of the levels of a library that fills a place wherever it is called: a library lists the
+	/// places of such levels only for a fill inside a fill, as it does those of a level that ends in that of a library that
+	/// fills a place and is filled itself.
+	///
+	/// Found once for the module, from the levels of libraries called outside every fill down through what their functions
+	/// call: it visits each call at most twice.
+	private func levelsOnlyInsideFills(calledBy callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> [Bool] {
+		// Only a library's call, which a level's function builds where it fills a place, calls the function of a level.
+		let isCalledOutsideFills = callers.map { callers in callers.contains { !bodies[$0.body].formsLevel } }
+		var isOnlyInsideFills = bodies.map(\.formsLevel)
+		var toVisit = bodies.indices.filter { index in
+			bodies[index].formsLevel && callers[index].contains { !bodies[$0.body].formsLevel && isCalledOutsideFills[$0.body] }
+		}
+		for index in toVisit {
+			isOnlyInsideFills[index] = false
+		}
+		steps += bodies.count
+		while let index = toVisit.popLast() {
+			steps += 1 + bodies[index].calls.count
+			for call in bodies[index].calls where isOnlyInsideFills[Int(call.body)] {
+				isOnlyInsideFills[Int(call.body)] = false
+				toVisit.append(Int(call.body))
 			}
 		}
-		return true
+		return isOnlyInsideFills
 	}
 
 	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for a level's
@@ -2563,135 +2237,114 @@ struct TypeBodies: Sendable {
 		}
 	}
 
-	/// Marks each row whose value goes to the initializer of an `actor` (`TypeBody.Row.isSentToActor`): each row of a body that
-	/// constructs one, and each row above that hands its value to such a row.
+	/// Marks each row whose level goes to the initializer of an `actor` (`TypeBody.Row.isSentToActor`), and then the reads that
+	/// such rows take (`TypeBody.LevelUse.isSentToActor`).
 	///
-	/// The initializer takes the value itself, or inside what the body builds of it, such as an instance, a builder or what
-	/// fills a library's open place. Swift takes the value away with it, unless what holds the value is `Sendable`. Where each
-	/// holder’s declaration says so, the row is marked for that too (`TypeBody.Row.isSentOnlyInsideSendable`). Of any other
-	/// holder SafeDI can’t know it. So a row that is only taken inside another value stays unmarked where a body on the way uses
-	/// the value a second time, and so does each row beneath it that takes the value on.
+	/// What fills an open place in or beneath the actor holds on to the level the place is read from. Swift 6.2 lets a function
+	/// hand its parameter on to an actor’s initializer only where the parameter is `sending` (“sending 'up' risks causing data
+	/// races”), and a caller hand such a parameter only what nothing else holds. A level read from a member is made for the
+	/// read, so it may go to an actor however often its row is read. A level that a closure of the caller captures may not, nor
+	/// one that may hold a value which isn’t `Sendable`: the row that takes it stays as it is, and so does each row beneath it
+	/// that takes it on. So does the row of an actor that hands its level only to instances whose
+	/// declarations say that they are `Sendable`, since the actor’s initializer doesn’t take the level then.
 	///
-	/// It visits each call of the module once, and each row at most three times for each call of its body, and nothing in a
-	/// module that builds no actor. The rows that hold a level have a rule of their own (`markLevelsSentToActors(_:ofActors:calledBy:)`).
-	private mutating func markRowsSentToActors() {
+	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
+	/// module that builds no actor.
+	private mutating func markLevelsSentToActors() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
+		var steps = 0
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		for index in bodies.indices {
 			for (call, called) in bodies[index].calls.enumerated() {
+				steps += 1
 				callers[Int(called.body)].append((index, call))
 			}
 		}
-		var steps = 0
-
-		var takenItself = Set<RowOfBody>()
-		var toVisit = [RowOfBody]()
-		for index in actors {
-			for row in bodies[index].rows.indices where !holdsLevel(row, ofBody: index) && bodies[index].reads(ofRow: row).contains(where: { Int(bodies[index].reads[Int($0)].spot) == bodies[index].items.count }) {
-				toVisit.append(RowOfBody(body: index, row: row))
-			}
-		}
-		takenItself.formUnion(toVisit)
-		while let taken = toVisit.popLast() {
-			steps += 1 + callers[taken.body].count
-			for (caller, call) in callers[taken.body] {
-				guard let handed = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller), takenItself.insert(handed).inserted else { continue }
-				toVisit.append(handed)
-			}
-		}
-
-		var takenInside = Set<RowOfBody>()
-		var takenInsideSendable = Set<RowOfBody>()
-		var rowsTakenByActor = [Int: Set<Int>]()
-		for index in actors {
-			let taken = rowsTaken(byInitializerOfActor: index, countingStepsIn: &steps)
-			rowsTakenByActor[index] = taken
-			for row in bodies[index].rows.indices.filter({ !holdsLevel($0, ofBody: index) }).map({ RowOfBody(body: index, row: $0) }) where !takenItself.contains(row) {
-				toVisit.append(row)
-				if !taken.contains(row.row) {
-					takenInsideSendable.insert(row)
-				}
-			}
-		}
-		takenInside.formUnion(toVisit)
-		var usedTwice = [RowOfBody]()
-		while let taken = toVisit.popLast() {
-			steps += 1 + callers[taken.body].count
-			for (caller, call) in callers[taken.body] {
-				guard let handed = row(answering: bodies[caller].calls[call].answers[taken.row], in: caller) else { continue }
-				if bodies[handed.body].reads(ofRow: handed.row).count + usesByCalls(of: handed) > 1 {
-					usedTwice.append(taken)
-				} else if !takenItself.contains(handed), takenInside.insert(handed).inserted {
-					toVisit.append(handed)
-					if takenInsideSendable.contains(taken) {
-						takenInsideSendable.insert(handed)
-					}
-				}
-			}
-		}
-		while let taken = usedTwice.popLast() {
-			guard takenInside.remove(taken) != nil else { continue }
-			steps += 1 + usesByCalls(of: taken)
-			usedTwice += rowsTaking(taken)
-		}
-
-		for taken in takenItself.union(takenInside) {
-			bodies[taken.body].rows[taken.row].isSentToActor = true
-			bodies[taken.body].rows[taken.row].isSentOnlyInsideSendable = takenInsideSendable.contains(taken)
-		}
-		GenerationWork.record(steps, by: .answeringReadsFromAbove)
-		markLevelsSentToActors(rowsTakenByActor, ofActors: actors, calledBy: callers)
-	}
-
-	/// Marks each row whose level goes to the initializer of an `actor`, because what the initializer takes holds on to the
-	/// level, and then the reads that such rows take (`TypeBody.LevelUse.isSentToActor`). A level read from a member is made for
-	/// the read, so unlike another value it may go to an actor however often its row is read.
-	///
-	/// It visits each call of the module once, and each row at most once for each call of its body.
-	/// - Parameter rowsTaken: The rows whose values each actor’s initializer takes (`rowsTaken(byInitializerOfActor:countingStepsIn:)`).
-	///   A level that only instances of `Sendable` types hold on to stays where it is.
-	private mutating func markLevelsSentToActors(_ rowsTaken: [Int: Set<Int>], ofActors actors: [Int], calledBy callers: [[(body: Int, call: Int)]]) {
-		var toVisit = [RowOfBody]()
-		/// Marks the row that `answer` takes a level from, where what the answer is handed to holds on to that level.
+		/// The row that `answer` takes a level from, where what the answer is handed to holds on to that level.
 		/// - Parameter closuresReadMembers: Whether the closure of a builder or a lazy wrapper calls the level's member itself.
-		func mark(_ answer: TypeBody.Answer, for spot: Int32, closuresReadMembers: Bool, in index: Int) {
+		func rowHeld(by answer: TypeBody.Answer, for spot: Int32, closuresReadMembers: Bool, in index: Int) -> RowOfBody? {
 			if case let .level(use) = answer {
 				let use = bodies[index].levelUses[Int(use)]
 				let isConstant = bodies[index].items[Int(spot)].property.propertyType.isConstant
-				guard !use.callsClosure, use.isOfLevelItself || !isConstant && closuresReadMembers else { return }
+				guard !use.callsClosure, use.isOfLevelItself || !isConstant && closuresReadMembers else { return nil }
 			}
-			guard let sent = row(answering: bodies[index].handedOn(answer), in: index), values[Int(bodies[sent.body].rows[sent.row].value)].holdsPlainLevel, !bodies[sent.body].rows[sent.row].isSentToActor else { return }
-			bodies[sent.body].rows[sent.row].isSentToActor = true
-			toVisit.append(sent)
+			guard let held = row(answering: bodies[index].handedOn(answer), in: index), values[Int(bodies[held.body].rows[held.row].value)].holdsPlainLevel else { return nil }
+			return held
 		}
-		var steps = 0
-		for index in actors {
-			for call in bodies[index].calls {
-				steps += 1 + call.answers.count
-				for answer in call.answers {
-					if case let .row(row) = bodies[index].handedOn(answer), rowsTaken[index]?.contains(Int(row)) != true {
-						continue
+		/// Whether nothing but the call for the item `spot` holds the level it is handed as `answer`, or whether the row that the
+		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
+		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
+		/// `Sendable`, as the level may then hold it.
+		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
+			if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
+				let fields = bodies[index].levelUses[Int(use)].fields
+				steps += fields.count
+				return !fields.contains { field in
+					let read = bodies[index].reads[Int(field)]
+					let property = values[Int(read.value)].property
+					switch read.answer {
+					case .row, .forwarded, .field, .handed:
+						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
+					case .item, .made:
+						return property.propertyType.isConstant && !isSurelySendable(property)
+					case .level, .nothing, .notBoundYet:
+						return false
 					}
-					mark(answer, for: call.spot, closuresReadMembers: false, in: index)
 				}
+			} else {
+				return bodies[index].items[Int(spot)].property.propertyType.isConstant || rowHeld(by: answer, for: spot, closuresReadMembers: false, in: index) == nil
+			}
+		}
+		var sent = Set<RowOfBody>()
+		var toVisit = [RowOfBody]()
+		for index in actors {
+			let sendableItems = itemsSurelySendable(ofBody: index)
+			for call in bodies[index].calls {
+				steps += 1 + 2 * call.answers.count
+				guard !sendableItems.contains(call.spot) || call.answers.contains(where: { isTakenWithoutBeingSendable($0, sendableItems: sendableItems, in: index) }) else { continue }
+				toVisit += call.answers.compactMap { rowHeld(by: $0, for: call.spot, closuresReadMembers: false, in: index) }
 			}
 			steps += bodies[index].items.count
 			for item in bodies[index].items {
-				if case let .place(use) = item.kind {
+				if case let .place(use) = item.kind, let held = rowHeld(
+					by: .level(use),
+					for: bodies[index].levelUses[Int(use)].spot,
 					// The member of a place held in a builder returns the builder.
-					mark(.level(use), for: bodies[index].levelUses[Int(use)].spot, closuresReadMembers: !item.property.propertyType.isAnyInstantiator, in: index)
+					closuresReadMembers: !item.property.propertyType.isAnyInstantiator,
+					in: index,
+				) {
+					toVisit.append(held)
 				}
 			}
 		}
-		if !toVisit.isEmpty {
-			while let taken = toVisit.popLast() {
-				steps += 1 + callers[taken.body].count
-				for (caller, call) in callers[taken.body] {
-					let made = bodies[caller].calls[call]
-					mark(made.answers[taken.row], for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller)
+		// The rows that take their level from each row, and those that some caller hands a level it can’t give away.
+		var takers = [RowOfBody: [RowOfBody]]()
+		var notGivenAway = [RowOfBody]()
+		while let taken = toVisit.popLast() {
+			guard sent.insert(taken).inserted else { continue }
+			steps += 1 + callers[taken.body].count
+			for (caller, call) in callers[taken.body] {
+				let made = bodies[caller].calls[call]
+				let answer = made.answers[taken.row]
+				if !isMadeForCall(answer, for: made.spot, in: caller) {
+					notGivenAway.append(taken)
+				}
+				if let held = rowHeld(by: answer, for: made.spot, closuresReadMembers: bodies[caller].constructsActor, in: caller) {
+					takers[held, default: []].append(taken)
+					toVisit.append(held)
 				}
 			}
+		}
+		while let taken = notGivenAway.popLast() {
+			guard sent.remove(taken) != nil else { continue }
+			steps += 1 + takers[taken, default: []].count
+			notGivenAway += takers[taken, default: []]
+		}
+		for taken in sent {
+			bodies[taken.body].rows[taken.row].isSentToActor = true
+		}
+		if !sent.isEmpty {
 			for index in bodies.indices {
 				for call in bodies[index].calls {
 					steps += 1 + call.answers.count
@@ -2706,119 +2359,37 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	private func holdsLevel(_ row: Int, ofBody body: Int) -> Bool {
-		values[Int(bodies[body].rows[row].value)].level != nil
+	/// The items of the body of index `index` that surely are `Sendable` instances, whose declaration says so and which are
+	/// declared as the type that is built. Such an instance doesn’t take with it what it holds.
+	private func itemsSurelySendable(ofBody index: Int) -> Set<Int32> {
+		Set(bodies[index].calls.lazy.filter { call in
+			let property = bodies[index].items[Int(call.spot)].property
+			return !bodies[Int(call.body)].formsLevel && property.propertyType.isConstant && isSurelySendable(property)
+		}.map(\.spot))
 	}
 
-	/// The rows of the body of index `index`, which constructs an `actor`, whose values its initializer takes, themselves or
-	/// inside other values.
-	///
-	/// Swift takes all of a group of values that may refer to one another. What one call is handed is such a group, and what it
-	/// builds joins the group unless its type is `Sendable`, which SafeDI knows of a type that declares it
-	/// (`Instantiable.isDeclaredSendable`) or is on the main actor (`Instantiable.attributesNameMainActor`). A `Sendable` value
-	/// is in no group.
-	///
-	/// It visits each answer of the body’s calls and each of its reads once, which `steps` counts.
-	private func rowsTaken(byInitializerOfActor index: Int, countingStepsIn steps: inout Int) -> Set<Int> {
-		let body = bodies[index]
-		// The items built by a type that is `Sendable` by what its declaration says, whatever type the item is declared as.
-		var builtBySendableType = Set<Int32>()
-		// Those of a type that declares itself `Sendable`, and that are declared as that type, not as a protocol it fulfills or
-		// a type that erases it.
-		var declaredSendable = Set<Int32>()
-		for call in body.calls {
-			let called = bodies[Int(call.body)]
-			let property = body.items[Int(call.spot)].property
-			let instantiable = called.scope.instantiable
-			guard !called.formsLevel, property.propertyType.isConstant, instantiable.isDeclaredSendable || instantiable.attributesNameMainActor else { continue }
-			builtBySendableType.insert(call.spot)
-			if instantiable.isDeclaredSendable, property.typeDescription.unwrapped == instantiable.concreteInstantiable {
-				declaredSendable.insert(call.spot)
-			}
+	/// Whether the instance `property` declares surely is `Sendable`: a `@Sendable` function, or an instance declared as a type
+	/// whose own declaration, which SafeDI sees, says that it is.
+	private func isSurelySendable(_ property: Property) -> Bool {
+		let type = property.typeDescription.unwrapped
+		return if let instantiable = instantiables[type] {
+			instantiable.concreteInstantiable == type && (instantiable.isDeclaredSendable || instantiable.attributesNameMainActor)
+		} else {
+			type.isSendableFunction
 		}
-		// The body’s items, and then its rows.
-		var groups = DisjointGroups(elementCount: body.items.count + body.rows.count)
-		func element(readBy answer: TypeBody.Answer) -> Int? {
-			switch answer {
-			case let .item(item), let .made(item):
-				declaredSendable.contains(item) || body.items[Int(item)].property.propertyType.isSendable ? nil : Int(item)
-			case let .row(row):
-				values[Int(body.rows[Int(row)].value)].property.propertyType.isSendable ? nil : body.items.count + Int(row)
-			case let .level(use):
-				if case let .row(row) = body.levelUses[Int(use)].answer, body.levelUses[Int(use)].isOfLevelItself, !body.levelUses[Int(use)].callsClosure, values[Int(body.rows[Int(row)].value)].holdsPlainLevel {
-					body.items.count + Int(row)
-				} else {
-					nil
-				}
-			case .forwarded, .field, .handed, .nothing, .notBoundYet:
-				nil
-			}
-		}
-		/// Whether `element` is an instance from above. An actor takes none unless its type is `Sendable`, so it joins no others.
-		func isInstanceFromAbove(_ element: Int) -> Bool {
-			element >= body.items.count && !holdsLevel(element - body.items.count, ofBody: index) && values[Int(body.rows[element - body.items.count].value)].property.propertyType.isConstant
-		}
-		for call in body.calls {
-			steps += 1 + call.answers.count
-			let handed = call.answers.compactMap(element(readBy:))
-			if builtBySendableType.contains(call.spot) {
-				groups.join(handed.filter { !isInstanceFromAbove($0) })
-			} else {
-				groups.join([Int(call.spot)] + handed)
-			}
-		}
-		// The initializer takes each item, and what it reads itself.
-		var takenValues = body.items.indices.compactMap { element(readBy: .item(Int32($0))) }
-		for read in body.reads {
-			steps += 1
-			guard let element = element(readBy: read.answer) else { continue }
-			if Int(read.spot) == body.items.count {
-				takenValues.append(element)
-			} else {
-				groups.join([Int(read.spot), element])
-			}
-		}
-		let takenGroups = Set(takenValues.map { groups.group(of: $0) })
-		return Set(body.rows.indices.filter { takenGroups.contains(groups.group(of: body.items.count + $0)) })
 	}
 
-	/// How many calls hand on the value of `taken`.
-	private func usesByCalls(of taken: RowOfBody) -> Int {
-		let body = bodies[taken.body]
-		return body.uses(ofRow: taken.row).count + (body.handedUses.isEmpty ? 0 : body.handedUses[taken.row].count)
-	}
-
-	/// The rows of other bodies that take their value from `taken`, one for each call that hands it on.
-	private func rowsTaking(_ taken: RowOfBody) -> [RowOfBody] {
-		let body = bodies[taken.body]
-		return body.uses(ofRow: taken.row).map { RowOfBody(body: Int(body.calls[Int($0.call)].body), row: Int($0.row)) }
-			+ (body.handedUses.isEmpty ? [] : body.handedUses[taken.row]).map { RowOfBody(body: Int(bodies[Int($0.body)].calls[Int($0.call)].body), row: Int($0.row)) }
-	}
-
-	/// Elements, by index, in groups that each start with one element and join.
-	private struct DisjointGroups {
-		private var parents: [Int]
-
-		init(elementCount: Int) {
-			parents = Array(0..<elementCount)
-		}
-
-		/// The element that stands for the group `element` is in. It shortens the way there by half each time, so that joining and
-		/// asking stay logarithmic at most.
-		mutating func group(of element: Int) -> Int {
-			var element = element
-			while parents[element] != element {
-				parents[element] = parents[parents[element]]
-				element = parents[element]
-			}
-			return element
-		}
-
-		mutating func join(_ elements: [Int]) {
-			guard let first = elements.first else { return }
-			for element in elements.dropFirst() {
-				parents[group(of: element)] = group(of: first)
-			}
+	/// Whether the initializer of the `actor` that the body of index `index` builds may take `answer`’s value away, because it
+	/// is a builder or a lazy wrapper that isn’t `Sendable`, or an item that may not be. A call that is handed such a value
+	/// beside a level ties the two together, whatever it builds.
+	private func isTakenWithoutBeingSendable(_ answer: TypeBody.Answer, sendableItems: Set<Int32>, in index: Int) -> Bool {
+		switch answer {
+		case let .item(item), let .made(item):
+			!sendableItems.contains(item) && !bodies[index].items[Int(item)].property.propertyType.isSendable
+		case let .row(row):
+			values[Int(bodies[index].rows[Int(row)].value)].property.propertyType.isNonSendableWrapper
+		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
+			false
 		}
 	}
 
