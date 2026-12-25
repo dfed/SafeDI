@@ -621,6 +621,10 @@ public struct GenerationWork: Sendable {
 		/// levels for each label its level holds, and each body on such a way with its calls, once, and each read there for
 		/// each label. No step where a library has no such loop.
 		case findingValuesMadeAnew
+		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels(isLibraryType:)`):
+		/// each of its levels and their cases, once a module for each library type called, and only where a type that would fill
+		/// a place built only if available is an error.
+		case findingPlacesAskedForBefore
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.

@@ -386,7 +386,7 @@ struct TypeBodies: Sendable {
 		/// The place the call fills at each site, and what fills it. A case finds its fill by its site, never by how its enum
 		/// is spelled: a library's file can name one level a carrier where it lists the place, and not where it lists the enum.
 		let fillsBySite: [SeamSignature.Hole.Site: (declaration: Int, hole: SeamSignature.Hole)]
-		/// The hole types whose places the call's module fills.
+		/// The hole types whose places the call's module fills, or gives `nil` (`SeamCall.reasonsLeftNil`).
 		let filledHoleTypes: Set<SeamSignature.HoleType>
 		/// The hole types some fill of which leads to an open place of the library whose own tree makes the call.
 		let holeTypesLeadingToOpenPlaces: Set<SeamSignature.HoleType>
@@ -936,7 +936,7 @@ struct TypeBodies: Sendable {
 		let holes = enumCase.placeSites.compactMap { call.calledBuilders.holeBySite[$0] }
 		steps += holes.reduce(0) { $0 + 1 + $1.typesToOwner.count }
 		return holes.isEmpty || holes.contains { hole in
-			DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { instantiables.declaration(of: $0) != nil }
+			call.reasonsLeftNil[hole.fillCaseKey] == nil && DependencyTreeGenerator.fulfillingInstantiable(of: hole, in: instantiables) != nil && hole.typesToOwner.allSatisfy { instantiables.declaration(of: $0) != nil }
 		}
 	}
 
@@ -1131,7 +1131,7 @@ struct TypeBodies: Sendable {
 			builders: builders,
 			enumsByKey: call.calledBuilders.enumsByKey,
 			fillsBySite: fillsBySite,
-			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)),
+			filledHoleTypes: Set(fillsBySite.values.map(\.hole.holeType)).union(call.holeTypesLeftNil),
 			holeTypesLeadingToOpenPlaces: Set(fillsBySite.values.filter { waysToPlaces?.leadsToPlace[$0.declaration] == true }.map(\.hole.holeType)),
 			everyPlaceByCase: everyPlaceByCase,
 			builtTypeByHoleType: builtTypeByHoleType,

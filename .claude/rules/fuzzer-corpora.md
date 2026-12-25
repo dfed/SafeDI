@@ -51,6 +51,7 @@ paths:
 - `GraphFuzzerValueHandedOnDraw`, `GraphFuzzerLaterRoundValueDraw`: a forwarded value read at another library's place or later.
 - `GraphFuzzerTwoPlacesOfOneLabelDraw`: one library fills two places of one label.
 - `GraphFuzzerLoopThroughAnotherLibraryDraw`: a loop of two libraries.
+- `GraphFuzzerPlaceNothingCanFillDraw`: a place left `nil`.
 - **Modules beneath the seam's module** are in `fuzzer-seam-dependencies.md`.
 
 ## A run prints the pins it derives

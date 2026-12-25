@@ -173,6 +173,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
 		// Finding the values made anew on the way round runs only where a library's loop comes back through another library type,
 		// which no seam shape here does: `SafeDIToolLibraryLoopThroughAnotherLibraryTests` counts it.
+		// Finding the places that SafeDI 2.4.6 asked for runs only where nothing can fill a place built only if available, which
+		// no seam shape here has: `SafeDIToolLibraryPlaceNothingCanFillTests` counts it.
 		// Writing a root's loops runs only for a root whose tree holds a loop of builders, which no seam shape here does:
 		// `SafeDIToolTypeBodyWorkTests` counts it.
 		// Finding the routes of filled calls, listing their variants, asking which labels a call answers `nil`, gathering what
@@ -239,6 +241,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingMockSendableCapture,
 			.findingMockWorldsRowArrivals,
 			.findingOwedFacts,
+			.findingPlacesAskedForBefore,
 			.findingPublicMockActorExtractionLocals,
 			.findingPublicMockExtractionLocalsOfAnotherBody,
 			.findingReceivedValueSupplies,

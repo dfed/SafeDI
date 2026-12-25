@@ -2099,6 +2099,8 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
+		/// The holes of the findings merged into this one (`merged(with:)`).
+		var holesOfMergedFindings = [SeamSignature.Hole]()
 		/// Every place the finding holds for, which its message names, where the fills of several places give it (`merged(with:)`),
 		/// or `nil` for the one place it names of its own (`ownPlace`).
 		var mergedPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]?
@@ -2192,7 +2194,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// places of both, each once, in the order of their types, then their labels: the finding that comes first in source
 		/// order, which decides nothing it prints.
 		private func merged(with other: FillFinding) -> FillFinding {
-			var merged = precedesInSourceOrder(other) ? self : other
+			let (first, second) = precedesInSourceOrder(other) ? (self, other) : (other, self)
+			var merged = first
+			merged.holesOfMergedFindings += [second.hole] + second.holesOfMergedFindings
 			merged.mergedPlaces = Self.eachPlaceOnce(namedPlaces + other.namedPlaces)
 			// Before the first of them, the declaration is before every one.
 			merged.mergedPropertyToDeclareBefore = if let property = propertyToDeclareBefore, let otherProperty = other.propertyToDeclareBefore {

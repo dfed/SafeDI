@@ -1663,6 +1663,37 @@ public struct SeamSignature: Sendable {
 		CasePlace.casePlaces(of: holes)
 	}
 
+	/// The sites of the places the builders reach without the level of a library type that fills a place and is filled itself:
+	/// those SafeDI 2.4.6 asked for. Such a level describes a library type, which `isLibraryType` tells, and what its own
+	/// fills lead to is the rest of what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
+	func sitesReachedBesideFulfillersLevels(isLibraryType: (TypeDescription) -> Bool) -> Set<Hole.Site> {
+		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		var sites = Set<Hole.Site>()
+		var visitedKeys = Set<ScopeEnum.Key>()
+		var keysToVisit = builders.map(\.enumKey)
+		var visitedCases = 0
+		defer { GenerationWork.record(scopeEnums.count + visitedCases, by: .findingPlacesAskedForBefore) }
+		while let visitedKey = keysToVisit.popLast() {
+			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
+			let isFulfillersLevel = visitedKey.describedType.map(isLibraryType) ?? false
+			visitedCases += scopeEnum.cases.count
+			for enumCase in scopeEnum.cases {
+				switch enumCase.kind {
+				case let .place(placeSites):
+					sites.formUnion(placeSites)
+				case let .nested(innerKey, _, _),
+				     let .inner(innerKey, _, _):
+					keysToVisit.append(innerKey)
+				case let .fill(_, _, innerKey, _, _):
+					if !isFulfillersLevel {
+						keysToVisit.append(innerKey)
+					}
+				}
+			}
+		}
+		return sites
+	}
+
 	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them.
 	/// Where `onePlacePerCase` is `false`, every place, with no other list of them (`everyPlace` is `nil`).
 	///
@@ -2656,6 +2687,15 @@ public struct SeamCall: Sendable {
 	/// Every place the call's builders reach, in the order they reach them: every tier takes every builder.
 	public var holes: [SeamSignature.Hole] {
 		calledBuilders.holes
+	}
+
+	/// Why the call hands `nil` at a case that a type of the module would fill, by the case (`Hole.fillCaseKey`): the error it
+	/// would be to fill it (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
+	var reasonsLeftNil = [String: String]()
+
+	/// The hole types of the places at those cases.
+	var holeTypesLeftNil: Set<SeamSignature.HoleType> {
+		reasonsLeftNil.isEmpty ? [] : Set(holes.lazy.filter { reasonsLeftNil[$0.fillCaseKey] != nil }.map(\.holeType))
 	}
 
 	/// The `SeamSignature.guardTypeName` of the signature the call was generated from.

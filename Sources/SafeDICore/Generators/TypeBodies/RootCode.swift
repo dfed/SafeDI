@@ -680,8 +680,21 @@ struct RootCode {
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: [".init(\(members.joined(separator: ", ")))"],
+			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + [".init(\(members.joined(separator: ", ")))"],
 		)
+	}
+
+	/// Names each place of `scopeEnum` that `call` hands `nil` though a type of the module fulfills it, and says why
+	/// (`SeamCall.reasonsLeftNil`).
+	private static func commentsOnPlacesLeftNil(by call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?) -> [String] {
+		guard !call.reasonsLeftNil.isEmpty else { return [] }
+		return (scopeEnum?.cases ?? []).compactMap { enumCase in
+			enumCase.placeSites.lazy.compactMap { site in
+				call.calledBuilders.holeBySite[site].flatMap { hole in
+					call.reasonsLeftNil[hole.fillCaseKey].map { "// `\(hole.property.label)` of `\(hole.ownerType.asSource)` is `nil`: \($0)" }
+				}
+			}.first
+		}
 	}
 
 	/// The parameter through which the function of a level takes what its places hold, where its caller builds that: empty for
