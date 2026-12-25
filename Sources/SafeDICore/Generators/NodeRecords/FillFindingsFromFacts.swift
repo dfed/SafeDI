@@ -130,7 +130,8 @@ enum FillFindingsFromFacts {
 		var routes: Routes?
 		var declaredByFills = DeclaredByFillsMemo()
 		// The roots are judged as one first, which reads what they share once: a fill some root makes is judged there, so where
-		// nothing is found no root has findings. Only a run that reports findings asks which root each is of.
+		// nothing is found no root has findings. Only a run that reports findings asks which root each is of. Were the
+		// walk declined, that would clear the findings of all of them, but the module's world declines none (see above).
 		func judgement(from starts: [DeclarationID]) -> Recorded? {
 			guard case let .judged(judged) = judged(in: world, from: starts, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes, declaredByFills: &declaredByFills) else { return nil }
 			GenerationWork.record(judged.work, by: .readingFillTrees)
@@ -395,6 +396,7 @@ enum FillFindingsFromFacts {
 		}
 		var judged = [(fill: ScopeGeneratorUnderConstruction.Fill, reads: DependencyTreeGenerator.FillTreeReads)]()
 		var receivedLabels = Set<String>()
+		var receivedLabelsByKey = [String: Set<String>]()
 		var treesRead = Set<Int>()
 		for (fill, _, _) in madeFills.fills {
 			guard let node = fillNodeByKey[fill.key] else { return .declined(.fillWithoutNode) }
@@ -403,6 +405,7 @@ enum FillFindingsFromFacts {
 				if treesRead.insert(reads.number).inserted {
 					receivedLabels.formUnion(reads.receivedLabels)
 				}
+				receivedLabelsByKey[fill.key] = reads.receivedLabels
 				judged.append((fill, reads))
 			case let .declined(decline):
 				return .declined(decline)
@@ -415,7 +418,7 @@ enum FillFindingsFromFacts {
 		// which then hide nothing: the fold, which walks every state beneath the fills, finds none.
 		let ownKeys = Set(fillEdges.filter { !enclosingKeys.contains($0) }.map(\.key))
 		let fold: TypeFactsGraph.ReentryHidingsFold = if world.isOnCycle(call) || !routes.keysPassedBySeveralDeclarations.isDisjoint(with: ownKeys) {
-			world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys.listed, pathLabels: receivedLabels, ownKeys: ownKeys, declarationsInsideFills: fillTrees.callsPassingFills, work: &work)
+			world.reentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys.listed, pathLabels: receivedLabels, receivedLabelsByKey: receivedLabelsByKey, ownKeys: ownKeys, declarationsInsideFills: fillTrees.callsPassingFills, work: &work)
 		} else {
 			.hidings([:])
 		}
