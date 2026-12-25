@@ -52,12 +52,25 @@ struct TypeFactsDOT {
 	}
 
 	/// The drawing of the world `graph` roots, each declaration's children in the order it builds them
-	/// (`TypeFactsEdge.buildPosition`, a fact of the declaration's edges, a call's fills among them, never of names).
-	init(graph: TypeFactsGraph) {
+	/// (`TypeFactsEdge.buildPosition`, a fact of the declaration's edges, a call's fills among them, never of names). A call
+	/// holds one place per case, however many ways of the library's types lead to it, and its fill is drawn once for each
+	/// of them (`SeamPlaceWays.wayCounts(from:to:)`).
+	init(graph: TypeFactsGraph, placeWays: SeamPlaceWays) {
 		self.init(nodes: graph.graph.nodes) { index in
-			graph.edgeFacts(from: index)
-				.sorted { $0.buildPosition < $1.buildPosition }
-				.map { (declaration: Int($0.child), isFill: $0.isFill) }
+			let edges = graph.graph.edgeIndices(from: index)
+			var wayCountByEdge = [Int: Int]()
+			if let seamCall = graph.graph.nodes[index].scope.seamCall {
+				let fills = graph.fillIndices(ofEdgesIn: edges).map(graph.filledEdge)
+				let wayCounts = placeWays.wayCounts(from: graph.graph.nodes[index].scope.instantiable.concreteInstantiable, to: seamCall.holes)
+				for fill in fills {
+					wayCountByEdge[Int(fill.edge)] = wayCounts[Int(fill.holeIndex)]
+				}
+			}
+			return zip(edges, graph.edgeFacts(from: index))
+				.sorted { $0.1.buildPosition < $1.1.buildPosition }
+				.flatMap { edge, facts in
+					Array(repeating: (declaration: Int(facts.child), isFill: facts.isFill), count: wayCountByEdge[edge] ?? 1)
+				}
 		}
 	}
 

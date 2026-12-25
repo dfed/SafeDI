@@ -202,7 +202,7 @@ enum WorldCaptureFold {
 				}
 			}
 			for case let .fill(hole, _, _) in scope.holeArguments {
-				for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
+				for field in hole.fieldsOfEveryWay where field.property.propertyType.isNonSendableWrapper {
 					wrapperLabels.insert(field.property.label)
 				}
 			}
@@ -1042,7 +1042,7 @@ extension WorldCaptureFold {
 		/// The fields of `hole` that are wrappers not `Sendable`, which the call of `caller` fills.
 		private func fillFields(ofHole hole: SeamSignature.Hole) -> [CaptureFold.Declaration] {
 			var fields = [CaptureFold.Declaration]()
-			for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
+			for field in hole.fieldsOfEveryWay where field.property.propertyType.isNonSendableWrapper {
 				fields.append(CaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation))
 			}
 			GenerationWork.record(1, by: .findingFillRouteWrappers)
