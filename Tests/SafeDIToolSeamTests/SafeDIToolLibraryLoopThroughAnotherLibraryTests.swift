@@ -71,10 +71,10 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 
 	// MARK: Growth
 
-	/// Each type on the way round is asked for each value the level holds, and nothing is asked twice.
+	/// Each type on the way round is asked for what it binds, few values beside those the level holds, and nothing is asked twice.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForValuesMadeAnewInProportionToTypesTimesLabels_whenWayRoundIsLong() async throws {
+	mutating func generate_looksForValuesMadeAnewInProportionToTypesAndLabels_whenWayRoundIsLong() async throws {
 		var steps = [[Int]]()
 		for lamps in [4, 8, 16] {
 			var stepsOfLamps = [Int]()
@@ -90,7 +90,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[62, 94, 158], [94, 142, 238], [158, 238, 398]])
+		#expect(steps == [[41, 61, 101], [45, 65, 105], [53, 73, 113]])
 	}
 
 	// MARK: Apps
