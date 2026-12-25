@@ -442,7 +442,9 @@ public struct GenerationWork: Sendable {
 		case readingLevelsRecords
 		/// Listing, in a library's file, the labels out of a place's reach that no level on the way there says
 		/// (`LevelsRecord.labelsNotSaid(of:libraries:)`): each label the signature says a way to the place declares and
-		/// doesn't hand on.
+		/// doesn't hand on. And listing those a fill of a place can't be handed
+		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
+		/// each way that tells it anew.
 		case listingLabelsOutOfReach
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with

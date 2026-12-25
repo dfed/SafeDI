@@ -223,7 +223,7 @@ extension SeamPlacesDrafts {
 			let hole = entry.hole
 			let calledType = world.typeTable[Int(entry.fill.calledType)]
 			let (waysToldAnew, fields) = standsFor(entry)
-			GenerationWork.record(waysToldAnew.reduce(0) { $0 + $1.uncarriedDeclarations.count }, by: .findingSeamWays)
+			GenerationWork.record(waysToldAnew.reduce(0) { $0 + $1.uncarriedDeclarations.count }, by: .listingLabelsOutOfReach)
 			var declarations = [SeamSignature.Places.Declaration]()
 			var labels = Set<String>()
 			for uncarried in waysToldAnew.flatMap(\.uncarriedDeclarations) where labels.insert(uncarried.property.label).inserted {
