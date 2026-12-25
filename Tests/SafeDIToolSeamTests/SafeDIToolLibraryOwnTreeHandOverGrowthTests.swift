@@ -145,9 +145,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		// `Garage` hands each of its places every value bound before it, one by one and in order, as its `.safedi` lists them,
-		// until a place stores its position among its type’s declarations (piece 3’s head 4). So these two grow with the pairs of
+		// until a place stores its position among its type’s declarations (piece 3’s head 4). So these three grow with the pairs of
 		// calls, and are held to the exact counts.
-		#expect(stepsThatGrowFaster == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(stepsThatGrowFaster == [.listingHiddenValuesOfPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(work.map { $0[.listingHiddenValuesOfPlaces, default: 0] } == [80, 216, 680])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [27, 61, 177])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [34, 72, 196])
 	}
@@ -178,7 +179,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		#expect(work.allSatisfy { $0[.findingMembersOfFillersLevels, default: 0] > 0 && $0[.namingMembersOfLevels, default: 0] > 0 })
 		// `Home` hands each list the lists bound before it, so the steps that list what a place is handed grow with the pairs of
 		// lists, as they do with the calls above, and are held to the exact counts.
-		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.listingHiddenValuesOfPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(work.map { $0[.listingHiddenValuesOfPlaces, default: 0] } == [70, 198, 646])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [47, 101, 257])
 	}
@@ -219,9 +221,11 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.libraryThatAsksForPlaces(places, access: access)))
 		}
 		#expect(work.map { $0[.listingPlacesLeftNil, default: 0] } == (access == "package" ? [16, 32, 64] : [0, 0, 0]))
-		// `Garage` hands each place every value bound before it, so these three grow with the pairs of places, whether or not the
+		// `Garage` hands each place every value bound before it, so these five grow with the pairs of places, whether or not the
 		// initializer asks for them, and are held to the exact counts.
-		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.listingHiddenValuesOfPlaces, .keepingHiddenValuesOfPlaces, .bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(work.map { $0[.listingHiddenValuesOfPlaces, default: 0] } == [288, 832, 2_688])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [88, 240, 736])
 		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [230, 430, 1_022] : [123, 223, 519]))
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
 		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))

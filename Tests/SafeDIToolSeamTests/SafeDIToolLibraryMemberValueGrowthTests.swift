@@ -153,7 +153,11 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThan(Self.libraryTypeCounts, work.map { $0[step, default: 0] })
 		}
-		#expect(stepsThatGrowFaster == [])
+		// Each place that a call passes up stores the values the library type binds before the call, which its fill can’t read. So
+		// these two grow with the values times the calls, as in SafeDI 2.4.6, and are held to the exact counts.
+		#expect(stepsThatGrowFaster == [.listingHiddenValuesOfPlaces, .keepingHiddenValuesOfPlaces])
+		#expect(work.map { $0[.listingHiddenValuesOfPlaces, default: 0] } == [816, 3_168, 12_480, 49_536])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [272, 1_056, 4_160, 16_512])
 	}
 
 	// MARK: Shapes

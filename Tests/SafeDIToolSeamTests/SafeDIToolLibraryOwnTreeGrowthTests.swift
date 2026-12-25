@@ -125,7 +125,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: Self.placeInEachFill(placeCount: count)))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [])
+		// A place inside a fill stores what the fill hides from it, here the places before it, so these two grow with the pairs of
+		// places, as in SafeDI 2.4.6, and are held to the exact counts.
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts) == [.listingHiddenValuesOfPlaces, .keepingHiddenValuesOfPlaces])
+		#expect(work.map { $0[.listingHiddenValuesOfPlaces, default: 0] } == [2_520, 9_840, 38_880])
+		#expect(work.map { $0[.keepingHiddenValuesOfPlaces, default: 0] } == [840, 3_280, 12_960])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
