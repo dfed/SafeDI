@@ -3587,4 +3587,78 @@ extension MockLibraryTypesApplication {
 			return fields + "\n" + #"describe("Kiosk.mock", Kiosk.mock(ledgerBuilder: { Ledger(title: "passed") }), rounds: 2)"#
 		},
 	)
+
+	/// `Shelf`, `Book` and `Page` form a cycle around the open place of `Book`, whose lazy `shelf` leads back into it, and a
+	/// child of `Book` that leads to no place stands beside both.
+	static let publicMockBuildsPlaceBesideLazyValueThatLeadsBack = Self(
+		modules: [
+			Module(name: "Library", dependencies: [], types: #"""
+			public final class Ink: Sendable {
+			    public init() {}
+			}
+
+			public final class AnyShelf: Sendable {
+			    public init(_ shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    public let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable, @unchecked Sendable {
+			    public init(renamed: SendableErasedInstantiator<(), AnyShelf>?, bookBuilder: Instantiator<Book>) {
+			        self.renamed = renamed
+			        self.bookBuilder = bookBuilder
+			    }
+			    @Received(fulfilledByDependencyNamed: "shelfBuilder", ofType: (SendableErasedInstantiator<(), AnyShelf>).self, onlyIfAvailable: true) public let renamed: SendableErasedInstantiator<(), AnyShelf>?
+			    @Instantiated public let bookBuilder: Instantiator<Book>
+			}
+
+			@Instantiable
+			public final class Book: Instantiable, @unchecked Sendable {
+			    public init(ink: Ink, noteBuilder: Instantiator<Note>, shelf: LazilyInstantiated<Shelf>, pageBuilder: Instantiator<Page>) {
+			        self.ink = ink
+			        self.noteBuilder = noteBuilder
+			        self.shelf = shelf
+			        self.pageBuilder = pageBuilder
+			    }
+			    @Instantiated public let ink: Ink
+			    @Instantiated public let noteBuilder: Instantiator<Note>
+			    @Instantiated public let shelf: LazilyInstantiated<Shelf>
+			    @Instantiated public let pageBuilder: Instantiator<Page>
+			}
+
+			@Instantiable
+			public final class Page: Instantiable, @unchecked Sendable {
+			    public init(shelfBuilder: SendableErasedInstantiator<(), AnyShelf>, shelf: LazilyInstantiated<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			        self.shelf = shelf
+			    }
+			    @Instantiated(fulfilledByType: "Shelf", erasedToConcreteExistential: true) public let shelfBuilder: SendableErasedInstantiator<(), AnyShelf>
+			    @Instantiated public let shelf: LazilyInstantiated<Shelf>
+			}
+
+			@Instantiable
+			public final class Note: Instantiable, @unchecked Sendable {
+			    public init(shelfBuilder: SendableErasedInstantiator<(), AnyShelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Received public let shelfBuilder: SendableErasedInstantiator<(), AnyShelf>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Desk: Instantiable, @unchecked Sendable {
+			    public init(shelf: Shelf, page: Page) {
+			        self.shelf = shelf
+			        self.page = page
+			    }
+			    @Instantiated public let shelf: Shelf
+			    @Instantiated public let page: Page
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Desk.mock", Desk.mock(inkSendableBuilder: { Ink() }), rounds: 2)
+		"""# },
+	)
 }

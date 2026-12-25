@@ -1811,6 +1811,44 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A place is published with the builder beside it that is built before it, though a lazy value of the same type leads back
+	/// into the cycle the type is in.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPlaceWhatIsBuiltBeforeIt_whenLazyValueBesideItLeadsBackIntoCycle(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockBuildsPlaceBesideLazyValueThatLeadsBack,
+			order: order,
+			printed: #"""
+			Desk.mock: Desk 1
+			  page: Page 2
+			    shelf(): Shelf 3
+			      bookBuilder(): Book 4
+			        ink: Ink 5
+			      renamed(): AnyShelf 6
+			        shelf: Shelf 7
+			    shelfBuilder(): AnyShelf 8
+			      shelf: Shelf 9
+			        bookBuilder(): Book 10
+			          ink: Ink 11
+			        renamed(): AnyShelf 12
+			          shelf: Shelf 13
+			  shelf: Shelf 14
+			    bookBuilder(): Book 15
+			      ink: Ink 16
+			      noteBuilder(): Note 17
+			      pageBuilder(): Page 18
+			      shelf(): Shelf 19
+			    renamed(): AnyShelf 20
+			      shelf: Shelf 21
+			        bookBuilder(): Book 22
+			          ink: Ink 23
+			        renamed(): AnyShelf 24
+			          shelf: Shelf 25
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
