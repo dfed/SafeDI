@@ -212,8 +212,8 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		}
 	}
 
-	/// Each type beneath the fill builds another type of the one way to the place again, and the ways to 20 of them are
-	/// searched, the one declared last first.
+	/// Each type beneath the fill builds another type of the one way to the place again, and the errors name the ways to the
+	/// first 20 of them whole.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_saysThatTypesAreLeftOut_whenMoreTypesBeneathTheFillCloseCyclesThanAreSearched() async {
@@ -230,12 +230,67 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		) { fixtures in
 			let chainToPlace = "Home -> " + numbers.map { "link\($0) -> Link\($0)" }.joined(separator: " -> ") + " -> panel -> Panel"
 			return numbers.map { number in
-				let beneathFill = number > 10 ? "step -> Step" : "…"
+				let beneathFill = number < 30 ? "step -> Step" : "…"
 				return """
 				\(Self.closedCycle(byType: "Closer\(number)", chainToPlace: chainToPlace, chainBeneathFill: "\(beneathFill) -> closer\(number)Builder -> Closer\(number)", on: "link\(number)", building: "Link\(number)", in: fixtures))
 				\(Self.noteOfDeclaration(on: "link\(number)", building: "Link\(number)", byType: number > 10 ? "Link\(number - 1)" : "Home", in: fixtures))
 				"""
 			}.joined(separator: "\n")
+		}
+	}
+
+	/// Each of 22 fills closes a cycle two types beneath it, and the errors printed first name their ways whole, whether the
+	/// fills' names sort like their closers' files or the other way round.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesTypesOutOnlyOfTheLastErrors_whenManyFillsCloseACycleBeneathThem(fillNamesAreReversed: Bool) async {
+		let numbers = 10..<32
+		func place(_ number: Int) -> String {
+			"Api\(fillNamesAreReversed ? 41 - number : number)"
+		}
+		let extra = "@Instantiated let extra: Extra"
+		await expectError(
+			feature: numbers.map { "public protocol Api\($0) {}" } + [
+				seamFixtureType(named: "Extra", declarations: numbers.map { "@Instantiated let api\($0): any Api\($0)" }),
+				Self.home([extra]),
+			],
+			app: numbers.flatMap { number in
+				[
+					seamFixtureType(named: "Closer\(number)", declarations: [extra]),
+					seamFixtureType(named: "Step\(number)", declarations: ["@Instantiated let closer\(number)Builder: Instantiator<Closer\(number)>"]),
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Live\(place(number))", fulfilling: place(number), declarations: ["@Instantiated let step\(number): Step\(number)"]),
+				]
+			},
+		) { fixtures in
+			numbers.map { number in
+				let beneathFill = number < 30 ? "step\(number) -> Step\(number)" : "…"
+				return """
+				\(Self.closedCycle(byType: "Closer\(number)", at: "Extra", ofPlaceFor: place(number), chainToPlace: "Home -> extra -> Extra", chainBeneathFill: "\(beneathFill) -> closer\(number)Builder -> Closer\(number)", on: "extra", building: "Extra", in: fixtures))
+				\(Self.noteOfDeclaration(on: "extra", building: "Extra", byType: "Home", in: fixtures))
+				"""
+			}.joined(separator: "\n")
+		}
+	}
+
+	/// `Panel`’s place is one in each of the two scope enums, as `Plain` builds `Panel` outside a `@Sendable` function and
+	/// `Handed` inside one. The error names the place of the enum that the way the cycle closes on leads through.
+	@Test(arguments: [("Plain", "Instantiator", "apiBuilder"), ("Handed", "SendableInstantiator", "apiSendableBuilder")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesThePlaceThatTheClosedWayLeadsTo_whenPlainAndSendableBuildersLeadToTheSameProperty(closed: (parent: String, instantiator: String, builderLabel: String), sendableWayIsDeclaredFirst: Bool) async {
+		let (parent, label) = (closed.parent, closed.parent.lowercased())
+		await expectError(
+			feature: Self.panelTypes(parents: []) + [
+				seamFixtureType(named: "Plain", declarations: ["@Instantiated let panelBuilder: Instantiator<Panel>"]),
+				seamFixtureType(named: "Handed", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"]),
+				Self.home(Self.ordered("@Instantiated let handed: Handed", "@Instantiated let plain: Plain", inOrder: sendableWayIsDeclaredFirst)),
+			],
+			app: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Instantiated let \(label)Builder: Instantiator<\(parent)>"])],
+		) { fixtures in
+			let declaration = "\(fixtures["Feature"]!["\(parent).swift"]):7:5"
+			return """
+			\(declaration): error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `\(closed.builderLabel)`) in `Home`’s dependency tree: `\(parent)`, beneath `LiveApi`, which fills it, instantiates `panelBuilder: \(closed.instantiator)<Panel>`, which `Home`’s tree is building where it builds `api` (Home -> \(label) -> \(parent) -> panelBuilder -> Panel -> api -> LiveApi -> \(label)Builder -> \(parent) -> panelBuilder, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `Panel` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `\(parent)` builds `Panel` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`; declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies; or give `panelBuilder` on `\(parent)` another label, so the cycle closes at `api` itself.
+			\(declaration): note: `\(parent)` instantiates `panelBuilder: \(closed.instantiator)<Panel>` here.
+			"""
 		}
 	}
 
@@ -534,6 +589,53 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		}
 	}
 
+	/// Two roots each build a library whose fill closes a cycle on fifteen places. The error searches for the ways of
+	/// the first twenty places in the order of their files, whichever root’s name sorts first.
+	@Test(arguments: ["Alpha", "Zulu"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_searchesTheShortestChainOfTheFirstTwentyPlaces_whenTwoRootsCloseCyclesInTwoLibraries(rootName: String) async {
+		let numbers = 10..<25
+		let extraBuilder = "@Instantiated let extraBuilder: Instantiator<Extra>"
+		let otherBuilder = "@Instantiated let otherBuilder: Instantiator<Other>"
+		await expectError(
+			feature: ["public protocol Api {}", "public protocol Tag {}"]
+				+ numbers.flatMap { [
+					seamFixtureType(named: "Screen\($0)", declarations: ["@Instantiated let api: any Api"]),
+					seamFixtureType(named: "Sheet\($0)", declarations: ["@Instantiated let tag: any Tag"]),
+				] }
+				+ [
+					seamFixtureType(named: "Extra", declarations: numbers.map { "@Instantiated let screen\($0): Screen\($0)" }),
+					seamFixtureType(named: "Longer", declarations: [extraBuilder]),
+					Self.home(["@Instantiated let longer: Longer", extraBuilder]),
+					seamFixtureType(named: "Other", declarations: numbers.map { "@Instantiated let sheet\($0): Sheet\($0)" }),
+					seamFixtureType(named: "Wider", declarations: [otherBuilder]),
+					seamFixtureType(named: "Nook", isSeam: true, declarations: ["@Instantiated let wider: Wider", otherBuilder]),
+				],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: [extraBuilder]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveTag", fulfilling: "Tag", declarations: [otherBuilder]),
+				seamFixtureType(named: "Middle", isRoot: true, declarations: ["@Instantiated let nook: Nook"]),
+			],
+			rootName: rootName,
+		) { fixtures in
+			let feature = fixtures["Feature"]!
+			return (numbers.map { number in
+				"""
+				\(Self.closedCycle(at: "Screen\(number)", on: "extraBuilder", building: "Extra", chain: "Home -> extraBuilder -> Extra -> screen\(number) -> Screen\(number) -> api -> LiveApi -> extraBuilder, and other ways to the same place", in: fixtures))
+				\(feature["Home.swift"]):9:5: note: `Home` instantiates `extraBuilder: Instantiator<Extra>` here.
+				\(feature["Longer.swift"]):7:5: note: `Longer` instantiates `extraBuilder: Instantiator<Extra>` here.
+				"""
+			} + numbers.map { number in
+				let isSearched = number < 15
+				return ([
+					Self.closedCycle(at: "Sheet\(number)", inTreeOf: "Nook", on: "otherBuilder", building: "Other", ofPlaceFor: "Tag", chain: "Nook -> \(isSearched ? "" : "wider -> Wider -> ")otherBuilder -> Other -> sheet\(number) -> Sheet\(number) -> tag -> LiveTag -> otherBuilder, and other ways to the same place", in: fixtures),
+				] + (isSearched ? ["\(feature["Nook.swift"]):9:5: note: `Nook` instantiates `otherBuilder: Instantiator<Other>` here."] : []) + [
+					"\(feature["Wider.swift"]):7:5: note: `Wider` instantiates `otherBuilder: Instantiator<Other>` here.",
+				]).joined(separator: "\n")
+			}).joined(separator: "\n")
+		}
+	}
+
 	// MARK: Shapes
 
 	/// `Panel`, whose place for an `Api` no type of the library fulfills, and `parents`, which each build it.
@@ -559,10 +661,11 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		return "\(fixtures["App"]!["Live\(protocolName).swift"]):9:5: error: SafeDI cannot fill the builder for `\(owner)`’s `\(place): any \(protocolName)` (`\(place)` of `\(builderLabel ?? "\(place)Builder")`) in `\(library)`’s dependency tree: `Live\(protocolName)`, which fills it, instantiates `\(label): Instantiator<\(type)>`, which `\(library)`’s tree is building where it builds `\(place)` (\(chain)). Code generated outside module `Feature` cannot refer to the function `\(library)`’s initializer builds `\(type)` with, and building it again would hand it other values than `\(library)`’s tree holds. Instantiate `\(library)` where `Live\(protocolName)` builds `\(type)` (`@Instantiated let \(library.lowercased())Builder: Instantiator<\(library)>`), so the cycle re-enters through the initializer SafeDI generates for `\(library)`, or declare an @Instantiable type that fulfills `\(protocolName)` in module `Feature` or a module it lists among its SafeDI dependencies."
 	}
 
-	/// The error for `closer`, which stands beneath `LiveApi`, the fill of `Panel`’s place, by `chainBeneathFill` and builds
+	/// The error for `closer`, which stands beneath the fill of `owner`’s place for a `protocolName`, by `chainBeneathFill` and builds
 	/// `type` again as `label`, a property on `chainToPlace`.
-	private static func closedCycle(byType closer: String, chainToPlace: String, chainBeneathFill: String, on label: String, building type: String, in fixtures: [String: FixturePaths]) -> String {
-		"\(fixtures["App"]!["\(closer).swift"]):9:5: error: SafeDI cannot fill the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`) in `Home`’s dependency tree: `\(closer)`, beneath `LiveApi`, which fills it, instantiates `\(label): \(type)`, which `Home`’s tree is building where it builds `api` (\(chainToPlace) -> api -> LiveApi -> \(chainBeneathFill) -> \(label)). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `\(type)` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `\(closer)` builds `\(type)` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies."
+	private static func closedCycle(byType closer: String, at owner: String = "Panel", ofPlaceFor protocolName: String = "Api", chainToPlace: String, chainBeneathFill: String, on label: String, building type: String, in fixtures: [String: FixturePaths]) -> String {
+		let place = protocolName.lowercased()
+		return "\(fixtures["App"]!["\(closer).swift"]):9:5: error: SafeDI cannot fill the builder for `\(owner)`’s `\(place): any \(protocolName)` (`\(place)` of `\(place)Builder`) in `Home`’s dependency tree: `\(closer)`, beneath `Live\(protocolName)`, which fills it, instantiates `\(label): \(type)`, which `Home`’s tree is building where it builds `\(place)` (\(chainToPlace) -> \(place) -> Live\(protocolName) -> \(chainBeneathFill) -> \(label)). Code generated outside module `Feature` cannot refer to the function `Home`’s initializer builds `\(type)` with, and building it again would hand it other values than `Home`’s tree holds. Instantiate `Home` where `\(closer)` builds `\(type)` (`@Instantiated let homeBuilder: Instantiator<Home>`), so the cycle re-enters through the initializer SafeDI generates for `Home`, or declare an @Instantiable type that fulfills `\(protocolName)` in module `Feature` or a module it lists among its SafeDI dependencies."
 	}
 
 	/// The note at `label`, which builds `type` and is all that `owner` declares.
@@ -582,12 +685,12 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Expects `App`, whose `Root` builds the library type of `middle`, or of `feature` where there is none, to fail with
+	/// Expects `App`, whose root named `rootName` builds the library type of `middle`, or of `feature` where there is none, to fail with
 	/// `diagnostics`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectError(feature: [String], middle: [String] = [], app: [String], diagnostics: (_ fixtures: [String: FixturePaths]) -> String) async {
+	private mutating func expectError(feature: [String], middle: [String] = [], app: [String], rootName: String = "Root", diagnostics: (_ fixtures: [String: FixturePaths]) -> String) async {
 		let imports = middle.isEmpty ? "import Feature\n\n" : "import Feature\nimport Middle\n\n"
-		let root = seamFixtureType(named: "Root", isRoot: true, declarations: [middle.isEmpty ? "@Instantiated let home: Home" : "@Instantiated let outer: Outer"])
+		let root = seamFixtureType(named: rootName, isRoot: true, declarations: [middle.isEmpty ? "@Instantiated let home: Home" : "@Instantiated let outer: Outer"])
 		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature)]
 			+ (middle.isEmpty ? [] : [ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: middle.map { "import Feature\n\n" + $0 }, dependencies: ["Feature"])])
 			+ [ModuleFixture(name: "App", packageName: "Other", swiftFileContent: (app + [root]).map { imports + $0 }, dependencies: middle.isEmpty ? ["Feature"] : ["Feature", "Middle"])]

@@ -1914,9 +1914,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		struct FillAncestor {
 			let property: Property
 			let builtType: TypeDescription
-			/// Whether scopes between the one before it and this one are left out, which an error says: finding the way costs a
-			/// walk of the fill's tree, made for the first `SeamPlaceWays.mostSearchedClosedWays` cycles alone.
-			let isBeneathUnnamedTypes: Bool
+			/// How many scopes between the one before it and this one are left out, which an error says: naming the way of every
+			/// cycle would grow with the cycles times the length of a way, so the first `SeamPlaceWays.mostSearchedClosedWays`
+			/// alone are named whole.
+			let unnamedTypesAboveCount: Int
 		}
 
 		/// A receive in a fill's tree.
@@ -2163,101 +2164,100 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// location never depends on a name; it chooses nothing, and follows the file of each place. A seam that builds one type
 		/// under two parents reaches one place through two paths that differ only in the declarations along them, so the
 		/// path orders them, and of two that close one cycle the one with the shorter way beneath the fill comes first
-		/// (`fillWayRank`). Their messages break only a tie between findings that print the same.
+		/// (`lengthOfWayBeneathFill`). Their messages break only a tie between findings that print the same.
 		func precedesInSourceOrder(_ other: FillFinding) -> Bool {
-			let (diagnostics, otherDiagnostics) = (sourceDiagnostics, other.sourceDiagnostics)
 			let (locations, otherLocations) = (orderingLocations, other.orderingLocations)
 			guard locations.elementsEqual(otherLocations) else {
 				return locations.lexicographicallyPrecedes(otherLocations, by: Dependency.DeclarationLocation.precedesInSourceOrder)
 			}
 			guard kindName == other.kindName else { return kindName < other.kindName }
-			let (rank, otherRank) = (fillWayRank, other.fillWayRank)
-			guard rank == otherRank else { return rank.lexicographicallyPrecedes(otherRank) }
-			return SourceDiagnostic.precedesInSourceOrder(diagnostics, otherDiagnostics)
+			let (length, otherLength) = (lengthOfWayBeneathFill, other.lengthOfWayBeneathFill)
+			guard length == otherLength else { return length < otherLength }
+			return SourceDiagnostic.precedesInSourceOrder(sourceDiagnostics, other.sourceDiagnostics)
 		}
 
-		/// For a cycle a fill closes, whether types on its way beneath the fill are left out and then how many it names, so of
-		/// two findings of one cycle the one that names the shortest way comes first: a fill's tree can build the declaration
-		/// that closes the cycle twice, once as the fill and once beneath it. Empty for a finding of another kind.
-		private var fillWayRank: [Int] {
+		/// For a cycle a fill closes, how many types stand on its way beneath the fill, the fill's own and those the message
+		/// leaves out counted, so of two findings of one cycle the one with the shorter way comes first; 0 for a finding of
+		/// another kind.
+		private var lengthOfWayBeneathFill: Int {
 			if case let .closesCycleInSeamTree(_, _, _, fillAncestors, _, _, _) = kind {
-				[fillAncestors.contains(where: \.isBeneathUnnamedTypes) ? 1 : 0, fillAncestors.count]
+				fillAncestors.reduce(0) { $0 + 1 + $1.unnamedTypesAboveCount }
 			} else {
-				[]
+				0
 			}
 		}
 
 		/// Where each diagnostic of the finding is reported, then where its place and each declaration of the path to that
-		/// place are declared.
+		/// place are declared. For a cycle a fill closes only the first diagnostic counts, and the path is the one the library's
+		/// file tells: which of many cycles are named by a searched way follows this order, so it can't follow what a way tells.
 		private var orderingLocations: [Dependency.DeclarationLocation?] {
-			var locations = sourceDiagnostics.map(\.location)
-			locations.append(hole.declarationLocation)
-			if case let .closesCycleInSeamTree(_, _, _, _, way, _, _) = kind {
-				locations.append(contentsOf: way.declaredPath.map(\.declarationLocation))
+			let reported = if case let .closesCycleInSeamTree(_, _, declarationLocation, _, _, _, _) = kind {
+				[declarationLocation]
 			} else {
-				locations.append(contentsOf: hole.declaredSitePath.map(\.declarationLocation))
+				sourceDiagnostics.map(\.location)
 			}
-			return locations
+			return reported + [hole.declarationLocation] + hole.declaredSitePath.map(\.declarationLocation)
 		}
 
-		/// Of `findings`, each cycle a fill closes on the way to its place named by the shortest way there through the
-		/// declaration it closes on, with a note at each declaration it repeats (`SeamPlaceWays.closedWay(to:through:among:isSearched:)`):
+		/// This finding, where it is of a cycle a fill closes on the way to its place, named by the shortest way there through
+		/// the declaration it closes on, with a note at each declaration it repeats (`SeamPlaceWays.closedWay(to:through:among:isSearched:)`):
 		/// the library's file tells one way alone. Two that differ only in how far above the place that declaration stands then
-		/// have equal closers, and are one finding once merged. `closedWays` holds the ways of the module's roots before. The
-		/// findings are named in source order, so which of many are searched never follows the order they were found in.
-		static func namingShortestWays(in findings: [FillFinding], readFrom closedWays: inout ClosedWays) -> [FillFinding] {
-			findings.sorted { $0.precedesInSourceOrder($1) }.map { finding in
-				guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = finding.kind,
-				      let closer = finding.closer
-				else { return finding }
-				let namedCloser = Closer(
-					caseKey: closer.caseKey,
-					closingProperty: closer.closingProperty,
-					closingType: closer.closingType,
-					declarationLocation: closer.declarationLocation,
-					closedOnDeclaration: closer.closedOnDeclaration.identity,
-					declarationsBeneath: nil,
-				)
-				guard let way = closedWays.way(to: finding.hole, closedBy: namedCloser) else { return finding }
-				return FillFinding(
-					hole: finding.hole,
-					kind: .closesCycleInSeamTree(
-						closingProperty: closingProperty,
-						closingType: closingType,
-						declarationLocation: declarationLocation,
-						fillAncestors: fillAncestors,
-						way: way,
-						closesOnOwnerOfHole: closer.closedOnDeclaration.concreteType == finding.hole.ownerType,
-						seamModule: seamModule,
-					),
-					closer: namedCloser,
-				)
-			}
+		/// have equal closers, and are one finding once merged. `closedWays` holds the ways of the findings named before, so
+		/// findings are named in source order (`precedesInSourceOrder(_:)`).
+		func namingShortestWay(readFrom closedWays: inout ClosedWays) -> FillFinding {
+			guard case let .closesCycleInSeamTree(closingProperty, closingType, declarationLocation, fillAncestors, _, _, seamModule) = kind,
+			      let closer
+			else { return self }
+			let namedCloser = Closer(
+				caseKey: closer.caseKey,
+				closingProperty: closer.closingProperty,
+				closingType: closer.closingType,
+				declarationLocation: closer.declarationLocation,
+				closedOnDeclaration: closer.closedOnDeclaration.identity,
+				declarationsBeneath: nil,
+			)
+			guard let (hole, way) = closedWays.way(to: hole, closedBy: namedCloser) else { return self }
+			return FillFinding(
+				hole: hole,
+				kind: .closesCycleInSeamTree(
+					closingProperty: closingProperty,
+					closingType: closingType,
+					declarationLocation: declarationLocation,
+					fillAncestors: fillAncestors,
+					way: way,
+					closesOnOwnerOfHole: closer.closedOnDeclaration.concreteType == hole.ownerType,
+					seamModule: seamModule,
+				),
+				closer: namedCloser,
+			)
 		}
 
 		/// The ways that the module's errors name for the cycles its fills close, each found once for all the roots that fill
-		/// the place, and searched for the first `SeamPlaceWays.mostSearchedClosedWays` alone.
+		/// the place, and searched for the first `SeamPlaceWays.mostSearchedClosedWays` alone, each with the place it leads to.
 		struct ClosedWays {
 			init(placeWays: SeamPlaceWays) {
 				self.placeWays = placeWays
 			}
 
-			mutating func way(to hole: SeamSignature.Hole, closedBy closer: Closer) -> SeamPlaceWays.ClosedWay? {
-				if let way = wayByCloser[closer] {
-					return way
+			mutating func way(to hole: SeamSignature.Hole, closedBy closer: Closer) -> (hole: SeamSignature.Hole, way: SeamPlaceWays.ClosedWay)? {
+				if let known = wayByCloser[closer] {
+					return known
 				} else {
 					let library = hole.scopeSeamType
 					let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
 					waysByLibrary[library] = ways
-					let way = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: ways, isSearched: wayByCloser.count < SeamPlaceWays.mostSearchedClosedWays)
-					wayByCloser[closer] = way
-					return way
+					let found = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: ways, isSearched: wayByCloser.count < SeamPlaceWays.mostSearchedClosedWays).map { way in
+						(placeWays.place(way.declaredPath, leadsTo: hole), way)
+					}
+					// A cycle without a way is remembered too, and not searched again for the next root.
+					wayByCloser.updateValue(found, forKey: closer)
+					return found
 				}
 			}
 
 			private let placeWays: SeamPlaceWays
 			private var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
-			private var wayByCloser = [Closer: SeamPlaceWays.ClosedWay]()
+			private var wayByCloser = [Closer: (hole: SeamSignature.Hole, way: SeamPlaceWays.ClosedWay)?]()
 		}
 
 		/// The kind's name, which orders findings that tie on every location, and which tests count findings by.
@@ -2743,7 +2743,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				}
 				// Each property beneath the fill's root, after the type that builds it: the one its ancestor built.
 				for (ancestor, property) in zip(fillAncestors, fillAncestors.dropFirst()) {
-					chain += [ancestor.builtType.asSource] + (property.isBeneathUnnamedTypes ? ["…"] : []) + [property.property.label]
+					chain += [ancestor.builtType.asSource] + (property.unnamedTypesAboveCount > 0 ? ["…"] : []) + [property.property.label]
 				}
 				chain += [closingType.asSource, closingProperty.label]
 				// Under another label, the closing property builds the path's type again, inside the fill. Where that type
