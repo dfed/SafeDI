@@ -27,8 +27,8 @@
 /// read set, of a label that some required receive of the module can pin, so a module whose labels have one form each
 /// folds nothing. The four folds follow each edge once, and a root reads the rows of itself and of its children. Where a fill
 /// requires a label that a receive outside the fills leaves unpinned, three more folds, each over every edge once, say what
-/// `mock()` offers for it all the same. Judging which required read sets pin which receives grows with the forms one label is
-/// received in, squared.
+/// `mock()` offers for it all the same. What a required receive pins is kept as what it leaves (`Pins`), so judging it grows
+/// with the forms one label is received in, never with their square.
 struct MockParameterPins {
 	/// - Parameters:
 	///   - receives: What each declaration's tree receives from above it, by the positions of `properties`.
@@ -41,15 +41,16 @@ struct MockParameterPins {
 
 		// The required read sets and the receives only if available of each label, each once.
 		var required = [RequiredReceive]()
-		var requiredByLabel = [String: [Int32]]()
+		var requiredByReceive = [RequiredReceive: Int32]()
 		var receives = [Receive]()
-		var receivesByLabel = [String: [Int32]]()
+		var receivesByReceive = [Receive: Int32]()
 		var ownRequired = reads.map { read in
 			read.required.map { receive -> Int32 in
-				guard let id = requiredByLabel[receive.label]?.first(where: { required[Int($0)].propertiesRead == receive.propertiesRead }) else {
+				let requiredReceive = RequiredReceive(label: receive.label, propertiesRead: receive.propertiesRead)
+				guard let id = requiredByReceive[requiredReceive] else {
 					let id = Int32(required.count)
-					required.append(RequiredReceive(label: receive.label, propertiesRead: receive.propertiesRead))
-					requiredByLabel[receive.label, default: []].append(id)
+					required.append(requiredReceive)
+					requiredByReceive[requiredReceive] = id
 					return id
 				}
 				return id
@@ -57,26 +58,22 @@ struct MockParameterPins {
 		}
 		var ownReceives = reads.map { read in
 			read.onlyIfAvailable.map { receive -> Int32 in
-				let propertiesRead = DependencyTreeGenerator.propertiesRead(byReceiveOf: receive.dependency)
-				guard let id = receivesByLabel[receive.property.label]?.first(where: { receives[Int($0)].property == receive.property && receives[Int($0)].propertiesRead == propertiesRead }) else {
+				let ownReceive = Receive(property: receive.property, propertiesRead: DependencyTreeGenerator.propertiesRead(byReceiveOf: receive.dependency))
+				guard let id = receivesByReceive[ownReceive] else {
 					let id = Int32(receives.count)
-					receives.append(Receive(property: receive.property, propertiesRead: propertiesRead))
-					receivesByLabel[receive.property.label, default: []].append(id)
+					receives.append(ownReceive)
+					receivesByReceive[ownReceive] = id
 					return id
 				}
 				return id
 			}
 		}
-		var pinnedBy = [Int32: Set<Int32>]()
-		for (index, receive) in receives.enumerated() {
-			for requiredReceive in requiredByLabel[receive.property.label] ?? []
-				where !DependencyTreeGenerator.oneDeclarationFulfills(receive.propertiesRead, and: required[Int(requiredReceive)].propertiesRead)
-			{
-				pinnedBy[requiredReceive, default: []].insert(Int32(index))
-			}
-		}
-		let pinnableLabels = Set(pinnedBy.keys.map { required[Int($0)].label })
-		ownRequired = ownRequired.map { $0.filter { pinnedBy[$0] != nil } }
+		// Numbered by label, so that a declaration hides the receives of its label as one range.
+		let requiredByLabel = Self.numberByLabel(&required, own: &ownRequired, label: \.label)
+		let receivesByLabel = Self.numberByLabel(&receives, own: &ownReceives, label: \.property.label)
+		let pins = Pins(required: required, receives: receives, receivesByLabel: receivesByLabel)
+		let pinnableLabels = Set(required.indices.lazy.filter { pins.pinsAny(Int32($0)) }.map { required[$0].label })
+		ownRequired = ownRequired.map { $0.filter(pins.pinsAny) }
 		ownReceives = ownReceives.map { $0.filter { pinnableLabels.contains(receives[Int($0)].property.label) } }
 
 		// The children a root promotes are built above the mocked type, so nothing of the mocked type pins in their trees.
@@ -99,9 +96,9 @@ struct MockParameterPins {
 		let requiredRows = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: nodes.count, columnCount: required.count) { node, insert in ownRequired[node].forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, columnCount: required.count) { node, insert in
+			hidden: BitRows.ofRanges(rowCount: nodes.count, columnCount: required.count) { node, insert in
 				for label in reads[node].declaredLabels where pinnableLabels.contains(label) {
-					requiredByLabel[label]?.forEach(insert)
+					requiredByLabel[label].map(insert)
 				}
 			},
 			followsEdge: { followsEdge[$0] },
@@ -109,24 +106,20 @@ struct MockParameterPins {
 		// What no required receive on the receiving type or beneath it pins of the type's own.
 		func unpinnedOwnReceives(of node: Int) -> [Int32] {
 			guard !ownReceives[node].isEmpty else { return [] }
-			var pinned = ownRequired[node].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
-			for edge in graph.edgeIndices(from: node) where followsEdge[edge] {
-				for requiredReceive in requiredRows.columns(inRow: Int(graph.edgeTargets[edge])) {
-					pinned.formUnion(pinnedBy[requiredReceive] ?? [])
-				}
-			}
+			let requiredBeneath = graph.edgeIndices(from: node).lazy.filter { followsEdge[$0] }.flatMap { requiredRows.columns(inRow: Int(graph.edgeTargets[$0])) }
+			let pinned = pins.pinned(by: ownRequired[node] + requiredBeneath)
 			return ownReceives[node].filter { !pinned.contains($0) }
 		}
 		// The same, back to the root.
 		let unpinnedRows = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: nodes.count, columnCount: receives.count) { node, insert in unpinnedOwnReceives(of: node).forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, columnCount: receives.count) { node, insert in
+			hidden: BitRows.ofRanges(rowCount: nodes.count, columnCount: receives.count) { node, insert in
 				for label in reads[node].declaredLabels where pinnableLabels.contains(label) {
-					receivesByLabel[label]?.forEach(insert)
+					receivesByLabel[label].map(insert)
 				}
 				for requiredReceive in ownRequired[node] {
-					pinnedBy[requiredReceive]?.forEach(insert)
+					pins.receives(pinnedBy: requiredReceive).forEach(insert)
 				}
 			},
 			followsEdge: { followsEdge[$0] },
@@ -183,7 +176,7 @@ struct MockParameterPins {
 				return received.filter { labels.contains(properties[Int($0)].label) && !receivesFromAbove.required.contains($0, inRow: node) }
 			}
 			let ownReceivesRead = Set(unpinnedOwnReceives(of: root).map { receives[Int($0)].property })
-			let pinnedByRoot = ownRequired[root].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
+			let pinnedByRoot = pins.pinned(by: ownRequired[root])
 			let declaredByRoot = Set(declaredProperties(nodes[root]))
 			var level = RootLevel()
 			var read = ownReceivesRead
@@ -233,10 +226,13 @@ struct MockParameterPins {
 			}
 			let space = BitColumnSpace(ids: Set(readByFillAtEdge.values.joined()).sorted())
 			var columnsByFormRead = [Property: [Int32]]()
-			var columnByProperty = [Property: (column: Int32, receives: [Int32])]()
+			var columnByProperty = [Property: Int32]()
+			var columnsByLabel = [String: [(column: Int32, receives: [Int32])]]()
+			let receivesByProperty = Dictionary(grouping: receives.indices.map(Int32.init), by: { receives[Int($0)].property })
 			for column in space.ids {
 				let property = properties[Int(column)]
-				columnByProperty[property] = (column, (receivesByLabel[property.label] ?? []).filter { receives[Int($0)].property == property })
+				columnByProperty[property] = column
+				columnsByLabel[property.label, default: []].append((column, receivesByProperty[property] ?? []))
 				for form in Self.formsThatHide(property) {
 					columnsByFormRead[form, default: []].append(column)
 				}
@@ -263,15 +259,15 @@ struct MockParameterPins {
 			let readByFillsRows = foldedOutsideFills(readByFills(ofCallAt:), hidden: declared)
 			let unpinnedReadByFillsRows = foldedOutsideFills(readByFills(ofCallAt:), hidden: BitRows(rowCount: nodes.count, space: space) { node, insert in
 				declared.columns(inRow: node).forEach(insert)
-				let pinned = ownRequired[node].reduce(into: Set<Int32>()) { $0.formUnion(pinnedBy[$1] ?? []) }
-				for receive in pinned {
-					if let readByFills = columnByProperty[receives[Int(receive)].property], readByFills.receives.allSatisfy(pinned.contains) {
+				let pinned = pins.pinned(by: ownRequired[node])
+				for label in Set(ownRequired[node].map { required[Int($0)].label }) {
+					for readByFills in columnsByLabel[label] ?? [] where !readByFills.receives.isEmpty && readByFills.receives.allSatisfy(pinned.contains) {
 						insert(readByFills.column)
 					}
 				}
 			})
 			let pinnableFromAboveRows = foldedOutsideFills({ node in
-				unpinnedOwnReceives(of: node).compactMap { columnByProperty[receives[Int($0)].property]?.column }
+				unpinnedOwnReceives(of: node).compactMap { columnByProperty[receives[Int($0)].property] }
 			}, hidden: declared)
 			for (root, var level) in rootLevels where !level.passedNil.isEmpty {
 				let pinnableFromAbove = Set(pinnableFromAboveRows.columns(inRow: root))
@@ -394,19 +390,116 @@ struct MockParameterPins {
 		return Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
 	}
 
+	/// Numbers `items` so that those of one label follow each other, in the numbers `own` holds too, and returns the numbers of
+	/// each label.
+	private static func numberByLabel<Item>(_ items: inout [Item], own: inout [[Int32]], label: (Item) -> String) -> [String: Range<Int32>] {
+		var numbersByLabel = [String: [Int]]()
+		for (number, item) in items.enumerated() {
+			numbersByLabel[label(item), default: []].append(number)
+		}
+		var newNumbers = [Int32](repeating: 0, count: items.count)
+		var numbered = [Item]()
+		var ranges = [String: Range<Int32>]()
+		for (label, numbers) in numbersByLabel.sorted(by: { $0.key < $1.key }) {
+			let start = Int32(numbered.count)
+			for number in numbers {
+				newNumbers[number] = Int32(numbered.count)
+				numbered.append(items[number])
+			}
+			ranges[label] = start..<Int32(numbered.count)
+		}
+		items = numbered
+		own = own.map { $0.map { newNumbers[Int($0)] } }
+		return ranges
+	}
+
 	/// The forms whose declaration hides a receive only if available of `property` from what is above it.
 	private static func formsThatHide(_ property: Property) -> Set<Property> {
 		Set([property, property.asUnwrappedProperty] + property.formsReadByOnlyIfAvailableReceive)
 	}
 
 	/// A required receive as a pin reads it: its label, and the properties it reads.
-	private struct RequiredReceive {
+	private struct RequiredReceive: Hashable {
 		let label: String
 		let propertiesRead: Set<Property>
 	}
 
+	/// Which receives only if available each required receive pins: those of its label that no one declaration fulfills
+	/// beside it. All of a label but a few are pinned, so the few are kept.
+	private struct Pins {
+		init(required: [RequiredReceive], receives: [Receive], receivesByLabel: [String: Range<Int32>]) {
+			// The receives that a declaration of each property fulfills by what it is, and by the instance it provides.
+			var receivesByPropertyRead = [Property: [Int32]]()
+			var receivesByInstanceRead = [Property: [Int32]]()
+			for (index, receive) in receives.enumerated() {
+				for property in receive.propertiesRead {
+					receivesByPropertyRead[property, default: []].append(Int32(index))
+					if let instance = property.asLazilyInstantiatedInstanceProperty {
+						receivesByInstanceRead[instance, default: []].append(Int32(index))
+					}
+				}
+			}
+			leftByRequired = required.map { requiredReceive in
+				requiredReceive.propertiesRead.reduce(into: []) { left, property in
+					left.formUnion(receivesByPropertyRead[property] ?? [])
+					left.formUnion(receivesByInstanceRead[property] ?? [])
+					if let instance = property.asLazilyInstantiatedInstanceProperty {
+						left.formUnion(receivesByPropertyRead[instance] ?? [])
+					}
+				}
+			}
+			GenerationWork.record(leftByRequired.reduce(receives.count) { $0 + $1.count }, by: .workingOutMockParameters)
+			receivesOfLabelByRequired = required.map { receivesByLabel[$0.label] ?? 0..<0 }
+			labelByRequired = required.map(\.label)
+			labelByReceive = receives.map(\.property.label)
+		}
+
+		/// Whether a required receive pins any receive.
+		func pinsAny(_ requiredReceive: Int32) -> Bool {
+			let left = leftByRequired[Int(requiredReceive)]
+			return receivesOfLabelByRequired[Int(requiredReceive)].contains { !left.contains($0) }
+		}
+
+		/// The receives `requiredReceive` pins, as the ranges between those it leaves.
+		func receives(pinnedBy requiredReceive: Int32) -> [Range<Int32>] {
+			let ofLabel = receivesOfLabelByRequired[Int(requiredReceive)]
+			var ranges = [Range<Int32>]()
+			var start = ofLabel.lowerBound
+			for left in leftByRequired[Int(requiredReceive)].sorted() where ofLabel.contains(left) {
+				if start < left {
+					ranges.append(start..<left)
+				}
+				start = left + 1
+			}
+			if start < ofLabel.upperBound {
+				ranges.append(start..<ofLabel.upperBound)
+			}
+			return ranges
+		}
+
+		/// What any of `requiredReceives` pins.
+		func pinned(by requiredReceives: [Int32]) -> PinnedReceives {
+			PinnedReceives(pins: self, requiredByLabel: Dictionary(grouping: requiredReceives, by: { labelByRequired[Int($0)] }))
+		}
+
+		struct PinnedReceives {
+			fileprivate let pins: Pins
+			fileprivate let requiredByLabel: [String: [Int32]]
+
+			func contains(_ receive: Int32) -> Bool {
+				requiredByLabel[pins.labelByReceive[Int(receive)]]?.contains { !pins.leftByRequired[Int($0)].contains(receive) } ?? false
+			}
+		}
+
+		/// For each required receive, the receives it doesn't pin.
+		private let leftByRequired: [Set<Int32>]
+		private let receivesOfLabelByRequired: [Range<Int32>]
+		private let labelByRequired: [String]
+		private let labelByReceive: [String]
+	}
+
 	/// A receive only if available: the property it receives from above, and the properties it reads.
-	private struct Receive {
+	private struct Receive: Hashable {
 		let property: Property
 		let propertiesRead: Set<Property>
 	}

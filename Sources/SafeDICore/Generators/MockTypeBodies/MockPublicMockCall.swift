@@ -26,14 +26,15 @@ extension TypeBody {
 	///
 	/// A `SafeDIOverrides` isn't `Sendable`, so where a `@Sendable` function captures the member (`isSendable`), and in a
 	/// configuration whose members are closures, it is a `@Sendable` closure that makes the overrides.
-	func memberOverridingCall(named name: String, isSendable: Bool) -> MockLowering.ConfigurationRecord.ChildField? {
+	/// - Parameter tellsWhetherSet: Whether the member is `nil` where a test sets none, since the mock asks (`MockOverridesBeforePassedValues`).
+	func memberOverridingCall(named name: String, isSendable: Bool, tellsWhetherSet: Bool = false) -> MockLowering.ConfigurationRecord.ChildField? {
 		let plain: (typeSource: String, defaultValue: String)
 		let sendableTypeSource: String
 		switch mockConstruction.override {
 		case .none, .closure, .configuration:
 			return nil
 		case .overridesOfCalledMock:
-			plain = (typeOfCalledMockOverrides.asSource, ".init()")
+			plain = tellsWhetherSet ? ("\(typeOfCalledMockOverrides.asSource)?", "nil") : (typeOfCalledMockOverrides.asSource, ".init()")
 			sendableTypeSource = "(@Sendable () -> \(typeOfCalledMockOverrides.asSource))?"
 		case .closureInPlaceOfCall:
 			plain = ("(\(closureInPlaceOfCall))?", "nil")
@@ -64,7 +65,13 @@ extension MockTypeCodeForm {
 	/// The overrides handed the function that calls a public mock, out of `member`, which holds them or a closure that makes
 	/// them.
 	func overridesOfCalledMock(heldBy member: String, at call: TypeCodeCall) -> String {
-		holdsOverridesAsClosure(at: call) ? "\(member)?() ?? .init()" : member
+		if holdsOverridesAsClosure(at: call) {
+			"\(member)?() ?? .init()"
+		} else if types.overridesBeforePassedValues.contains(Int(call.call), ofBody: call.caller) {
+			"\(member) ?? .init()"
+		} else {
+			member
+		}
 	}
 
 	/// Whether the caller's member for `call`, a call of a public mock, is a closure that makes its overrides
@@ -95,23 +102,34 @@ extension MockTypeCodeForm {
 	}
 
 	/// The called mock's builder is formed from the one `mock()` takes for the same places, where a test passes one.
-	///
-	/// A place can take a `Sendable` builder and a plain one apart. A call that a fill makes reads its own, the plain one, first
-	/// and then the `Sendable` one, so a test that passes either reaches it.
 	func handed(_ level: String, for builder: TypeBody.BuilderArgument, ofBody index: Int) -> String {
-		guard let taken = self.builder(for: builder, ofBody: index) else { return level }
-		guard bodies[index].isBuiltInFill, let sendable = self.builder(for: builder.enumKey.holeType, isSendable: true), sendable.name != taken.name else { return taken.structValue(fillsStruct: level) }
-		return taken.structValue(fillsStruct: sendable.structValue(fillsStruct: level))
+		buildersRead(for: builder, ofBody: index).reversed().reduce(level) { fillsStruct, taken in
+			taken.structValue(fillsStruct: fillsStruct)
+		}
 	}
 
 	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody index: Int, forwardsValue: Bool) -> String {
-		guard let taken = self.builder(for: builder, ofBody: index) else { return "{ \(fill) }" }
+		let taken = buildersRead(for: builder, ofBody: index)
+		let optional = taken.prefix(while: \.isOptional)
+		let required = taken.dropFirst(optional.count).first
 		if forwardsValue {
-			return taken.isOptional ? "\(taken.name) ?? { \(fill) }" : taken.name
+			return (optional.map(\.name) + [required?.name ?? "{ \(fill) }"]).joined(separator: " ?? ")
 		} else {
-			let call = "\(taken.name)()"
-			return taken.isOptional ? "{ if let \(taken.name) { \(call) } else { \(fill) } }" : "{ \(call) }"
+			let last = required.map { "\($0.name)()" } ?? fill
+			return optional.isEmpty ? "{ \(last) }" : "{ \(optional.map { "if let \($0.name) { \($0.name)() }" }.joined(separator: " else ")) else { \(last) } }"
 		}
+	}
+
+	/// The builders of `mock()` that the call of a public mock, which the body of the index `index` makes, reads for the places
+	/// of `builder`. The first that a test passes counts.
+	///
+	/// A place can take a `Sendable` builder and a plain one apart. A call that a fill makes, or a type of a loop with a
+	/// `Sendable` way around it, reads its own, the plain one, first and then the `Sendable` one, so a test that passes either
+	/// reaches it: one function builds the type in every round, whether or not a `@Sendable` function started it.
+	private func buildersRead(for builder: TypeBody.BuilderArgument, ofBody index: Int) -> [MockFilledCallBuilder] {
+		guard let taken = self.builder(for: builder, ofBody: index) else { return [] }
+		guard bodies[index].isBuiltInFill || types.loopsWithSendableWay.callsMadeInLoops.contains(index), let sendable = self.builder(for: builder.enumKey.holeType, isSendable: true), sendable.name != taken.name else { return [taken] }
+		return [taken, sendable]
 	}
 
 	/// The builder `mock()` takes for the places of `builder`, of the call that the body of the index `index` makes: a

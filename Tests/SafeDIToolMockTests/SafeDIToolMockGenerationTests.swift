@@ -15359,7 +15359,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
@@ -15410,7 +15410,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 		            let bBuilder = Instantiator<B> {
@@ -15675,7 +15675,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 		            let bBuilder = Instantiator<B> {
@@ -15822,7 +15822,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = SendableInstantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let __safeDI_bBuilder__overrides = __safeDI_entered.isLeftOut ? B.SafeDIMockConfiguration() : __safeDI_entered.configuration.bBuilder
@@ -19484,7 +19484,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_entered: __safeDI_SendableEntered<B.SafeDIMockConfiguration>) -> B {
 		            let a: A = __safeDI_a_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, A.SafeDIMockConfiguration()))
-		            return if __safeDI_entered.isLeftOut { B(a: a) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(a) } else { B(a: a) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(a) } else { B(a: a) }
 		        }
 		        @Sendable nonisolated func __safeDI_a_(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let __safeDI_bBuilder__overrides = __safeDI_entered.isLeftOut ? B.SafeDIMockConfiguration() : __safeDI_entered.configuration.bBuilder

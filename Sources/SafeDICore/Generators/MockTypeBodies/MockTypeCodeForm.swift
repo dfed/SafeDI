@@ -192,7 +192,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let configured = Self.adding(mockConstruction.fieldArguments, to: construction, omitting: []) { field in
 			labelsReadFromLocals.contains(field.label) ? "\(Self.localName(ofField: field))()" : self.field(field, of: configuration, readBy: index)
 		}
-		let overridden = Self.spelled(configured, replacedBy: "let \(override) = \(configuration).\(override)")
+		let configuredOverride = "let \(override) = \(configuration).\(override)"
+		let overridden = Self.spelled(configured, replacedBy: configuredOverride)
 		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return (locals, overridden) }
 		let instantiable = bodies[index].scope.instantiable
 		let readAfresh = NodeRecords.mockFieldArgumentsReadAfresh(of: instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments)
@@ -201,6 +202,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}.expression.spelled
 		return if types.places.readsNoConfiguration[index] {
 			([], leftOut)
+		} else if locals.isEmpty, leftOut == configured.expression.spelled {
+			// One call serves a place left out and a place without a closure: a call names every argument, so writing it twice
+			// would grow with the type's dependencies.
+			([], Self.spelled(configured, replacedBy: "!\(isLeftOut), \(configuredOverride)"))
 		} else if locals.isEmpty {
 			([], "if \(isLeftOut) { \(leftOut) } else \(overridden)")
 		} else {
@@ -226,20 +231,6 @@ struct MockTypeCodeForm: TypeCodeForm {
 		construction.adding(TypeConstruction.Argument(label: ReservedName.mockOverridesParameterName, value: ReservedName.mockOverridesParameterName)).expression.spelled
 	}
 
-	/// The function that writes the condition builds the item itself, so what a round of a loop repeats from an outer one
-	/// counts as no override of the item.
-	func isOverridden(at call: TypeCodeCall) -> String? {
-		guard !types.places.calls[call.caller][Int(call.call)].isCut else { return nil }
-		return switch bodies[Int(bodies[call.caller].calls[Int(call.call)].body)].mockConstruction.override {
-		case .configuration:
-			"\(overrideOperand(at: call)).\(ReservedName.configurationBuilderPropertyName) != nil"
-		case .closure, .closureInPlaceOfCall:
-			"\(overrideOperand(at: call)) != nil"
-		case .none, .overridesOfCalledMock:
-			nil
-		}
-	}
-
 	// MARK: What overrides a type
 
 	/// The configuration the body of the index `index` reads its members from: `mock()`'s overrides, or what its function takes.
@@ -250,6 +241,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// The member of the caller's configuration for what `call` builds.
 	private func member(at call: TypeCodeCall) -> String {
 		"\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
+	}
+
+	/// The caller’s member for what `call` builds, under the name it is read by.
+	func heldMember(at call: TypeCodeCall) -> String {
+		readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call)
 	}
 
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
@@ -337,8 +333,16 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
 	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
 	func mayNameLocal(_ name: String) -> Bool {
-		name.spelledWithoutBackticks.hasSuffix(Self.overridesLocalSuffix)
+		[Self.overridesLocalSuffix, Self.overrideAloneSuffix].contains { name.spelledWithoutBackticks.hasSuffix($0) }
 	}
+
+	/// The local that holds the override offered as `name`, which `mock()` declares apart from the value the override stands in
+	/// front of (`TypeBody.OverrideAlone`).
+	static func localName(ofOverrideAlone name: String) -> String {
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name))\(overrideAloneSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overrideAloneSuffix = "__override"
 
 	// MARK: Constructions
 

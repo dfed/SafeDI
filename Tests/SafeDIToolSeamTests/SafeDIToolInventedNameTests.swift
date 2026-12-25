@@ -113,7 +113,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			labelsNamesAreInventedFor(kind).flatMap { inventedFor in
 				let spellings = (0...1).map { InventedName(kind, of: inventedFor).spelling($0) }
 				let labels = switch kind {
-				case .function, .maker, .nearest, .run:
+				case .function, .maker, .run:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
 				case .fromAbove, .handed, .level:
@@ -138,7 +138,6 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		switch kind {
 		case .function: ["leafBuilder", "`leaf builder`"]
 		case .maker: ["firstBuilder", "`first builder`"]
-		case .nearest: ["token", "`my token`", "`default`"]
 		case .fromAbove: ["theme", "`my theme`", "`default`"]
 		case .handed: ["session", "`my session`", "`default`"]
 		case .values: ["token", "`my token`", "`default`"]
@@ -354,23 +353,6 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				])],
 				setUp: ["let root = Root()"],
 				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).\(label).instantiate().\(named).instantiate().secondBuilder.instantiate().user === \($0).user"] },
-			)
-		case .nearest:
-			// `Vault` declares `named` only if available, and the mock binds one for `Reader` beside `Alarm`'s, which is another
-			// type's. `label` is a builder of `Vault`'s, whose function would be named like what `Shelf` reads.
-			App(
-				modules: [("App", [
-					type("Token"),
-					type("Badge"),
-					type("Reader", "@Received(onlyIfAvailable: true) public let \(named): Token?"),
-					type("Alarm", "@Received(onlyIfAvailable: true) public let \(named): Badge?"),
-					type("Bud", "@Received(onlyIfAvailable: true) public let \(named): Token?"),
-					type("Shelf", "@Received(onlyIfAvailable: true) public let \(named): Token?"),
-					type("Vault", "@Instantiated(onlyIfAvailable: true) public let \(named): Token?", "@Instantiated public let \(label): Instantiator<Bud>", "@Instantiated public let shelf: Shelf"),
-					type("Root", isRoot: true, "@Instantiated public let reader: Reader", "@Instantiated public let alarm: Alarm", "@Instantiated public let vault: Vault"),
-				])],
-				setUp: ["let vault = Root().vault"],
-				checks: ["vault.\(named) != nil", "vault.shelf.\(named) === vault.\(named)", "vault.\(label).instantiate().\(named) === vault.\(named)"],
 			)
 		case .fromAbove:
 			// The function of `Leaf` takes `theme` as `Leaf` reads it and as `Sub` does, and `Leaf` declares `label` itself.

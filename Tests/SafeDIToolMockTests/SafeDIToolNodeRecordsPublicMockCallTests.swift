@@ -1594,7 +1594,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            let meterBuilder = Instantiator<Meter> {
 		                __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.meterBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { Dial(meterBuilder: meterBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder) } else { Dial(meterBuilder: meterBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder) } else { Dial(meterBuilder: meterBuilder) }
 		        }
 		        func __safeDI_meterBuilder(__safeDI_entered: __safeDI_Entered<Meter.SafeDIMockConfiguration>) -> Meter {
 		            let dial: Dial = __safeDI_dial_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Dial.SafeDIMockConfiguration()))
@@ -1932,7 +1932,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            let meterBuilder = Instantiator<Meter> {
 		                __safeDI_meterBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.meterBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { Dial(meterBuilder: meterBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder) } else { Dial(meterBuilder: meterBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder) } else { Dial(meterBuilder: meterBuilder) }
 		        }
 		        func __safeDI_meterBuilder(__safeDI_entered: __safeDI_Entered<Meter.SafeDIMockConfiguration>) -> Meter {
 		            let dial: Dial = __safeDI_dial_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Dial.SafeDIMockConfiguration()))
@@ -2259,7 +2259,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            let meterBuilder = Instantiator<Meter> {
 		                __safeDI_meterBuilder_(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.meterBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { Dial(meterBuilder: meterBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder) } else { Dial(meterBuilder: meterBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(meterBuilder) } else { Dial(meterBuilder: meterBuilder) }
 		        }
 		        func __safeDI_meterBuilder_(__safeDI_entered: __safeDI_Entered<Meter.SafeDIMockConfiguration>) -> Meter {
 		            let dial: Dial = __safeDI_dial_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Dial.SafeDIMockConfiguration()))
@@ -21227,6 +21227,197 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			""",
 		)
 		#expect(messages == [])
+	}
+
+	@Test(arguments: [
+		("true", []),
+		(".public", ["@Received property `bulb: Instantiator<Bulb>?` cannot be received inside a `@Sendable` function in chain: Root -> Lamp -> Shade -> Base. SafeDI builds `lampBuilder: SendableInstantiator<Lamp>` on `Root` in a `@Sendable` function, which cannot capture `bulb: Instantiator<Bulb>?`, which the tree of `Root` receives from outside it, because `Instantiator<Bulb>` is not `Sendable`. Declare `bulb` as `SendableInstantiator<Bulb>` where it is declared and where it is received as `Instantiator<Bulb>` to fix. `SendableInstantiator<Bulb>` builds `Bulb` in a `@Sendable` function, so what the tree of `Bulb` receives from outside that function must be `Sendable` too."]),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsBuilderCapturedByFillInSendableFunction_onlyIfMockIsPublic(mock: String, expectedMessages: [String]) async {
+		// A public mock takes the `Instantiator` that `Base` receives as a parameter, which the fill of `Lamp`’s place captures.
+		// Any other mock offers no override of it, and the fill passes `nil`.
+		let messages = await errorMessagesOfMockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol Shading: Sendable {}
+
+			@Instantiable
+			public final class Bulb: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable, Sendable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+
+			    @Instantiated public let shade: any Shading
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Base: Instantiable, @unchecked Sendable {
+			    init(bulb: Instantiator<Bulb>?) {
+			        self.bulb = bulb
+			    }
+
+			    @Received(onlyIfAvailable: true) public let bulb: Instantiator<Bulb>?
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: \(mock))
+			public final class Root: Instantiable, Sendable {
+			    public init(lampBuilder: SendableInstantiator<Lamp>) {
+			        self.lampBuilder = lampBuilder
+			    }
+
+			    @Instantiated public let lampBuilder: SendableInstantiator<Lamp>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(base: Base) {
+			        self.base = base
+			    }
+
+			    @Instantiated public let base: Base
+			}
+			""",
+		)
+		#expect(messages == expectedMessages)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToCallOutsideFillOnly_whenCallInFillInsideSendableFunctionHasItsLabel() async throws {
+		// `Root` and the fill of `Lamp`’s place call `Base`’s mock under one label and pass it no bulb, which the fill can’t
+		// capture. `Root`’s override of `base` is for its own call alone.
+		let (output, _) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			public protocol Shading: Sendable {}
+
+			public final class Bulb {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable, Sendable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+
+			    @Instantiated public let shade: any Shading
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Base: Instantiable, @unchecked Sendable {
+			    init(bulb: Bulb?) {
+			        self.bulb = bulb
+			    }
+
+			    @Received(onlyIfAvailable: true) public let bulb: Bulb?
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(lampBuilder: SendableInstantiator<Lamp>, base: Base) {
+			        self.lampBuilder = lampBuilder
+			        self.base = base
+			    }
+
+			    @Instantiated public let lampBuilder: SendableInstantiator<Lamp>
+			    @Instantiated public let base: Base
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(base: Base) {
+			        self.base = base
+			    }
+
+			    @Instantiated public let base: Base
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)? = nil,
+		            base: ((Bulb?) -> Base)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                lampBuilder: lampBuilder,
+		                base: base
+		            )
+		        }
+
+		        var lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)? { __safeDI_storage.lampBuilder }
+		        var base: ((Bulb?) -> Base)? { __safeDI_storage.base }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)?,
+		                base: ((Bulb?) -> Base)?
+		            ) {
+		                self.lampBuilder = lampBuilder
+		                self.base = base
+		            }
+
+		            let lampBuilder: (@Sendable (@escaping () -> any Shading) -> Lamp)?
+		            let base: ((Bulb?) -> Base)?
+		        }
+		    }
+
+		    static func mock(
+		        shadingSendableBuilder: (@Sendable () -> any Shading)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        @Sendable nonisolated func __safeDI_shadingBuilder() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
+		            .init(shade: { _ in __safeDI_shade() })
+		        }
+		        @Sendable nonisolated func __safeDI_shade() -> Shade {
+		            let base: Base = __safeDI_base()
+		            return Shade(base: base)
+		        }
+		        @Sendable nonisolated func __safeDI_base() -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Base.__safeDI_mock(bulb: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_lampBuilder(safeDIBuilder: ((@escaping () -> any Shading) -> Lamp)?) -> Lamp {
+		            _ = Lamp.__safeDI_Lamp_mock_1872283860623464.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shade() } }) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder()) }
+		        }
+		        let __safeDI_lampBuilder__overrides = safeDIOverrides.lampBuilder
+		        let lampBuilder = SendableInstantiator<Lamp> {
+		            __safeDI_lampBuilder(safeDIBuilder: __safeDI_lampBuilder__overrides)
+		        }
+		        func __safeDI_base_(safeDIBuilder: ((Bulb?) -> Base)?) -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(nil) } else { Base.__safeDI_mock(bulb: nil) }
+		        }
+		        let base: Base = __safeDI_base_(safeDIBuilder: safeDIOverrides.base)
+		        return Root(lampBuilder: lampBuilder, base: base)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	@Test

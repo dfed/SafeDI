@@ -153,53 +153,88 @@ enum FillJudgeCallerRoutes {
 /// each declaration above the calls that read it is walked once, so the work grows with the module's declarations times
 /// the properties its calls' places leave to a caller's argument.
 struct ModuleCallerBindings {
+	/// What a declaration binds for the types beneath it, by label.
+	private struct Binder {
+		/// The first of the children that has each label.
+		var childByLabel = [String: (declaration: DeclarationID, property: Property)]()
+		var dependencyByLabel = [String: Property]()
+	}
+
+	private var binders = [DeclarationID: Binder]()
 	/// The declarations above which every route binds each property, as far as the walks have met them.
 	private var boundAboveByProperty = [Property: Set<DeclarationID>]()
+	/// The declarations above which some route doesn't bind each property, as far as the walks have met them.
+	private var unboundAboveByProperty = [Property: Set<DeclarationID>]()
+
+	private mutating func binder(_ declaration: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Binder {
+		if let binder = binders[declaration] {
+			return binder
+		}
+		var binder = Binder()
+		for child in world.edges(from: declaration) where world.construction(of: child) != .fill {
+			work += 1
+			if let declared = world.property(of: child), binder.childByLabel[declared.label] == nil {
+				binder.childByLabel[declared.label] = (child, declared)
+			}
+		}
+		for dependency in world.scope(of: declaration).instantiable.dependencies where binder.dependencyByLabel[dependency.property.label] == nil {
+			binder.dependencyByLabel[dependency.property.label] = dependency.property
+		}
+		binders[declaration] = binder
+		return binder
+	}
+
+	/// Whether what `declaration` builds, beside the child on the route, or else what its type declares binds `property`,
+	/// `nil` where neither declares its label.
+	private mutating func binds(_ property: Property, by declaration: DeclarationID, building builtDeclaration: DeclarationID?, in world: some FillJudgeWorld, work: inout Int) -> Bool? {
+		work += 1
+		let binder = binder(declaration, in: world, work: &work)
+		if let child = binder.childByLabel[property.label] {
+			return child.declaration != builtDeclaration && CycleParameter.forms(providedBy: child.property).contains(property)
+		}
+		return builtDeclaration.flatMap { _ in
+			binder.dependencyByLabel[property.label].map { CycleParameter.forms(providedBy: $0).contains(property) }
+		}
+	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call` declares its fills, binds `property` on every
 	/// route to it, as `FillCallerSources.binds(_:whereCallDeclaresFills:variant:)` answers for one route.
 	mutating func bind(_ property: Property, whereCallDeclaresFills call: DeclarationID, in world: some FillJudgeWorld, work: inout Int) -> Bool {
-		/// Whether what `binder` builds, beside the child on the route, or else what its type declares binds `property`,
-		/// `nil` where neither declares its label.
-		func binds(_ binder: DeclarationID, building builtDeclaration: DeclarationID?) -> Bool? {
-			for declaration in world.edges(from: binder) where world.construction(of: declaration) != .fill {
-				work += 1
-				if let declared = world.property(of: declaration), declared.label == property.label {
-					return declaration != builtDeclaration && CycleParameter.forms(providedBy: declared).contains(property)
-				}
-			}
-			return builtDeclaration.flatMap { _ in
-				world.scope(of: binder).instantiable.dependencies.first { $0.property.label == property.label }
-					.map { CycleParameter.forms(providedBy: $0.property).contains(property) }
-			}
-		}
-		switch binds(call, building: nil) {
-		case let .some(bound):
+		if let bound = binds(property, by: call, building: nil, in: world, work: &work) {
 			return bound
-		case .none:
-			break
 		}
-		let boundAbove = boundAboveByProperty[property, default: []]
 		var met: Set = [call]
+		var childOnRoute = [DeclarationID: DeclarationID]()
+		/// A route that passes the declaration doesn't bind the property, nor does one that goes on from it down to the call.
+		func isUnbound(above declaration: DeclarationID) -> Bool {
+			var onRoute: DeclarationID? = declaration
+			while let current = onRoute {
+				unboundAboveByProperty[property, default: []].insert(current)
+				onRoute = childOnRoute[current]
+			}
+			return false
+		}
 		var pending = [call]
 		while let declaration = pending.popLast() {
-			guard !boundAbove.contains(declaration) else { continue }
+			guard boundAboveByProperty[property]?.contains(declaration) != true else { continue }
+			guard unboundAboveByProperty[property]?.contains(declaration) != true else { return isUnbound(above: declaration) }
 			let parents = world.parentDeclarations(of: declaration)
-			guard !parents.isEmpty else { return false }
+			guard !parents.isEmpty else { return isUnbound(above: declaration) }
 			for parent in parents {
-				switch binds(parent, building: declaration) {
+				switch binds(property, by: parent, building: declaration, in: world, work: &work) {
 				case .some(true):
 					break
 				case .some(false):
-					return false
+					return isUnbound(above: declaration)
 				case .none:
 					if met.insert(parent).inserted {
+						childOnRoute[parent] = declaration
 						pending.append(parent)
 					}
 				}
 			}
 		}
-		boundAboveByProperty[property] = boundAbove.union(met)
+		boundAboveByProperty[property, default: []].formUnion(met)
 		return true
 	}
 }

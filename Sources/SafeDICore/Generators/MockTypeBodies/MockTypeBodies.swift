@@ -70,6 +70,7 @@ struct MockTypeBodies: Sendable {
 			}
 		}
 		inlinePlaces = try MockInlinePlaces(of: module, takingBuildersFor: holeTypesOfBuilders, foreignPublicMocks: foreignPublicMocks)
+		loopsWithSendableWay = MockLoopsWithSendableWay(in: module, buildsPlacesInline: !inlinePlaces.bodies.isEmpty)
 		homes = MockTypeHomes(of: module, roots: roots.filter { $0.instantiable.generateMock != .public }.map { (mockedType: $0.instantiable.concreteInstantiable, scope: $0.unbuilt.worldRoot.scope) }, places: places, inlinePlaces: inlinePlaces, sendableConfigurationTypeNames: sendableConfigurationTypeNames, isDeclaredInModule: isDeclaredInModule)
 		unprovidedValues = MockUnprovidedValues(of: module, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		overridesBeforePassedValues = MockOverridesBeforePassedValues(of: module)
@@ -87,6 +88,7 @@ struct MockTypeBodies: Sendable {
 	let configurations: MockTypeConfigurations
 	let homes: MockTypeHomes
 	let inlinePlaces: MockInlinePlaces
+	let loopsWithSendableWay: MockLoopsWithSendableWay
 	let unprovidedValues: MockUnprovidedValues
 	/// The types whose configurations store their members as `@Sendable` closures
 	/// (`ScopeGenerator.MockContext.sendableConfigurationTypeNames`).
@@ -343,7 +345,7 @@ struct MockTypeBodies: Sendable {
 				bindings.namesHandedOn[property] = override.name
 				bindings.origins[position] = .declaredByTypeBehindOverride
 				bindings.overridesAlone[bindings.values.count] = TypeBody.OverrideAlone(
-					name: "\(ScopeGenerator.functionName(toBuildPropertyNamed: override.name))__override".spelledAsJoinedIdentifier,
+					name: MockTypeCodeForm.localName(ofOverrideAlone: override.name),
 					memberName: override.name,
 				)
 				bindings.values.append(property)

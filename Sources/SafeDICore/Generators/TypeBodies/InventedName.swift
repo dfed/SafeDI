@@ -31,8 +31,6 @@ struct InventedName {
 		case function
 		/// The function that makes a member of a loop of builders.
 		case maker
-		/// What the types beneath a value that is declared only if available read of it, where a mock binds one in front of it.
-		case nearest
 		/// A parameter that takes a value from above a function whose body has the label for another value.
 		case fromAbove
 		/// A parameter of a closure that takes a value a library type hands it, where the label is in use around the closure.
@@ -75,7 +73,6 @@ struct InventedName {
 		return switch kind {
 		case .function: "\(ScopeGenerator.functionName(toBuildPropertyNamed: label))\(copy)".spelledAsJoinedIdentifier
 		case .maker: "\(ReservedName.builderFunctionNamePrefix)make_\(label)\(copy)".spelledAsJoinedIdentifier
-		case .nearest: "\(ReservedName.builderFunctionNamePrefix)nearest_\(label)\(copy)".spelledAsJoinedIdentifier
 		case .fromAbove: "\(label)_above\(number)".spelledAsJoinedIdentifier
 		case .handed: "\(label)_handed\(number)".spelledAsJoinedIdentifier
 		case .values: "values\(String(repeating: "_", count: attempt))"

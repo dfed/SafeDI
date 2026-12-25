@@ -646,6 +646,41 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// As above, where the siblings are other modules’ public mocks too, so that one entry is the `SafeDIOverrides` of such a mock and
+	/// one a closure in place of its call. A builder passed to `mock()` itself comes before the entry of its name.
+	/// 2.4.6 handed on no entry of `Screen` there, and took the first of the two passed builders only in the second round.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSiblingBuilderToCalledPublicMockUnlessItsEntryIsSet_whenSiblingsArePublicMocksOfAnotherModule(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .siblingsHandedToPublicMockHavePublicMocksOfTheirOwn,
+			order: order,
+			printed: #"""
+			Screen.mock: draft label; draft label, draft label
+			Screen.mock, entries of Feed: draft label; feed feed, feed feed
+			Screen.mock, entries of Screen: screen screen; screen screen, screen screen
+			Feed.mock, entries: feed feed, feed feed
+			Feed.mock, passed, entries: passed passed, passed passed
+			"""#,
+		)
+	}
+
+	/// The two loops hold the same types, and no call of one closes on the other: the walk of the inner loop once ran on where a
+	/// type of the outer one stopped it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsPassedBuilderToEveryLoop_whenFillOfAnotherMockBuildsLoopAgain(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOfCalledPublicMockBuildsLoopOfPublicMockAgain,
+			order: order,
+			printed: #"""
+			start: passed passed
+			fill: passed passed
+			menu in fill: passed
+			"""#,
+		)
+	}
+
 	/// A builder that a test passes to a public mock comes before the entry it also sets, in every round of the loop, although an entry comes before the builder that another mock passes.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -854,6 +889,94 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			Shelf.mock, both tags: Shelf 1
 			  crate: Crate 2 width=1
 			    tag(): Note 3 text=plain
+			"""#,
+		)
+	}
+
+	/// A call that a type of a loop makes takes the `Sendable` builder a test passes in every round, also where no `@Sendable`
+	/// function started the round, and the plain one first where a test passes both. 2.4.6 read one of the two there, by the
+	/// way the round came: the lamp beneath `entryHallBuilder` ignored the plain one, and the lamp of `entryRoom` the other.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEitherBuilderToEveryCallInLoop_whenOnlyOneWayAroundIsSendable(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .loopWithSendableWayCallsPublicMock,
+			order: order,
+			printed: #"""
+			House.mock: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Shade 6
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Shade 12
+			    lampBuilder(): Lamp 13
+			      shade: Shade 14
+			        againRoomBuilder(): Room 15
+			          hallBuilder(): Hall 16
+			          lampBuilder(): Lamp 17
+			            shade: Shade 18
+			House.mock, plain shade: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=plain
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Shade 12
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=plain
+			House.mock, sendable shade: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=sendable
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Note 12 text=sendable
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=sendable
+			House.mock, both shades: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=plain
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Note 12 text=sendable
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=plain
+			House.mock, sendable shade and an entry for the lamp: House 1
+			  entryHallBuilder(): Hall 2
+			    roomBuilder(): Room 3
+			      hallBuilder(): Hall 4
+			      lampBuilder(): Lamp 5
+			        shade: Note 6 text=sendable
+			  entryRoom: Room 7
+			    hallBuilder(): Hall 8
+			      roomBuilder(): Room 9
+			        hallBuilder(): Hall 10
+			        lampBuilder(): Lamp 11
+			          shade: Note 12 text=sendable
+			    lampBuilder(): Lamp 13
+			      shade: Note 14 text=sendable
 			"""#,
 		)
 	}

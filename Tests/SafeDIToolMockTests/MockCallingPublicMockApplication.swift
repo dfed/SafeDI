@@ -1533,6 +1533,72 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A type of a loop that a `Sendable` builder and a plain one go around calls a public mock, whose place takes a plain
+	/// builder and a `Sendable` one apart.
+	static let loopWithSendableWayCallsPublicMock = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Shading {}
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable {
+			    init(shade: any Shading) {
+			        self.shade = shade
+			    }
+			    @Instantiated let shade: any Shading
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Note: Shading { public let text: String; public init(text: String) { self.text = text } }
+
+			@Instantiable(fulfillingAdditionalTypes: [Shading.self])
+			public final class Shade: Instantiable, Shading {
+			    public init(againRoomBuilder: Instantiator<Room>) {
+			        self.againRoomBuilder = againRoomBuilder
+			    }
+			    @Instantiated let againRoomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(hallBuilder: SendableInstantiator<Hall>, lampBuilder: Instantiator<Lamp>) {
+			        self.hallBuilder = hallBuilder
+			        self.lampBuilder = lampBuilder
+			    }
+			    @Instantiated let hallBuilder: SendableInstantiator<Hall>
+			    @Instantiated let lampBuilder: Instantiator<Lamp>
+			}
+
+			@Instantiable
+			public final class Hall: Instantiable {
+			    public init(roomBuilder: Instantiator<Room>) {
+			        self.roomBuilder = roomBuilder
+			    }
+			    @Instantiated let roomBuilder: Instantiator<Room>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class House: Instantiable {
+			    public init(entryRoom: Room, entryHallBuilder: Instantiator<Hall>) {
+			        self.entryRoom = entryRoom
+			        self.entryHallBuilder = entryHallBuilder
+			    }
+			    @Instantiated let entryRoom: Room
+			    @Instantiated let entryHallBuilder: Instantiator<Hall>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("House.mock", House.mock(), rounds: 3)
+		describe("House.mock, plain shade", House.mock(shadingBuilder: { Note(text: "plain") }), rounds: 3)
+		describe("House.mock, sendable shade", House.mock(shadingSendableBuilder: { Note(text: "sendable") }), rounds: 3)
+		describe("House.mock, both shades", House.mock(shadingBuilder: { Note(text: "plain") }, shadingSendableBuilder: { Note(text: "sendable") }), rounds: 3)
+		describe("House.mock, sendable shade and an entry for the lamp", House.mock(shadingSendableBuilder: { Note(text: "sendable") }, safeDIOverrides: .init(entryHallBuilder: .init(roomBuilder: .init(lampBuilder: { shade in Lamp(shade: shade()) })))), rounds: 3)
+		"""# },
+	)
+
 	/// A module’s mock hands a public mock a sibling’s builder, in a loop that the called mock closes only where a caller
 	/// builds both, since its type receives its own builder only if available.
 	static let siblingBuilderReachesPublicMockThatReceivesItselfIfAvailable = Self(
@@ -2959,6 +3025,202 @@ extension MockLibraryTypesApplication {
 		],
 		program: { _ in #"""
 		describe("Screen.mock", Screen.mock(shadingBuilder: { Fixed() }, tintedBuilder: { Fixed() }), rounds: 1)
+		"""# },
+	)
+
+	/// A module’s public mock builds two siblings with the public mocks of another module, in a loop with its own builder. `Sorter`’s
+	/// mock takes overrides, and `Draft`’s takes none, so its entry is a closure in place of the call.
+	static let siblingsHandedToPublicMockHavePublicMocksOfTheirOwn = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Feeding {}
+
+			@Instantiable
+			public final class Label: Instantiable {
+			    public init(name: String = "label") { self.name = name }
+			    let name: String
+			}
+
+			@Instantiable
+			final class Secret: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Sorter: Instantiable {
+			    init(feedBuilder: ErasedInstantiator<(), any Feeding>, label: Label, secret: Secret) {
+			        self.feedBuilder = feedBuilder
+			        self.label = label
+			        self.secret = secret
+			    }
+			    @Received let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    @Instantiated let label: Label
+			    @Instantiated let secret: Secret
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Draft: Instantiable {
+			    init(feedBuilder: ErasedInstantiator<(), any Feeding>, name: String = "draft") {
+			        self.feedBuilder = feedBuilder
+			        self.name = name
+			    }
+			    @Received let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    let name: String
+			}
+			"""#),
+			Module(name: "Media", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable
+			final class Safe: Instantiable {
+			    init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Feeding.self], generateMock: .public)
+			public final class Feed: Instantiable, Feeding {
+			    init(draftBuilder: Instantiator<Draft>, feedBuilder: ErasedInstantiator<(), any Feeding>, safe: Safe, sorterBuilder: Instantiator<Sorter>) {
+			        self.draftBuilder = draftBuilder
+			        self.feedBuilder = feedBuilder
+			        self.safe = safe
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Received let draftBuilder: Instantiator<Draft>
+			    @Received let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    @Instantiated let safe: Safe
+			    @Received let sorterBuilder: Instantiator<Sorter>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit", "Media"], types: #"""
+			import Kit
+			import Media
+
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(draftBuilder: Instantiator<Draft>, feedBuilder: ErasedInstantiator<(), any Feeding>, sorterBuilder: Instantiator<Sorter>) {
+			        self.draftBuilder = draftBuilder
+			        self.feedBuilder = feedBuilder
+			        self.sorterBuilder = sorterBuilder
+			    }
+			    @Instantiated let draftBuilder: Instantiator<Draft>
+			    @Instantiated(fulfilledByType: "Feed") let feedBuilder: ErasedInstantiator<(), any Feeding>
+			    @Instantiated let sorterBuilder: Instantiator<Sorter>
+			}
+			"""#),
+		],
+		program: { order in #"""
+		func names(_ feeding: any Feeding) -> String {
+		    let feed = feeding as! Feed
+		    let next = feed.feedBuilder.instantiate() as! Feed
+		    return [feed, next].map { "\($0.draftBuilder.instantiate().name) \($0.sorterBuilder.instantiate().label.name)" }.joined(separator: ", ")
+		}
+		func names(_ screen: Screen) -> String {
+		    "\(screen.draftBuilder.instantiate().name) \(screen.sorterBuilder.instantiate().label.name); \(names(screen.feedBuilder.instantiate()))"
+		}
+		func entries(_ name: String) -> Feed.SafeDIOverrides {
+		    Feed.SafeDIOverrides(\#(order.arranged(#"draftBuilder: { Draft(feedBuilder: $0, name: name) }"#, #"sorterBuilder: .init(label: .init(name: name))"#)))
+		}
+		let draft = Instantiator<Draft> { Draft(feedBuilder: ErasedInstantiator { fatalError() }, name: "passed") }
+		let sorter = Instantiator<Sorter> { Sorter(feedBuilder: ErasedInstantiator { fatalError() }, label: Label(name: "passed"), secret: Secret()) }
+		print("Screen.mock:", names(Screen.mock()))
+		print("Screen.mock, entries of Feed:", names(Screen.mock(safeDIOverrides: .init(feedBuilder: entries("feed")))))
+		print("Screen.mock, entries of Screen:", names(Screen.mock(safeDIOverrides: .init(\#(order.arranged(#"draftBuilder: { Draft(feedBuilder: $0, name: "screen") }"#, #"sorterBuilder: .init(label: .init(name: "screen"))"#))))))
+		print("Feed.mock, entries:", names(Feed.mock(safeDIOverrides: entries("feed"))))
+		print("Feed.mock, passed, entries:", names(Feed.mock(draftBuilder: draft, sorterBuilder: sorter, safeDIOverrides: entries("feed"))))
+		"""# },
+	)
+
+	/// `Menu`’s public mock builds the loop of `Home` and `Feed` and calls the public mock of `Showcase`, whose place `Player` fills,
+	/// which builds the loop again.
+	static let fillOfCalledPublicMockBuildsLoopOfPublicMockAgain = Self(
+		modules: [
+			Module(name: "Library", dependencies: [], types: #"""
+			public protocol Screening {}
+
+			public final class Engine: Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Home: Instantiable {
+			    public init(menuBuilder: ErasedInstantiator<(), any Screening>, settingsBuilder: ErasedInstantiator<(), any Screening>, feed: Feed) {
+			        self.menuBuilder = menuBuilder
+			        self.settingsBuilder = settingsBuilder
+			        self.feed = feed
+			    }
+
+			    @Instantiated(fulfilledByType: "Menu") let menuBuilder: ErasedInstantiator<(), any Screening>
+			    @Instantiated(fulfilledByType: "Settings") let settingsBuilder: ErasedInstantiator<(), any Screening>
+			    @Instantiated let feed: Feed
+			}
+
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(engine: Engine, homeBuilder: Instantiator<Home>) {
+			        self.engine = engine
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated let engine: Engine
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Showcase: Instantiable {
+			    public init(playerBuilder: SendableErasedInstantiator<(), any Sendable>) {
+			        self.playerBuilder = playerBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Player") let playerBuilder: SendableErasedInstantiator<(), any Sendable>
+			}
+			"""#),
+			Module(name: "Media", dependencies: ["Library"], types: #"""
+			import Library
+
+			@Instantiable
+			public actor Player: Instantiable {
+			    public init(feedBuilder: SendableInstantiator<Feed>) {
+			        self.feedBuilder = feedBuilder
+			    }
+
+			    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Library", "Media"], types: #"""
+			import Library
+			import Media
+
+			@Instantiable
+			public struct Settings: Screening, Instantiable {
+			    public init(showcase: Showcase) {
+			        self.showcase = showcase
+			    }
+
+			    @Instantiated let showcase: Showcase
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Menu: Screening, Instantiable, Sendable {
+			    init(startBuilder: SendableInstantiator<Home>) {
+			        self.startBuilder = startBuilder
+			    }
+
+			    @Instantiated let startBuilder: SendableInstantiator<Home>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let outer = Engine()
+		func name(_ feed: Feed) -> String {
+		    feed.engine === outer ? "passed" : "own"
+		}
+		let start = Menu.mock(engineSendableBuilder: { outer }).startBuilder.instantiate()
+		print("start:", name(start.feed), name(start.feed.homeBuilder.instantiate().feed))
+		let settings = start.settingsBuilder.instantiate() as! Settings
+		let player = settings.showcase.playerBuilder.instantiate() as! Player
+		let filled = await player.feedBuilder.instantiate()
+		print("fill:", name(filled), name(filled.homeBuilder.instantiate().feed))
+		let menu = filled.homeBuilder.instantiate().menuBuilder.instantiate() as! Menu
+		print("menu in fill:", name(menu.startBuilder.instantiate().feed))
 		"""# },
 	)
 

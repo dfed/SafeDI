@@ -1818,10 +1818,10 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_evaluatesWalksDefaults_whenLeftOutTypeTakesSendableAutoclosureDefaultBesideItsOwn() async throws {
+	mutating func mock_evaluatesDefaultsAsOftenAsReleased_whenLeftOutTypeTakesSendableAutoclosureDefaultBesideItsOwn() async throws {
 		// The configurations leave out whichever of the two names sorts first. The type that takes both defaults reads the
-		// `@Sendable` `@autoclosure` one of its configuration into a local, which it may do only where it isn’t left out.
-		for (entry, holder) in [("Alpha", "Bravo"), ("Bravo", "Alpha")] {
+		// `@Sendable` `@autoclosure` one of its configuration into a local, which it may do only where it isn’t left out. The counts are those of published SafeDI 2.4.6.
+		for (entry, holder, laterCount) in [("Alpha", "Bravo", 1), ("Bravo", "Alpha", 2)] {
 			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
 				fixtureFiles: [
 					"Counter.swift": Self.counter,
@@ -1851,13 +1851,57 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 					""",
 				],
 				probes: [
-					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate()"),
-					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate()"),
-					DifferentialValueProbe(name: "limit in the second round", expression: "Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().limit"),
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate()", expected: 1),
+					Self.countProbe("Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate()", expected: laterCount),
+					DifferentialValueProbe(name: "limit in the second round", expression: "Root.mock().entryBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().nextBuilder.instantiate().limit", knownRightExpression: "5"),
 				],
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesDefaultsAsOftenAsReleased_whenLeftOutTypeDeclaresOnlyIfAvailableValueWithDefault(reversesProperties: Bool) async throws {
+		// `Attic` declares its own lamp only if available, and `Reader` and `Alarm` receive the label as two types. The loop leaves
+		// out one of its steps, whose configuration holds a lamp and its default. The counts are those of published SafeDI 2.4.6.
+		func type(_ name: String, arguments: String = "", _ properties: [(macro: String, label: String, type: String)], hasDefault: Bool = false) -> String {
+			let properties = reversesProperties ? properties.reversed() : properties
+			return """
+			@Instantiable\(arguments)
+			public final class \(name): Instantiable {
+			    public init(\((properties.map { "\($0.label): \($0.type)" } + (hasDefault ? ["serial: Int = DefaultCount.next()"] : [])).joined(separator: ", "))) {
+			\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+			\(properties.map { "    \($0.macro) public let \($0.label): \($0.type)\n" }.joined())}
+
+			"""
+		}
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: ["Counter.swift": Self.counter, "Types.swift": [
+				type("Screen", arguments: "(generateMock: true)", [
+					("@Instantiated", "bravoBuilder", "Instantiator<Bravo>"),
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "alarm", "Alarm"),
+				]),
+				type("Bravo", [("@Instantiated", "atticBuilder", "Instantiator<Attic>")]),
+				type("Attic", [
+					("@Instantiated", "bravoBuilder", "Instantiator<Bravo>"),
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "shelf", "Shelf"),
+				], hasDefault: true),
+				type("Shelf", [("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+				type("Lamp", [], hasDefault: true),
+				type("Badge", []),
+				type("Reader", [("@Received(onlyIfAvailable: true)", "lamp", "Lamp?")]),
+				type("Alarm", [("@Received(onlyIfAvailable: true)", "lamp", "Badge?")]),
+			].joined()],
+			probes: [
+				Self.countProbe("Screen.mock()", expected: 0),
+				Self.countProbe("Screen.mock().bravoBuilder.instantiate().atticBuilder.instantiate()", expected: 2),
+				Self.countProbe("Screen.mock().bravoBuilder.instantiate().atticBuilder.instantiate().bravoBuilder.instantiate().atticBuilder.instantiate()", expected: 4),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private
@@ -1907,8 +1951,8 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 	"""
 
 	/// A probe whose value is the number of defaults `expression` evaluates.
-	private static func countProbe(_ expression: String) -> DifferentialValueProbe {
-		DifferentialValueProbe(name: "defaults evaluated by \(expression)", expression: "{ let before = DefaultCount.value; _ = \(expression); return DefaultCount.value - before }()")
+	private static func countProbe(_ expression: String, expected: Int? = nil) -> DifferentialValueProbe {
+		DifferentialValueProbe(name: "defaults evaluated by \(expression)", expression: "{ let before = DefaultCount.value; _ = \(expression); return DefaultCount.value - before }()", knownRightExpression: expected.map { "\($0)" })
 	}
 
 	/// Every order of `elements`, in a fixed order.

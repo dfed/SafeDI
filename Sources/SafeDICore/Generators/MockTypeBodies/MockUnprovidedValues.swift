@@ -25,6 +25,7 @@
 /// compile although nobody sets it. 2.4.6 hands the override over only in mocks simple enough for its node records, and
 /// tests rely on it there. The conditions are those of its records:
 ///
+/// - no type beneath the mock receives that override, only declarations ask for it (`RootReads.overridesReceivedBeneathRoot`);
 /// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;
@@ -49,16 +50,10 @@ struct MockUnprovidedValues: Sendable {
 		let buildsActor = MockTypeHomes.reaching(module.bodies.indices.filter { module.bodies[$0].sendsArgumentsToActor }, callers: callers)
 		let buildsSendableField = MockTypeHomes.bodiesReadingSendableField(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		for (index, body) in module.bodies.enumerated() where body.isSendable && body.declaresUnprovidedValue {
-			let spotsHandedOn = Set(body.calls.flatMap(\.answers).compactMap { answer in
-				if case let .item(spot) = answer {
-					spot
-				} else {
-					nil
-				}
-			})
-			for read in body.reads where read.isUnprovided && spotsHandedOn.contains(read.spot) {
-				if case let .row(row) = read.answer {
-					rowsHandedOn.insert(RowOfBody(body: index, row: Int(row)))
+			let valuesHandedOn = Set(body.rows.lazy.map { module.values[Int($0.value)] }.filter { $0.passesUnprovided && $0.isUnprovidedInSendableFunction }.map(\.property))
+			for (row, held) in body.rows.enumerated() where valuesHandedOn.contains(module.values[Int(held.value)].property) {
+				if module.values[Int(held.value)].isUnprovidedInSendableFunction {
+					rowsHandedOn.insert(RowOfBody(body: index, row: row))
 				}
 			}
 		}

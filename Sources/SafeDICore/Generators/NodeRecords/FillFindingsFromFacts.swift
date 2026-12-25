@@ -569,6 +569,8 @@ enum FillFindingsFromFacts {
 					}
 				}
 			case var .ofEveryRoot(bindings):
+				// The bindings are written in place, so nothing else may hold them.
+				routes.callers = .ofEveryRoot(ModuleCallerBindings())
 				var bindingWork = 0
 				droppedSets = [dropped { bindings.bind($0, whereCallDeclaresFills: call, in: world, work: &bindingWork) }]
 				work += bindingWork

@@ -39,9 +39,16 @@ struct TypeBody: Sendable {
 		/// needs the label from above in another form, so an app has no value to give what it builds, but an override that a
 		/// test sets reaches its reader in every round.
 		var isGivenOnlyByOverride = false
-		/// Whether the read is of what a mock binds in front of an item that a type declares only if available
-		/// (`Item.rowInFront`).
-		var isInFrontOfDeclared = false
+		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. It declares no
+		/// value then, so what a mock takes, makes or offers for the types beneath the mocked type reaches the read past it, as in
+		/// 2.4.6. What a type is forwarded, or the mocked type declares itself, doesn’t, as in an app.
+		var passesUnprovided = false
+		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
+		/// lazy wrapper that another type declares under the label is another value.
+		var isTakenForItself = false
+		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
+		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
+		var isRenamedBesideReceive = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -202,10 +209,6 @@ struct TypeBody: Sendable {
 
 		/// Where the item comes from: a mock root also makes values for types beneath its own.
 		var origin = ValueOrigin.declaredByType
-		/// The body’s row that reads what a mock binds under another name than the item’s label, because its types ask for the
-		/// label in several forms, or -1. The item’s type declares it only if available. What it builds reads the item only
-		/// where a test overrides the item or the mock has no such value.
-		var rowInFront: Int32 = -1
 	}
 
 	/// What a read finds where it is made.
@@ -244,7 +247,7 @@ struct TypeBody: Sendable {
 	struct Read: Sendable {
 		/// The item the read is made for, or the number of items where the type's own initializer reads.
 		let spot: Int32
-		let value: Int32
+		var value: Int32
 		/// How the read spells the value (`TypeBodies.spellings`).
 		let spelling: Int32
 		let isRequired: Bool
@@ -900,6 +903,9 @@ struct TypeBody: Sendable {
 	private let namesHandedOn: [Property: String]
 	/// By the position in `forwarded` (`RootBindings.overridesAlone`).
 	let overridesAlone: [Int: OverrideAlone]
+	/// The values of a mock root's overrides that a type beneath reads under a rename
+	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
+	var overridesReadUnderRename = Set<Property>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -1063,8 +1069,6 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
-	/// The value is one that a mock always builds, and the read finds it only where a test overrides it.
-	static let isOnlyIfOverridden = ReadForm(rawValue: 32)
 }
 
 extension TypeBody.ReadValue {

@@ -271,6 +271,90 @@ struct SafeDIToolMockGeneratedNameLabelTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesFunctionApartFromTheLocalThatHoldsOneOverride_whenLabelSpellsTheLocal() async throws {
+		// `mock()` reads the override that `Vault` and its `Shelf` read into `__safeDI_lamp_Lamp__override`, the name the function
+		// that builds `lamp_Lamp__override` would have.
+		let fixtureFiles = [
+			"Types.swift": """
+			public final class Lamp {
+			    public init(number: Int) {
+			        self.number = number
+			    }
+
+			    public let number: Int
+			}
+
+			@Instantiable
+			public final class Vault: Instantiable {
+			    public init(lamp: Lamp?, shelf: Shelf) {
+			        self.lamp = lamp
+			        self.shelf = shelf
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) public let lamp: Lamp?
+			    @Instantiated public let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Finder: Instantiable {
+			    public init(found: Lamp?) {
+			        self.found = found
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "lamp", ofType: Lamp.self, onlyIfAvailable: true) public let found: Lamp?
+			}
+
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(lamp: Lamp?) {
+			        self.lamp = lamp
+			    }
+
+			    @Received(onlyIfAvailable: true) public let lamp: Lamp?
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(number: Int = 1) {
+			        self.number = number
+			    }
+
+			    public let number: Int
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(lamp: Lamp?, finder: Finder, vault: Vault, lamp_Lamp__override: Leaf, lampBuilder: Instantiator<Leaf>) {
+			        self.lamp = lamp
+			        self.finder = finder
+			        self.vault = vault
+			        self.lamp_Lamp__override = lamp_Lamp__override
+			        self.lampBuilder = lampBuilder
+			    }
+
+			    @Forwarded public let lamp: Lamp?
+			    @Instantiated public let finder: Finder
+			    @Instantiated public let vault: Vault
+			    @Instantiated public let lamp_Lamp__override: Leaf
+			    @Instantiated public let lampBuilder: Instantiator<Leaf>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: fixtureFiles,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		let path = try DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles))
+		try await expectDifferentialValuesAgree(feature: path, knownRight: path, probes: [
+			DifferentialValueProbe(name: "lamp", expression: "Root.mock(lamp: Lamp(number: 7), safeDIOverrides: .init(lamp_Lamp__override: .init(number: 3), lamp_Lamp: Lamp(number: 2))).vault.shelf.lamp?.number", knownRightExpression: "Optional(2)"),
+			DifferentialValueProbe(name: "lamp_Lamp__override", expression: "Root.mock(lamp: Lamp(number: 7), safeDIOverrides: .init(lamp_Lamp__override: .init(number: 3), lamp_Lamp: Lamp(number: 2))).lamp_Lamp__override.number", knownRightExpression: "3"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesFunctionApartFromTheLocalThatHoldsOverrides_whenLabelSpellsTheLocal() async throws {
 		// `mock()` reads the overrides of `leafBuilder` into `__safeDI_leafBuilder__overrides`, the name the function that
 		// builds `leafBuilder__overrides` would have.

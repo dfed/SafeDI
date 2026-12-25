@@ -223,7 +223,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 
 	/// Each cabinet reads the lamp, builds a type that needs the label as another type, and builds the next cabinet, so
 	/// `Screen`'s mock leaves each cabinet without a lamp and hands one to the holder in it. Each has a shelf of its own that
-	/// reads a badge past the cabinet’s, which the mock binds a second time in front of it.
+	/// reads the cabinet’s own badge.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeNeedsTheLabelsInAnotherForm(closesLoop: Bool) async throws {
@@ -386,6 +386,76 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 		#expect(functions == [54, 209, 819])
 		#expect(steps == [45, 190, 780])
+	}
+
+	/// `Page` alone leads to the chain of links, whose every link builds a part that `Catalog` builds too.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheTypes_whenEachTypeOfAChainBuildsASharedType() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		var steps = [Int]()
+		for linkCount in [10, 20, 40] {
+			let links = 0..<linkCount
+			let types = [session, Self.type("Client"), Self.type("Page", ["@Instantiated session: Session", "@Instantiated link0: Link0"], hasMock: true), Self.type("Catalog", ["@Instantiated session: Session"] + links.map { "@Instantiated part\($0): Part\($0)" }, hasMock: true)] + links.flatMap { link in
+				[
+					Self.type("Part\(link)"),
+					Self.type("Link\(link)", ["@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// `Page` alone leads to the chain of links and builds every link’s part itself, and each part has a screen of its own too.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheTypes_whenEachTypeOfAChainBuildsATypeOfAnotherMock() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		var steps = [Int]()
+		for linkCount in [10, 20, 40] {
+			let links = 0..<linkCount
+			let types = [session, Self.type("Client"), Self.type("Page", ["@Instantiated session: Session", "@Instantiated link0: Link0"] + links.map { "@Instantiated part\($0): Part\($0)" }, hasMock: true)] + links.map { screen in
+				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated part\(screen): Part\(screen)"], hasMock: true)
+			} + links.flatMap { link in
+				[
+					Self.type("Part\(link)"),
+					Self.type("Link\(link)", ["@Instantiated part\(link): Part\(link)"] + (link + 1 < linkCount ? ["@Instantiated link\(link + 1): Link\(link + 1)"] : [])),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
 	// MARK: Private

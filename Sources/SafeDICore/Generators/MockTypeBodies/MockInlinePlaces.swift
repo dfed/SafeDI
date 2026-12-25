@@ -116,9 +116,6 @@ struct MockInlinePlaces: Sendable {
 			}
 			reachByQuestion.append(reachByBody)
 		}
-		guard !placesByBody.isEmpty else { return }
-		loopWithSendableWay = Self.loopsWithSendableWay(in: module)
-		visits += module.bodies.count
 	}
 
 	/// Kinds of places that one flag tells of whether the builders of `mock()` count for them.
@@ -164,40 +161,6 @@ struct MockInlinePlaces: Sendable {
 			}
 		}
 		return handedCalls
-	}
-
-	/// By body: the loop its type is in, by a number that every body of a type of the loop has, where a way around the loop
-	/// starts a `@Sendable` function; `nil` elsewhere. A loop that closes only where a caller fills a place is none: the
-	/// called mock decides when to run a fill.
-	private static func loopsWithSendableWay(in module: TypeBodies) -> [Int?] {
-		var typeByScope = [ObjectIdentifier: Int]()
-		let types = module.bodies.map { body in
-			typeByScope[ObjectIdentifier(body.scope.identity)] ?? {
-				typeByScope[ObjectIdentifier(body.scope.identity)] = typeByScope.count
-				return typeByScope.count - 1
-			}()
-		}
-		var children = [Set<Int>](repeating: [], count: typeByScope.count)
-		var sendableEdges = [(parent: Int, child: Int)]()
-		for (index, body) in module.bodies.enumerated() where body.scope.calledBuilders == nil {
-			for call in body.calls {
-				let child = types[Int(call.body)]
-				children[types[index]].insert(child)
-				if body.items[Int(call.spot)].property.propertyType.isSendable {
-					sendableEdges.append((types[index], child))
-				}
-			}
-		}
-		let loops = ScopeGenerator.stronglyConnectedComponents(of: children)
-		let withSendableWay = Set(sendableEdges.lazy.filter { loops[$0.parent] == loops[$0.child] }.map { loops[$0.parent] })
-		return types.map { withSendableWay.contains(loops[$0]) ? loops[$0] : nil }
-	}
-
-	private var loopWithSendableWay = [Int?]()
-
-	/// Whether a loop with a `Sendable` way around it holds the types of both bodies.
-	func isLoopWithSendableWay(around caller: Int, and called: Int) -> Bool {
-		loopWithSendableWay[caller] != nil && loopWithSendableWay[caller] == loopWithSendableWay[called]
 	}
 
 	private var handedCalls = Set<TypeCodeCall>()
@@ -256,7 +219,7 @@ extension MockTypeCodeForm {
 		let isNotOverridden: String?
 		switch item.kind {
 		case let .built(_, call, _):
-			isInLoopWithSendableWay = types.inlinePlaces.isLoopWithSendableWay(around: index, and: Int(body.calls[Int(call)].body))
+			isInLoopWithSendableWay = types.loopsWithSendableWay.isLoop(around: index, and: Int(body.calls[Int(call)].body))
 			isNotOverridden = hasNoOverride(at: TypeCodeCall(caller: index, call: call))
 		case .alias, .evaluated, .unavailable, .place:
 			// Outside a call's fills, `mock()` takes a value of its own for a property that nothing builds.
