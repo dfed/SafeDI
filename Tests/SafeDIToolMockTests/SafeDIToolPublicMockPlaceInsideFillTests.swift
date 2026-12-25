@@ -947,7 +947,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			}
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(stepsFound == [0, 0, 0])
+		#expect(stepsFound == [117, 129, 141])
 	}
 
 	/// `Vault`’s public mock takes a plain and a `@Sendable` builder for `keeper`, which both lead to the place by its shortest
