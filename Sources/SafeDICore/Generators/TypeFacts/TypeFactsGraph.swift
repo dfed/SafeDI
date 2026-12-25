@@ -3548,7 +3548,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		let holdsSeveralRootsInOneTree = graph.rootNodes.count > 1 && graph.rootNodes.allSatisfy { nodes[$0].key.tree == nodes[0].key.tree }
 		var carrierEdges = Set<Int>()
-		for source in nodes.indices {
+		for source in nodes.indices where !holdsSeveralRootsInOneTree || reachesHole[source] {
 			for edge in graph.edgeIndices(from: source) where holdsPlace[TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[Int(graph.edgeTargets[edge])])] != nil {
 				carrierEdges.insert(edge)
 			}
