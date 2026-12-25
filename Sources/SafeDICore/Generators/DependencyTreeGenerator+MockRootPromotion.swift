@@ -721,11 +721,10 @@ extension DependencyTreeGenerator {
 	/// leaves it out (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so no function captures it.
 	private static func passedByPublicMockCallsLeftOut(of promoted: PromotedMockRoot, in world: TypeFactsGraph) -> Set<Property> {
 		guard !promoted.surfacedByPublicMockCalls.isEmpty, let rows = world.rootReceives.publicMockCallRows else { return [] }
-		let passedByCalls = rows.passedByCalls(inRow: 0, receivedOnlyByCalls: rows.receivedOnlyByCalls(inRow: 0))
 		return ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut(
 			receivedOnlyByPublicMockCalls: [],
 			passedByPublicMockCalls: promoted.surfacedByPublicMockCalls,
-			labelsReadInsideSendableFunctions: Set(rows.passedInsideSendableFunctions(inRow: 0, passedByCalls: passedByCalls).map { world.propertyTable[Int($0)].label }),
+			labelsReadInsideSendableFunctions: Set(rows.passedInsideSendableFunctions(inRow: 0) { promoted.surfacedByPublicMockCalls.contains(world.propertyTable[Int($0)]) }.map { world.propertyTable[Int($0)].label }),
 		)
 	}
 
