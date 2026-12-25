@@ -27,7 +27,8 @@ extension TypeFactsGraph {
 	/// A node counts where a round of the loop comes back to it past no declaration of the value, since the first round
 	/// reads the mock's own.
 	///
-	/// Its work is one pass over the edges, and one over a loop's own per value that its calls receive and it declares.
+	/// Its work is one pass over the edges, one over a loop's types per value that its calls receive, and one over its edges
+	/// per such value it declares.
 	static func receivesOfCallsHandedOnInLoops(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		received: BitRows,
@@ -45,6 +46,8 @@ extension TypeFactsGraph {
 			for node in loop {
 				values.formUnion(received.columns(inRow: node))
 			}
+			// Looking whether a type of the loop declares the value.
+			visitCount += values.count * loop.count
 			for value in values.sorted() where loop.contains(where: { hidden.contains(value, inRow: $0) }) {
 				// The part of the loop that a round passes without meeting a declaration of the value.
 				let open = loop.filter { !hidden.contains(value, inRow: $0) }
@@ -53,7 +56,7 @@ extension TypeFactsGraph {
 					positions[node] = position
 				}
 				let openArrows = open.map { node in Set(arrows[node].compactMap { positions[$0] }) }
-				visitCount += openArrows.reduce(loop.count) { $0 + $1.count }
+				visitCount += openArrows.reduce(0) { $0 + $1.count }
 				for part in loops(of: openArrows) {
 					for node in part.map({ open[$0] }) where received.contains(value, inRow: node) {
 						handedOn[node, default: []].append(value)
