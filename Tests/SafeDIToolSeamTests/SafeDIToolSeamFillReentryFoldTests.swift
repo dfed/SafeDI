@@ -771,9 +771,126 @@ struct SafeDIToolSeamFillReentryFoldTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHoleFillReceivesCycleLabelError_whenLibrarysFillEntersItsLoopAtTypesThatTakeDifferentValues() async {
+		// `App` is a library too: its `Second` has the place `open`. `Live` builds both types of the loop, and only the loop's
+		// function for `First` takes `cache` where nothing in the loop has declared it yet.
+		let modules = Self.homeFilledByLoopOfLibrary(live: ["firstBuilder: Instantiator<First>", "secondBuilder: Instantiator<Second>"], second: "cache: Cache")
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):31:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):19:2: note: `Screen` declares `cache: Cache` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHoleFillReceivesCycleLabelError_whenEachTypeOfLibrarysLoopInItsFillReadsTheLabel() async {
+		// `App` is a library too: its `Second` has the place `open`. `First` and `Second` build each other through `Third`, and
+		// each builds a `Reader` of the `cache` that `Screen` declares above the fill.
+		let modules = Self.homeFilledByLoopOfLibrary(live: ["firstBuilder: Instantiator<First>"], second: "reader: Reader")
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["AppTypes.swift"]):30:2: error: `Reader` receives `cache: Cache`, which `Screen` declares between where `Screen` instantiates `stepBuilder: Instantiator<Step>` and where `Screen` instantiates it again. Inline, the `Step` built again receives `Screen`’s `cache`, but SafeDI hands the builder for `Step`’s `api: any Api` (`api` of `apiBuilder`) the same values at every level of that cycle. Declare `@Received let cache: Cache` on `Step`, so each `Step` receives the `cache` of its own level and hands it on, or declare an @Instantiable type that fulfills `Api` in module `Core` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Core"]!["CoreTypes.swift"]):19:2: note: `Screen` declares `cache: Cache` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Core`'s `Home`, whose `Screen` declares `cache` and opens a loop with `Step`, and `App`, whose `Live` fills `Step`'s
+	/// place with a loop of three types that builds `Home` again and leaves the place `open` of `Second` to a module above.
+	/// `live` lists what `Live` builds, and `second` what `Second` builds beside its place.
+	private static func homeFilledByLoopOfLibrary(live: [String], second: String) -> [ModuleFixture] {
+		func declarations(_ properties: [String]) -> String {
+			let labels = properties.map { $0.prefix { $0 != ":" } }
+			return "\tpublic init(\(properties.joined(separator: ", "))) { \(labels.map { "self.\($0) = \($0)" }.joined(separator: "; ")) }\n"
+				+ properties.map { "\t@Instantiated let \($0)" }.joined(separator: "\n")
+		}
+		return modules(
+			core: """
+			import SafeDI
+
+			public protocol Api: AnyObject {}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+				public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Home: Instantiable {
+				init(screen: Screen) { self.screen = screen }
+				@Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Screen: Instantiable {
+				init(cache: Cache, stepBuilder: Instantiator<Step>) { self.cache = cache; self.stepBuilder = stepBuilder }
+				@Instantiated let cache: Cache
+				@Instantiated let stepBuilder: Instantiator<Step>
+			}
+
+			@Instantiable
+			public final class Step: Instantiable {
+				init(api: any Api, screenBuilder: Instantiator<Screen>) { self.api = api; self.screenBuilder = screenBuilder }
+				@Instantiated let api: any Api
+				@Instantiated let screenBuilder: Instantiator<Screen>
+			}
+			""",
+			mid: """
+			import Core
+			import SafeDI
+			""",
+			app: """
+			import Core
+			import SafeDI
+
+			public protocol Open: AnyObject {}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			\(declarations(live))
+			}
+
+			@Instantiable
+			public final class First: Instantiable {
+			\(declarations(["reader: Reader", "secondBuilder: Instantiator<Second>"]))
+			}
+
+			@Instantiable
+			public final class Second: Instantiable {
+			\(declarations([second, "thirdBuilder: Instantiator<Third>", "open: any Open"]))
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+				public init(cache: Cache) { self.cache = cache }
+				@Received let cache: Cache
+			}
+
+			@Instantiable
+			public final class Third: Instantiable {
+			\(declarations(["secondBuilder: Instantiator<Second>", "firstBuilder: Instantiator<First>", "homeBuilder: Instantiator<Home>"]))
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Root: Instantiable {
+				public init(home: Home) { self.home = home }
+				@Instantiated let home: Home
+			}
+			""",
+		)
+	}
 
 	/// `Core`, `Mid` above it, and `App` above both, in one package, whose roots' initializers take no argument.
 	private static func modules(core: String, mid: String, app: String) -> [ModuleFixture] {
