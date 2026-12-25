@@ -26,7 +26,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// A module whose mock calls another module's public mock and reads no plan of it that module's run stored computes the
-/// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`): it
+/// plan itself, over the declaring module's declarations (`DependencyTreeGenerator.computePublicMockPlans(ofOwnTypes:declaredBy:into:)`): it
 /// promotes the mock's root and reads the plan from the root's world, as the declaring module's run reads the plan of a
 /// public mock it leaves with no tree. Each test runs under both integrations that compute
 /// plans: module info whose stored plans are dropped, and the SwiftPM plugin's target graph, which stores none.
@@ -250,9 +250,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		// `Client`'s plan is read from its world by every generator over another module's declarations that computes it:
-		// one in `Services`' run and two in `App`'s, beside `Service`'s in `App`'s.
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		// `Client`'s plan is read from its world once by each run that computes it, `Services`' and `App`'s, and `Service`'s
+		// once by `App`'s.
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -343,7 +343,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -446,7 +446,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1586,7 +1586,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1669,7 +1669,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1743,7 +1743,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1938,7 +1938,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"], files: ["LiveApi.swift": Self.liveApi]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 	}
 
 	@Test
