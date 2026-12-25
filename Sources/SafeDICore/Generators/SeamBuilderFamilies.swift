@@ -1056,9 +1056,9 @@ extension DependencyTreeGenerator {
 					reached.append(.call(sitePath: frame.path, generator: frame.generator, steps: frame.steps, isInSendableFunction: frame.isInSendableFunction))
 				}
 				if let callStep = frame.steps.last {
-					for reusedFill in reenteredFills(by: frame.generator, in: reenteredFillsByKey) {
-						guard let innerKey = filledRootKey(of: reusedFill, in: frame.generator) else { continue }
-						let fulfillerBuildsInSendableFunction = reusedFill.children.first?.buildsInSendableFunction ?? false
+					for reused in reenteredFills(by: frame.generator, in: reenteredFillsByKey) {
+						let innerKey = filledRootKey(ofHole: reused.calledHole, in: frame.generator)
+						let fulfillerBuildsInSendableFunction = reused.fill.children.first?.buildsInSendableFunction ?? false
 						reached.append(.reenteringCall(sitePath: frame.path, steps: frame.steps.dropLast() + [ReachedStep(
 							type: callStep.type,
 							property: callStep.property,

@@ -798,6 +798,35 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The fill calls a public mock the mocked type doesn’t call itself. The published builder still leads to its place, in
+	/// every round.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsPublishedBuilderInEveryRound_whenFillCallsPublicMockThatMockedTypeDoesNotCall(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideFillCallingAnotherPublicMock(hasTwoPlacesPerCall: false),
+			order: order,
+			printed: """
+			lamp: 1 2 3
+			""",
+		)
+	}
+
+	/// Each call holds the filled place twice, and one function builds what fills both. A call in the fill passes that
+	/// function on.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsPublishedBuilderInEveryRound_whenFillOfTwoPlacesCallsAnotherPublicMock(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceBesideFillCallingAnotherPublicMock(hasTwoPlacesPerCall: true),
+			order: order,
+			printed: """
+			lamp: 1 2 3 4 5 6
+			desk: 8 9 10 11 12 13
+			""",
+		)
+	}
+
 	/// The loop’s thread-safe way makes its functions thread-safe, so its plain way reads the thread-safe builder too.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
