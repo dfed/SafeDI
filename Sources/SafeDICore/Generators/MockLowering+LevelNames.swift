@@ -135,8 +135,10 @@ extension MockLowering {
 extension MockLowering {
 	/// The mocked type's `@Instantiated` dependencies the mock cannot build, each a parameter of `mock()`.
 	static func mockedTypeUncoveredProperties(of instantiable: Instantiable, signature: RootSignature) -> [Property] {
-		instantiable.dependencies.compactMap { dependency -> Property? in
-			guard case .instantiated = dependency.source, signature.uncoveredProperties.contains(dependency.property) else { return nil }
+		// Read once: `mock()` can take as many values as the type has dependencies, and each read makes the whole set.
+		let uncoveredProperties = signature.uncoveredProperties
+		return instantiable.dependencies.compactMap { dependency -> Property? in
+			guard case .instantiated = dependency.source, uncoveredProperties.contains(dependency.property) else { return nil }
 			return dependency.property
 		}
 	}
