@@ -2321,7 +2321,6 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			mergedPlaces ?? [ownPlace]
 		}
 
-
 		/// The finding's diagnostics, printed, with no place named: two findings whose diagnostics differ only in the places
 		/// they name print the same.
 		var diagnosticsWithoutPlaces: [String] {

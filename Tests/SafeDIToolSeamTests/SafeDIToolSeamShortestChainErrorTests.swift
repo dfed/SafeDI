@@ -214,6 +214,7 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 			}.joined(separator: "\n")
 		}
 	}
+
 	/// The type that closes the cycle stands several types beneath the fill, by a longer way and a shorter one.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
