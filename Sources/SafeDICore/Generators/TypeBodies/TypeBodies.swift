@@ -32,6 +32,7 @@ struct TypeBodies: Sendable {
 	///   module may hold a type for it (`PlaceWithoutFillError`).
 	init(of declarations: TypeFactsModuleDeclarations, boundByRoots: [TypeBody.RootBindings], closuresOfTakenValues: [Property: Property] = [:], declaredTypeNames: DeclaredTypeNames, instantiables: [TypeDescription: Instantiable]) throws {
 		self.instantiables = instantiables
+		closuresNamedApart = closuresOfTakenValues.isEmpty ? [] : boundByRoots.reduce(into: Set<Property>()) { $0.formUnion($1.namesApart.keys) }.intersection(closuresOfTakenValues.values)
 		labelsReadAsLazyWrappers = Self.labelsReadAsLazyWrappers(in: declarations)
 		positionsAsFirstReached = positionsAsFirstReached(in: declarations)
 		var pending = [(body: Int, declaration: Int)]()
@@ -71,6 +72,8 @@ struct TypeBodies: Sendable {
 		findFunctionsDeclaredOncePerModule()
 	}
 
+	/// Of `closuresOfTakenValues`, those of a value that a mock takes under a name apart from its label.
+	let closuresNamedApart: Set<Property>
 	/// Each declaration the module sees, by each type it fulfills.
 	let instantiables: [TypeDescription: Instantiable]
 	/// The body of each root of the declarations, in their order.

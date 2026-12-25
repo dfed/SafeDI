@@ -88,7 +88,9 @@ extension TypeBodies {
 	///
 	/// A read past a type that instantiates the value only if available, where nothing builds it, finds what a test sets: an
 	/// override, or an argument of `mock()` named apart from its label. An argument named by the label alone stays above that
-	/// type, as in an app and in 2.4.6, where the type’s own `nil` hides it.
+	/// type, as in an app and in 2.4.6, where the type’s own `nil` hides it. A type that evaluates what `mock()` takes, where
+	/// a loop builds it again, declares that round’s argument, so the read finds it there. The types a module’s mocks share
+	/// ask once for all of them: an argument that one mock names apart reaches the read in each.
 	///
 	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and not
 	/// the value that the mocked type is forwarded behind one. A type
@@ -114,7 +116,10 @@ extension TypeBodies {
 				case .declaredByType, .takenInFrontOfForwarded, .takenForTypesBeneath: isNamedApart(binding)
 				case .declaredByTypeBehindOverride: false
 				}
-			} : []
+			} : bindings.filter { binding in
+				guard case let .item(item) = binding, case let .evaluated(closure, _) = body.items[Int(item)].kind else { return false }
+				return closuresNamedApart.contains(closure)
+			}
 		}
 		guard body.isRoot, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.

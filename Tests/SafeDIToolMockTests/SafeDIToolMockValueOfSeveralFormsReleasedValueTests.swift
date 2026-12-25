@@ -1543,6 +1543,53 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `mock()` takes `mark_Lamp` as a closure and evaluates it for each `Screen`, since a loop with a `Sendable` builder makes
+	/// new ones. `Peek`, beneath a `Vault` that can’t build the `Lamp`, gets that of the `Screen` around it in every round, as in
+	/// published SafeDI 2.4.6, and not the first round’s.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsEachRoundsValuePastTypeThatCannotBuildIt_whenLoopHasSendableBuilder(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "mark", "Lamp"),
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "pinned", "Pinned"),
+					("@Instantiated", "otherBuilder", "SendableInstantiator<Other>"),
+				]),
+				FixtureType("Pinned", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Lamp?"),
+				]),
+				FixtureType("Other", properties: [
+					("@Received", "mark", "Lamp"),
+					("@Instantiated", "backBuilder", "SendableInstantiator<Screen>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "mark", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Lamp?"),
+				]),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			let first = Screen.mock(mark_Lamp: Lamp("set"))
+			let second = first.otherBuilder.instantiate().backBuilder.instantiate()
+			print(first.mark === second.mark)
+			for screen in [first, second] {
+			    print(screen.vault.mark?.name ?? "nil", screen.vault.peek.mark === screen.mark)
+			}
+			""",
+			printed: """
+			false
+			nil true
+			nil true
+			""",
+		)
+	}
+
 	/// `Vault` gets the override of the optional `mark` that nothing builds, and `Peek` the `Lamp` that `mock()` takes, in every
 	/// round of the loop, as in published SafeDI 2.4.6.
 	@Test(arguments: [false, true])
