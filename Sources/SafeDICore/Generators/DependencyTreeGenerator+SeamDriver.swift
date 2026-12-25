@@ -592,14 +592,14 @@ extension DependencyTreeGenerator {
 		}
 		// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
 		// The module's declarations judge every root's fills at once.
-		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+		let judgements = FillFindingsFromFacts.Recorded.namingShortestWays(in: FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames), readFrom: placeWays)
 		return JudgedSeamWorld(
 			generatedSeams: generatedSeams,
 			rootScopesToGenerate: rootScopesToGenerate,
 			moduleBodies: moduleBodies,
 			rootTypes: rootTypes,
 			roots: roots,
-			judgements: judgements.map { $0?.namingShortestWays(readFrom: placeWays) },
+			judgements: judgements,
 			placeWays: placeWays,
 		)
 	}

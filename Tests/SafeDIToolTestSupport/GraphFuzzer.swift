@@ -17293,8 +17293,8 @@ enum GraphFuzzerToolOutcome: Equatable {
 	/// fulfil remedies ("declare an @Instantiable type that fulfills `Api` in module `Middle` or a module it lists among its
 	/// SafeDI dependencies, so `Mid` fills the builders itself, and declare … that fulfills `Gadget` …", `boundByPassingUpSeam`),
 	/// and, where a declaration hides a value on the paths to a call that re-enters a seam
-	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares on the path from the builder
-	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) to the call by which
+	/// (`declarationBoundOnPathToReenteringCall`), its clauses ("which `MiddleAlpha` declares between the builder
+	/// for `Profile`’s `router: any Router` (`router` of `routerBuilder`) and the call by which
 	/// `MiddleAlpha` instantiates `Flow` again (`flowBuilder`) and `MiddleZed` declares …, but"), each clause's places, and
 	/// its declaring types ("cannot hand it `MiddleAlpha`’s and `MiddleZed`’s values"), and, where a fill's seam opened again
 	/// loses a value (`fieldOfReenteringPlace`), the types the places carry it from ("carries from `AScreen` and `BScreen`,
@@ -17316,9 +17316,9 @@ enum GraphFuzzerToolOutcome: Equatable {
 		let separator = "(?:, and |, | and )"
 		// A remedy that fulfills one type of a merged fill finding's places.
 		let fulfillRemedy = "declare an @Instantiable type that fulfills `[^`]*` in (?:module `[^`]*`|this module) or a module it lists among its SafeDI dependencies, so `[^`]*` fills the builders? itself"
-		// A clause of a declaration that hides a value on the paths from its places to a call that re-enters a seam: a call of
+		// A clause of a declaration that hides a value between its places and a call that re-enters a seam: a call of
 		// the seam itself, or of a seam that builds it, such as one that passes its place up.
-		let reenteringCallClause = "`[^`]*` declares on the paths? from the builders? for \(place)(?:\(separator)\(place))* to the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
+		let reenteringCallClause = "`[^`]*` declares between the builders? for \(place)(?:\(separator)\(place))* and the call by which `[^`]*` instantiates `[^`]*`(?: again \\(`[^`]*`\\)| \\(`[^`]*`\\), which instantiates `[^`]*` again)"
 		var diagnostic = diagnostic
 		for (list, item) in [
 			("(?<=Did you mean one of )`[^`]*`(?:, `[^`]*`)+(?=\\?)", backtickedItem),

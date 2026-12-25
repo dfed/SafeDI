@@ -172,7 +172,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		let app = Self.valueBehindSendableInnerBuilder(isRequired: true)
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
-			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds on the path where `Caller` calls `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
+			\(fixtures["App"]!["App.swift"]):10:5: error: `Live` receives `value: Value`, which `FirstFill` builds above `Caller`’s call of `SecondFill`, but `Caller` passes the builder for `SecondFill`’s `place: any Place` (`place` of `placeBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let value: Value` on `SecondFill`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Place` in module `Upper` or a module it lists among its SafeDI dependencies, so `Caller` fills the builder itself.
 			\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill` declares `value: Value` here.
 			"""
 		}) {
@@ -187,7 +187,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 	mutating func generate_throwsDeclarationBoundOnPath_whenInnerFillDoesNotReceiveWhatTheOuterFillHolds(isReceivedFromCaller: Bool, isReadOnlyIfAvailable: Bool) async {
 		let app = Self.stampTheInnerFillDoesNotReceive(isReceivedFromCaller: isReceivedFromCaller, isReadOnlyIfAvailable: isReadOnlyIfAvailable, isRequired: true)
 		let receive = isReadOnlyIfAvailable ? "@Received(onlyIfAvailable: true) let stamp: Stamp?" : "@Received let stamp: Stamp"
-		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds on the path where `Caller` calls `SecondFill`"
+		let holder = isReceivedFromCaller ? "`Caller` builds where it calls `SecondFill`" : "`FirstFill` builds above `Caller`’s call of `SecondFill`"
 		let notHandedOn = isReceivedFromCaller ? "`Caller`’s values" : "that value"
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			let declaration = isReceivedFromCaller ? "\(fixtures["Upper"]!["Upper.swift"]):12:5: note: `Caller`" : "\(fixtures["FirstModule"]!["FirstModule.swift"]):9:5: note: `FirstFill`"

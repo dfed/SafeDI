@@ -288,6 +288,11 @@ public struct GenerationWork: Sendable {
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
 		case findingSeamWays
+		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
+		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
+		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
+		/// first cycles that fills close (`SeamPlaceWays.mostSearchedClosedWays`), never once for each way.
+		case findingPlaceWays
 		/// Finding and comparing what the routes to one scope of a seam's tree, or the ways to one place, bring of each label
 		/// (`SeamSiteWays.init(of:in:)`, `SeamSignature.Hole.joining(_:)`): each label of each route to a scope that several lead
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
@@ -438,15 +443,15 @@ public struct GenerationWork: Sendable {
 		/// reads against a place (`DependencyTreeGenerator.findingsOfFill`): each scope the walk visits, with the properties
 		/// provided above it and the fill's scopes above it that it hands its children, and each read a judgement takes.
 		case readingFillTrees
+		/// Listing the declarations a fill of a place can't be handed
+		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
+		/// each way that tells it anew.
+		case listingLabelsOutOfReach
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
 		/// the declarations on its path it hands its children.
 		case findingDeclarationsHiddenByReenteringCalls
 		/// Resolving what the module that declares a public mock sees (`SeamResolution.ForeignPublicMock.visibleDeclarations`),
-		/// Listing the declarations a fill of a place can't be handed
-		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
-		/// each way that tells it anew.
-		case listingLabelsOutOfReach
 		/// which reads every declaration of that module and of each module it depends on directly: each resolution counts
 		/// one. A walk of the places built inline resolved it again at each scope beneath the public mock, so a mock root
 		/// beneath another module's public mock spent seconds where every other root spent milliseconds; each walk resolves

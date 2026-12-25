@@ -2543,7 +2543,7 @@ struct SafeDIToolGraphFuzzerRemedyTests {
 
 		let runs = try await Self.remedyRuns(of: fixture)
 
-		// The error's first remedy, a required receive with the label declared on every route to the seam, states a
+		// The error's first remedy, a required receive with the label declared above every place the seam stands, states a
 		// condition the oracle does not meet, so only the second is applied.
 		#expect(runs.map(\.remedy.kind) == [.receiveOnlyIfAvailableOnSeamAndReader])
 		#expect(runs.first.map { [$0.remedy.fixture.swiftFileContent[0], $0.remedy.fixture.swiftFileContent[4]] } == [
