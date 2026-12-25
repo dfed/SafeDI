@@ -39,12 +39,25 @@ struct PublicMockPlans: Sendable {
 		plansByMock[Mock(type: type, declaringModule: declaringModule)] = plan
 	}
 
+	/// What the module that declares `foreignPublicMock` sees, resolved once for all the generators that these plans are
+	/// handed to: each module of a chain asks it of every module beneath it.
+	mutating func declarationsVisible(toModuleOf foreignPublicMock: SeamResolution.ForeignPublicMock) throws -> SeamResolution.VisibleDeclarations {
+		if let resolved = visibleDeclarationsByModule[foreignPublicMock.declaringModule] {
+			return resolved
+		} else {
+			let resolved = try foreignPublicMock.visibleDeclarations()
+			visibleDeclarationsByModule[foreignPublicMock.declaringModule] = resolved
+			return resolved
+		}
+	}
+
 	private struct Mock: Hashable {
 		let type: TypeDescription
 		let declaringModule: ModuleIdentity
 	}
 
 	private var plansByMock = [Mock: Result<StoredPublicMockPlan?, any Error>]()
+	private var visibleDeclarationsByModule = [ModuleIdentity: SeamResolution.VisibleDeclarations]()
 }
 
 extension DependencyTreeGenerator {
@@ -149,7 +162,7 @@ extension DependencyTreeGenerator {
 			let isCalledToHonorPublicMocksBuilders: Bool
 			if typesReachedByOwnPublicMocks.contains(type), PublicMockCall.mockConditionsAgree(declaringModuleMockCondition: foreignPublicMock.declaringModuleMockCondition, callerModuleMockCondition: seams.currentModuleMockCondition) {
 				// Resolved only for a type a `.public` mock reaches.
-				let instantiables = try foreignPublicMock.visibleDeclarations().instantiables
+				let instantiables = try foreignPublicMockPlans.declarationsVisible(toModuleOf: foreignPublicMock).instantiables
 				let receivedFromTheCaller = Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received
 				var fillsAPlace = false
 				var fillReceivesFromTheTree = false
@@ -279,7 +292,7 @@ extension DependencyTreeGenerator {
 			let typesToCompute = typesWithoutPlan.filter { storedPlansByType[$0] == nil }
 			guard !typesToCompute.isEmpty else { continue }
 			// Resolved only for a module whose public mock a plan needs, once per module.
-			let visible = try foreignPublicMock.visibleDeclarations()
+			let visible = try plans.declarationsVisible(toModuleOf: foreignPublicMock)
 			let generator = DependencyTreeGenerator(
 				importStatements: [],
 				mockImportStatements: [],
