@@ -320,7 +320,7 @@ struct SeamSiteWays {
 			numberByScope = graph.numberByScope
 			firstVisitByScope = Array(repeating: -1, count: graph.scopes.count)
 			visitsByScope = Array(repeating: [], count: graph.scopes.count)
-			// A later visit of a scope in a loop can lead to any scope of the loop, and so to what is beneath it, though one edge
+			// A later visit of a scope in a loop can lead to any type of the loop, and so to what is beneath it, though one edge
 			// leads there on the first routes: the loop's scopes are those with a type of a loop above them that they build
 			// again, and those of such types. A chain beside the loop is met on its one route.
 			let world = places.drafts.world
@@ -329,16 +329,30 @@ struct SeamSiteWays {
 				typesOfLoops.formUnion(scope.key.cyclesAbove)
 				typesOfLoops.formUnion(scope.key.fillCyclesAbove)
 			}
-			var isShared = zip(graph.callerCounts, graph.scopes).map { callerCount, scope in
-				callerCount > 1 || !scope.key.cyclesAbove.isEmpty || !scope.key.fillCyclesAbove.isEmpty
-					|| !typesOfLoops.isEmpty && typesOfLoops.contains(world.cycle(of: world.declaration(of: scope.key.variant)))
+			// The later visit can build a type in a scope that no first route leads there through: a first route closes the loop
+			// before it, and meets the scope beneath a type beside the loop. So what is beneath is told by declaration.
+			let declarations = graph.scopes.map { world.declaration(of: $0.key.variant) }
+			var scopesByDeclaration = [DeclarationID: [Int]]()
+			for (scope, declaration) in declarations.enumerated() {
+				scopesByDeclaration[declaration, default: []].append(scope)
 			}
-			for scope in graph.fromTheRootDown where isShared[scope] {
-				for child in graph.scopes[scope].children {
-					isShared[child.scope] = true
+			var sharedDeclarations = Set<DeclarationID>()
+			var declarationsToFollow = [DeclarationID]()
+			for (scope, declaration) in declarations.enumerated() {
+				let key = graph.scopes[scope].key
+				let isScopeShared = graph.callerCounts[scope] > 1 || !key.cyclesAbove.isEmpty || !key.fillCyclesAbove.isEmpty
+				if isScopeShared || typesOfLoops.contains(world.cycle(of: declaration)), sharedDeclarations.insert(declaration).inserted {
+					declarationsToFollow.append(declaration)
 				}
 			}
-			var leadsToSharedScope = isShared
+			while let declaration = declarationsToFollow.popLast() {
+				for scope in scopesByDeclaration[declaration, default: []] {
+					for child in graph.scopes[scope].children where sharedDeclarations.insert(declarations[child.scope]).inserted {
+						declarationsToFollow.append(declarations[child.scope])
+					}
+				}
+			}
+			var leadsToSharedScope = declarations.map(sharedDeclarations.contains)
 			for scope in graph.fromTheRootDown.reversed() where graph.scopes[scope].children.contains(where: { leadsToSharedScope[$0.scope] }) {
 				leadsToSharedScope[scope] = true
 			}

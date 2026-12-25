@@ -125,10 +125,24 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheDepth_whenThePlaceStandsDeepBesideALoop() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		for depth in [50, 100, 200] {
-			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, isBesideLoop: true)]))
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: .beside)]))
 		}
 		#expect(work.allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] > 0 })
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
+	}
+
+	/// A chain that leads to a loop, or stands beneath a type of one, compares the labels above each of its types, and each
+	/// type of this chain declares one: the count grows with the square of the depth, and no other step does. Twice the depth
+	/// is just under four times the count.
+	@Test(arguments: [ChainAtALoop.leadingToIt, .beneathIt])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_comparesTheLabelsAboveEachTypeOfTheChain_whenTheChainLeadsToALoopOrStandsBeneathOne(chain: ChainAtALoop) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for depth in [50, 100, 200] {
+			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: 1, depth: depth, loop: chain)]))
+		}
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [.comparingFormsOfSeamWays])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == (chain == .leadingToIt ? [6_572, 23_072, 86_072] : [16_666, 63_266, 246_466]))
 	}
 
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
@@ -305,20 +319,37 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		})
 	}
 
-	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills, and with
-	/// `isBesideLoop` over two types as well that build each other, one of which holds the place too.
-	private static func placeBeneathChain(libraryTypes: Int, depth: Int, isBesideLoop: Bool = false) -> ModuleFixture {
+	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills or, with
+	/// `loop` leading to it, builds two types that build each other. With another `loop`, the chain stands beside or beneath those.
+	private static func placeBeneathChain(libraryTypes: Int, depth: Int, loop: ChainAtALoop? = nil) -> ModuleFixture {
 		let place = #"@Instantiated(fulfilledByType: "Filler") let api: any Api"#
-		let loop = isBesideLoop ? [
-			finalClass("Ping", [place, "@Instantiated let pongBuilder: Instantiator<Pong>"]),
+		let entersLoop = ["@Instantiated let pingBuilder: Instantiator<Ping>", "@Instantiated let pongBuilder: Instantiator<Pong>"]
+		let buildsChain = "@Instantiated let shared0: Shared0"
+		let chainEnd = loop == .leadingToIt ? entersLoop : [place]
+		let loopTypes = loop == nil ? [] : [
+			finalClass("Ping", [loop == .beneathIt ? buildsChain : place, "@Instantiated let pongBuilder: Instantiator<Pong>"]),
 			finalClass("Pong", ["@Instantiated let pingBuilder: Instantiator<Ping>"]),
-		] : []
+		]
 		let chain = (0..<depth).map { index in
-			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : [place])
+			finalClass("Shared\(index)", index + 1 < depth ? ["@Instantiated let shared\(index + 1): Shared\(index + 1)"] : chainEnd)
 		}
-		let declarations = ["@Instantiated let shared0: Shared0"] + (isBesideLoop ? ["@Instantiated let pingBuilder: Instantiator<Ping>", "@Instantiated let pongBuilder: Instantiator<Pong>"] : [])
+		let declarations = switch loop {
+		case nil, .leadingToIt:
+			[buildsChain]
+		case .beside:
+			[buildsChain] + entersLoop
+		case .beneathIt:
+			entersLoop
+		}
 		let libraries = (0..<libraryTypes).map { seamFixtureType(named: "Library\($0)", isSeam: true, isFinalClass: true, declarations: declarations) }
-		return module([placeProtocol("Api")] + chain + loop + libraries)
+		return module([placeProtocol("Api")] + chain + loopTypes + libraries)
+	}
+
+	/// Where a chain stands to two types that build each other.
+	enum ChainAtALoop {
+		case beside
+		case leadingToIt
+		case beneathIt
 	}
 
 	/// `Home` holds `placeCount` places. `Host` builds it and fills each with a type that holds a place for a `Gadget`, which
