@@ -451,8 +451,15 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// field any place of the case carries, each from the case or from the dispatchers that lead to it, in the form every
 		// route can hand it (`ScopeGenerator.caseFields(of:)`).
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
-		for case let .fill(hole, _, _) in holeArguments where hole.enumPlace != nil {
-			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
+		let waysOfArguments = holeArguments.map { argument in
+			if case let .fill(hole, _, _) = argument {
+				hole.ways
+			} else {
+				[SeamSignature.Hole]()
+			}
+		}
+		for case let (.fill(hole, _, _), ways) in zip(holeArguments, waysOfArguments) where hole.enumPlace != nil {
+			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += ways
 		}
 		// What each case's one fill binds, read over every route to the case, which the call's record found once
 		// (`ScopeRecord.caseFieldsByCaseKey`).
@@ -524,13 +531,12 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		}
 		var functionNameByCaseKey = [String: String]()
-		for case let .fill(hole, fulfillingScope, fillContext) in holeArguments where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
+		for case let (.fill(hole, fulfillingScope, fillContext), ways) in zip(holeArguments, waysOfArguments) where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
 			let key = ScopeGenerator.fillKey(of: hole)
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			if let functionName = functionNameByCaseKey[caseKey] {
 				fillNames[key] = functionName
 				// The first stands for the place with every way to it, and each further one for its way alone.
-				let ways = hole.ways
 				for (index, way) in ways.enumerated() {
 					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: index == 0 ? ways : [way]), fulfillingScope, fillContext))
 				}
@@ -565,7 +571,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
 			// What the place holds on another way to it is judged as a further place of its case.
-			for way in hole.ways.dropFirst() {
+			for way in ways.dropFirst() {
 				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: [way]), fulfillingScope, fillContext))
 			}
 		}

@@ -149,6 +149,56 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		""")
 	}
 
+	/// Two properties lead to the place before the builder is made. The advice names the first of them, before which the
+	/// builder stands before both.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsAdviceToDeclareBuilderBeforeTheFirstWay_whenTwoWaysLeadToThePlaceBeforeTheBuilderIsMade() async throws {
+		let diagnostics = try await diagnostics(of: Self.app("builder-declared-after-the-first-two-ways"), reversed: false)
+		#expect(diagnostics == """
+		App.swift:9:2: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Instantiate `menuBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it; declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies; or declare `menuBuilder` before `header` in `Screen`.
+		Library.swift:15:2: note: `Screen` declares `menuBuilder: Instantiator<Menu>` here.
+		App.swift:9:2: error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree is building where it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`). Inline, `LiveLogger` can get an instantiator of its own, made from the function `Screen`’s initializer declares for `menuBuilder`, which code generated outside module `Library` cannot refer to. Instantiate `menuBuilder` on a type above `Screen`, and receive it on `Screen` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
+		Library.swift:15:2: note: `Screen` instantiates `menuBuilder: Instantiator<Menu>` here.
+		""")
+	}
+
+	/// Two or more properties lead to the place, and a builder that only the library can make is made after some of them. The
+	/// app gets one error for the place, whose advice names every one of them, up to 20, and the rest by their count.
+	@Test(arguments: [
+		(tabCount: 2, builderPosition: 2, unnamed: nil),
+		(tabCount: 2, builderPosition: 1, unnamed: nil),
+		(tabCount: 20, builderPosition: 20, unnamed: nil),
+		(tabCount: 21, builderPosition: 20, unnamed: "1 more property of `Screen` that leads to the same place"),
+		(tabCount: 22, builderPosition: 3, unnamed: "2 more properties of `Screen` that lead to the same place"),
+	] as [(tabCount: Int, builderPosition: Int, unnamed: String?)], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsOneErrorNamingEverySibling_whenSeveralLeadToThePlaceBeforeTheBuilderIsMade(screen: (tabCount: Int, builderPosition: Int, unnamed: String?), namesReversed: Bool) async throws {
+		// The order of the names chooses nothing: with them turned around, the tabs are still named as they are declared.
+		let numbers = namesReversed ? (0..<screen.tabCount).reversed() : Array(0..<screen.tabCount)
+		let named = numbers.prefix(20).map { "`tab\($0)`" } + (screen.unnamed.map { [$0] } ?? [])
+		let siblings = named.dropLast().joined(separator: ", ") + ", and " + named[named.count - 1]
+		let app = LibraryOwnTreeApp(
+			name: "builder-only-the-library-can-make",
+			text: Self.builderAmongTabsText(tabs: numbers, builderPosition: screen.builderPosition),
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+		)
+		let errors = try await diagnostics(of: app, reversed: false)?.split(separator: "\n").filter { $0.contains(" builds only after ") }.map { $0.drop { $0 != " " } }
+		#expect(errors == ["""
+		 error: `LiveLogger` receives `menuBuilder: Instantiator<Menu>`, which `Screen`’s tree builds only after it calls the builder for `Badge`’s `logger: any Logger` (`logger` of `loggerBuilder`), so SafeDI does not hand it to that builder. Declare `menuBuilder`, \(siblings) on one type of module `App` instead, and have `Screen` instantiate a protocol that type fulfills in their place, so that type’s tree builds them all, or declare an @Instantiable type that fulfills `Logger` in module `Library` or a module it lists among its SafeDI dependencies.
+		"""])
+	}
+
+	/// What that advice asks for: one type of the app builds the tabs and the builder, in one place of the library.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheBuilder_whenOneTypeOfTheAppBuildsItAndEverySiblingAsTheErrorSays(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app("builder-and-its-siblings-built-by-the-app"), reversed: reversed)
+	}
+
 	/// A way that builds the library again calls its initializer, whose places have ways of their own, and a place’s fill
 	/// closes no cycle on the place it fills: neither is a way to the place that the fill could repeat.
 	@Test(arguments: ["library-built-again-beneath-itself-and-by-the-fill", "owner-of-the-place-built-again-by-the-fill"], [false, true])
@@ -309,6 +359,52 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	private static let valueIndices = 0..<9
+
+	/// A screen whose tabs each lead to the badge’s place, and a menu that does too and that receives the title the screen
+	/// builds, so that no type above the screen could build it.
+	private static func builderAmongTabsText(tabs: [Int], builderPosition: Int) -> String {
+		var declarations = ["@Instantiated public let title: Title"] + tabs.map { "@Instantiated public let tab\($0): Tab\($0)" }
+		declarations.insert("@Instantiated public let menuBuilder: Instantiator<Menu>", at: builderPosition + 1)
+		func type(_ name: String, attributes: String = "@Instantiable", _ declarations: [String]) -> String {
+			let properties = declarations.map { String($0.split(separator: " let ")[1]) }
+			return """
+			\(attributes)
+			public final class \(name): Instantiable {
+			    public init(\(properties.joined(separator: ", "))) {
+			\(properties.map { $0.prefix { $0 != ":" } }.map { "        self.\($0) = \($0)" }.joined(separator: "\n"))
+			    }
+			\(declarations.map { "    \($0)" }.joined(separator: "\n"))
+			}
+			"""
+		}
+		return """
+		// module: Library package: shop
+		public protocol Logger: AnyObject {}
+
+		\(type("Screen", attributes: "@Instantiable(generateDependencyTree: true)", declarations))
+
+		\(tabs.map { type("Tab\($0)", ["@Instantiated public let badge: Badge"]) }.joined(separator: "\n\n"))
+
+		\(type("Title", []))
+
+		\(type("Menu", ["@Received public let title: Title", "@Instantiated public let badge: Badge"]))
+
+		\(type("Badge", ["@Instantiated public let logger: any Logger"]))
+
+		// module: App package: shop
+		import Library
+
+		@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+		public final class LiveLogger: Instantiable, Logger {
+		    public init(menuBuilder: Instantiator<Menu>) {
+		        self.menuBuilder = menuBuilder
+		    }
+		    @Received public let menuBuilder: Instantiator<Menu>
+		}
+
+		\(type("Root", attributes: "@Instantiable(isRoot: true)", ["@Instantiated public let screen: Screen"]))
+		"""
+	}
 
 	/// A panel opens a screen from two places, and the screen leads to the header’s badge straight and through a footer, which
 	/// declares `label` again.
