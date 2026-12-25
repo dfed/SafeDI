@@ -2482,6 +2482,8 @@ struct TypeBodies: Sendable {
 				return value.holdsPlainLevel && value.level?.keys.last?.holeType.builtType.isOptional == true
 			}.map { RowOfBody(body: index, row: $0) }
 		}
+		guard !toVisit.isEmpty else { return }
+		let isOnlyInsideFills = levelsOnlyInsideFills(calledBy: callers, countingStepsIn: &steps)
 		var visited = Set(toVisit)
 		while let taken = toVisit.popLast() {
 			steps += 1 + callers[taken.body].count
@@ -2490,7 +2492,7 @@ struct TypeBodies: Sendable {
 				if case let .level(use) = made.answers[taken.row], let member = bodies[caller].levelUses[Int(use)].member {
 					let value = bodies[taken.body].rows[taken.row].value
 					guard let level = values[Int(value)].level,
-					      isLevelOfFillInsideFill(level, handedBy: caller, calledBy: callers, countingStepsIn: &steps),
+					      level.keys.last?.describedType != nil || isOnlyInsideFills[caller],
 					      !takesOnlySendableValues(member)
 					else { continue }
 					bodies[caller].calls[call].answers[taken.row] = .level(Int32(bodies[caller].levelUses.count))
@@ -2503,25 +2505,31 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Whether the library whose tree reads `level` lists its places only for a fill inside a fill: `level` ends in that of a
-	/// library that fills a place and is filled itself, or `index` is a function of such a library’s levels.
-	private func isLevelOfFillInsideFill(_ level: TypeBody.Level, handedBy index: Int, calledBy callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Bool {
-		guard level.keys.last?.describedType == nil else { return true }
-		var visited = Set([index])
-		var toVisit = [index]
-		while let body = toVisit.popLast() {
-			// Only a library's call, which a level's function builds where it fills a place, calls the function of a level.
-			guard bodies[body].formsLevel else { return false }
-			for caller in callers[body] where visited.insert(caller.body).inserted {
-				steps += 1
-				if bodies[caller.body].formsLevel {
-					toVisit.append(caller.body)
-				} else if !callers[caller.body].allSatisfy({ bodies[$0.body].formsLevel }) {
-					return false
-				}
+	/// Whether each body is a function of the levels of a library that fills a place wherever it is called: a library lists the
+	/// places of such levels only for a fill inside a fill, as it does those of a level that ends in that of a library that
+	/// fills a place and is filled itself.
+	///
+	/// Found once for the module, from the levels of libraries called outside every fill down through what their functions
+	/// call: it visits each call at most twice.
+	private func levelsOnlyInsideFills(calledBy callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> [Bool] {
+		// Only a library's call, which a level's function builds where it fills a place, calls the function of a level.
+		let isCalledOutsideFills = callers.map { callers in callers.contains { !bodies[$0.body].formsLevel } }
+		var isOnlyInsideFills = bodies.map(\.formsLevel)
+		var toVisit = bodies.indices.filter { index in
+			bodies[index].formsLevel && callers[index].contains { !bodies[$0.body].formsLevel && isCalledOutsideFills[$0.body] }
+		}
+		for index in toVisit {
+			isOnlyInsideFills[index] = false
+		}
+		steps += bodies.count
+		while let index = toVisit.popLast() {
+			steps += 1 + bodies[index].calls.count
+			for call in bodies[index].calls where isOnlyInsideFills[Int(call.body)] {
+				isOnlyInsideFills[Int(call.body)] = false
+				toVisit.append(Int(call.body))
 			}
 		}
-		return true
+		return isOnlyInsideFills
 	}
 
 	/// Whether SafeDI knows that everything `member` is handed is `Sendable`. A struct that a library declares for a level's

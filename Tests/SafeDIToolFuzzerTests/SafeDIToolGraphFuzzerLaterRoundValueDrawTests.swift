@@ -56,6 +56,7 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 				#expect(draws.contains { $0.opener == opener && $0.openerIsSendable == isDrawn }, "\(opener) `Sendable` \(isDrawn)")
 				#expect(draws.contains { $0.opener == opener && $0.holderReads == isDrawn }, "\(opener) holder \(isDrawn)")
 				#expect(draws.contains { $0.opener == opener && $0.userIsDeclaredFirst == isDrawn }, "\(opener) first \(isDrawn)")
+				#expect(draws.contains { $0.opener == opener && ($0.forwardedBeside.count >= 8) == isDrawn }, "\(opener) more than eight forwarded values \(isDrawn)")
 			}
 		}
 		for readIsOnlyIfAvailable in [false, true] {
