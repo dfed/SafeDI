@@ -111,6 +111,4 @@ enum LoopFunctionValue: Sendable {
 	/// first, it is made in the branch that enters the function afresh, so that no member of a user's builder is called for
 	/// a call that enters nothing.
 	case madeWhereRead(String)
-	/// The struct of a run of a carrier level's values, which the builder value after it reads.
-	case run
 }
