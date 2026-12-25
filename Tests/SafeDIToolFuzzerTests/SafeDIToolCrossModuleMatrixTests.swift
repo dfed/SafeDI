@@ -19,6 +19,8 @@
 // SOFTWARE.
 
 import Foundation
+import SwiftParser
+import SwiftSyntax
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -66,6 +68,46 @@ struct SafeDIToolCrossModuleMatrixTests {
 			try !Self.propertiesTheMacroRejects(of: listedSet.source(forSeed: seed).source).isEmpty
 		}
 		#expect(rejected == [])
+	}
+
+	/// A class without a stamp hides from the comparator that a lazy value of it was built early.
+	@Test(arguments: GraphFuzzerCrossModuleListedSet.allCases)
+	func fixtureText_givesEachInstantiableClassOneStamp_whenListIsRead(listedSet: GraphFuzzerCrossModuleListedSet) throws {
+		var classesByText = [String: [FixtureClass]]()
+		var classesWithoutOneStamp = [String]()
+		for seed in 0..<UInt64(listedSet.graphCount) {
+			let app = try listedSet.source(forSeed: seed)
+			let classes = app.modules.flatMap(\.declarations).flatMap { declaration in
+				let text = app.fixtureText(of: declaration)
+				if let classes = classesByText[text] {
+					return classes
+				} else {
+					let classes: [FixtureClass]
+					switch declaration {
+					case let .instantiable(type, conformances, _, _):
+						// One function writes these, each one class, so counting the stamps in the text is enough.
+						classes = [FixtureClass(
+							name: type.name,
+							inheritedNames: conformances.components(separatedBy: ", "),
+							stampCount: text.components(separatedBy: GraphFuzzerLoopMatrixSource.creationStamp).count - 1,
+						)]
+					case .instantiableText, .text:
+						let visitor = FixtureClassVisitor(viewMode: .sourceAccurate)
+						if text.contains("@Instantiable") {
+							visitor.walk(Parser.parse(source: text))
+						}
+						classes = visitor.classes
+					}
+					classesByText[text] = classes
+					return classes
+				}
+			}
+			let stampCountByName = Dictionary(classes.map { ($0.name, $0.stampCount) }, uniquingKeysWith: max)
+			classesWithoutOneStamp += classes
+				.filter { $0.stampCount + $0.inheritedNames.reduce(0) { $0 + stampCountByName[$1, default: 0] } != 1 }
+				.map { "\(seed) \($0.name)" }
+		}
+		#expect(classesWithoutOneStamp == [])
 	}
 
 	@Test(arguments: [
@@ -247,6 +289,8 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 			@Instantiable
 			public final class S698_A: Instantiable {
+			    let differentialValueCreationStamp = S698_CreationCounter.next()
+
 			    public init(b: LazilyInstantiated<S698_B>, leaf: @escaping S698_Handler) {
 			        self.b = b
 			        self.leaf = leaf
@@ -256,31 +300,31 @@ struct SafeDIToolCrossModuleMatrixTests {
 			    @Instantiated public let b: LazilyInstantiated<S698_B>
 			    @Received public let leaf: S698_Handler
 			    public let leafMade: S698_Mark
-
-			    let differentialValueCreationStamp = S698_CreationCounter.next()
 			}
 
 			@Instantiable
 			public final class S698_B: Instantiable {
+			    let differentialValueCreationStamp = S698_CreationCounter.next()
+
 			    public init() {
 			    }
-
-			    let differentialValueCreationStamp = S698_CreationCounter.next()
 			}
 
 			@Instantiable(generateMock: true)
 			public final class S698_Root: Instantiable {
+			    let differentialValueCreationStamp = S698_CreationCounter.next()
+
 			    public init(midBuilder: Instantiator<S698_Mid>) {
 			        self.midBuilder = midBuilder
 			    }
 
 			    @Instantiated public let midBuilder: Instantiator<S698_Mid>
-
-			    let differentialValueCreationStamp = S698_CreationCounter.next()
 			}
 
 			@Instantiable
 			public final class S698_Mid: Instantiable {
+			    let differentialValueCreationStamp = S698_CreationCounter.next()
+
 			    public init(a: S698_A, otherBuilder: Instantiator<S698_A>) {
 			        self.a = a
 			        self.otherBuilder = otherBuilder
@@ -288,8 +332,6 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 			    @Instantiated public let a: S698_A
 			    @Instantiated public let otherBuilder: Instantiator<S698_A>
-
-			    let differentialValueCreationStamp = S698_CreationCounter.next()
 			}
 
 			""",
@@ -313,6 +355,8 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 		@Instantiable
 		public final class S299_Grid: Instantiable {
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+
 		    public struct S299_Handler {
 		        public init() {}
 		    }
@@ -326,12 +370,12 @@ struct SafeDIToolCrossModuleMatrixTests {
 		    @Forwarded public let onTap: S299_Handler
 		    @Instantiated public let cBuilder: Instantiator<S299_C>
 		    @Instantiated public let secondBuilder: Instantiator<S299_C>
-
-		    let differentialValueCreationStamp = S299_CreationCounter.next()
 		}
 
 		@Instantiable
 		public final class S299_C: Instantiable {
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+
 		    public init(dBuilder: Instantiator<S299_D>, gridreader: S299_GridReader) {
 		        self.dBuilder = dBuilder
 		        self.gridreader = gridreader
@@ -339,34 +383,34 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 		    @Instantiated public let dBuilder: Instantiator<S299_D>
 		    @Instantiated public let gridreader: S299_GridReader
-
-		    let differentialValueCreationStamp = S299_CreationCounter.next()
 		}
 
 		@Instantiable
 		public final class S299_D: Instantiable {
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+
 		    public init(c: S299_C) {
 		        self.c = c
 		    }
 
 		    @Instantiated public let c: S299_C
-
-		    let differentialValueCreationStamp = S299_CreationCounter.next()
 		}
 
 		@Instantiable
 		public final class S299_GridReader: Instantiable {
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+
 		    public init(onTap: S299_Grid.S299_Handler) {
 		        self.onTap = onTap
 		    }
 
 		    @Received public let onTap: S299_Grid.S299_Handler
-
-		    let differentialValueCreationStamp = S299_CreationCounter.next()
 		}
 
 		@Instantiable(isRoot: true)
 		public final class S299_Root: Instantiable {
+		    let differentialValueCreationStamp = S299_CreationCounter.next()
+
 		    public init(listBuilder: Instantiator<S299_List>, gridBuilder: Instantiator<S299_Grid>) {
 		        self.listBuilder = listBuilder
 		        self.gridBuilder = gridBuilder
@@ -374,8 +418,6 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 		    @Instantiated public let listBuilder: Instantiator<S299_List>
 		    @Instantiated public let gridBuilder: Instantiator<S299_Grid>
-
-		    let differentialValueCreationStamp = S299_CreationCounter.next()
 		}
 
 		""")
@@ -546,13 +588,13 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 			@Instantiable(fulfillingAdditionalTypes: [S717_Service.self])
 			public final class S717_LocalService: Instantiable, S717_Service, @unchecked Sendable {
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+
 			    public init(onRefresh: @escaping S717_Refresh) {
 			        self.onRefresh = onRefresh
 			    }
 
 			    @Received public let onRefresh: S717_Refresh
-
-			    let differentialValueCreationStamp = S717_CreationCounter.next()
 			}
 
 			""",
@@ -563,13 +605,13 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 			@Instantiable(generateMock: .public)
 			public final class S717_Home: Instantiable, @unchecked Sendable {
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+
 			    public init(service: any S717_Service) {
 			        self.service = service
 			    }
 
 			    @Instantiated public let service: any S717_Service
-
-			    let differentialValueCreationStamp = S717_CreationCounter.next()
 			}
 
 			""",
@@ -581,6 +623,8 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 			@Instantiable
 			public final class S717_Panel: Instantiable, @unchecked Sendable {
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+
 			    public init(onRefresh: @escaping S717_Refresh, row: S717_Row) {
 			        self.onRefresh = onRefresh
 			        self.row = row
@@ -588,23 +632,23 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 			    @Forwarded public let onRefresh: S717_Refresh
 			    @Instantiated public let row: S717_Row
-
-			    let differentialValueCreationStamp = S717_CreationCounter.next()
 			}
 
 			@Instantiable
 			public final class S717_Row: Instantiable, @unchecked Sendable {
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+
 			    public init(cellBuilder: Instantiator<S717_Cell>) {
 			        self.cellBuilder = cellBuilder
 			    }
 
 			    @Instantiated public let cellBuilder: Instantiator<S717_Cell>
-
-			    let differentialValueCreationStamp = S717_CreationCounter.next()
 			}
 
 			@Instantiable
 			public final class S717_Cell: Instantiable, @unchecked Sendable {
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+
 			    public init(home: S717_Home, rowBuilder: Instantiator<S717_Row>) {
 			        self.home = home
 			        self.rowBuilder = rowBuilder
@@ -612,19 +656,17 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 			    @Instantiated public let home: S717_Home
 			    @Instantiated public let rowBuilder: Instantiator<S717_Row>
-
-			    let differentialValueCreationStamp = S717_CreationCounter.next()
 			}
 
 			@Instantiable(generateMock: true)
 			public final class S717_Root: Instantiable, @unchecked Sendable {
+			    let differentialValueCreationStamp = S717_CreationCounter.next()
+
 			    public init(panelBuilder: Instantiator<S717_Panel>) {
 			        self.panelBuilder = panelBuilder
 			    }
 
 			    @Instantiated public let panelBuilder: Instantiator<S717_Panel>
-
-			    let differentialValueCreationStamp = S717_CreationCounter.next()
 			}
 
 			""",
@@ -663,5 +705,40 @@ struct SafeDIToolCrossModuleMatrixTests {
 			|| isErasedBuilder && !namesFulfillingType
 			|| isBuilder && namesFulfillingType
 			|| erasesToConcreteExistential && (property.type.hasPrefix("any ") || isLazy && property.type.contains("<any "))
+	}
+}
+
+/// A class or actor a listed app declares `@Instantiable`.
+private struct FixtureClass {
+	let name: String
+	let inheritedNames: [String]
+	/// How many creation stamps the class stores itself.
+	let stampCount: Int
+}
+
+/// Finds the classes and actors declared `@Instantiable`.
+private final class FixtureClassVisitor: SyntaxVisitor {
+	private(set) var classes = [FixtureClass]()
+
+	override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
+		record(name: node.name, attributes: node.attributes, inheritance: node.inheritanceClause, members: node.memberBlock.members)
+		return .visitChildren
+	}
+
+	override func visit(_ node: ActorDeclSyntax) -> SyntaxVisitorContinueKind {
+		record(name: node.name, attributes: node.attributes, inheritance: node.inheritanceClause, members: node.memberBlock.members)
+		return .visitChildren
+	}
+
+	private func record(name: TokenSyntax, attributes: AttributeListSyntax, inheritance: InheritanceClauseSyntax?, members: MemberBlockItemListSyntax) {
+		let isInstantiable = attributes.contains { attribute in
+			attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Instantiable"
+		}
+		guard isInstantiable else { return }
+		classes.append(FixtureClass(
+			name: name.text,
+			inheritedNames: inheritance?.inheritedTypes.map(\.type.trimmedDescription) ?? [],
+			stampCount: members.count { $0.decl.trimmedDescription == GraphFuzzerLoopMatrixSource.creationStamp },
+		))
 	}
 }

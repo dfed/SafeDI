@@ -34,8 +34,8 @@ import Testing
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: every app has its walk, so none is without a probe. The walk makes four
 ///   calls of builders in a row, which reach every reader of the loop’s second round.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
-///   `outcomes_sayValuesWereNotJudged…` test the template’s own oracle; `UnrolledProductionTree.outcomes(of:)` reports code
-///   that does not compile as `.differs`, and `nil` where compile verification is off, which skips these tests.
+///   `outcomes_sayValuesWereNotJudged…` test the template’s own oracle. The tests here of the first two names test
+///   `UnrolledProductionTree.outcomes(of:)`, which returns `nil` where compile verification is off, which skips these tests.
 struct SafeDIToolGraphFuzzerSeveralFormsInLoopDrawTests {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -182,6 +182,44 @@ struct SafeDIToolGraphFuzzerSeveralFormsInLoopDrawTests {
 		  14: String "root.aBuilder().s1Builder().aBuilder().s1Builder().x S0X#10"
 
 		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Reads what the compiler says, which it is asked only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayGeneratedCodeDrawsWarning_whenGeneratedCodeBindsAValueItNeverReads() async throws {
+		let outcomes = try #require(try await UnrolledProductionTree.outcomes(of: [(Self.shapesInALoop, "6")], editingGeneratedCode: { generatedCode in
+			generatedCode.replacing("return ShapesInALoopA(", with: "let unreadShape = shape\nreturn ShapesInALoopA(")
+		}))
+		#expect(outcomes == [.generatedCodeDrawsWarning("initialization of immutable value 'unreadShape' was never used; consider replacing with assignment to '_' or removing it")])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Reads what the compiler says, which it is asked only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayGeneratedCodeDrawsWarning_whenGeneratedCodeDropsAnAny() async throws {
+		let outcomes = try #require(try await UnrolledProductionTree.outcomes(of: [(Self.shapesInALoop, "6")], editingGeneratedCode: { generatedCode in
+			generatedCode.replacing("let shape: any ShapesInALoopShape", with: "let shape: ShapesInALoopShape")
+		}))
+		#expect(outcomes == [.generatedCodeDrawsWarning("use of protocol 'ShapesInALoopShape' as a type must be written 'any ShapesInALoopShape'; this will be an error in a future Swift language mode")])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Reads what the compiler says, which it is asked only when compile verification is enabled"))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outcomes_sayGeneratedCodeDoesNotCompile_whenGeneratedCodeNamesAnUndeclaredType() async throws {
+		let outcomes = try #require(try await UnrolledProductionTree.outcomes(of: [(Self.shapesInALoop, "6")], editingGeneratedCode: { generatedCode in
+			generatedCode.replacing("ShapesInALoopCircle(", with: "ShapesInALoopSquare(")
+		}))
+		#expect(outcomes == [.generatedCodeDoesNotCompile("cannot find 'ShapesInALoopSquare' in scope")])
+	}
+
+	/// An app whose loop reads a value typed as a protocol, whose `any` generated code spells.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static var shapesInALoop: UnrolledProductionTree {
+		UnrolledProductionTree("ShapesInALoop", """
+		Root = + aBuilder: Instantiator<A>
+		A = + shape: any Shape = Circle; + readerBuilder: Instantiator<Reader>
+		Reader = - shape: any Shape = Circle; + aBuilder: Instantiator<A>
+		Circle =
+		""", reversesProperties: false)
 	}
 
 	/// How an app fares whose generated code hands its reader of the instance `nil` at every place, where only the places

@@ -274,6 +274,9 @@ struct GraphFuzzerCrossModuleListedApp {
 
 	let modules: [Module]
 
+	/// The names of the classes and actors the app declares `@Instantiable`.
+	private let instantiableClassNames: Set<String>
+
 	/// The app a line of a listed set's `list` spells, or `nil` where a number or a declaration can't be read. A module's
 	/// line `M~module~imports~sees` may end in `~package`, its package where that isn't `shop`.
 	init?(line: String, tables: GraphFuzzerCrossModuleListedTables) {
@@ -340,6 +343,7 @@ struct GraphFuzzerCrossModuleListedApp {
 				}
 			})
 		}
+		instantiableClassNames = Set(modules.flatMap(\.declarations).flatMap { Self.instantiableClassHeaders(in: Self.text(of: $0)).map(\.name) })
 	}
 
 	/// The type an `@Instantiable` class's or structure's text declares, its properties those of its lines that begin with a
@@ -545,7 +549,7 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	/// The fixture of the app, its type names prefixed as `seed`'s are: one file a module, which declares the module's
-	/// declarations in the matrix's order, each `@Instantiable` class with the creation stamp the comparator reads, and a
+	/// declarations in the matrix's order, each `@Instantiable` class or actor with the creation stamp the comparator reads, and a
 	/// stand-in after each protocol nothing the graph builds conforms to. The first module declares the stamps' counter.
 	func fixture(seed: UInt64) -> GraphFuzzerFixture {
 		let names = declaredNames.sorted { $0.count > $1.count }
@@ -567,13 +571,11 @@ struct GraphFuzzerCrossModuleListedApp {
 				parts.append(DifferentialValueCreationStamp.counterDeclaration(named: GraphFuzzerLoopMatrixSource.creationCounterName))
 			}
 			for declaration in module.declarations {
+				parts.append(fixtureText(of: declaration))
 				switch declaration {
-				case let .instantiable(type, conformances, access, parameterTypes):
-					parts.append(Self.text(of: type, conformances: conformances, access: access, parameterTypes: parameterTypes))
-				case let .instantiableText(_, text):
-					parts.append(String(text.dropLast()) + "\n    \(GraphFuzzerLoopMatrixSource.creationStamp)\n}")
+				case .instantiable, .instantiableText:
+					break
 				case let .text(text):
-					parts.append(text)
 					for protocolName in Self.names(in: text, declaredAs: "protocol") where standIns.contains(standInName(of: protocolName)) {
 						parts.append("""
 						public final class \(standInName(of: protocolName)): \(protocolName) {
@@ -596,6 +598,45 @@ struct GraphFuzzerCrossModuleListedApp {
 		return .seamCorpusFixture(seed: seed, swiftFileContent: contents)
 	}
 
+	/// `declaration` as the fixture spells it before the seed's prefix: with a creation stamp as the first member of each class
+	/// and actor it declares `@Instantiable`, a nested one and each clause's of an `#if` among them. A class that inherits
+	/// from an `@Instantiable` class of the app inherits its stamp, and an extension's type and a class without the
+	/// attribute get none.
+	func fixtureText(of declaration: Declaration) -> String {
+		var text = Self.text(of: declaration)
+		for header in Self.instantiableClassHeaders(in: text).reversed() where instantiableClassNames.isDisjoint(with: header.inheritedNames) {
+			text.insert(contentsOf: "\n\(header.indentation)    \(GraphFuzzerLoopMatrixSource.creationStamp)\n", at: header.end)
+		}
+		return text
+	}
+
+	/// Where `text` opens each class and actor it declares `@Instantiable`, and the names after its colon.
+	private static func instantiableClassHeaders(in text: String) -> [(name: String, inheritedNames: [String], indentation: String, end: String.Index)] {
+		guard let expression = try? NSRegularExpression(pattern: #"(?m)^([ \t]*)@Instantiable\b.*\n(?:[ \t]*@.*\n)*[ \t]*(?:\w+ )*(?:class|actor) (\w+)([^{\n]*)\{$"#) else { return [] }
+		return expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+			guard let indentation = Range(match.range(at: 1), in: text),
+			      let name = Range(match.range(at: 2), in: text),
+			      let inheritance = Range(match.range(at: 3), in: text),
+			      let header = Range(match.range, in: text)
+			else { return nil }
+			return (
+				name: String(text[name]),
+				inheritedNames: text[inheritance].split(whereSeparator: { ":, ".contains($0) }).map(String.init),
+				indentation: String(text[indentation]),
+				end: header.upperBound,
+			)
+		}
+	}
+
+	private static func text(of declaration: Declaration) -> String {
+		switch declaration {
+		case let .instantiable(type, conformances, access, parameterTypes):
+			text(of: type, conformances: conformances, access: access, parameterTypes: parameterTypes)
+		case let .instantiableText(_, text), let .text(text):
+			text
+		}
+	}
+
 	/// The app's text as the matrix wrote it, without the stamps, stand-ins, prefixes and the fuzzer's module names: what
 	/// the list must spell, which a check of a rewritten list compares with the matrix's own set, up to white space.
 	var matrixText: String {
@@ -603,18 +644,11 @@ struct GraphFuzzerCrossModuleListedApp {
 			var text = "// module: \(module.matrixName) package: \(module.matrixPackageName)\n"
 			text += module.sees.map { "// sees: \($0)\n" }.joined()
 			text += module.imports.map { "import \($0)\n" }.joined()
-			return text + "\n" + module.declarations.map { declaration in
-				switch declaration {
-				case let .instantiable(type, conformances, access, parameterTypes):
-					Self.text(of: type, conformances: conformances, access: access, parameterTypes: parameterTypes, stamped: false)
-				case let .instantiableText(_, text), let .text(text):
-					text
-				}
-			}.joined(separator: "\n\n") + "\n\n"
+			return text + "\n" + module.declarations.map(Self.text(of:)).joined(separator: "\n\n") + "\n\n"
 		}.joined()
 	}
 
-	private static func text(of type: GraphFuzzerLoopMatrixSource.InstantiableType, conformances: String, access: String, parameterTypes: [String], stamped: Bool = true) -> String {
+	private static func text(of type: GraphFuzzerLoopMatrixSource.InstantiableType, conformances: String, access: String, parameterTypes: [String]) -> String {
 		let attribute = type.attributeArguments.isEmpty ? "@Instantiable" : "@Instantiable(\(type.attributeArguments.joined(separator: ", ")))"
 		var lines = [attribute, "public final class \(type.name): \(conformances) {"]
 		let parameters = zip(type.properties, parameterTypes).map { "\($0.label): \($1)" }
@@ -624,9 +658,6 @@ struct GraphFuzzerCrossModuleListedApp {
 		if !type.properties.isEmpty {
 			lines.append("")
 			lines += type.properties.map { "    \($0.attribute) public let \($0.label): \($0.type)" }
-		}
-		if stamped {
-			lines += ["", "    \(GraphFuzzerLoopMatrixSource.creationStamp)"]
 		}
 		lines.append("}")
 		return lines.joined(separator: "\n")

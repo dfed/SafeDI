@@ -233,7 +233,7 @@ struct UnrolledProductionTree {
 			    public init(\(declaration.properties.map { "\($0.label): \($0.declaredType)" }.joined(separator: ", "))) {
 			\(declaration.properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
 
-			\(declaration.properties.map { "    \($0.declaration)\n" }.joined())    \(DifferentialValueCreationStamp.property(counterNamed: "\(name)Counter"))
+			\(declaration.properties.map { "    \($0.declaration)\n" }.joined())    \(DifferentialValueCreationStamp.property(counterNamed: creationCounterName))
 			}
 			"""
 		}
@@ -257,6 +257,11 @@ struct UnrolledProductionTree {
 
 	// MARK: The tree
 
+	/// The name of the counter the app's creation stamps are drawn from.
+	private var creationCounterName: String {
+		"\(name)Counter"
+	}
+
 	/// The name of the function that builds the root by hand.
 	var expectedRoot: String {
 		"expected\(declarations[0].name)()"
@@ -273,7 +278,7 @@ struct UnrolledProductionTree {
 		var writer = Writer(tree: self)
 		let body = writer.instance(of: declarations[0], above: nil, depth: 0)
 		return """
-		\(DifferentialValueCreationStamp.counterDeclaration(named: "\(name)Counter"))
+		\(DifferentialValueCreationStamp.counterDeclaration(named: creationCounterName))
 
 		func \(expectedRoot) -> \(declarations[0].name) {
 		    \(body)
@@ -496,7 +501,7 @@ struct UnrolledProductionTree {
 		    func next() -> Int { count += 1; return count }
 
 		    func lines(_ root: @autoclosure () -> \(declarations[0].name)) -> [String] {
-		        stampBefore = \(name)Counter.next()
+		        stampBefore = \(creationCounterName).next()
 		        visit(root(), "root", 0)
 		        return lines
 		    }
@@ -538,12 +543,19 @@ extension UnrolledProductionTree {
 		case holdsTheSameInstances
 		/// The tool generates no code for the app.
 		case refused(String)
-		/// The generated code does not compile, or a place holds something else.
+		/// The generated code does not compile under the shared compile check: the first error.
+		case generatedCodeDoesNotCompile(String)
+		/// The generated code draws a warning its fixture does not, an unused binding or a missing `any` among them: the first.
+		case generatedCodeDrawsWarning(String)
+		/// The generated code compiles, and a place holds something else.
 		case differs(String)
 	}
 
-	/// Generates each app’s code and compares what it builds with the app’s tree written out, all of them in one batch, or
-	/// returns `nil` where compile verification is off.
+	/// Generates each app’s code, compiles it with the shared compile check, and compares what it builds with the app’s tree
+	/// written out, all of them in one batch, or returns `nil` where compile verification is off.
+	///
+	/// The shared check judges the apps that compile in Swift 6. An app that compiles in Swift 5 does so because its code
+	/// draws the warnings Swift 6 makes errors, so only its values are judged here.
 	/// - Parameters:
 	///   - apps: Each app and the `-swift-version` it compiles in.
 	///   - editingGeneratedCode: An edit of each generated file before anything compiles it, by default none, for the tests
@@ -558,7 +570,8 @@ extension UnrolledProductionTree {
 				try? FileManager.default.removeItem(at: fileToDelete)
 			}
 		}
-		var refusals = [String: Outcome]()
+		var outcomesWithoutValues = [String: Outcome]()
+		var compiledApps = [CompiledApp]()
 		var graphs = [DifferentialValueGraph]()
 		for (tree, swiftLanguageMode) in apps {
 			do {
@@ -566,14 +579,24 @@ extension UnrolledProductionTree {
 					swiftFileContent: [tree.fixture],
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
-					// The comparison below compiles the generated code with the fixture.
+					// The check and the comparison below compile the generated code with the fixture, after the edit.
 					skipCompileVerification: true,
 				)
+				let generatedFiles = (output.generatedFiles ?? [:]).mapValues(editingGeneratedCode)
+				if swiftLanguageMode == "6" {
+					compiledApps.append(CompiledApp(
+						name: tree.name,
+						// The written-out tree, which declares the stamps' counter, is left out: the check would take a warning it
+						// drew for the fixture's own.
+						fixture: tree.fixture + "\n\n" + DifferentialValueCreationStamp.counterDeclaration(named: tree.creationCounterName),
+						generatedFiles: generatedFiles,
+					))
+				}
 				graphs.append(DifferentialValueGraph(
 					name: tree.name,
 					path: DifferentialValuePath(
 						fixtureFiles: ["\(tree.name)Fixture.swift": tree.fixture, "\(tree.name)HandBuilt.swift": tree.handBuiltTree],
-						generatedFiles: (output.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
+						generatedFiles: generatedFiles,
 						swiftLanguageMode: swiftLanguageMode,
 					),
 					probePairs: [DifferentialValueProbePair(
@@ -583,14 +606,16 @@ extension UnrolledProductionTree {
 					)],
 				))
 			} catch {
-				refusals[tree.name] = .refused("\(error)")
+				outcomesWithoutValues[tree.name] = .refused("\(error)")
 			}
 		}
+		try await outcomesWithoutValues.merge(compileOutcomes(of: compiledApps)) { first, _ in first }
+		graphs.removeAll { outcomesWithoutValues[$0.name] != nil }
 		guard let comparisons = try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete) else { return nil }
 		let comparisonByName = Dictionary(uniqueKeysWithValues: zip(graphs.map(\.name), comparisons))
 		return try apps.map { tree, _ in
-			if let refusal = refusals[tree.name] {
-				refusal
+			if let outcome = outcomesWithoutValues[tree.name] {
+				outcome
 			} else {
 				switch try #require(comparisonByName[tree.name]).result {
 				case let .success(result): result.differences.isEmpty ? .holdsTheSameInstances : .differs(result.report)
@@ -598,5 +623,77 @@ extension UnrolledProductionTree {
 				}
 			}
 		}
+	}
+
+	/// An app as the shared compile check takes it: its fixture and its generated files by name.
+	private struct CompiledApp {
+		let name: String
+		let fixture: String
+		let generatedFiles: [String: String]
+	}
+
+	/// Compiles `apps` as one module with the shared compile check (`verifyModulesCompile`): with `-package-name`,
+	/// `ExistentialAny` and the verifier’s warning filter. A warning is its app’s by the prefix of its file’s name. When the
+	/// module does not compile, each half of the apps is compiled instead, down to one app, so that a failure is its own
+	/// app’s.
+	/// - Returns: The outcome of each app whose code does not compile or draws a warning, by the app’s name.
+	private static func compileOutcomes(of apps: [CompiledApp]) async throws -> [String: Outcome] {
+		guard let firstApp = apps.first else { return [:] }
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		let directory = TestTemporaryDirectory.root.appendingPathComponent("unrolled-production-tree-\(UUID().uuidString)")
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		filesToDelete.append(directory)
+		var fixtureFiles = [URL]()
+		var generatedFiles = [String: String]()
+		for app in apps {
+			let fixtureFile = directory.appendingPathComponent("\(app.name)_Fixture.swift")
+			try app.fixture.write(to: fixtureFile, atomically: true, encoding: .utf8)
+			fixtureFiles.append(fixtureFile)
+			for (fileName, content) in app.generatedFiles {
+				generatedFiles["\(app.name)_\(fileName)"] = content
+			}
+		}
+		let sources = ModuleCompileSources(
+			moduleName: "UnrolledProductionTrees",
+			packageName: "UnrolledProductionTreePackage",
+			dependencyModuleNames: [],
+			inputSwiftFiles: fixtureFiles,
+			generatedFiles: generatedFiles,
+			activeCompilationConditions: [],
+			mockConditionalCompilation: nil,
+		)
+		guard let compilation = try await verifyModulesCompile([sources], recordsIssues: false, passedCheckCache: nil, filesToDelete: &filesToDelete) else { return [:] }
+		guard let failure = compilation.failure else {
+			let warnings = compilation.modules.flatMap(\.generatedCodeWarnings)
+			return apps.reduce(into: [:]) { outcomes, app in
+				if let warning = warnings.first(where: { $0.contains("/\(app.name)_") || $0.hasPrefix("\(app.name)_") }) {
+					outcomes[app.name] = .generatedCodeDrawsWarning(message(of: warning, after: "warning: "))
+				}
+			}
+		}
+		guard apps.count > 1 else {
+			let firstError = (failure.result.stderr + failure.result.stdout).split(separator: "\n").map(String.init).first { $0.contains("error: ") }
+			let reason = firstError.map { message(of: $0, after: "error: ") } ?? "no error line"
+			switch failure.failure {
+			case .inputsFailedOnTheirOwn:
+				throw GraphFuzzerInfrastructureError(description: "The fixture of \(firstApp.name) does not compile on its own: \(reason)")
+			case .generatedCodeFailedAlongsideInputs, nil:
+				return [firstApp.name: .generatedCodeDoesNotCompile(reason)]
+			}
+		}
+		let middle = apps.count / 2
+		return try await compileOutcomes(of: Array(apps[..<middle])).merging(compileOutcomes(of: Array(apps[middle...]))) { first, _ in first }
+	}
+
+	/// The message of a line of the compiler’s output, which follows `kind`, without the diagnostic group that ends it, which
+	/// compilers spell apart.
+	private static func message(of line: String, after kind: String) -> String {
+		let message = line.split(separator: kind, maxSplits: 1).last.map(String.init) ?? line
+		return message.range(of: " [#", options: .backwards).map { String(message[..<$0.lowerBound]) } ?? message
 	}
 }
