@@ -264,6 +264,39 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	/// `Screen` calls the library whose place it fills, so that fill is built beneath nothing that `Screen`’s tree builds
+	/// down to the call: what the app fills the fill’s own place with can build those types again. Where a library between
+	/// them passes the place up, its own types are none of those either.
+	@Test(arguments: ["called-library-built-again-beneath-its-fill", "caller-of-the-library-built-again-beneath-its-fill", "library-called-by-a-middle-one-built-again-beneath-its-fill", "caller-in-a-middle-library-built-again-beneath-the-fill"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTypeAgainBeneathFill_whenTheTreeBuildsItAboveItsCallOfTheLibraryWhosePlaceItFills(name: String, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.app(name), reversed: reversed)
+	}
+
+	/// Only one of the called library’s two ways to its place leads through `Rack`, a type of its own tree, so the fill is
+	/// built beneath a `Rack` there.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsTypeIsBeingBuilt_whenOneWayOfTheCalledLibraryBuildsItAboveThePlaceThatTheTreeFills(reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app("called-library-type-on-another-way-built-again-beneath-its-fill"), reversed: reversed)
+		#expect(diagnostics == """
+		App.swift:10:2: error: SafeDI cannot fill the builder for `LiveApi`’s `tokens: any Tokens` (`tokens` of `tokensBuilder`) in `Screen`’s dependency tree: `LiveTokens`, which fills it, instantiates `rackBuilder: Instantiator<Rack>`, which `Screen`’s tree is building where it builds `tokens` (Screen -> panelBuilder -> Panel -> storeBuilder -> Store -> rackBuilder -> Rack -> shelfBuilder -> Shelf -> api -> LiveApi -> tokens -> LiveTokens -> rackBuilder, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Screen`’s initializer builds `Rack` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `LiveTokens` builds `Rack` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Tokens` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Library.swift:\(reversed ? 13 : 15):2: note: `Store` instantiates `rackBuilder: Instantiator<Rack>` here.
+		""")
+	}
+
+	/// One way from `Panel` to `LiveApi` leads through the call of the library, and one through types of `Screen`’s own tree
+	/// alone, on which `LiveApi` is built beneath `Panel`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsTypeIsBeingBuilt_whenOnlyAWayWithoutTheCalledLibraryBuildsItAboveTheFill(reversed: Bool) async throws {
+		let diagnostics = try await diagnostics(of: Self.app("caller-built-again-beneath-a-fill-one-way-builds-in-its-own-tree"), reversed: reversed)
+		#expect(diagnostics == """
+		App.swift:10:2: error: SafeDI cannot fill the builder for `LiveApi`’s `tokens: any Tokens` (`tokens` of `tokensBuilder`) in `Screen`’s dependency tree: `LiveTokens`, which fills it, instantiates `panelBuilder: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `tokens` (Screen -> panelBuilder -> Panel -> cornerBuilder -> Corner -> hallBuilder -> Hall -> ledgeBuilder -> Ledge -> api -> LiveApi -> tokens -> LiveTokens -> panelBuilder, and other ways to the same place). Code generated outside module `Feature` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `LiveTokens` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Tokens` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Feature.swift:9:2: note: `Screen` instantiates `panelBuilder: Instantiator<Panel>` here.
+		""")
+	}
+
 	/// The graph draws a place once for each way there, however often the library names it.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
