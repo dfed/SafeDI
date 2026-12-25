@@ -153,7 +153,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let configured = Self.adding(mockConstruction.fieldArguments, to: construction, omitting: []) { field in
 			labelsReadFromLocals.contains(field.label) ? "\(Self.localName(ofField: field))()" : self.field(field, of: configuration, readBy: index)
 		}
-		let overridden = Self.spelled(configured, replacedBy: "let \(override) = \(configuration).\(override)")
+		let configuredOverride = "let \(override) = \(configuration).\(override)"
+		let overridden = Self.spelled(configured, replacedBy: configuredOverride)
 		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return (locals, overridden) }
 		let instantiable = bodies[index].scope.instantiable
 		let readAfresh = NodeRecords.mockFieldArgumentsReadAfresh(of: instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments)
@@ -162,6 +163,10 @@ struct MockTypeCodeForm: TypeCodeForm {
 		}.expression.spelled
 		return if types.places.readsNoConfiguration[index] {
 			([], leftOut)
+		} else if locals.isEmpty, leftOut == configured.expression.spelled {
+			// One call serves a place left out and a place without a closure: a call names every argument, so writing it twice
+			// would grow with the type's dependencies.
+			([], Self.spelled(configured, replacedBy: "!\(isLeftOut), \(configuredOverride)"))
 		} else if locals.isEmpty {
 			([], "if \(isLeftOut) { \(leftOut) } else \(overridden)")
 		} else {
