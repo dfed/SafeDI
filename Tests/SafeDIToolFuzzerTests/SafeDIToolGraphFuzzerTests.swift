@@ -1768,6 +1768,31 @@ struct SafeDIToolGraphFuzzerTests {
 		) == "Only the module-info flow generates, in FuzzApp:\n\(Self.functionDeclaredOnce)")
 	}
 
+	@Test
+	func firstDeclarationOneIntegrationGenerates_returnsNil_whenTypeDeclaredOncePerModuleFollowsOtherDeclarations() {
+		// The plugin writes the module's types after the last extension of its configurations' file, the module-info flow after
+		// the last configuration, with that extension in the file of its type (public mock corpus seed 137).
+		let configuration = "/// Configuration for how `S31_Nest` is constructed within the public mock trees of module `FuzzFeature`.\nnonisolated public struct __safeDI_FuzzFeature_S31_Nest_MockConfiguration {\n}"
+		#expect(GraphFuzzerOracle.firstDeclarationOneIntegrationGenerates(
+			moduleInfoFiles: ["FuzzFeature/SafeDIMockConfiguration.swift": "\(configuration)\n\n\(Self.typeDeclaredOnce)\n", "FuzzFeature/S31_Root+SafeDI.swift": "\(Self.rootExtension)\n"],
+			pluginFiles: ["FuzzFeature/SafeDIMockConfiguration.swift": "\(configuration)\n\n\(Self.rootExtension)\n\n\(Self.typeDeclaredOnce)\n"],
+			conditionsSpelledOnlyInDependencies: [:],
+		) == nil)
+	}
+
+	@Test
+	func firstDeclarationOneIntegrationGenerates_returnsTypeDeclaredOncePerModule_whenItsBodyDiffersBetweenFlows() {
+		let otherType = Self.typeDeclaredOnce.replacingOccurrences(of: "Int?", with: "Int")
+		#expect(GraphFuzzerOracle.firstDeclarationOneIntegrationGenerates(
+			moduleInfoFiles: ["FuzzFeature/SafeDIMockConfiguration.swift": "\(Self.rootExtension)\n\n\(Self.typeDeclaredOnce)\n"],
+			pluginFiles: ["FuzzFeature/SafeDIMockConfiguration.swift": "\(Self.rootExtension)\n\n\(otherType)\n"],
+			conditionsSpelledOnlyInDependencies: [:],
+		) == "Only the module-info flow generates, in FuzzFeature:\n\(Self.typeDeclaredOnce)")
+	}
+
+	/// A type a module declares once at file scope, as generated code writes the places a mock's loops enter.
+	private static let typeDeclaredOnce = "nonisolated final class __safeDI_Place {\n    let slot: Int?\n}"
+
 	/// A function a module declares once at file scope, as generated code writes one for a library's level.
 	private static let functionDeclaredOnce = "nonisolated func __safeDI_level_S31_Nest_1() -> S31_Nest {\n    .init()\n}"
 
@@ -7748,7 +7773,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xFFECA4163A5E31B5
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xB62B5FB636684D3B
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7758,7 +7783,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x39FF125EC8DD02F1
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x3CD5C5335A178E24
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -10406,39 +10431,38 @@ struct SafeDIToolGraphFuzzerTests {
 	static let remedyRelabelLeavesSeamLabelInTwoFormsReason = "An error at a receive that a declaration of its label hides advises relabeling the hiding declaration, which leaves a seam's tree receiving the label in two forms, which a seam rejects (\"Receive `t0Builder` the same way in every type of the tree\"; seed 1935: relabeling `t0Builder: SendableInstantiator<S1935_T0>` on `S1935_T2` leaves `S1935_T1` receiving `t0Builder: Instantiator<S1935_T0>?` and `S1935_T4` receiving `t0Builder: Instantiator<S1935_T0>`)"
 	static let remedySeamProvidingWrapperUndeclaredReason = "A seam's error for one label its tree receives in two forms advises declaring on the seam the wrapper that provides the others, which no type that builds the seam declares, so the seam's receive is then unfulfilled, or a dependency cycle through the wrapper's type (seed 871: `FormsUser` -> `FormsScreen` -> `FormsUser`; remedyRuns_leaveNoErrorAtTheSeam_whenTheProvidingFormIsAWrapperTheSeamsCallerDoesNotDeclare: Root declares `user: S1_User` and builds S1_Seam, which receives `user: LazilyInstantiated<S1_User>?` only if available and builds S1_Child, which requires `user: S1_User`, and the error says to declare `@Received let user: LazilyInstantiated<S1_User>` on S1_Seam). Plan row I8 owns the fix"
 	static let valueOracleSendableTreeReceivingInstantiatorReason = "A value-oracle fixture limit: a root's mock accepts a `SendableInstantiator` tree that receives a non-`Sendable` `Instantiator` from outside, which production rejects under any host, so the fixture that calls the mock beside production is rejected (Intended: an oracle limit, not a SafeDI defect; seed 2764: `S2764_Root1` builds `t3Builder: SendableInstantiator<S2764_T1>`, and `S2764_T1` receives `t2Builder: Instantiator<S2764_T2>`, which cannot be received inside a `@Sendable` function)"
-	static let queryLoopMemberBuiltTwiceInOneSharedBodyReason = "A root that holds two builders of one type that is a member of a loop of received builders generates in production, where the two builders are one shared body (instantiator identity accepted: the second chain holds a fresh `Instantiator` where 2.4.5 holds the one above, with the same values), so the `query graph` export, which is right, names a supplier the shared body’s code does not spell (Accepted difference; seed 2675: `S2675_Root0` holds `t1Builder: Instantiator<S2675_T1>` and two builders of `S2675_T3`; `S2675_T3` receives `t1Builder` and builds `S2675_T0`, which builds `S2675_T3` again, and `S2675_T1` receives `t3Builder`); the mock, which closes the loop on the nearest place of a member as 2.4.5's does, holds the one above, so it differs from production there (`mockClosesLoopOnNearestPlaceWhereProductionSharesItReason`)"
 	static let remedySendableWrapperNamesOneDeclarationReason = "An error at a receive inside a `@Sendable` function advises declaring the captured property as its `Sendable` wrapper on the one root its chain starts at, and at the receive, where another root declares the property, or another type receives it, as the wrapper that is not `Sendable`: the receive is then unfulfilled beneath the other root, or hidden beneath the other receiver (remedyRuns_leaveNoErrorAtTheReceive_whenAnotherRootDeclaresThePropertyTheSendableBuilderCannotCapture: Root0 builds T1 through `SendableInstantiator<T1>` and Root1 as a constant, each declares `t2Builder: Instantiator<T2>`, and T1 receives it). Naming every declaration whose `@Sendable` chain reaches the receive leaves out, in the base corpus's seeds 1436 and 4829, a root that reaches it on a chain that is not `@Sendable`, or the mock of a type that receives it"
 
 	/// Seeds in `0..<corpusSeedCount` whose graphs fail today, grouped by shape. Every fix first adds a graph of
 	/// its shape, reduced, as a hand-written regression test; removing the seeds is the last step of the fix.
-	static let knownIssues = addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes))
+	static let knownIssues = GraphFuzzerKnownIssue.adding(
+		.valueOracleFixtureChangesDrawnMocks(containing: "+SafeDIMock.swift as the corpus run generates it"),
+		reason: valueOracleSharedFunctionParametersReason,
+		seeds: valueOracleSharedFunctionParametersSeeds,
+		to: addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes)),
+	)
+
+	/// Why a value-oracle run writes a drawn mock's functions with other parameters: the roots' mocks the oracle adds build
+	/// the same types, and a function that the module's mocks share takes what any of them hands it.
+	static let valueOracleSharedFunctionParametersReason = "A value-oracle fixture limit: the roots' mocks the oracle adds make a function the module's mocks share take the places entered, or a value no drawn mock hands it, so a drawn mock's code differs by parameters whose values are the same, which the comparison doesn't read alike"
+
+	/// The base corpus's seeds that show `valueOracleSharedFunctionParametersReason`: a function takes the places entered, or
+	/// their `Sendable` form, in one run only (630, 696, 1142), or takes a value the drawn mock hands as `nil` where the other
+	/// run writes a function for each place (3195). Release acceptance compares their values with an older release's.
+	static let valueOracleSharedFunctionParametersSeeds: [UInt64] = [630, 696, 1_142, 3_195]
 
 	/// Why a laid-out mock's code changes under a renaming beyond its configuration's fields: which back-edge of a lazy
 	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the
-	/// other walks (2553, 2669, 3577), or a function is reached only through the nearest place of its type within a function
+	/// other walks (2553), or a function is reached only through the nearest place of its type within a function
 	/// entered only with new configurations, so it reads no override that the other naming reads (the others). The
 	/// executed values of both namings are equal, as the value oracle shows when it runs each naming of these seeds'
 	/// value-oracle fixtures with every mock root laid out.
 	static let cycleEdgeChosenByNameReason = "With every mock root laid out from node records, the cycle edge chosen by name changes which places a laid-out mock leaves out, or which of its functions read an override, so its code differs beyond its configuration's fields, while the values both namings build are equal"
 
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
-	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. 107 and 2974 follow the name in the last two releases too: the released 2.4.5 and 2.4.6 tools change these graphs' mocks under the same
-	/// renamings, byte for byte alike, gaining and losing the same override fields (lead, 2026-12-04); 2.4.5 changes 35's and 265's mocks under the
-	/// reversal of their type names too, and both namings build 2.4.5's values (lead, 2026-12-09). The change that stops
+	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that stops
 	/// choosing a cycle edge by name deletes this list.
-	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 35, 107, 168, 204, 265, 993, 1_677, 1_970, 2_553, 2_669, 2_974, 3_049, 3_577, 3_579, 3_805, 3_894, 4_206, 4_786,
-	]
-
-	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed
-	/// alone (lead, 2026-12-01): the cycle edge chosen by name also moves what the module's configuration file declares.
-	static let cycleEdgeChosenByNameConfigurationCodeReason = "With every mock root laid out from node records, the cycle edge chosen by name also changes the code of the mock configuration file, while the values both namings build are equal"
-
-	/// The seeds listed one by one beside `cycleEdgeChosenByNameReason` (lead, 2026-12-01), each where the value oracle,
-	/// run in every naming with every switch on, finds the values equal, and each kept under seed 114's debt for 2.4.7 or
-	/// later; never a rule for any other seed. The base corpus's 204 is in `cycleEdgeChosenByNameSeeds`, and 2669 and 4206
-	/// also change the configuration file's code (these two).
-	static let cycleEdgeChosenByNameConfigurationCodeSeeds: [UInt64] = [2_669, 4_206]
+	static let cycleEdgeChosenByNameSeeds: [UInt64] = [993, 2_553, 3_805]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
@@ -10474,31 +10498,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`; or `GraphFuzzerLongRunConfiguration.laysOutMockRoots`); `issues` unchanged
 	/// otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		let issues = addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
-		guard NodeRecordsChecks.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots else { return issues }
-		let withConfigurationCode = GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockConfigurationCode), reason: cycleEdgeChosenByNameConfigurationCodeReason, seeds: cycleEdgeChosenByNameConfigurationCodeSeeds, to: issues)
-		return removingConfigurationFieldPresence(fromSeeds: cycleEdgeChosenByNameConfigurationCodeSeeds, of: withConfigurationCode)
-	}
-
-	/// `issues` with `.renamedGraphDiffers(.mockConfigurationFieldPresence)` taken from the entries of `seeds`, each such
-	/// seed moved to an entry of its own without it: laid out, the seeds listed one by one beside the cycle edge chosen by
-	/// name show the configuration file's code changing in its place, and no field present under one naming only.
-	private static func removingConfigurationFieldPresence(fromSeeds seeds: [UInt64], of issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		let fieldPresence = GraphFuzzerKnownIssue.Signature.renamedGraphDiffers(.mockConfigurationFieldPresence)
-		let movedSeeds = Set(seeds)
-		var result = [GraphFuzzerKnownIssue]()
-		for issue in issues {
-			guard issue.signatures.contains(fieldPresence), issue.seeds.contains(where: movedSeeds.contains) else {
-				result.append(issue)
-				continue
-			}
-			let otherSeeds = issue.seeds.filter { !movedSeeds.contains($0) }
-			if !otherSeeds.isEmpty {
-				result.append(GraphFuzzerKnownIssue(reason: issue.reason, signatures: issue.signatures, seeds: otherSeeds))
-			}
-			result.append(GraphFuzzerKnownIssue(reason: issue.reason, signatures: issue.signatures.filter { $0 != fieldPresence }, seeds: issue.seeds.filter(movedSeeds.contains)))
-		}
-		return result
+		addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
 	}
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape added for `seeds`, where the run lays out every mock root.
@@ -10672,11 +10672,6 @@ struct SafeDIToolGraphFuzzerTests {
 			reason: valueOracleSendableTreeReceivingInstantiatorReason,
 			signatures: [.valueOracleFixtureRejected(containing: "cannot be received inside a `@Sendable` function")],
 			seeds: [2_764, 3_405],
-		),
-		GraphFuzzerKnownIssue(
-			reason: queryLoopMemberBuiltTwiceInOneSharedBodyReason,
-			signatures: [.querySuppliersDifferFromGeneratedCode(containing: "S2675_T8.t7Builder"), .mockBuildsOtherValuesThanProduction(containing: "Instantiator<S2675_T1>")],
-			seeds: [2_675],
 		),
 		GraphFuzzerKnownIssue(
 			reason: compileTimeAssertionsDifferBetweenIntegrationsReason,
