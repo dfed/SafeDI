@@ -140,7 +140,7 @@ struct GraphFuzzerOfferedParameters: Equatable {
 		/// parameter's, begins with `__safeDI_`, or one beneath a mock's or a seam's scope.
 		private func add(_ parameters: FunctionParameterListSyntax, to name: String) {
 			guard !path.isEmpty,
-			      path.allSatisfy({ !$0.hasPrefix("__safeDI_") && !$0.hasPrefix("SafeDIMockScope_") && !$0.hasPrefix("SafeDIScope_") && !$0.hasPrefix("SafeDISendableScope_") }),
+			      path.allSatisfy({ !$0.hasPrefix("__safeDI_") && !$0.hasPrefix("SafeDIMockScope_") && !$0.hasPrefix("SafeDISendableMockScope_") && !$0.hasPrefix("SafeDIScope_") && !$0.hasPrefix("SafeDISendableScope_") }),
 			      !parameters.contains(where: { $0.firstName.text.hasPrefix("__safeDI_") })
 			else { return }
 			parametersByEntry[(path + [name]).joined(separator: "."), default: []].append(parameters.map { parameter in
