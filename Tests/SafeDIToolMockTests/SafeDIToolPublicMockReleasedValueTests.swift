@@ -639,6 +639,28 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// An ordinary mock offers one value that nothing reads and another that a type beneath it reads: the second reaches its
+	/// reader.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToItsReader_whenMockAlsoOffersValueUnderItsBuildersLabel(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockOffersValueNothingReadsBesideOneRead,
+			order: order,
+			printed: #"""
+			Orchard.mock: Orchard 1 mark=own
+			  boughBuilder(): Bough 2 leaf=nil tag=nil
+			    orchard: Orchard 3 mark=own
+			  pickerBuilder(): Picker 4
+			Orchard.mock, tag T: Orchard 1 mark=own
+			  boughBuilder(): Bough 2 leaf=nil
+			    orchard: Orchard 3 mark=own
+			    tag: Tag 4 name=T
+			  pickerBuilder(): Picker 5
+			"""#,
+		)
+	}
+
 	/// The same where the type that receives the value stands beneath thread-safe builders.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
