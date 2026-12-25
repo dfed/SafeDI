@@ -990,6 +990,55 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A mock whose own value `leaf` is a builder offers the plain `leaf` that `Bough` receives only if available, which
+	/// nothing reads, and the `tag` that `Bough` receives beside it.
+	static let mockOffersValueNothingReadsBesideOneRead = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			@Instantiable(generateMock: true)
+			public final class Orchard: Instantiable {
+			    public init(boughBuilder: Instantiator<Bough>, pickerBuilder: Instantiator<Picker>, mark: String = "own") {
+			        self.boughBuilder = boughBuilder
+			        self.pickerBuilder = pickerBuilder
+			        self.mark = mark
+			    }
+			    @Instantiated public let boughBuilder: Instantiator<Bough>
+			    @Instantiated public let pickerBuilder: Instantiator<Picker>
+			    let mark: String
+			}
+
+			@Instantiable
+			public final class Bough: Instantiable {
+			    public init(orchard: Orchard, leaf: Orchard?, tag: Tag?) {
+			        self.orchard = orchard
+			        self.leaf = leaf
+			        self.tag = tag
+			    }
+			    @Instantiated public let orchard: Orchard
+			    @Received(onlyIfAvailable: true) public let leaf: Orchard?
+			    @Received(onlyIfAvailable: true) public let tag: Tag?
+			}
+
+			@Instantiable
+			public final class Picker: Instantiable {
+			    public init(leaf: Instantiator<Orchard>) {
+			        self.leaf = leaf
+			    }
+			    @Received public let leaf: Instantiator<Orchard>
+			}
+
+			public final class Tag: Sendable {
+			    public init(_ name: String) { self.name = name }
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Orchard.mock", Orchard.mock(), rounds: 1)
+		describe("Orchard.mock, tag T", Orchard.mock(safeDIOverrides: .init(tag: Tag("T"))), rounds: 1)
+		"""# },
+	)
+
 	/// dflt2-325 of the lost overrides: the type that receives the plain value stands beneath thread-safe builders.
 	static let mockOffersValueBesideThreadSafeBuilderOfItsLabel = Self(
 		modules: [
