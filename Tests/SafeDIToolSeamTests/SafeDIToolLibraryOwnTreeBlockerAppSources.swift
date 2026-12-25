@@ -6164,4 +6164,59 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated(fulfilledByType: "Tide", erasedToConcreteExistential: true) public let tideBuilder: SendableErasedInstantiator<(), AnyTide>
 	}
 	"""#,
+	"actor-in-loop-with-fill-that-is-forwarded-value": #"""
+	// module: Base package: shop
+	public protocol Lamp: Sendable {}
+	public protocol Buoy: Sendable {}
+
+	@Instantiable
+	public final class Tide: Instantiable, @unchecked Sendable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public actor Harbor: Instantiable {
+	    public init(lampBuilder: ErasedInstantiator<Tide, any Lamp>) {
+	        self.lampBuilder = lampBuilder
+	    }
+
+	    @Instantiated(fulfilledByType: "BrassLamp") public let lampBuilder: ErasedInstantiator<Tide, any Lamp>
+	}
+	// module: Library package: shop
+	import Base
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Lamp).self])
+	public final class BrassLamp: Instantiable, Lamp, @unchecked Sendable {
+	    public init(tide: Tide, harborBuilder: Instantiator<Harbor>, buoyBuilder: SendableErasedInstantiator<(), any Buoy>) {
+	        self.tide = tide
+	        self.harborBuilder = harborBuilder
+	        self.buoyBuilder = buoyBuilder
+	    }
+
+	    @Forwarded public let tide: Tide
+	    @Instantiated public let harborBuilder: Instantiator<Harbor>
+	    @Instantiated(fulfilledByType: "RedBuoy") public let buoyBuilder: SendableErasedInstantiator<(), any Buoy>
+	}
+	// module: App package: shop
+	import Base
+	import Library
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Buoy).self])
+	public final class RedBuoy: Instantiable, Buoy, @unchecked Sendable {
+	    public init(tide: Tide) {
+	        self.tide = tide
+	    }
+
+	    @Received public let tide: Tide
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(harbor: Harbor) {
+	        self.harbor = harbor
+	    }
+
+	    @Instantiated public let harbor: Harbor
+	}
+	"""#,
 ]

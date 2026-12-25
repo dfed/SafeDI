@@ -1030,6 +1030,11 @@ public struct SeamSignature: Sendable {
 		/// its keys (`fillCaseKey`, `fillKey`), spelled once when the fields they are made of are set: a module that calls
 		/// seams asks the keys of every fill of every call in every world, and spelling them each time grew with the length of
 		/// each site's path.
+		/// Tells two copies of one hole, which hold everything alike, from two holes, for as long as either lives.
+		var identity: ObjectIdentifier {
+			ObjectIdentifier(storage)
+		}
+
 		private final class Storage: Sendable {
 			convenience init(_ fields: Fields) {
 				let fillCaseKey = "\(fields.scopeSeamType.asSource) \(fields.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? fields.scopeTypeName) \(fields.enumPlace?.caseName ?? "")"
@@ -1152,34 +1157,46 @@ public struct SeamSignature: Sendable {
 
 		/// The label the generated initializer takes the place's builder under: for a place in a seam's plain scope enum, that
 		/// enum's builder's label.
-		public internal(set) var builderLabel: String {
-			get { storage.fields.builderLabel }
-			set {
-				var fields = storage.fields
-				fields.builderLabel = newValue
-				storage = Storage(fields, keysOf: storage)
-			}
+		public var builderLabel: String {
+			storage.fields.builderLabel
 		}
 
 		/// The label each narrower tier takes the place's builder under, where it differs from `builderLabel`
 		/// (`Builder.narrowerTierLabels`).
-		public internal(set) var narrowerTierBuilderLabels: [AccessLevel: String] {
-			get { storage.fields.narrowerTierBuilderLabels }
-			set {
-				var fields = storage.fields
-				fields.narrowerTierBuilderLabels = newValue
-				storage = Storage(fields, keysOf: storage)
-			}
+		public var narrowerTierBuilderLabels: [AccessLevel: String] {
+			storage.fields.narrowerTierBuilderLabels
 		}
 
 		/// The name the generated initializer binds the builder to.
-		public internal(set) var internalName: String {
-			get { storage.fields.internalName }
-			set {
-				var fields = storage.fields
-				fields.internalName = newValue
-				storage = Storage(fields, keysOf: storage)
-			}
+		public var internalName: String {
+			storage.fields.internalName
+		}
+
+		/// Gives the place the names of the builder that builds it, and whether that builder is `@Sendable`, with one copy of the
+		/// place's fields: each of the setters copies them all.
+		mutating func setBuilder(_ builder: BuilderNames) {
+			var fields = storage.fields
+			fields.builderLabel = builder.label
+			fields.narrowerTierBuilderLabels = builder.narrowerTierLabels
+			fields.internalName = builder.internalName
+			fields.isSendable = fields.isSendable || builder.isSendable
+			storage = Storage(fields, keysOf: storage)
+		}
+
+		/// Puts the place in its case of an enum, by whose name a fill of the place is keyed, with one copy of its fields.
+		mutating func setEnumPlace(_ enumPlace: EnumPlace) {
+			var fields = storage.fields
+			fields.enumPlace = enumPlace
+			fields.scopeTypeName = enumPlace.enumTypeName
+			storage = Storage(fields)
+		}
+
+		/// What the places one builder builds are given of it.
+		struct BuilderNames {
+			let label: String
+			let narrowerTierLabels: [AccessLevel: String]
+			let internalName: String
+			let isSendable: Bool
 		}
 
 		/// The seam whose extension declares the scope struct: this seam, or the inner seam a passed-up hole is from.
@@ -1201,13 +1218,8 @@ public struct SeamSignature: Sendable {
 
 		/// The name of the enum whose case the place is (`enumPlace`), or, before the builders are shaped, a name made from the
 		/// place's owner and property.
-		public internal(set) var scopeTypeName: String {
-			get { storage.fields.scopeTypeName }
-			set {
-				var fields = storage.fields
-				fields.scopeTypeName = newValue
-				storage = Storage(fields)
-			}
+		public var scopeTypeName: String {
+			storage.fields.scopeTypeName
 		}
 
 		/// Where a scope enum of the seam or the public mock carries this place, once its builders are shaped.
@@ -1598,9 +1610,10 @@ public struct SeamSignature: Sendable {
 
 		/// The place as the tier at `tier` takes its builder, which a call of that tier passes by `builderLabel`.
 		func atTier(_ tier: AccessLevel) -> Hole {
+			// Where no tier takes the place's builder under another label, every tier takes the place as it is.
+			guard !narrowerTierBuilderLabels.isEmpty || waysFromOtherRoot.contains(where: { !$0.narrowerTierBuilderLabels.isEmpty }) else { return self }
 			var hole = self
-			hole.builderLabel = builderLabel(inTierAt: tier)
-			hole.narrowerTierBuilderLabels = [:]
+			hole.setBuilder(BuilderNames(label: builderLabel(inTierAt: tier), narrowerTierLabels: [:], internalName: internalName, isSendable: isSendable))
 			hole.waysFromOtherRoot = waysFromOtherRoot.map { $0.atTier(tier) }
 			return hole
 		}

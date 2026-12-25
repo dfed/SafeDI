@@ -66,7 +66,7 @@ enum SeamDeclarationGraph {
 		let holeType: SeamSignature.HoleType
 		/// The type each declaration of a type builds for a property, by the type and the property, for the properties that
 		/// are no place.
-		let builtTypeByTypeAndProperty: [TypeAndProperty: TypeDescription]
+		let builtTypeByTypeAndProperty: TableByKey<TypeAndProperty, TypeDescription>
 		/// The calls of each type with a case per builder they fill in its plain enum: a fill built in plain code whose type has
 		/// a plain enum.
 		let plainFillCasesByType: [TypeDescription: Set<FillCase>]
@@ -237,14 +237,14 @@ enum SeamDeclarationGraph {
 			childPlaces: (_ parent: Node, _ child: Node) -> ChildPlaces,
 			fillEdges: (_ call: Node, _ fillsPlace: Bool) -> [(edge: FillEdge, fulfiller: Node)],
 		) {
-			var nodeIndexByDeclaration = [Declaration: Int]()
+			var nodeIndexByDeclaration = TableByKey<Declaration, Int>()
 			var types: [TypeDescription?] = [root.builtInstantiable?.concreteInstantiable, nil, nil, nil]
 			var successors: [[KindedEdge]] = [[], [], [], []]
 			var seenEdges: [Set<KindedEdge>] = [[], [], [], []]
-			var seenPlaces = Set<HoleTypePlace>()
+			var seenPlaces = TableByKey<HoleTypePlace, Void>()
 			var placesByHoleType = [SeamSignature.HoleType: [HeldPlace]]()
 			var firstBuildsByType = [TypeDescription: [FirstBuild<Node>]]()
-			var builtTypeByTypeAndProperty = [TypeAndProperty: TypeDescription]()
+			var builtTypeByTypeAndProperty = TableByKey<TypeAndProperty, TypeDescription>()
 			var fulfillerTypeByTypeAndFillCase = [TypeAndFillCase: TypeDescription]()
 			var fulfillingCallsByType = [TypeDescription: [FulfillingCall<Node>]]()
 			var fulfilledProperties = Set<TypeAndProperty>()
@@ -260,7 +260,7 @@ enum SeamDeclarationGraph {
 					return existingNode
 				}
 				let newNode = types.count
-				nodeIndexByDeclaration[declaration] = newNode
+				nodeIndexByDeclaration.setValue(newNode, for: declaration)
 				types.append(declaration.concreteType)
 				successors.append([])
 				seenEdges.append([])
@@ -268,7 +268,7 @@ enum SeamDeclarationGraph {
 			}
 			func addPlace(of holeType: SeamSignature.HoleType, from source: Int, property: Property, kind: PlaceKind) {
 				let place = HoleTypePlace(holeType: holeType, place: HeldPlace(source: source, property: property, kind: kind))
-				if seenPlaces.insert(place).inserted {
+				if seenPlaces.insert(place) {
 					placesByHoleType[holeType, default: []].append(place.place)
 				}
 			}
@@ -313,9 +313,9 @@ enum SeamDeclarationGraph {
 			// read from facts shares one node per route key (`SeamFactsNode`), which every route to it reaches. The set holds one
 			// entry per (generator, node, hole types) build this walk visits and dies when `init` returns: the "set of the nodes
 			// one building walk has already seen" exception of "Share work by construction" (`.claude/rules/generator-design.md`).
-			var visited = Set<Visit>()
+			var visited = TableByKey<Visit, Void>()
 			while let (generator, node, placeHoleTypes, fillsPlace) = generatorsToVisit.popLast() {
-				guard visited.insert(Visit(generator: ObjectIdentifier(generator), node: node, placeHoleTypes: placeHoleTypes)).inserted else { continue }
+				guard visited.insert(Visit(generator: ObjectIdentifier(generator), node: node, placeHoleTypes: placeHoleTypes)) else { continue }
 				buildsVisited += 1
 				// A build beneath which nothing leads to a place holds no children (`SeamFactsNode`), so it has none of the cases' properties.
 				if let type = types[node], !generator.children.isEmpty, firstBuildsByType[type]?.last?.placeHoleTypes.isEmpty != true {
@@ -342,7 +342,7 @@ enum SeamDeclarationGraph {
 					}
 					guard case let .declaration(inSendableFunction, places) = placesOfChild, let builtType = child.builtInstantiable?.concreteInstantiable else { continue }
 					if let type = types[node] {
-						builtTypeByTypeAndProperty[TypeAndProperty(type: type, property: property)] = builtType
+						builtTypeByTypeAndProperty.setValue(builtType, for: TypeAndProperty(type: type, property: property))
 					}
 					let edge = KindedEdge(property: property, target: nodeIndex(of: Declaration(property: property.asValidatedForDependencyCycles, concreteType: builtType)), kind: .declaration(inSendableFunction: inSendableFunction))
 					if seenEdges[node].insert(edge).inserted {
@@ -492,7 +492,7 @@ enum SeamDeclarationGraph {
 		/// The edges into the places of each hole type, each once.
 		private let placesByHoleType: [SeamSignature.HoleType: [HeldPlace]]
 		private let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
-		private let builtTypeByTypeAndProperty: [TypeAndProperty: TypeDescription]
+		private let builtTypeByTypeAndProperty: TableByKey<TypeAndProperty, TypeDescription>
 		private let fulfillerTypeByTypeAndFillCase: [TypeAndFillCase: TypeDescription]
 		private let fulfillingCallsByType: [TypeDescription: [FulfillingCall<Node>]]
 	}
