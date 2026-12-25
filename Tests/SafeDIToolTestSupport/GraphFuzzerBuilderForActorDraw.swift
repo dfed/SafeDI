@@ -50,9 +50,12 @@ import Foundation
 /// - A builder received only if available: every graph has the builder, and an actor that gets `nil` takes none.
 /// - Both integrations: they differ in how a library's types reach the app's run of the tool, which other draws of a library
 ///   draw, and not in the functions of a loop.
-/// - A builder an actor takes inside a library’s fill: no draw holds it.
+/// - A builder an actor takes inside a library’s fill: open. An actor that fills a library's place and takes the builder
+///   fails in Swift 6 with 2.4.6's code too, so no answer of 2.4.6's stands beside it.
+/// - The type's own property versus the tree's: the builder is declared once, so there is no nearer declaration to choose.
 /// - A mock: its builders stay plain, since a test may keep the closure it passes, so none is handed over for good.
-/// - Other spellings of the builder’s type: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - Other spellings of the builder’s type: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every place, and says
+///   where the others are drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).

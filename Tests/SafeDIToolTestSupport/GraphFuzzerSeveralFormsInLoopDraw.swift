@@ -46,9 +46,11 @@
 ///   code. With every type but `Root` in a second module, the root’s code differs only in its `import`.
 /// - A position inside a fill, a module that declares or uses a type declared with `generateDependencyTree: true`, and a
 ///   mock: SafeDI rejects forms there that one value cannot provide together, as the Manual’s “Dependency cycles” says.
+///   Forms that one value does provide, an instance and its lazy wrapper, are drawn there without a second form of the
+///   label's declaration: by the seam corpus at a place and in a seam, and by `GraphFuzzerMockValueInTwoFormsDraw` in a mock.
 /// - A declaration only if available: it is `nil` where nothing fulfills it, in whichever form it is read, and where
 ///   something does it is handed on as a required one is, only optional.
-/// - Other spellings of the type (a closure, a tuple, a nested or generic type): one that differs from the declaration’s is
+/// - Other spellings of the type (a closure, a tuple, a nested or generic type, a typealias, a type of another module): one that differs from the declaration’s is
 ///   another type, as `Y` is, and one that equals it is the same form.
 /// - A reader that a nearer declaration of the label hides from the one it could read (`x: LazilyInstantiated<X>` above
 ///   `x: X`, read as the wrapper): the tool rejects it as hidden, on purpose.
@@ -59,7 +61,7 @@
 ///   outside a loop.
 /// - A builder that erases its type, one that forwards a value, and a forwarded `x`: the draw is about the forms of `x`,
 ///   and a forwarded value has only the form it is handed in.
-/// - A reader or a type of the loop held lazily: no draw crosses it with several forms. A holder changes when a
+/// - A reader or a type of the loop held lazily: open, since no draw crosses it with several forms. A holder changes when a
 ///   reader is made, not which form it receives.
 /// - A rename of the optional form (`ofType: X?.self`): the spelling draw holds it with one form of a label. The renamed
 ///   receives here are of the other forms.

@@ -42,11 +42,17 @@ import Foundation
 /// - A type under two parents: `Fill1` where `Holder` holds it too.
 ///
 /// Cells not drawn, each with its reason:
-/// - Forms that differ between the places of one graph: no draw holds them. How deep a fill stands matters to its form’s code,
-///   as known issue 19 of the suite shows, so a graph of one form says nothing about a mixed one.
+/// - Forms that differ between the places of one graph: open. How deep a fill stands matters to its form’s code, as known
+///   issue 19 of the suite shows, so a graph of one form says nothing about a mixed one. The draw needs a form per place,
+///   which changes every seed's graph, so it waits until the known issues of this draw are repaired.
 /// - A loop in which an inner fill opens an outer one again: a graph of another family, a library's loop.
-/// - Places held lazily: no draw nests them. `GraphFuzzerPlaceBeingBuiltDraw` draws one lazy place, not a fill inside one.
-/// - A place only if available that is not the innermost: no draw holds it.
+/// - Places held lazily: open, with the mixed forms above, since a lazy place is one more form.
+///   `GraphFuzzerPlaceBeingBuiltDraw` draws one lazy place, not a fill inside one.
+/// - A place only if available that is not the innermost: open. Every such place here is filled, and one that is filled is
+///   handed on as a required one is.
+/// - The type's own property versus the tree's: each label is declared once, so there is no nearer declaration to choose.
+/// - Other spellings of a place's type: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every
+///   place, and says where the others are drawn.
 /// - A mock: `mock()` takes a library type’s places as parameters of its own, and so nests no fill.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
@@ -140,17 +146,21 @@ enum GraphFuzzerFillsInsideFillsDraw {
 				declaration(of: "Note\(depth)", []),
 			], dependencies: ["Base"])
 		}
-		let fillNames = fills.map(\.name)
-		return [ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": base.joined(separator: "\n")])]
-			+ fills
-			+ [
-				module("Top", [declaration(of: "Holder", macro: "@Instantiable(\(libraryMacro))", [Member(attribute: "@Instantiated", label: "shelf", type: "\(prefix)Shelf")]
-						+ (draw.holderAlsoHoldsFirstFill ? [Member(attribute: "@Instantiated", label: "firstFill", type: "\(prefix)Fill1")] : []))], dependencies: ["Base"] + fillNames),
-				module("App", [
-					declaration(of: "Root", macro: "@Instantiable(isRoot: true)", [Member(attribute: "@Instantiated", label: "holder", type: "\(prefix)Holder")]),
-					declaration(of: "RealValue", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Value).self])", conformingTo: "Value", []),
-				], dependencies: ["Base"] + fillNames + ["Top"]),
-			]
+		var holdersMembers = [Member(attribute: "@Instantiated", label: "shelf", type: "\(prefix)Shelf")]
+		if draw.holderAlsoHoldsFirstFill {
+			holdersMembers.append(Member(attribute: "@Instantiated", label: "firstFill", type: "\(prefix)Fill1"))
+		}
+		var dependencies = ["Base"]
+		dependencies.append(contentsOf: fills.map(\.name))
+		var modules = [ModuleFixture(name: "Base", packageName: "shop", swiftFileContentByFilePath: ["Base.swift": base.joined(separator: "\n")])]
+		modules.append(contentsOf: fills)
+		modules.append(module("Top", [declaration(of: "Holder", macro: "@Instantiable(\(libraryMacro))", holdersMembers)], dependencies: dependencies))
+		dependencies.append("Top")
+		modules.append(module("App", [
+			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", [Member(attribute: "@Instantiated", label: "holder", type: "\(prefix)Holder")]),
+			declaration(of: "RealValue", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Value).self])", conformingTo: "Value", []),
+		], dependencies: dependencies))
+		return modules
 	}
 
 	/// The probes of `draw`'s graph: what the innermost place holds on each way to it.

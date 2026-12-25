@@ -36,6 +36,8 @@ import Foundation
 /// - The builder of each screen (plain or `Sendable`): drawn for each.
 /// - The formatter's place (by value, only if available, lazy), and whether `Detail` reads it too or `Editor` alone: drawn.
 /// - Whether `Editor` opens a `Detail` again, by a builder of its own or by the list's, which it receives: drawn.
+/// - The type's own property versus the tree's: every graph with a loop. Each `Detail` is forwarded an `item` of its own, which
+///   the `Editor` beneath it reads in place of the outer one's.
 /// - Two lists in one app: drawn.
 /// - Declaration order: drawn, the library types' and the app types' properties each as listed or reversed.
 /// - Integrations: both are drawn.
@@ -47,7 +49,8 @@ import Foundation
 /// - An internal mock of the list: `mock()` takes the formatter’s place as a parameter, and `GraphFuzzerMockOnlyFakeDraw` and
 ///   the base corpus draw mocks.
 /// - A renamed receive: `GraphFuzzerSeveralFormsInLoopDraw` draws receives renamed in a loop.
-/// - Other spellings of the received types: `GraphFuzzerSpellingDraw` writes a property in every spelling at every place.
+/// - Other spellings of the received types: `GraphFuzzerSpellingDraw` writes a property in each spelling it lists at every place, and says
+///   where the others are drawn.
 ///
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template's
 /// (`GraphFuzzerTemplateOracle`).
@@ -169,14 +172,18 @@ enum GraphFuzzerListDetailEditorDraw {
 			declaration(of: "Detail", detailMembers),
 			declaration(of: "Editor", editorMembers),
 		]
+		var rootsMembers = [
+			Member(attribute: "@Instantiated", label: "region", type: "\(prefix)Region"),
+			Member(attribute: "@Instantiated", label: "list", type: "\(prefix)List"),
+		]
+		if draw.hasSecondList {
+			rootsMembers.append(Member(attribute: "@Instantiated", label: "archive", type: "\(prefix)List"))
+		}
 		let app = [
 			"import Library\nimport SafeDI\n",
 			declaration(of: "Region", isReversed: draw.appsPropertiesAreReversed, []),
 			declaration(of: "AppFormatter", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Formatter.self])", conformingTo: "Formatter", isReversed: draw.appsPropertiesAreReversed, [Member(attribute: "@Received", label: "region", type: "\(prefix)Region")]),
-			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", isReversed: draw.appsPropertiesAreReversed, [
-				Member(attribute: "@Instantiated", label: "region", type: "\(prefix)Region"),
-				Member(attribute: "@Instantiated", label: "list", type: "\(prefix)List"),
-			] + (draw.hasSecondList ? [Member(attribute: "@Instantiated", label: "archive", type: "\(prefix)List")] : [])),
+			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", isReversed: draw.appsPropertiesAreReversed, rootsMembers),
 		]
 		return [
 			ModuleFixture(name: "Library", packageName: "librarypackage", swiftFileContentByFilePath: ["Library.swift": library.joined(separator: "\n")]),
