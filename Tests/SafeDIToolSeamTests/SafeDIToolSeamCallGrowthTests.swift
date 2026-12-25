@@ -242,7 +242,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 
 	/// One value the app's type may not name, which every one of the library's `places` builders would be handed: one error that
 	/// names all places, so merging its findings reads each place a fixed number of
-	/// times, six over all runs of this test's check, and not again for every place after it.
+	/// times, three over all runs of this test's check, and not again for every place after it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_mergesFindingsInProportionToTheirPlaces_whenOneErrorNamesManyPlaces() async throws {
@@ -258,7 +258,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [60, 120, 240])
+		#expect(placesRead == [30, 60, 120])
 	}
 
 	/// `Hall` holds a library type whose fills each hold a library type of their own, and the last fills build `Hall` again.

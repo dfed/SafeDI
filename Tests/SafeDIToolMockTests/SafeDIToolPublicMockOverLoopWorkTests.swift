@@ -235,7 +235,8 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 90)
+		// Counted once: the readers of the places share one table. With a table each, the count was 90.
+		#expect(workTotals.recorded.filter { $0.step == .findingSeamReentrySteps }.map(\.elementCount).reduce(0, +) == 48)
 	}
 
 	@Test(.mocksFromNodeRecords)
