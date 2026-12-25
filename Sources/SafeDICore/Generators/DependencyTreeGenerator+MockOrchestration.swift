@@ -250,8 +250,6 @@ extension DependencyTreeGenerator {
 		// once for the module. It holds every record it reached, with its facts, until it is frozen after the roots are
 		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
-		// The answers for the loops the module's public mocks hold, each made once (`LoopReentryPlan`).
-		var loopReentries = LoopReentryAnswers()
 		// Where the bodies of the module's types build its mocks, its roots are named from facts worked out once for all of
 		// them, and no world is made for any of them; the rest of this phase then has no root left to name.
 		let rootsFromFacts = NodeRecordsObservation.writesMocksFromTypeBodies ? try await mockRootsFromParameterFacts(
@@ -383,7 +381,6 @@ extension DependencyTreeGenerator {
 						do {
 							let builders = try publicMockBuilders(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
 							unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
-							loopReentries.add(unbuilt.loopReentryShapes(recordFacts: &moduleRecordFacts))
 						} catch let DependencyTreeGeneratorError.publicMockCannotBeGenerated(findings) {
 							mockRootErrors.append(.publicMockCannotBeGenerated(findings))
 							continue
@@ -640,6 +637,15 @@ extension DependencyTreeGenerator {
 			)
 		} else {
 			nil
+		}
+		// The answers for the loops the module's public mocks hold, each made once (`LoopReentryPlan`). Only mocks laid out from
+		// their node records read them.
+		var loopReentries = LoopReentryAnswers()
+		if typeBodies == nil {
+			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
+			for root in unbuiltMockRoots where root.instantiable.generateMock == .public {
+				loopReentries.add(root.unbuilt.loopReentryShapes(recordFacts: &recordFacts))
+			}
 		}
 		// Mocks written from the bodies report what a production root's bodies do (`RootCaptures`).
 		let captures = foldsCaptures ? typeBodies.map { RootCaptures.captures(ofEveryRootOf: $0.module) } ?? capturesOfMockRoots.flatMap(\.captures) : []
