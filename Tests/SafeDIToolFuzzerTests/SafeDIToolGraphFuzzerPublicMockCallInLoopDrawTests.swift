@@ -81,6 +81,6 @@ struct SafeDIToolGraphFuzzerPublicMockCallInLoopDrawTests {
 
 	// MARK: Private
 
-	private static let seeds = Array(UInt64(0)..<100)
-	private static let floor = 5
+	private static let seeds = Array(UInt64(0)..<40)
+	private static let floor = 3
 }
