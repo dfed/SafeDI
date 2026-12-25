@@ -1636,6 +1636,50 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Side` stands beside `Screen`, so the `Lamp` that `mock()` takes for `Side` is not `Peek`’s: `Screen` declares the label
+	/// nearer, and `Vault`, which can’t build it, hides that one. `Peek` gets `nil`, as an app and published SafeDI 2.4.6 give
+	/// it.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNoValueOfTypeBesideReadersOwner_whenTypeBetweenCannotBuildValue(closesLoop: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Hall", arguments: "generateMock: true", properties: [
+					("@Instantiated", "screen", "Screen"),
+					("@Instantiated", "side", "Side"),
+				]),
+				FixtureType("Side", properties: [
+					("@Received", "mark", "Lamp"),
+				]),
+				FixtureType("Screen", properties: [
+					("@Instantiated", "mark", "Lamp"),
+					("@Instantiated", "vault", "Vault"),
+				] + (closesLoop ? [("@Instantiated", "otherBuilder", "Instantiator<Other>")] : [])),
+			] + (closesLoop ? [FixtureType("Other", properties: [
+				("@Instantiated", "backBuilder", "Instantiator<Screen>"),
+			])] : []) + [
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "mark", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Lamp?"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let hall = Hall.mock(mark_Lamp: Lamp("side"), mark: Lamp("own"))
+			for screen in [hall.screen\(closesLoop ? ", hall.screen.otherBuilder.instantiate().backBuilder.instantiate()" : "")] {
+			    print(hall.side.mark.name, screen.mark.name, screen.vault.mark?.name ?? "nil", screen.vault.peek.mark?.name ?? "nil")
+			}
+			""",
+			printed: closesLoop ? """
+			side own nil nil
+			side own nil nil
+			""" : "side own nil nil",
+		)
+	}
+
 	/// `Vault` gets the override of the optional `mark` that nothing builds, and `Peek` the `Lamp` that `mock()` takes, in every
 	/// round of the loop, as in published SafeDI 2.4.6.
 	@Test(arguments: [false, true])

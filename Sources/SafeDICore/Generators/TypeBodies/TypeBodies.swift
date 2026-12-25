@@ -1063,6 +1063,18 @@ struct TypeBodies: Sendable {
 				}
 			}
 		}
+		/// Whether the type of the body at `index` declares `value` itself, by what it is forwarded or an item other than the one at
+		/// `spot`.
+		func isDeclaredByType(_ value: Int32, at spot: Int32, in index: Int, bindings: [Binding]) -> Bool {
+			bindings.contains { binding in
+				switch binding {
+				case let .item(item):
+					item != spot && !Self.isUnprovided(bodies[index].items[Int(item)]) && Self.form(of: values[Int(value)], givenBy: bodies[index].items[Int(item)].property) != nil
+				case let .forwarded(position):
+					Self.form(of: values[Int(value)], givenBy: bodies[index].forwarded[Int(position)]) != nil
+				}
+			}
+		}
 		func answer(_ value: Int32, at spot: Int32, isRequired: Bool, readers: TypeBody.Readers, spelledAs spelling: Int32, in index: Int, fromHeldLevel: Bool = false) -> (TypeBody.Answer, ReadForm) {
 			lookUps += 1
 			let property = values[Int(value)].property
@@ -1088,6 +1100,13 @@ struct TypeBodies: Sendable {
 				var past = values[Int(value)]
 				past.passesUnprovided = true
 				past.isUnprovidedInSendableFunction = bodies[index].isSendable
+				return (.row(addRow(of: self.index(of: past), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
+			} else if values[Int(value)].passesUnprovided, isDeclaredByType(value, at: spot, in: index, bindings: bindings) {
+				// The nearest declaration hides what the mock takes for another type further out, but no override that a test sets.
+				var past = values[Int(value)]
+				past.passesUnprovided = false
+				past.passesTaken = false
+				past.isGivenOnlyByOverride = true
 				return (.row(addRow(of: self.index(of: past), isRequired: false, readers: readers, spelledAs: spelling, in: index)), [])
 			} else if !values[Int(value)].isGivenOnlyByOverride, let taken = unsettled[index].readsOfTakenValues[values[Int(value)].property.label].map({ bodies[index].reads[$0] }), taken.value != value, let form = Self.form(of: values[Int(value)], givenBy: values[Int(taken.value)].property) {
 				guard !values[Int(value)].passesUnprovided else {
