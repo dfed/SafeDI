@@ -914,6 +914,41 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Cabinet` builds `Alarm`, which needs the label as another type, so `Cabinet` gets no lamp. `Holder` builds nothing that
+	/// does, and gets the lamp that the mock takes for `Shelf`.
+	@Test(arguments: [false, true], ["Lamp", "LazilyInstantiated<Lamp>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadValueMockTakes_whenOnlyTypeThatBuildsItsReaderNeedsAnotherTypeOfLabel(reversesProperties: Bool, formOfLamp: String) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "cabinet", "Cabinet"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Cabinet", properties: [
+					("@Instantiated", "alarm", "Alarm"),
+					("@Instantiated", "holder", "Holder"),
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Holder", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "\(formOfLamp)?"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received", "lamp", formOfLamp),
+				]),
+				FixtureType("Alarm", properties: [
+					("@Received", "lamp", "any Detecting"),
+				]),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let cabinet = Screen.mock(lamp_Lamp: Lamp("set"), lamp_Detecting: Found()).cabinet
+			print(cabinet.lamp?.name ?? "nil", cabinet.holder.lamp?\(formOfLamp == "Lamp" ? "" : ".instance").name ?? "nil")
+			""",
+			printed: "nil set",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

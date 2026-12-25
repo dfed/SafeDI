@@ -45,7 +45,9 @@ struct TypeBodies: Sendable {
 		readLevelsThroughWidestCalls(in: declarations)
 		settleReads(handsOverridesInLoops: declarations.forMockGeneration)
 		if declarations.forMockGeneration {
-			for (body, call, row) in answersWithoutValue() {
+			let withoutValue = answersWithoutValue()
+			splitRows(withoutValue.rowsReadBeneath, exceptFor: withoutValue.rowsHidden)
+			for (body, call, row) in withoutValue.answers {
 				bodies[body].calls[call].answers[row] = .nothing
 				bodies[body].calls[call].forms[row] = []
 			}
@@ -1158,6 +1160,46 @@ struct TypeBodies: Sendable {
 			handChangedRows()
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
+	}
+
+	/// Splits each of `rowsByBody`, which a caller answers with `nil` though not every type beneath the body gets `nil`, in
+	/// two: the row itself, which the body’s type reads and hands to each of `rowsHidden`, which get the `nil` too, and a
+	/// second one of the same value, which every other type beneath reads. Each caller answers both alike.
+	///
+	/// The work grows with the bodies' rows and what their calls hand, in a module that has such a row.
+	private mutating func splitRows(_ rowsByBody: [Int: [Int]], exceptFor rowsHidden: Set<RowOfBody>) {
+		guard !rowsByBody.isEmpty else { return }
+		var secondRows = [RowOfBody: Int32]()
+		for (body, rows) in rowsByBody {
+			for row in rows {
+				secondRows[RowOfBody(body: body, row: row)] = Int32(bodies[body].rows.count)
+				bodies[body].rows.append(bodies[body].rows[row])
+			}
+		}
+		var steps = 0
+		for index in bodies.indices {
+			for call in bodies[index].calls.indices {
+				let called = Int(bodies[index].calls[call].body)
+				let handed = bodies[index].calls[call]
+				steps += handed.answers.count
+				/// What the second row of the caller’s gives where it has one.
+				func fromSecondRow(_ answer: TypeBody.Answer) -> TypeBody.Answer {
+					if case let .row(above) = answer, let second = secondRows[RowOfBody(body: index, row: Int(above))] {
+						.row(second)
+					} else {
+						answer
+					}
+				}
+				for (row, answer) in handed.answers.enumerated() {
+					bodies[index].calls[call].answers[row] = rowsHidden.contains(RowOfBody(body: called, row: row)) ? answer : fromSecondRow(answer)
+				}
+				for row in rowsByBody[called] ?? [] {
+					bodies[index].calls[call].answers.append(fromSecondRow(handed.answers[row]))
+					bodies[index].calls[call].forms.append(handed.forms[row])
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.

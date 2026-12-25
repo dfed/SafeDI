@@ -148,9 +148,14 @@ extension TypeBodies {
 	/// instantiates the value itself, where nothing in the module provides it, reads no declaration above, so it needs no form
 	/// from there and gets none taken away.
 	///
+	/// What a type itself needs hides the label from all it builds. What only a type beneath it needs hides it from the type
+	/// alone, not from another type beneath: a row that such a type reads through is one of `rowsReadBeneath`, by body, and
+	/// `rowsHidden` are the rows that get no value from it.
+	///
 	/// The work grows with the dependencies and rows of the bodies and what each call hands.
-	func answersWithoutValue() -> [(body: Int, call: Int, row: Int)] {
+	func answersWithoutValue() -> (answers: [(body: Int, call: Int, row: Int)], rowsReadBeneath: [Int: [Int]], rowsHidden: Set<RowOfBody>) {
 		var steps = 0
+		var rowsLeftOutForType = [RowOfBody]()
 		var answers = [(body: Int, call: Int, row: Int)]()
 		let optionalRowsByBody = bodies.map(optionalRows(of:))
 		for index in bodies.indices {
@@ -189,15 +194,62 @@ extension TypeBodies {
 					case .field, .handed, .nothing, .notBoundYet:
 						false
 					}
-					if isHiddenByType || isHiddenByCalledBody && isHiddenBeneath {
+					if isHiddenByType {
 						answers.append((index, call, row))
+					} else if isHiddenByCalledBody, isHiddenBeneath {
+						answers.append((index, call, row))
+						rowsLeftOutForType.append(RowOfBody(body: Int(called.body), row: row))
 					}
 				}
 				steps += optionalRowsByBody[Int(called.body)].count
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
-		return answers
+		guard !rowsLeftOutForType.isEmpty else { return (answers, [:], []) }
+		let rowsHidden = Set(bodies.indices.lazy.flatMap { index in
+			optionalRowsByBody[index].lazy.filter { row, isHidden, _ in
+				isHidden || isCapturedNonSendableWrapper(values[Int(bodies[index].rows[row].value)], readBy: bodies[index])
+			}.map { RowOfBody(body: index, row: $0.row) }
+		})
+		return (answers, rowsReadBeneath(rowsLeftOutForType, rowsHidden: rowsHidden), rowsHidden)
+	}
+
+	/// The rows among `rowsLeftOut`, and among those of `rowsHidden` that they are handed to, that a type further in reads
+	/// through though it is none of `rowsHidden`: by body, in the rows’ order.
+	///
+	/// The work grows with what the bodies' calls hand, in a module that leaves out such a row.
+	private func rowsReadBeneath(_ rowsLeftOut: [RowOfBody], rowsHidden: Set<RowOfBody>) -> [Int: [Int]] {
+		var steps = 0
+		var callersByRow = [RowOfBody: [RowOfBody]]()
+		var calledByRow = callersByRow
+		var isReadThrough = Set<RowOfBody>()
+		var pending = [RowOfBody]()
+		for index in bodies.indices {
+			for call in bodies[index].calls {
+				steps += call.answers.count
+				for (row, answer) in call.answers.enumerated() {
+					guard case let .row(above) = answer, rowsHidden.contains(RowOfBody(body: index, row: Int(above))) else { continue }
+					let (caller, called) = (RowOfBody(body: index, row: Int(above)), RowOfBody(body: Int(call.body), row: row))
+					if rowsHidden.contains(called) {
+						callersByRow[called, default: []].append(caller)
+						calledByRow[caller, default: []].append(called)
+					} else if isReadThrough.insert(caller).inserted {
+						pending.append(caller)
+					}
+				}
+			}
+		}
+		while let row = pending.popLast() {
+			pending += callersByRow[row, default: []].filter { isReadThrough.insert($0).inserted }
+		}
+		var isLeftOut = Set<RowOfBody>()
+		pending = rowsLeftOut.filter(isReadThrough.contains)
+		while let row = pending.popLast() {
+			guard isLeftOut.insert(row).inserted else { continue }
+			pending += calledByRow[row, default: []].filter(isReadThrough.contains)
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+		return [Int: [RowOfBody]](grouping: isLeftOut, by: \.body).mapValues { $0.map(\.row).sorted() }
 	}
 
 	/// Whether a type that needs `needed` from above, by label, has no value to give a read of `value` that is further out.
@@ -279,6 +331,12 @@ extension TypeBodies {
 			false
 		}
 	}
+}
+
+/// A row of a body, by the body's index and the row's.
+struct RowOfBody: Hashable {
+	let body: Int
+	let row: Int
 }
 
 extension Dependency {
