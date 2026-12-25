@@ -232,7 +232,7 @@ extension ScopeGenerator {
 						continue
 					}
 					let fields = enumCase.values?.fields ?? []
-					let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).map { carrierValues.use(ofLevel: $0, fields: fields) }
+					let use = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
 					let parameterCount = (use?.run == nil ? 0 : 1) + (use?.extras ?? fields.indices).count
 					ignoredArguments = parameterCount == 0 ? "" : "\(Array(repeating: "_", count: parameterCount).joined(separator: ", ")) in "
 				} else {
