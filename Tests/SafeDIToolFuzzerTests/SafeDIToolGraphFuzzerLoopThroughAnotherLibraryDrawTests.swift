@@ -66,6 +66,9 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 		for isDrawn in [false, true] {
 			#expect(draws.count { $0.handsEveryRoundItsLamp == isDrawn } >= 10, "hands every round its lamp \(isDrawn)")
 			#expect(draws.count { $0.isReversed == isDrawn } >= 10, "reversed \(isDrawn)")
+			for maker in GraphFuzzerLoopThroughAnotherLibraryDraw.MakerOfLamp.allCases {
+				#expect(draws.contains { $0.doorIsSendable == isDrawn && $0.makerOfLamp == maker }, "\(maker), Sendable door \(isDrawn)")
+			}
 		}
 		for integration in MultiModuleIntegration.allCases {
 			#expect(draws.contains { $0.integration == integration }, "\(integration)")
@@ -108,5 +111,5 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor’s batch judges.
-	private static let floorSeedCount: UInt64 = 60
+	private static let floorSeedCount: UInt64 = 80
 }
