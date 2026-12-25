@@ -40,7 +40,7 @@ import Foundation
 /// - Without a loop and with one: drawn (`panelIsInLoop`), `Panel` and its `Cache` build each other.
 /// - Declaration order: drawn, what a type binds before or after what it leads on through.
 /// - How the value is read: drawn, required or only if available, which some way may have none for.
-/// - How a way binds a label, and how many ways lead to the place: drawn for each way (`Way`).
+/// - Two parents, or three: the ways that lead to the place, and how each binds a label, drawn for each way (`Way`).
 /// - How the screens and `Panel` are held: drawn, by value, through an instantiator and lazily.
 /// - The module that fills the place: drawn.
 /// - Integrations: both are drawn.
