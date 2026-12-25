@@ -1791,8 +1791,91 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""" + (anotherRootReachesTheFill ? otherRoot : ""),
 		)
 		#expect(messages == [
-			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
 			"note: `Screen` instantiates `screenBuilder: Instantiator<Screen>` here.",
+		])
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_reportsEachFillOnce_whenTwoMocksCallOneMockWhoseFillClosesACycle(isReversed: Bool) async {
+		// `Home` and `Shop` both call the mock of `Screen`, and `Shop` calls the mock of `Page` too. The fills of both close a
+		// cycle.
+		func feedTypes(screen: String, panel: String, service: String) -> String {
+			let builder = "\(screen.lowercased())Builder"
+			return """
+			public protocol \(service) {}
+
+			@Instantiable(generateMock: .public)
+			public final class \(screen): Instantiable {
+			    init(\(panel.lowercased()): Instantiator<\(panel)>, \(builder): Instantiator<\(screen)>) {
+			        self.\(panel.lowercased()) = \(panel.lowercased())
+			        self.\(builder) = \(builder)
+			    }
+
+			    @Instantiated let \(panel.lowercased()): Instantiator<\(panel)>
+			    @Received let \(builder): Instantiator<\(screen)>
+			}
+
+			@Instantiable
+			public final class \(panel): Instantiable {
+			    public init(\(service.lowercased()): \(service)) {
+			        self.\(service.lowercased()) = \(service.lowercased())
+			    }
+
+			    @Instantiated let \(service.lowercased()): \(service)
+			}
+
+			"""
+		}
+		func fill(service: String, screen: String) -> String {
+			let builder = "\(screen.lowercased())Builder"
+			return """
+			@Instantiable(fulfillingAdditionalTypes: [\(service).self])
+			public final class Default\(service): \(service), Instantiable {
+			    public init(\(builder): Instantiator<\(screen)>) {
+			        self.\(builder) = \(builder)
+			    }
+
+			    @Instantiated let \(builder): Instantiator<\(screen)>
+			}
+
+			"""
+		}
+		let roots = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Shop: Instantiable {
+			    public init(page: Page, screen: Screen) {
+			        self.page = page
+			        self.screen = screen
+			    }
+
+			    @Instantiated let page: Page
+			    @Instantiated let screen: Screen
+			}
+
+			""",
+		]
+		let messages = await errorMessagesGenerating(
+			feed: feedTypes(screen: "Screen", panel: "Panel", service: "Service") + feedTypes(screen: "Page", panel: "Tab", service: "Store"),
+			app: ([fill(service: "Service", screen: "Screen"), fill(service: "Store", screen: "Page")] + (isReversed ? roots.reversed() : roots)).joined(separator: "\n"),
+		)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` instantiates `screenBuilder: Instantiator<Screen>` here.",
+			"SafeDI cannot fill the builder for `Tab`’s `store: Store` (`store` of `storeBuilder`) in `Page`’s dependency tree: `DefaultStore`, which fills it, instantiates `pageBuilder: Instantiator<Page>`, which `Page`’s tree is building where it builds `store` (Page -> pageBuilder -> Page -> tab -> Tab -> store -> DefaultStore -> pageBuilder). Code generated outside module `Feed` cannot refer to the function `Page`’s initializer builds `Page` with, and building it again would hand it other values than `Page`’s tree holds. Declare an @Instantiable type that fulfills `Store` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Page` instantiates `pageBuilder: Instantiator<Page>` here.",
 		])
 	}
 

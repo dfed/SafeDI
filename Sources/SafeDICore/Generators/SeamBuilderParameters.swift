@@ -3057,10 +3057,12 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// cannot spell.
 				let seamSpelling = hole.scopeSeamType.strippingGenerics.asSource
 				let seamSimpleName = seamSpelling[(seamSpelling.lastIndex(of: ".").map { seamSpelling.index(after: $0) } ?? seamSpelling.startIndex)...]
-				var remedies = [
-					"instantiate `\(hole.scopeSeamType.asSource)` where \(closingTypeName) builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` (`@Instantiated let \(seamSimpleName.prefix(1).lowercased() + seamSimpleName.dropFirst())Builder: Instantiator<\(hole.scopeSeamType.asSource)>`), so the cycle re-enters through the initializer SafeDI generates for \(seamName)",
-					fulfillRemedy(seamModule),
-				]
+				var remedies = [String]()
+				// A property that builds the library's type already is what this remedy would have the reader write.
+				if closingProperty.typeDescription.asInstantiatedType != hole.scopeSeamType {
+					remedies.append("instantiate `\(hole.scopeSeamType.asSource)` where \(closingTypeName) builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` (`@Instantiated let \(seamSimpleName.prefix(1).lowercased() + seamSimpleName.dropFirst())Builder: Instantiator<\(hole.scopeSeamType.asSource)>`), so the cycle re-enters through the initializer SafeDI generates for \(seamName)")
+				}
+				remedies.append(fulfillRemedy(seamModule))
 				if closesOnOwnerOfHole {
 					remedies.append("give `\(closingProperty.label)` on \(closingTypeName) another label, so the cycle closes at `\(hole.property.label)` itself")
 				}
