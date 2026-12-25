@@ -200,6 +200,44 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps == [40, 80, 160])
 	}
 
+	/// Each cabinet reads the lamp, builds a type that needs the label as another type, and builds the next cabinet, so
+	/// `Screen`'s mock leaves each cabinet without a lamp and hands one to the holder in it. Each has a shelf of its own that
+	/// reads a badge past the cabinet’s, which the mock binds a second time in front of it.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeNeedsTheLabelsInAnotherForm(closesLoop: Bool) async throws {
+		var costs = [Cost]()
+		for cabinetCount in [20, 40, 80] {
+			let cabinets = 100..<100 + cabinetCount
+			let types = [
+				Self.type("Lamp"),
+				Self.type("Badge"),
+				Self.type("Gauge", ["@Received lamp: Instantiator<Lamp>"]),
+				Self.type("Meter", ["@Received(onlyIfAvailable:true) badge: Lamp?"]),
+				Self.type("Holder", ["@Received(onlyIfAvailable:true) lamp: Lamp?"]),
+				Self.type("Shelf", ["@Received(onlyIfAvailable:true) badge: Badge?"]),
+				Self.type("Screen", ["@Instantiated cabinet: Cabinet100", "@Instantiated holder: Holder", "@Instantiated shelf: Shelf", "@Instantiated meter: Meter"], hasMock: true),
+			] + cabinets.map { cabinet in
+				Self.type("Cabinet\(cabinet)", [
+					"@Received(onlyIfAvailable:true) lamp: Lamp?",
+					"@Instantiated(onlyIfAvailable:true) badge: Badge?",
+					"@Instantiated gauge: Gauge",
+					"@Instantiated holder: Holder",
+					"@Instantiated shelf: Shelf",
+				] + (cabinet + 1 < cabinets.upperBound ? ["@Instantiated next: Cabinet\(cabinet + 1)"] : closesLoop ? ["@Instantiated next: Instantiator<Cabinet100>"] : []))
+			}
+			try await costs.append(cost(ofFiles: ["Screen.swift": Self.file(types)]))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = costs.map { $0.work[step, default: 0] }
+			return 100 * (counts[2] - counts[1]) > 202 * (counts[1] - counts[0])
+		}
+		#expect(stepsThatGrowFaster.map { step in "\(step.rawValue): \(costs.map { $0.work[step, default: 0] })" } == [])
+		// A number that tells names of one label apart gains a digit now and then.
+		#expect(100 * (costs[2].text.bytes - costs[1].text.bytes) <= 202 * (costs[1].text.bytes - costs[0].text.bytes))
+		#expect(costs[0].work[.answeringReadsFromAbove, default: 0] > 0)
+	}
+
 	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

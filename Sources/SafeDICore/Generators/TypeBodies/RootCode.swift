@@ -49,7 +49,15 @@ struct RootCode {
 				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label), apartFrom: form)
 			}
 		}
-		rowNames = Self.rowNames(of: reads, in: module)
+		let rootItemsReadIfOverridden = reads.functions.first.map { Self.itemsReadOnlyIfOverridden(in: module.bodies[$0.body]) } ?? []
+		nearestNames = reads.functions.enumerated().map { index, function in
+			module.bodies[function.body].items.enumerated().map { spot, item in
+				item.rowInFront >= 0 || index == 0 && rootItemsReadIfOverridden.contains(spot)
+					? allocator.claim(InventedName(.nearest, of: item.property.label), apartFrom: form)
+					: ""
+			}
+		}
+		rowNames = Self.rowNames(of: reads, in: module, whereRootItemsAreNamed: nearestNames.first ?? [])
 		valuesNames = Self.valuesNames(of: reads, in: module, amongRowsNamed: rowNames)
 		areRootItemsReadByName = reads.functions.first.map { Self.areItemsReadByName(in: module.bodies[$0.body]) } ?? []
 		handedNames = nameHandedValues()
@@ -62,6 +70,10 @@ struct RootCode {
 	private let functionNames: [String]
 	/// The name of the function that makes each member of a loop of builders, by function and item.
 	private let makerNames: [[String]]
+	/// The name of what the types beneath each item read of it only if available, where a mock binds a value in front of the
+	/// item (`TypeBody.Item.rowInFront`), and of what a read finds of an item of the root’s only where a test overrides it
+	/// (`ReadForm.isOnlyIfOverridden`), by function and item; empty for any other item.
+	private let nearestNames: [[String]]
 	/// The name each row stands under in its function, by the row's index among the root's.
 	private let rowNames: [String]
 	/// The name the closures of each level's function take their cases' values under, by function
@@ -82,6 +94,17 @@ struct RootCode {
 			}
 		}
 		return areRead
+	}
+
+	/// The items of `body` that a call finds only where a test overrides them. The work grows as `areItemsReadByName(in:)`’s.
+	private static func itemsReadOnlyIfOverridden(in body: TypeBody) -> Set<Int> {
+		Set(body.calls.lazy.flatMap { zip($0.answers, $0.forms) }.compactMap { answer, form in
+			if case let .item(item) = answer, form.contains(.isOnlyIfOverridden) {
+				Int(item)
+			} else {
+				nil
+			}
+		})
 	}
 
 	/// The names the closure each call hands a level's function takes what it is handed under, by the closure's row.
@@ -166,7 +189,9 @@ struct RootCode {
 	/// takes the plain label wherever it can, in the parameters' order: `GeneratedNameAllocator` claims names for one scope
 	/// before any is written and would hold a table of the body's own names, which the module has (`TypeBody.ownNames`), for
 	/// every function of every root.
-	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
+	///
+	/// - Parameter nearestNames: The name of what a read finds of each item of the root’s only where a test overrides it.
+	private static func rowNames(of reads: RootReads, in module: TypeBodies, whereRootItemsAreNamed nearestNames: [String]) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let namesOfRootValues = reads.functions.first.map { root in
 			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].nameHandedOn(of:))
@@ -177,8 +202,9 @@ struct RootCode {
 			var taken = Set<String>()
 			for row in body.rows.indices {
 				if let value = reads.rows[function.firstRow + row].capturedValue {
-					names[function.firstRow + row] = namesOfRootValues[value]
-					taken.insert(namesOfRootValues[value])
+					let name = reads.rows[function.firstRow + row].form.contains(.isOnlyIfOverridden) ? nearestNames[value] : namesOfRootValues[value]
+					names[function.firstRow + row] = name
+					taken.insert(name)
 				}
 			}
 			for row in body.rowsInParameterOrder {
@@ -606,7 +632,7 @@ struct RootCode {
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
-		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + [binding(at: spot, in: function)] }
+		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + [binding(at: spot, in: function)] + nearestValueLines(at: spot, in: function) }
 		var members = [Int]()
 		var member = spot
 		while member >= 0 {
@@ -684,7 +710,7 @@ struct RootCode {
 				let constructed = module.bodies[Int(built)]
 				return form.spelled(construction(of: Int(built), erasedTo: isErased || constructed.mockConstruction.isErasedToBuiltAs ? property.typeDescription.unwrapped : nil) { read in
 					guard case let .row(row) = constructed.reads[Int(read)].answer else { return Source() }
-					return source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
+					return sourceHandedOn(atRow: row, of: call, in: function)
 				}, ofBody: Int(built), inPlaceAt: place)
 			}
 			let called = reads.function(ofBody: built)
@@ -736,7 +762,7 @@ struct RootCode {
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.exists, taken.capturedValue == nil else { return nil }
-			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
+			let found = sourceHandedOn(atRow: row, of: call, in: function)
 			let source = isInsideClosure ? found.insideClosure : found
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
@@ -820,12 +846,52 @@ struct RootCode {
 		return Source(expression: read.expression, form: form, nameInsideClosure: read.nameInsideClosure)
 	}
 
+	/// What `call`, made in the function `function`, hands the row `row` of the body it calls.
+	private func sourceHandedOn(atRow row: Int32, of call: TypeBody.Call, in function: Int) -> Source {
+		let source = source(of: call.answers[Int(row)], given: call.forms[Int(row)], isHandedOn: true, in: function)
+		return if case let .item(item) = call.answers[Int(row)], !module.bodies[Int(call.body)].rows[Int(row)].isRequired, valueInFront(ofItem: Int(item), in: function).exists {
+			Source(expression: nearestNames[function][Int(item)], form: source.form)
+		} else {
+			source
+		}
+	}
+
+	/// What the mock binds in front of the item at `spot`, which its type declares only if available (`TypeBody.Item.rowInFront`).
+	private func valueInFront(ofItem spot: Int, in function: Int) -> Source {
+		let row = module.bodies[reads.functions[function].body].items[spot].rowInFront
+		return row < 0 ? Source() : source(of: .row(row), given: [], in: function)
+	}
+
+	/// The line that binds what the types built beneath the item at `spot` read of it only if available, where the mock binds
+	/// such a value in front of it: the item where a test overrides it, then that value, and the item where there is none. Or
+	/// the line that binds an item of the root’s that a read finds only where a test overrides it.
+	private func nearestValueLines(at spot: Int, in function: Int) -> [String] {
+		let caller = reads.functions[function].body
+		let body = module.bodies[caller]
+		let inFront = valueInFront(ofItem: spot, in: function)
+		guard !nearestNames[function][spot].isEmpty, body.items[spot].rowInFront < 0 || inFront.exists else { return [] }
+		let item = body.items[spot]
+		let name = body.name(of: item.property)
+		let otherwise = if !inFront.exists {
+			"nil"
+		} else if inFront.form.contains(.mayBeNil) {
+			"\(inFront.expression) ?? \(name)"
+		} else {
+			inFront.expression
+		}
+		let isOverridden: String? = switch item.kind {
+		case let .built(_, call, _): form.isOverridden(at: TypeCodeCall(caller: caller, call: call))
+		case .alias, .unavailable: nil
+		}
+		return ["let \(Property(label: nearestNames[function][spot], typeDescription: item.property.typeDescription).asUnwrappedProperty.asOptionalProperty.asSource) = \(isOverridden.map { "\($0) ? \(name) : \(otherwise)" } ?? otherwise)"]
+	}
+
 	/// - Parameter isHandedOn: Whether the read is of what the function hands on to a type it builds.
 	private func source(of answer: TypeBody.Answer, given form: ReadForm, isHandedOn: Bool = false, in function: Int) -> Source {
 		let body = module.bodies[reads.functions[function].body]
 		return switch answer {
 		case let .item(item):
-			Source(expression: body.name(of: body.items[Int(item)].property), form: form)
+			Source(expression: form.contains(.isOnlyIfOverridden) ? nearestNames[function][Int(item)] : body.name(of: body.items[Int(item)].property), form: form)
 		case let .made(item):
 			Source(expression: "\(makerNames[function][Int(item)])()", form: form)
 		case let .forwarded(position):

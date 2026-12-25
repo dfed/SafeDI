@@ -99,6 +99,9 @@ extension TypeBodies {
 				}
 			} : []
 		}
+		guard !value.isInFrontOfDeclared else {
+			return body.isRoot ? bindings.filter { isBoundApart($0, in: body) } : []
+		}
 		guard body.isRoot, bindings.count > 1 else { return bindings }
 		// A read by the root's own construction stands after its last item.
 		let (isReadInSendableFunction, isHandedOn) = if body.items.indices.contains(Int(spot)), case let .built(built, _, _) = body.items[Int(spot)].kind {
@@ -122,6 +125,55 @@ extension TypeBodies {
 			}
 		}
 		return (0...5).flatMap { sought in bindings.filter { rank($0) == sought } }
+	}
+
+	/// Whether `binding` is a value that the mock of the root `body` binds for the types beneath it under another name than the
+	/// label.
+	private func isBoundApart(_ binding: Binding, in body: TypeBody) -> Bool {
+		let property = switch binding {
+		case let .item(item): body.items[Int(item)].property
+		case let .forwarded(position): body.forwarded[Int(position)]
+		}
+		return body.name(of: property) != property.label && !property.propertyType.isLazilyInstantiated && origin(of: binding, in: body) != .declaredByType
+	}
+
+	/// The values, by label, that some mock binds for the types beneath its own under another name than the label. The work
+	/// grows with what the roots bind.
+	func valuesBoundApart() -> Set<Property> {
+		Set(roots.lazy.flatMap { root in
+			let body = bodies[root]
+			GenerationWork.record(body.items.count + body.forwarded.count, by: .answeringReadsFromAbove)
+			return (body.items.indices.map { Binding.item(Int32($0)) } + body.forwarded.indices.map { Binding.forwarded(Int32($0)) }).filter { isBoundApart($0, in: body) }.map { binding in
+				switch binding {
+				case let .item(item): body.items[Int(item)].property.asUnwrappedProperty
+				case let .forwarded(position): body.forwarded[Int(position)].asUnwrappedProperty
+				}
+			}
+		})
+	}
+
+	/// The items of `body` that its type instantiates only if available and a type it builds reads only if available, where
+	/// `valuesBoundApart` holds the value: a mock binds it for the types beneath its own too. A test that sets that value
+	/// reaches such a reader, as in 2.4.6: only a type between that forwards the label, or declares it as a value that is
+	/// always there, or a test that sets the item, gives a nearer one. The work grows with what the body’s calls hand.
+	func itemsBehindValuesOfMock(in body: TypeBody, valuesBoundApart: Set<Property>) -> [(item: Int32, row: TypeBody.Row)] {
+		var isFound = Set<Int32>()
+		return body.calls.flatMap { called in
+			GenerationWork.record(called.answers.count, by: .answeringReadsFromAbove)
+			return called.answers.enumerated().compactMap { row, answer -> (item: Int32, row: TypeBody.Row)? in
+				let held = bodies[Int(called.body)].rows[row]
+				guard case let .item(item) = answer, !held.isRequired, isDeclaredOnlyIfAvailable(body.items[Int(item)], by: body),
+				      valuesBoundApart.contains(values[Int(held.value)].property), isFound.insert(item).inserted
+				else { return nil }
+				return (item, held)
+			}
+		}
+	}
+
+	/// Whether the type of `body` instantiates `item` only if available.
+	func isDeclaredOnlyIfAvailable(_ item: TypeBody.Item, by body: TypeBody) -> Bool {
+		let dependencies = body.scope.instantiable.dependencies
+		return dependencies.indices.contains(Int(item.dependency)) && dependencies[Int(item.dependency)].isInstantiatedOnlyIfAvailable
 	}
 
 	private func origin(of binding: Binding, in body: TypeBody) -> TypeBody.ValueOrigin {
@@ -170,6 +222,7 @@ extension TypeBodies {
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
 				for (row, isHiddenByCalledBody, isReceivedByCalledType) in optionalRowsByBody[Int(called.body)] {
 					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
+					guard !read.isInFrontOfDeclared else { continue }
 					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
 					let answer = called.answers[row]
 					let origin = body.origin(of: answer)
@@ -248,11 +301,13 @@ extension TypeBodies {
 			}
 		}
 		while let row = pending.popLast() {
+			steps += 1
 			pending += callersByRow[row, default: []].filter { isReadThrough.insert($0).inserted }
 		}
 		var isLeftOut = Set<RowOfBody>()
 		pending = rowsLeftOut.filter(isReadThrough.contains)
 		while let row = pending.popLast() {
+			steps += 1
 			guard isLeftOut.insert(row).inserted else { continue }
 			pending += calledByRow[row, default: []].filter(isReadThrough.contains)
 		}
@@ -301,14 +356,16 @@ extension TypeBodies {
 			return (row: row, isHidden: !body.rows[row].isReadOnlyBeneath && readByType.contains(value) && Self.isHidden(values[Int(value)], by: needed), isReceivedByType: receivedByType.contains(value))
 		}
 	}
-			steps += 1
 
 	/// The rows that the body of index `index`, which is no mock's root, hands a body it calls only from an override: the
 	/// call, the row of the body it calls, and the body's own. One is a row that the called type reads itself and that what its
 	/// body needs hides (`optionalRowsByBody`): the mock's value reaches such a type only where the mocked type builds it. The other is a row that the body hands on around a loop, where its own type needs the label
 	/// from above in another form. `loops` numbers the loop of calls each body is in. A `@Sendable` function cannot capture a
-			steps += 1
 	/// wrapper that isn’t `Sendable`, so what a type built in one reads stays `nil` there, as in 2.4.6, and the mock compiles.
+	///
+	/// What a `Sendable` builder captures (`rowsCapturedByBuilders`), a loop hands on only where it is entered again
+	/// (`loopsEnteredAgain(among:)`): only where a `Sendable` builder in the loop captures the value does this apply, since
+	/// SafeDI doesn’t know whether the value’s type is `Sendable`.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
 	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], enteredAgain: Set<Int>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[(row: Int, isHidden: Bool, isReceivedByType: Bool)]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool)] {
@@ -319,6 +376,7 @@ extension TypeBodies {
 		return body.calls.enumerated().flatMap { call, called in
 			let position = Int(body.items[Int(called.spot)].dependency)
 			let isHandedInLoop = loops[index] == loops[Int(called.body)] && dependencies.indices.contains(position) && dependencies[position].isInstantiated
+			let isBuiltBySendableBuilder = body.items[Int(called.spot)].property.propertyType.isSendable
 			let optionalRows = optionalRowsByBody[Int(called.body)]
 			GenerationWork.record(optionalRows.count, by: .answeringReadsFromAbove)
 			return optionalRows.compactMap { row, isHiddenByCalledBody, _ -> (call: Int, row: Int, above: Int32, isHanded: Bool)? in

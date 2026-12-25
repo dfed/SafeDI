@@ -39,6 +39,9 @@ struct TypeBody: Sendable {
 		/// needs the label from above in another form, so an app has no value to give what it builds, but an override that a
 		/// test sets reaches its reader in every round.
 		var isGivenOnlyByOverride = false
+		/// Whether the read is of what a mock binds in front of an item that a type declares only if available
+		/// (`Item.rowInFront`).
+		var isInFrontOfDeclared = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -71,6 +74,10 @@ struct TypeBody: Sendable {
 		var nextInLoop: Int32 = -1
 		/// Where the item comes from: a mock root also makes values for types beneath its own.
 		var origin = ValueOrigin.declaredByType
+		/// The body’s row that reads what a mock binds under another name than the item’s label, because its types ask for the
+		/// label in several forms, or -1. The item’s type declares it only if available. What it builds reads the item only
+		/// where a test overrides the item or the mock has no such value.
+		var rowInFront: Int32 = -1
 	}
 
 	/// What a read finds where it is made.
@@ -154,6 +161,8 @@ struct TypeBody: Sendable {
 		var readers: Readers
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
+		/// Whether only types beneath the body's read the value here, where the body's own type reads it through another row.
+		var isReadOnlyBeneath = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -161,8 +170,6 @@ struct TypeBody: Sendable {
 		let call: Int32
 		let row: Int32
 	}
-		/// Whether only types beneath the body's read the value here, where the body's own type reads it through another row.
-		var isReadOnlyBeneath = false
 
 	/// What a root binds before its items: the values a mock root takes, which answer reads as a type's forwarded properties
 	/// do, and the names it binds a value or an item under where that is not its label. A production root binds none.
@@ -469,4 +476,6 @@ struct ReadForm: OptionSet, Sendable {
 	static let isDeclaredLazy = ReadForm(rawValue: 8)
 	/// The value stands in no `Sendable` wrapper.
 	static let isNotSendableWrapper = ReadForm(rawValue: 16)
+	/// The value is one that a mock always builds, and the read finds it only where a test overrides it.
+	static let isOnlyIfOverridden = ReadForm(rawValue: 32)
 }

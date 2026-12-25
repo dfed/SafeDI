@@ -1166,6 +1166,14 @@ struct TypeBodies: Sendable {
 					bodies[index].calls[call].answers[row] = .row(addRow(of: self.index(of: value), isRequired: false, readers: .receiving, spelledAs: bodies[index].rows[Int(above)].spelling, in: index))
 				}
 			}
+			let valuesBoundApart = valuesBoundApart()
+			for index in bodies.indices where !valuesBoundApart.isEmpty && !bodies[index].isRoot {
+				for (item, held) in itemsBehindValuesOfMock(in: bodies[index], valuesBoundApart: valuesBoundApart) {
+					var value = values[Int(held.value)]
+					value.isInFrontOfDeclared = true
+					bodies[index].items[Int(item)].rowInFront = addRow(of: self.index(of: value), isRequired: false, readers: .receiving, spelledAs: held.spelling, in: index)
+				}
+			}
 			handChangedRows()
 			leaveOutUnusedRows(rowsNotHandedOn)
 		}
@@ -1205,9 +1213,12 @@ struct TypeBodies: Sendable {
 		var useCounts = [RowOfBody: Int]()
 		var uses = [RowOfBody: [(body: Int, call: Int)]]()
 		for index in bodies.indices {
-			steps += bodies[index].reads.count
+			steps += bodies[index].reads.count + bodies[index].items.count
 			for case let .row(row) in bodies[index].reads.lazy.map(\.answer) {
 				useCounts[RowOfBody(body: index, row: Int(row)), default: 0] += 1
+			}
+			for item in bodies[index].items where item.rowInFront >= 0 {
+				useCounts[RowOfBody(body: index, row: Int(item.rowInFront)), default: 0] += 1
 			}
 			for (call, called) in bodies[index].calls.enumerated() {
 				steps += called.answers.count
@@ -1304,6 +1315,18 @@ struct TypeBodies: Sendable {
 	private func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, isRequired: Bool, in body: TypeBody, bindings: [String: [Binding]]) -> (TypeBody.Answer?, ReadForm) {
 		// Only the root decides whether it is `nil`, so no plain function between answers it.
 		guard !value.isUnprovidedInSendableFunction || body.isSendable || body.isRoot else { return (nil, []) }
+		if value.isInFrontOfDeclared, !body.isRoot {
+			// A type between that forwards the label, or declares it as more than a value only if available, stands nearer.
+			let isHidden = (bindings[value.property.label] ?? []).contains { binding in
+				switch binding {
+				case let .item(item):
+					!isDeclaredOnlyIfAvailable(body.items[Int(item)], by: body) && Self.form(of: value, givenBy: body.items[Int(item)].property) != nil
+				case let .forwarded(position):
+					Self.form(of: value, givenBy: body.forwarded[Int(position)]) != nil
+				}
+			}
+			return (isHidden ? .nothing : nil, [])
+		}
 		for binding in valuesInOrder(bindings[value.property.label] ?? [], for: value, at: spot, in: body) {
 			switch binding {
 			case let .item(index):
@@ -1321,7 +1344,8 @@ struct TypeBodies: Sendable {
 				if spot < body.items.count, item.loop >= 0, body.items[Int(spot)].loop == item.loop {
 					return (.made(index), form)
 				} else if index < spot {
-					return (.item(index), form)
+					let isFoundOnlyIfOverridden = value.isInFrontOfDeclared && item.origin == .madeForTypesBeneath
+					return (.item(index), isFoundOnlyIfOverridden ? form.union([.mayBeNil, .isOnlyIfOverridden]) : form)
 				} else {
 					// The nearest declaration hides every one further out, also while it is still to be bound.
 					return (isRequired ? .notBoundYet : .nothing, [])
@@ -1332,7 +1356,7 @@ struct TypeBodies: Sendable {
 			}
 		}
 		// A mock root offers every override there is.
-		return (value.isGivenOnlyByOverride && body.isRoot ? .nothing : nil, [])
+		return ((value.isGivenOnlyByOverride || value.isInFrontOfDeclared) && body.isRoot ? .nothing : nil, [])
 	}
 
 	/// Whether a read of a body of `kind` finds the body's items.
@@ -1725,6 +1749,9 @@ struct TypeBodies: Sendable {
 		}
 		for read in body.reads.sorted(by: { $0.dependency < $1.dependency }) {
 			list(read.answer)
+		}
+		for item in body.items.filter({ $0.rowInFront >= 0 }).sorted(by: { $0.dependency < $1.dependency }) {
+			list(.row(item.rowInFront))
 		}
 		for call in callsAsDeclared(of: index) {
 			let called = bodies[Int(body.calls[call].body)]

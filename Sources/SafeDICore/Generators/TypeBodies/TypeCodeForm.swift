@@ -34,6 +34,8 @@ protocol TypeCodeForm {
 	func spelled(_ construction: TypeConstruction, ofBody body: Int, inPlaceAt call: TypeCodeCall) -> String
 	/// How `value`, which `call` builds, is spelled where it is bound.
 	func bound(_ value: String, at call: TypeCodeCall) -> String
+	/// Whether a test overrides what `call` builds, as a condition the caller’s function evaluates, or `nil` where none can.
+	func isOverridden(at call: TypeCodeCall) -> String?
 	/// The names that begin as each function's name does and that what stands around the functions declares or spells: no
 	/// function, which is named for a property's label, takes one.
 	var namesAroundFunctions: Set<String> { get }
@@ -53,6 +55,10 @@ extension TypeCodeForm {
 
 	func bound(_ value: String, at _: TypeCodeCall) -> String {
 		value
+	}
+
+	func isOverridden(at _: TypeCodeCall) -> String? {
+		nil
 	}
 }
 

@@ -1134,6 +1134,103 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Vault` declares the lamp only if available, and `Reader` receives it from the mock. What a test sets for the mock reaches
+	/// `Vault`’s `Shelf` past `Vault`’s own lamp, unless the test sets that one, too: the nearer value wins, also in a `Sendable`
+	/// builder. `Cabinet` is forwarded a lamp, which stands nearer than both. Published SafeDI 2.4.6 leaves `Vault`’s own lamp in
+	/// place on some of these ways.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSetValuePastOwnOptionalProperty_whenNoTypeBetweenForwardsLabel(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "reader", "Reader"),
+					("@Instantiated", "alarm", "Alarm"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Mark?"),
+				]),
+				FixtureType("Alarm", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "(any Detecting)?"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Mark?"),
+					("@Instantiated", "shelf", "Shelf"),
+					("@Instantiated", "shelfBuilder", "SendableInstantiator<Shelf>"),
+					("@Instantiated", "cabinetBuilder", "Instantiator<Cabinet>"),
+				]),
+				FixtureType("Cabinet", properties: [
+					("@Forwarded", "lamp", "Mark?"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Mark?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			let near = Vault.SafeDIMockConfiguration(lamp: .init({ _ in Mark(name: "near") }))
+			for overrides in [Screen.SafeDIOverrides(), .init(lamp_Mark: Mark(name: "far")), .init(vault: near), .init(vault: near, lamp_Mark: Mark(name: "far"))] {
+			    let screen = Screen.mock(safeDIOverrides: overrides)
+			    let vault = screen.vault
+			    print([screen.reader.lamp, vault.shelf.lamp, vault.shelfBuilder.instantiate().lamp, vault.cabinetBuilder.instantiate(Mark(name: "cabinet")).shelf.lamp].map { $0?.name ?? "nil" })
+			}
+			""",
+			printed: #"""
+			["nil", "own", "own", "cabinet"]
+			["far", "far", "far", "cabinet"]
+			["nil", "near", "near", "cabinet"]
+			["far", "near", "near", "cabinet"]
+			"""#,
+		)
+	}
+
+	/// The mock builds a `Mark` for `Pinned`. `Shelf` gets it past `Vault`’s own one only where a test sets it and `Pinned` is
+	/// built before `Vault`, as from published SafeDI 2.4.6, and otherwise shares `Vault`’s. With nothing set 2.4.6 hands
+	/// `Shelf` `Pinned`’s in that order.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsValueMockBuildsPastOwnOptionalPropertyOnlyIfSet_whenLabelNeedsTwoTypes(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "pinned", "Pinned"),
+					("@Instantiated", "alarm", "Alarm"),
+					("@Instantiated", "vault", "Vault"),
+				]),
+				FixtureType("Pinned", properties: [
+					("@Received", "lamp", "Mark"),
+				]),
+				FixtureType("Alarm", properties: [
+					("@Received", "lamp", "Badge"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Mark?"),
+					("@Instantiated", "shelf", "Shelf"),
+				]),
+				FixtureType("Shelf", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Mark?"),
+				]),
+				FixtureType("Mark", properties: []),
+				FixtureType("Badge", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			for overrides in [Screen.SafeDIOverrides(), .init(lamp_Mark: .init({ _ in Mark(name: "set") }))] {
+			    let screen = Screen.mock(safeDIOverrides: overrides)
+			    print(screen.pinned.lamp.name, screen.vault.lamp?.name ?? "nil", screen.vault.shelf.lamp?.name ?? "nil", screen.vault.shelf.lamp === screen.vault.lamp)
+			}
+			""",
+			printed: """
+			own own own true
+			set own \(reversesProperties ? "own true" : "set false")
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
