@@ -118,7 +118,7 @@ struct SeamCarrierValues: Sendable {
 		if let name = level(ofEnum: enumType) {
 			Level(name: name)
 		} else if isSendable, takesForwardedValuesInStruct(fields), let library = fields.first?.declaringType {
-			Level(name: "\(ReservedName.builderFunctionNamePrefix)\(DependencyTreeGenerator.seamStem(of: library))Forwarded", forwardingLibrary: library)
+			Level(name: ReservedName.forwardedValuesTypeNameStem(ofSeamStem: DependencyTreeGenerator.seamStem(of: library)), forwardingLibrary: library)
 		} else {
 			nil
 		}

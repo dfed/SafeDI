@@ -352,7 +352,7 @@ struct TypeBody: Sendable {
 						chainsToVisit.append([innerKey, heldKey])
 						levelsReturned.insert([innerKey, heldKey])
 					}
-					guard let label = enumCase.propertyLabel else { continue }
+					guard let label = enumCase.property?.label else { continue }
 					casesByLabel[LabelInEnum(key: scopeEnum.key, label: label), default: []].append(position)
 					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
 				}
@@ -407,11 +407,13 @@ struct TypeBody: Sendable {
 		}
 
 		/// The first case of the enum `key`, for the property `label`, whose member returns `level`, or that is the place where
-		/// `level` is `nil`.
-		func member(returning level: Level?, for label: String, of key: SeamSignature.ScopeEnum.Key) -> (scopeEnum: SeamSignature.ScopeEnum, position: Int)? {
+		/// `level` is `nil`. A library's own level has a case for each place that the library fills, of which two may share a
+		/// label and differ in type: `place` says which.
+		func member(returning level: Level?, for label: String, atPlace place: Property? = nil, of key: SeamSignature.ScopeEnum.Key) -> (scopeEnum: SeamSignature.ScopeEnum, position: Int)? {
 			guard let scopeEnum = enumsByKey[key] else { return nil }
 			let position = casesByLabel[LabelInEnum(key: key, label: label)]?.first { position in
-				switch scopeEnum.cases[position].kind {
+				guard place == nil || scopeEnum.cases[position].property == place else { return false }
+				return switch scopeEnum.cases[position].kind {
 				case .place:
 					level == nil
 				case let .nested(heldKey, _, _),
@@ -425,13 +427,13 @@ struct TypeBody: Sendable {
 		}
 
 		/// The member that returns `level` of the level that `fulfiller`, a library, has in this library's own tree where it fills
-		/// a place for `label` and its own places are filled too, which its enclosing call holds in `level`'s place; `nil` where
+		/// `place` and its own places are filled too, which its enclosing call holds in `level`'s place; `nil` where
 		/// it has none. The member of the family that holds `level`'s innermost level comes first.
-		func member(ofLevelOf fulfiller: TypeDescription, returning level: Level, for label: String) -> LevelStep? {
+		func member(ofLevelOf fulfiller: TypeDescription, returning level: Level, at place: Property) -> LevelStep? {
 			guard fulfiller != type, let innermost = level.keys.last else { return nil }
 			for isSendable in [innermost.isSendable, !innermost.isSendable] {
 				let key = SeamSignature.ScopeEnum.Key(seamType: type, holeType: innermost.holeType, isSendable: isSendable, describedType: fulfiller)
-				if let member = member(returning: level, for: label, of: key) {
+				if let member = member(returning: level, for: place.label, atPlace: place, of: key) {
 					return member
 				}
 			}
@@ -459,7 +461,8 @@ struct TypeBody: Sendable {
 		/// The shortest way from the level `key` to each level that it leads to through members that take no values, the levels of
 		/// other libraries whose places the library fills included: the first found in the order of the enums' cases.
 		///
-		/// Every level of one enum fills the same places, whichever way leads to it.
+		/// Every level of one enum fills the same places, whichever way leads to it. The ways hold one entry for each list of
+		/// levels that a way ends at, as `levelsHolding` does, and a list holds each level once.
 		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key) -> WaysThroughFills {
 			var ways = WaysThroughFills(from: key)
 			var next = 0

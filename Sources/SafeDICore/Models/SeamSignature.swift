@@ -1962,8 +1962,8 @@ public struct SeamSignature: Sendable {
 			/// case of a `@Sendable` enum that carries no values, an empty `Sendable` struct's, named apart as a payload struct
 			/// is.
 			public let memberValuesTypeName: String?
-			/// The label of the property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
-			var propertyLabel: String?
+			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
+			var property: Property?
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {

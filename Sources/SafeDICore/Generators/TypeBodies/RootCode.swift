@@ -42,7 +42,12 @@ struct RootCode {
 				allocator.claim(InventedName(.function, of: function.label))
 			}
 		}
-		namesOfFunctions = Set(functionNames)
+		let namesOfFunctions = Set(functionNames)
+		namesOfForwardedStructs = reads.functions.map { function in
+			module.bodies[function.body].levelUses.lazy.compactMap(\.structOfForwarded).first.map {
+				InventedName(.run, of: $0.bindingName).free { namesOfFunctions.contains($0) }
+			}
+		}
 		makerNames = reads.functions.map { function in
 			module.bodies[function.body].items.map { item in
 				item.loop < 0 ? "" : allocator.claim(InventedName(.maker, of: item.property.label))
@@ -79,8 +84,9 @@ struct RootCode {
 	private let module: TypeBodies
 	/// The name of each of the root's functions; the root's own is empty.
 	private let functionNames: [String]
-	/// `functionNames`, to ask whether a name is one of them.
-	private let namesOfFunctions: Set<String>
+	/// The name under which each function of a library's call binds the struct of what it is forwarded, which it hands to each
+	/// level it asks for: apart from what the function takes and calls. `nil` where it hands over the values themselves.
+	private let namesOfForwardedStructs: [String?]
 	/// The name of the function that makes each member of a loop of builders, by function and item.
 	private let makerNames: [[String]]
 	/// The items of each function that hand values on to a member of a level the function reads, by function. Each place of a
@@ -1115,7 +1121,7 @@ struct RootCode {
 		let run = runsHandedToMembers[function][Int(use)]
 		let use = body.levelUses[Int(use)]
 		let found = source(of: use.answer, given: [.exists], in: function)
-		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(nameOfForwardedStruct(in: function) ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
+		let handed = (use.levelMadeAround.map { source(ofLevel: $0, around: found.exists ? found.expression : nil, in: body) } ?? found.expression) + (use.callsClosure ? "()" : use.callsWithForwarded ? "(\(namesOfForwardedStructs[function] ?? forwardedNames(in: function).joined(separator: ", ")))" : "")
 		let level = Self.source(readingAlong: use.way, from: handed)
 		guard let (scopeEnum, position) = use.member else {
 			return use.made.map { source(ofMade: $0, of: level, in: body) } ?? level
@@ -1178,17 +1184,10 @@ struct RootCode {
 		return "\(TypeDescription.nested(name: enumCase.memberValuesTypeName ?? "", parentType: enumType, generics: []).asSource)(\(arguments.joined(separator: ", ")))"
 	}
 
-	/// The name under which the function of a library's call binds the struct of what it is forwarded, which it hands to each
-	/// level it asks for: apart from what the function takes and calls. `nil` where it hands over the values themselves.
-	private func nameOfForwardedStruct(in function: Int) -> String? {
-		let body = module.bodies[reads.functions[function].body]
-		return body.levelUses.lazy.compactMap(\.structOfForwarded).first.map { InventedName(.run, of: $0.bindingName).free { namesOfFunctions.contains($0) } }
-	}
-
 	/// What binds that struct, once, so that the values are written once however many levels the function asks for.
 	private func lineOfForwardedStruct(in function: Int) -> String? {
 		let body = module.bodies[reads.functions[function].body]
-		guard let name = nameOfForwardedStruct(in: function), let run = body.levelUses.lazy.compactMap(\.structOfForwarded).first else { return nil }
+		guard let name = namesOfForwardedStructs[function], let run = body.levelUses.lazy.compactMap(\.structOfForwarded).first else { return nil }
 		let values = zip(body.forwarded, forwardedNames(in: function)).map { "\($0.label.spelledAsArgumentLabel): \($1)" }
 		return "let \(name) = \(run.typeName)(\(values.joined(separator: ", ")))"
 	}

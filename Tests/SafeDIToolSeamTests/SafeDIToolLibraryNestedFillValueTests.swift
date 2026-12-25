@@ -188,7 +188,151 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: SecondRow.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsBothPlaces_whenOneLibraryFillsPlacesOfOneLabelAndOfTwoTypes(secondRow: SecondRow, reversed: Bool) async throws {
+		// `TitledRow` fills `row` of `ShortList` and of `LongList`, and the badge of its label is the app’s, so the level of
+		// `TitledRow` in `Home`’s tree has a member for each `row`.
+		try await expectSameValuesAsOneModule(
+			text: Self.twoRowsText(secondRow: secondRow),
+			openedValues: """
+			{
+				let home = Root().home
+				let rows: [any Row] = [home.shortList.row, home.longList.row\(secondRow.opening)]
+				return rows.map { $0 as! TitledRow }.flatMap { [$0.badge as Any, ($0.label as! BadgedLabel).badge as Any] }
+			}()
+			""",
+			reversed: reversed,
+		)
+	}
+
 	// MARK: Apps
+
+	/// How `LongList` of `twoRowsText(secondRow:)` holds its row, beside the plain one of `ShortList`.
+	enum SecondRow: CaseIterable {
+		case lazy
+		case threadSafeLazy
+		case builder
+		case threadSafeBuilder
+		case optional
+
+		// MARK: Internal
+
+		var type: String {
+			switch self {
+			case .lazy: "LazilyInstantiated<any Row>"
+			case .threadSafeLazy: "SendableLazilyInstantiated<any Row>"
+			case .builder: "ErasedInstantiator<(), any Row>"
+			case .threadSafeBuilder: "SendableErasedInstantiator<(), any Row>"
+			case .optional: "(any Row)?"
+			}
+		}
+
+		/// What reads the row of the property.
+		var opening: String {
+			switch self {
+			case .lazy, .threadSafeLazy: ".instance"
+			case .builder, .threadSafeBuilder: ".instantiate()"
+			case .optional: "!"
+			}
+		}
+
+		/// What `@Instantiated` takes for the property.
+		var arguments: String {
+			switch self {
+			case .lazy, .threadSafeLazy: ""
+			case .builder, .threadSafeBuilder: "(fulfilledByType: \"TitledRow\")"
+			case .optional: "(onlyIfAvailable: true)"
+			}
+		}
+	}
+
+	private static func twoRowsText(secondRow: SecondRow) -> String {
+		"""
+		// module: Base package: shop
+
+		public protocol Row: Sendable {}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class ShortList: Instantiable, @unchecked Sendable {
+		    public init(row: any Row) {
+		        self.row = row
+		    }
+
+		    @Instantiated public let row: any Row
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class LongList: Instantiable, @unchecked Sendable {
+		    public init(row: \(secondRow.type)) {
+		        self.row = row
+		    }
+
+		    @Instantiated\(secondRow.arguments) public let row: \(secondRow.type)
+		}
+
+		// module: Middle package: shop
+		import Base
+
+		public protocol Badging: Sendable {}
+
+		public protocol Label: Sendable {}
+
+		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Row.self])
+		public final class TitledRow: Instantiable, Row, @unchecked Sendable {
+		    public init(badge: any Badging, label: any Label) {
+		        self.badge = badge
+		        self.label = label
+		    }
+
+		    @Instantiated public let badge: any Badging
+		    @Instantiated public let label: any Label
+		}
+
+		// module: Upper package: shop
+		import Base
+		import Middle
+
+		@Instantiable(fulfillingAdditionalTypes: [Label.self])
+		public final class BadgedLabel: Instantiable, Label, @unchecked Sendable {
+		    public init(badge: any Badging) {
+		        self.badge = badge
+		    }
+
+		    @Instantiated public let badge: any Badging
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Home: Instantiable, @unchecked Sendable {
+		    public init(shortList: ShortList, longList: LongList) {
+		        self.shortList = shortList
+		        self.longList = longList
+		    }
+
+		    @Instantiated public let shortList: ShortList
+		    @Instantiated public let longList: LongList
+		}
+
+		// module: App package: shop
+		import Base
+		import Middle
+		import Upper
+
+		@Instantiable(fulfillingAdditionalTypes: [Badging.self])
+		public final class Badge: Instantiable, Badging, @unchecked Sendable {
+		    public init() {}
+		}
+
+		@Instantiable(isRoot: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(home: Home) {
+		        self.home = home
+		    }
+
+		    @Instantiated public let home: Home
+		}
+		"""
+	}
 
 	/// What the row hands the label of `actorText(handing:isInLoop:)`.
 	enum HandedValue: CaseIterable {

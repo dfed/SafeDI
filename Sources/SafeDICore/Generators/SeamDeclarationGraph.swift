@@ -247,6 +247,7 @@ enum SeamDeclarationGraph {
 			var builtTypeByTypeAndProperty = [TypeAndProperty: TypeDescription]()
 			var fulfillerTypeByTypeAndFillCase = [TypeAndFillCase: TypeDescription]()
 			var fulfillingCallsByType = [TypeDescription: [FulfillingCall<Node>]]()
+			var fulfilledProperties = Set<TypeAndProperty>()
 			// The types of those of these calls that have a fill of their own, and the fills of each call.
 			var typesFilledAgain = Set<TypeDescription>()
 			var fillsOfFulfillers = [(fills: [(edge: FillEdge, fulfiller: Node)], call: Node, property: Property, node: Int)]()
@@ -323,7 +324,7 @@ enum SeamDeclarationGraph {
 				// A call that fills a place is the declaration of its node, and its own fills are that declaration's.
 				if fulfillersHaveLevels, fillsPlace, generator.calledBuilders != nil, let type = types[node], type != types[SeamDeclarationGraph.entry], let property = generator.property {
 					let fills = fillEdges(generator, true)
-					if fulfillingCallsByType[type]?.contains(where: { $0.property == property }) != true {
+					if fulfilledProperties.insert(TypeAndProperty(type: type, property: property)).inserted {
 						fulfillingCallsByType[type, default: []].append(FulfillingCall(property: property, call: generator))
 					}
 					if fills.contains(where: { !$0.edge.reusesEnclosingFill }) {
