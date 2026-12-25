@@ -86,6 +86,20 @@ struct TypeFactsFill: Hashable, Sendable {
 	let handedMemoCount: Int32
 }
 
+/// What tells a fill that a call takes beneath one of its fills from every other: a call there that takes the same one enters
+/// it again. One type can fill the places of two libraries, which are two fills of one declaration, and a call of a public
+/// mock inside a fill can fill the same place with a declaration of its own, which is a fill of its own too.
+struct TypeFactsTakenFill: Hashable, Comparable, Sendable {
+	/// The fill's key (`TypeFactsFill.key`).
+	let key: Int32
+	/// The declaration the fill builds.
+	let declaration: DeclarationID
+
+	static func < (left: Self, right: Self) -> Bool {
+		(left.key, left.declaration) < (right.key, right.declaration)
+	}
+}
+
 /// A field of the place a fill fills, which the fill binds for its tree (`TypeFactsFill.fieldStart`): by the world's IDs.
 struct TypeFactsFillField: Hashable, Sendable {
 	let label: Int32

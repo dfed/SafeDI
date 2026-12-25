@@ -119,9 +119,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A public mock's root whose world holds a form its records do not lay out yet
 	/// (`NodeRecords.checkPublicMockSharedChildrenOfSendableFunctions(in:slots:)`): the root keeps the walk's body.
 	case publicMockForm
-	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
-	/// payloads, which node records do not write.
-	case builderLoopBoxed
 	/// Making a node's arguments threw, which a valid initializer never does (`NodeRecords.builtByInitializerRecord`).
 	/// Never a reason to keep the tree: `NodeRecords.refusingWhatRecordsThrow(_:)` throws it on.
 	case recordsThrew
@@ -1022,7 +1019,7 @@ struct NodeRecords: Sendable {
 				declaration: declaration,
 				kind: kinds[Int(declaration)],
 				// A member of a boxed loop first unboxes its payloads, as the tree's does, before its member calls.
-				memberCallPlaces: seamLoops.unboxingPlacesByMember[variant, default: []] + memberCallPlaces,
+				memberCallPlaces: memberCallPlaces,
 				children: children,
 				functionName: functionName,
 				isMadeSendable: isMadeSendable,
@@ -2492,7 +2489,7 @@ struct NodeRecords: Sendable {
 			guard !payloadNameByVariant.isEmpty, let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { return bindings }
 			let names = payloadNameByVariant[Int(cycleVariants[index])]
 			return bindings.map { binding in
-				guard let name = names[binding.boundType.asSource], name != binding.bindingName, binding.formsRunAfter == nil else { return binding }
+				guard let name = names[binding.boundType.asSource], name != binding.bindingName else { return binding }
 				return binding.renamed(to: name)
 			}
 		}
@@ -2572,10 +2569,11 @@ struct NodeRecords: Sendable {
 						GenerationWork.record(bindings.count * boundByCalls.count, by: .foldingEdgeBindingParameters)
 						for binding in bindings {
 							let madeFrom = binding.memberCall.parentName
-							guard loopReentries == nil, boundByCalls.contains(where: { $0.contains(madeFrom) }), !boundByCalls.allSatisfy({ $0.contains(madeFrom) }), let maker = SeamPayloadMaker(binding: binding, typesDeclaredEscaping: world.scope(of: world.declaration(of: variant)).typesDeclaredEscaping) else {
+							guard loopReentries == nil, boundByCalls.contains(where: { $0.contains(madeFrom) }), !boundByCalls.allSatisfy({ $0.contains(madeFrom) }) else {
 								keptBindingReads.formUnion(binding.reads(readingInstancesOf: []).map(\.label))
 								continue
 							}
+							let maker = SeamPayloadMaker(binding: binding, typesDeclaredEscaping: world.scope(of: world.declaration(of: variant)).typesDeclaredEscaping)
 							if !payloadMakersByVariant[Int(variant)].contains(where: { $0.name == maker.name }) {
 								payloadMakersByVariant[Int(variant)].append(maker)
 							}
@@ -2584,13 +2582,10 @@ struct NodeRecords: Sendable {
 							}
 						}
 					}
-					// The payload a maker's payload was made from, and the structs of the runs of values bound before it on the
-					// edges into the variant, which that binding read where the variant's caller made it, are read no more unless
-					// another binding of the body reads them.
+					// The payload a maker's payload was made from is read no more unless another binding of the body reads it.
 					guard !payloadMakersByVariant[Int(variant)].isEmpty else { continue }
 					let madeFromNames = Set(payloadMakersByVariant[Int(variant)].map(\.madeFromName))
-					let runStructNames = Set(callsInto[Int(variant)].flatMap { edgeBindings(of: $0.entry, inBodyOf: $0.caller).filter { $0.formsRunAfter != nil }.map(\.bindingName) })
-					edgeBindingParametersByVariant[Int(variant)].removeAll { (madeFromNames.contains($0.property.label) || runStructNames.contains($0.property.label)) && !keptBindingReads.contains($0.property.label) }
+					edgeBindingParametersByVariant[Int(variant)].removeAll { madeFromNames.contains($0.property.label) && !keptBindingReads.contains($0.property.label) }
 					edgeBindingParametersByVariant[Int(variant)].append(contentsOf: payloadMakersByVariant[Int(variant)].map(\.parameter))
 				}
 				// A function that holds a maker's payload, which a call from a function that takes the maker's closure binds, takes
@@ -2640,34 +2635,13 @@ struct NodeRecords: Sendable {
 						callingEntries[Int(cycleVariants[index])].append((caller: body, entry: entry))
 					}
 				}
-				// A struct of a run of values is read where the payload it ends is bound, in the body that binds it. In a world
-				// with a payload maker, a function whose own bindings read none takes none and hands none on, since a caller past
-				// the binding that consumes it into the next run could not pass it. Every such world was refused before makers.
-				var runStructNames = Set<String>()
-				var namesReadByBindings = [Set<String>](repeating: [], count: world.variantCount)
-				for body in 0..<Int32(world.variantCount) where !payloadMakers.isEmpty {
-					for entry in entries[Int(body)] where Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) != nil {
-						for binding in edgeBindings(of: entry, inBodyOf: body) {
-							GenerationWork.record(1, by: .foldingEdgeBindingParameters)
-							if binding.formsRunAfter != nil {
-								runStructNames.insert(binding.bindingName)
-							}
-							if !payloadMakersByVariant[Int(body)].contains(where: { $0.binding.bindingName == binding.bindingName }) {
-								namesReadByBindings[Int(body)].formUnion(binding.reads(readingInstancesOf: []).map(\.label))
-							}
-						}
-					}
-				}
-				for variant in 0..<world.variantCount where !runStructNames.isEmpty {
-					edgeBindingParametersByVariant[variant].removeAll { runStructNames.contains($0.property.label) && !namesReadByBindings[variant].contains($0.property.label) }
-				}
 				var calleesToPassOn = (0..<Int32(world.variantCount)).filter { !edgeBindingParametersByVariant[Int($0)].isEmpty }.reversed().map(\.self)
 				while let callee = calleesToPassOn.popLast() {
 					for (caller, entry) in callingEntries[Int(callee)] {
 						let bound = Set(edgeBindings(of: entry, inBodyOf: caller).map(\.bindingName) + payloadMakersTaken(by: callee).filter { makesFromBinding($0, at: entry, inBodyOf: caller) != nil }.map(\.name))
 						GenerationWork.record(bound.count + edgeBindingParametersByVariant[Int(callee)].count, by: .foldingEdgeBindingParameters)
 						var takesNewPayload = false
-						for parameter in edgeBindingParametersByVariant[Int(callee)] where !bound.contains(parameter.property.label) && !edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == parameter.property.label }) && (!runStructNames.contains(parameter.property.label) || namesReadByBindings[Int(callee)].contains(parameter.property.label)) {
+						for parameter in edgeBindingParametersByVariant[Int(callee)] where !bound.contains(parameter.property.label) && !edgeBindingParametersByVariant[Int(caller)].contains(where: { $0.property.label == parameter.property.label }) {
 							edgeBindingParametersByVariant[Int(caller)].append(parameter)
 							takesNewPayload = true
 							handsValueOn = loopReentries != nil
@@ -3176,24 +3150,18 @@ struct NodeRecords: Sendable {
 		nameReceivedFunctions()
 		// A public mock's world binds its loops' payloads as a seam's tree does: every member's before the loop's first. Where
 		// its loops are written with re-entries, each call of a member makes the member's own.
-		func bindLoopsPayloads() throws {
+		func bindLoopsPayloads() {
 			if bindsHolesPayloads, loopReentries == nil, let seamHoles, !world.isMockWorld || world.mockRootNames.publicMock != nil {
-				seamLoops = try Self.seamLoopPayloads(
+				seamLoops = Self.seamLoopPayloads(
 					in: world,
 					bodies: [world.rootVariant] + postOrder,
 					entries: entries,
 					seamHoles: seamHoles,
 					heldInstanceProperties: heldInstanceProperties,
-					functionName: { variant in
-						functionNames?.functionName(of: variant) ?? world.property(of: world.declaration(of: variant)).map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) } ?? ""
-					},
-					claimingName: { body, name in
-						claimName(name, inBodyOf: body)
-					},
 				)
 			}
 		}
-		try bindLoopsPayloads()
+		bindLoopsPayloads()
 		// Where a member of a cycle is built two ways, today's tree closes the cycle on the first place of a member's type on
 		// the path, which can be a place the plan holds outside the cycle, built as the call that enters it: the tree's
 		// function for it takes the parameters the member's does, so the plan's place of that type does too, and the two
