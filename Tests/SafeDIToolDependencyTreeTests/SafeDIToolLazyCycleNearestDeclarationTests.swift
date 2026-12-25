@@ -6771,6 +6771,32 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsUnpassableLabelError_whenTypeOnWayToTypeBuiltAgainReadsOtherFormOfLabel() async {
+		// `D` and `E` both build `F` again, each beneath an `x` of its own. `F`'s `R` reads the instance and `G`'s `Y` reads
+		// the wrapper, so the function that builds `F` would take both forms. One value cannot carry both, so the mock is refused.
+		let types = [
+			seamFixtureType(named: "P", isFinalClass: true, declarations: ["@Instantiated let gBuilder: Instantiator<G>"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			seamFixtureType(named: "G", isFinalClass: true, declarations: ["@Instantiated let y: Y", "@Instantiated let d: D"]),
+			seamFixtureType(named: "D", isFinalClass: true, declarations: ["@Instantiated let x: LazilyInstantiated<X>", "@Instantiated let fBuilder: Instantiator<F>"]),
+			seamFixtureType(named: "F", isFinalClass: true, declarations: ["@Instantiated let gBuilder: Instantiator<G>", "@Instantiated let r: R", "@Instantiated let e: E"]),
+			seamFixtureType(named: "E", isFinalClass: true, declarations: ["@Instantiated let x: LazilyInstantiated<X>", "@Instantiated let fBuilder: Instantiator<F>"]),
+			seamFixtureType(named: "Y", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let x: LazilyInstantiated<X>?"]),
+			seamFixtureType(named: "R", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let x: X?"]),
+			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Y.swift"]):7:5: error: @Received property `x: LazilyInstantiated<X>?` is received in chain: F -> G -> Y. A dependency cycle builds `F` again beneath `E`, which declares `x: LazilyInstantiated<X>` with the same label, and SafeDI hands each `F` one value of `x`. `F` and the types it builds receive `x` as `x: LazilyInstantiated<X>?` and `x: X?`, which one value cannot carry together. Receive `x: LazilyInstantiated<X>?` and `x: X?` under different labels to fix.
+			\(fixtures["E.swift"]):8:5: note: `x: LazilyInstantiated<X>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsUnpassableLabelError_whenMockedTypesTreeBuiltAgainRequiresInstanceBesideOptionalWrapperOnlyIfAvailable() async {
 		// A mock's parameter `x: X` cannot carry the wrapper `C` would get from `S`. In production each reads its own
 		// parameter (`ReadsFromAboveShape.severalForms`).
