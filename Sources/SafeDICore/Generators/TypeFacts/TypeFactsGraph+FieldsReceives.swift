@@ -374,6 +374,12 @@ extension TypeFactsGraph {
 					hidden: onlyIfAvailableHidden,
 					hiddenAtEdge: fillRows?.hiddenFromCaller,
 				).rows,
+				handedOnInLoops: handedOnInLoops.isEmpty ? nil : ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in handedOnInLoops[node]?.forEach(insert) },
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
 			)
 		} else {
 			publicMockCallRows = nil

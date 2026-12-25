@@ -142,6 +142,9 @@ struct PublicMockCallReceiveRows: Sendable {
 	/// function: a mock binds no override of such a value, which the function could not capture
 	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
 	let passedInsideSendableFunctions: BitRows
+	/// What each node's subtree receives of what the functions of a loop hand on to such a call
+	/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops`), or `nil` where no loop does: a mock does bind an override of it.
+	let handedOnInLoops: BitRows?
 
 	/// What only the calls in the subtree of `node` receive, by the world's property ID.
 	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
@@ -162,7 +165,7 @@ struct PublicMockCallReceiveRows: Sendable {
 	/// Of what `isPassedByCall` says some call passes that a mock takes a value of, what a call in the subtree of `node`
 	/// built inside a `@Sendable` function passes, in a fill or not, by the world's property ID.
 	func passedInsideSendableFunctions(inRow node: Int, where isPassedByCall: (Int32) -> Bool) -> [Int32] {
-		passedInsideSendableFunctions.columns(inRow: node).filter(isPassedByCall)
+		passedInsideSendableFunctions.columns(inRow: node).filter { isPassedByCall($0) && handedOnInLoops?.contains($0, inRow: node) != true }
 	}
 }
 
