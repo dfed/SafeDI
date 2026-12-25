@@ -137,10 +137,11 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	}
 
 	/// Mocks that each build the next stand above types without a mock, the last of which are `Orchard`, `Bough` and `Picker`.
-	/// Each mock folds its own world, so what one more mock adds grows with the types beneath it and no faster.
+	/// What each mock reads is worked out once for the module, so one more mock adds the same steps however many types stand
+	/// beneath it.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsValueReadBeneathBuilderOfItsLabelInStepsOfEachMocksOwnWorld_whenMocksBuildOneAnother() async throws {
+	mutating func generate_findsValueReadBeneathBuilderOfItsLabelInStepsGrowingWithMocksPlusTypes_whenMocksBuildOneAnother() async throws {
 		func link(_ name: String, builds next: String, isMocked: Bool) -> String {
 			"""
 			@Instantiable\(isMocked ? "(generateMock: true)" : "")
@@ -161,10 +162,10 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			try await GenerationWork.$observer.withValue(workTotals.observer) {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [types])], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 			}
-			steps.append(workTotals.recorded.filter { $0.step == .foldingReceivesBeneathOwnLabel }.map(\.elementCount).reduce(0, +))
+			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		// Each world is the mocks from one on and the types beneath: doubling the types adds 8 steps for each mock and type.
-		#expect(steps == [584, 1_296, 840, 1_808, 3_104])
+		// Doubling the mocks adds as many steps over 16 types as over 8.
+		#expect(steps == [528, 784, 680, 936, 1_296])
 	}
 
 	// MARK: Private
