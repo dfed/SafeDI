@@ -369,7 +369,7 @@ struct TypeBody: Sendable {
 		private(set) var labelsHandedByLabel = [TypeDescription?: [String: Set<String>]]()
 		/// The properties of each type that start after their siblings in the library's own tree
 		/// (`WaysToPlaces.propertiesStartingLast(beneath:)`).
-		var propertiesStartingLast = [TypeDescription: Set<Property>]()
+		var propertiesStartingLast = [TypeDescription: [Property: SiblingOrder.Start]]()
 		/// The levels of other libraries whose places the library fills, each with the levels that its places hold, the library's
 		/// own last: those the library's own levels return, and those that these lead to.
 		private(set) var levelsHolding = Set<[SeamSignature.ScopeEnum.Key]>()

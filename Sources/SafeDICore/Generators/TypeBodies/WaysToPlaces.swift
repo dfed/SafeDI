@@ -101,9 +101,10 @@ struct WaysToPlaces {
 	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`).
 	private let declarationsByValue: [Int]
 
-	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: those
-	/// that hold an open place or lead to one along a way that closes no loop on every build.
-	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: Set<Property>] {
+	/// The properties of each type that start after their siblings in the tree of the library whose own root is `root`: last,
+	/// those that hold an open place or lead to one along a way that closes no loop on every build; and before them, those
+	/// that lead to one only through the type itself, further around a loop.
+	func propertiesStartingLast(beneath root: Int) -> [TypeDescription: [Property: SiblingOrder.Start]] {
 		var indexByDeclaration = [root: 0]
 		var declarations = [root]
 		var next = 0
@@ -115,7 +116,7 @@ struct WaysToPlaces {
 			next += 1
 		}
 		let targets = declarations.map { declaration in ways[declaration].compactMap { indexByDeclaration[$0.target] } }
-		let dominators = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets)
+		let dominatorTree = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targets), root: 0)
 		// The same with a lazily instantiated property and the constant it stands for as one declaration: a loop entered as
 		// one closes at the other.
 		let firstByValue = Dictionary(declarations.enumerated().map { (declarationsByValue[$1], $0) }, uniquingKeysWith: { first, _ in first })
@@ -124,18 +125,9 @@ struct WaysToPlaces {
 		for (source, targets) in targets.enumerated() {
 			targetsByValue[byValue[source]] += targets.map { byValue[$0] }
 		}
-		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue)
-		var looksAtDominators = 0
-		func isDominated(_ declaration: Int, by dominator: Int, _ dominators: [Int]) -> Bool {
-			var current = declaration
-			while current > dominator {
-				current = dominators[current]
-				looksAtDominators += 1
-			}
-			return current == dominator
-		}
+		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue), root: 0)
 		func dominates(_ dominator: Int, _ declaration: Int) -> Bool {
-			isDominated(declaration, by: dominator, dominators) || isDominated(byValue[declaration], by: byValue[dominator], dominatorsByValue)
+			dominatorTree.dominates(dominator, declaration) || dominatorTreeByValue.dominates(byValue[dominator], byValue[declaration])
 		}
 		var sources = [[Int]](repeating: [], count: declarations.count)
 		for (source, targets) in targets.enumerated() {
@@ -151,14 +143,16 @@ struct WaysToPlaces {
 				toVisit += sources[declaration]
 			}
 		}
-		var properties = [TypeDescription: Set<Property>]()
+		let typesOnEveryWay = TypesOnEveryWayToPlaces(sources: sources) { holdsPlace[declarations[$0]] ? nil : types[declarations[$0]] }
+		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
-				guard let property = way.property, let target = indexByDeclaration[way.target], leads[target], !dominates(target, source) else { continue }
-				properties[types[declaration], default: []].insert(property)
+				guard let property = way.property, let target = indexByDeclaration[way.target] else { continue }
+				let start: SiblingOrder.Start = leads[target] && !dominates(target, source) && !typesOnEveryWay.everyWay(from: target, passesTypeOf: source) ? .last : .afterSiblings
+				properties[types[declaration], default: [:]][property] = max(start, properties[types[declaration]]?[property] ?? start)
 			}
 		}
-		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +) + looksAtDominators, by: .bindingTypeBodies)
+		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
 		return properties
 	}
 

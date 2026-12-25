@@ -598,6 +598,10 @@ public struct GenerationWork: Sendable {
 		/// each body, each property it binds and each read it makes, which a body an earlier root reached adds nothing to, and,
 		/// for a level of a library, each value handed at each of its cases and each value in reach of each of its places.
 		case bindingTypeBodies
+		/// Finding which types every way to a library's open places goes through (`TypesOnEveryWayToPlaces`): each declaration of the
+		/// library's own tree and each way between two of them, once for the order its code builds in and once for each world
+		/// that publishes its places.
+		case findingTypesOnEveryWayToPlaces
 		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
 		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,
 		/// each value handed at it, and each value in reach of each of its places. And putting the calls in an order
