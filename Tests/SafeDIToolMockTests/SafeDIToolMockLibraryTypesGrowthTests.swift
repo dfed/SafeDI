@@ -136,6 +136,37 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 		#expect(steps == [118, 182, 310])
 	}
 
+	/// Mocks that each build the next stand above types without a mock, the last of which are `Orchard`, `Bough` and `Picker`.
+	/// Each mock folds its own world, so what one more mock adds grows with the types beneath it and no faster.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsValueReadBeneathBuilderOfItsLabelInStepsOfEachMocksOwnWorld_whenMocksBuildOneAnother() async throws {
+		func link(_ name: String, builds next: String, isMocked: Bool) -> String {
+			"""
+			@Instantiable\(isMocked ? "(generateMock: true)" : "")
+			public final class \(name): Instantiable {
+			    public init(next: \(next)) { self.next = next }
+			    @Instantiated let next: \(next)
+			}
+			"""
+		}
+		var steps = [Int]()
+		for (mockCount, typeCount) in [(4, 8), (8, 8), (4, 16), (8, 16), (16, 8)] {
+			let workTotals = GenerationWorkTotals()
+			var filesMade = [URL]()
+			defer { filesToDelete += filesMade }
+			let mocks = (0..<mockCount).map { link("Mocked\($0)", builds: $0 + 1 < mockCount ? "Mocked\($0 + 1)" : "Plain0", isMocked: true) }
+			let plain = (0..<typeCount).map { link("Plain\($0)", builds: $0 + 1 < typeCount ? "Plain\($0 + 1)" : "Orchard", isMocked: false) }
+			let types = ([Self.typesOfferingValueBeneathBuilderOfItsLabel.replacingOccurrences(of: "(generateMock: true)", with: ""), Self.libraryType(number: 0, length: 1, link: .plain, attributes: "")] + mocks + plain).joined(separator: "\n")
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [types])], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+			steps.append(workTotals.recorded.filter { $0.step == .foldingReceivesBeneathOwnLabel }.map(\.elementCount).reduce(0, +))
+		}
+		// Each world is the mocks from one on and the types beneath: doubling the types adds 8 steps for each mock and type.
+		#expect(steps == [584, 1_296, 840, 1_808, 3_104])
+	}
+
 	// MARK: Private
 
 	/// The mock of `Orchard` offers `leaf: Orchard`, which only `Bough` reads, beneath the builder `leaf` that `Picker`
