@@ -400,6 +400,8 @@ struct TypeBody: Sendable {
 		var isSentToActor = false
 		/// Whether only types beneath the body's read the value here, where the body's own type reads it through another row.
 		var isReadOnlyBeneath = false
+		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
+		var isHiddenFromReaders = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
