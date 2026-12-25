@@ -1,0 +1,6 @@
+mini-part-run: tests run in the clone /Users/dfed/Library/Caches/SafeDIMini/part-clone-44228 of /Users/dfed/Library/Caches/SafeDIMini/gate-5
+xcode: 27B52
+2026-12-25T15:45:52Z
+user gate-5.43300 age 1362 s
+user gate-5.44228 age 8 s
+user gate-5.45455 age 8 s
