@@ -60,10 +60,7 @@ extension DependencyTreeGenerator {
 		var labelsOfReceivers = Set<String>()
 		for (position, root) in promotedMockRoots.enumerated() {
 			do {
-				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold)
-				if fillFindings[position] != nil {
-					try validateFills(ofMockRoot: root.promoted, recordFacts: &recordFacts)
-				}
+				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: fillFindings[position] != nil, recordFacts: &recordFacts, worldAnswersFold: &worldAnswersFold)
 				if let publicMock = named.publicMock {
 					labelsOfReceivers.formUnion(publicMock.omittedParameters.map(\.property.label))
 					if root.isDeclaredInCurrentModule {
@@ -173,6 +170,8 @@ extension DependencyTreeGenerator {
 		mayHoldUnpassableCycleLabel: Bool,
 		erasedInstantiatorErrors: [Int64: ErasedInstantiatorForwardedPropertiesMismatchError],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+		mayHoldFillFindings: Bool,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> NamedMockRoot {
 		let instantiable = promoted.instantiable
@@ -180,6 +179,11 @@ extension DependencyTreeGenerator {
 			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 		}
 		try Self.validateErasedInstantiators(amongNodes: facts.builtNodes(ofRoot: position), errors: erasedInstantiatorErrors)
+		// Before a public mock's builders, which are read as if every fill could be made: a fill that builds again what the
+		// called library is building leaves a place those builders cannot name.
+		if mayHoldFillFindings {
+			try validateFills(ofMockRoot: promoted, recordFacts: &recordFacts)
+		}
 		let isPublicMock = instantiable.generateMock == .public
 		let names = facts.names(ofRoot: position, instantiable: instantiable, spelledAs: promoted.allReceived, surfacedByPublicMockCalls: isPublicMock ? [] : promoted.surfacedByPublicMockCalls)
 		var unbuilt = UnbuiltMockRoot(
