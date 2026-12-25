@@ -2056,7 +2056,7 @@ public struct SeamSignature: Sendable {
 
 	/// A builder of the generated initializer, over a root scope enum.
 	public struct Builder: Codable, Sendable {
-		public init(enumKey: ScopeEnum.Key, label: String, internalName: String, parameterType: TypeDescription, readableParameterType: TypeDescription, takesBuilderStruct: Bool, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, narrowingInnerSeam: TypeDescription?, narrowerTierLabels: [AccessLevel: String] = [:]) {
+		public init(enumKey: ScopeEnum.Key, label: String, internalName: String, parameterType: TypeDescription, readableParameterType: TypeDescription, takesBuilderStruct: Bool, tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, narrowingInnerSeam: TypeDescription?, narrowerTierLabels: [AccessLevel: String] = [:], leadsOnlyThroughFulfillersLevels: Bool = false) {
 			self.enumKey = enumKey
 			self.label = label
 			self.internalName = internalName
@@ -2068,6 +2068,7 @@ public struct SeamSignature: Sendable {
 			self.accessCause = accessCause
 			self.narrowingInnerSeam = narrowingInnerSeam
 			self.narrowerTierLabels = narrowerTierLabels
+			self.leadsOnlyThroughFulfillersLevels = leadsOnlyThroughFulfillersLevels
 		}
 
 		/// The key of the root enum the builder is handed.
@@ -2095,6 +2096,10 @@ public struct SeamSignature: Sendable {
 		/// apart from its own parameters and those of the tiers wider than it, so a narrower parameter never renames a wider
 		/// tier's builder.
 		public internal(set) var narrowerTierLabels = [AccessLevel: String]()
+		/// Whether every place the builder builds lies beneath the level of a library type that fills another library's place,
+		/// here or in a library type this one calls. SafeDI 2.4.6 asked for no such builder and gave the places `nil`, so the
+		/// seam keeps an initializer without them for the code people wrote (`SeamRoot.buildersBesideFulfillersLevels`).
+		public let leadsOnlyThroughFulfillersLevels: Bool
 
 		/// The label the initializer only generated code calls takes the builder under.
 		public var generatedOnlyArgumentLabel: String {
@@ -2123,6 +2128,7 @@ public struct SeamSignature: Sendable {
 				tierAccess: tierAccess,
 				accessCause: accessCause,
 				narrowingInnerSeam: narrowingInnerSeam,
+				leadsOnlyThroughFulfillersLevels: leadsOnlyThroughFulfillersLevels,
 			)
 		}
 	}

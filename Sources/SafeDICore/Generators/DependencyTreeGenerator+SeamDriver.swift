@@ -2039,20 +2039,30 @@ extension DependencyTreeGenerator {
 		} else {
 			holesAndPlaces = HolesAndPlaces()
 		}
-		let shapedBuilders = if let factsView, !holesAndPlaces.holes.isEmpty {
+		var shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
+		var placesLeftNil = [PlaceLeftNil]()
+		if let factsView, !holesAndPlaces.holes.isEmpty {
 			// The builders of a seam whose own sites' holes are read from its facts are shaped from the facts too.
-			Self.shapedBuilders(
-				of: seam,
-				generator: SeamFactsNode.root(of: factsView, walk: siteWalk, cycleParameters: assembledPlaces.map { SeamPlacesCycleParameters(solved: $0.variantCycleParameters) }),
-				holesAndPlaces: holesAndPlaces,
-				parameters: parameters,
-				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
-				proof: proof,
-				instantiables: instantiables,
-				ownScopeEnums: ownScopeEnums,
-			)
-		} else {
-			ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
+			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
+				Self.shapedBuilders(
+					of: seam,
+					generator: SeamFactsNode.root(of: factsView, walk: siteWalk, cycleParameters: assembledPlaces.map { SeamPlacesCycleParameters(solved: $0.variantCycleParameters) }, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
+					holesAndPlaces: holesAndPlaces,
+					parameters: parameters,
+					treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
+					proof: proof,
+					instantiables: instantiables,
+					ownScopeEnums: ownScopeEnums,
+					holeTypesLeftNil: Set(placesLeftNil.compactMap(\.holeTypeNamedBefore)),
+				)
+			}
+			shapedBuilders = shaped(leavingOut: [])
+			if !shapedBuilders.placesLeftNil.isEmpty {
+				// The seam's widest initializer can't take a builder for these, so they stay `nil`, as they were in SafeDI 2.4.6, and
+				// the builders are shaped again without them.
+				placesLeftNil = shapedBuilders.placesLeftNil
+				shapedBuilders = shaped(leavingOut: placesLeftNil)
+			}
 		}
 		let holes = shapedBuilders.holes
 		let tiers = Self.tiers(of: seam, parameters: parameters)
@@ -2131,11 +2141,13 @@ extension DependencyTreeGenerator {
 		// compiler reports.
 		for tier in tiers {
 			let tierParameters = parameters.filter { $0.tierAccess >= tier }
-			let builderLabels = shapedBuilders.builders.map { $0.label(inTierAt: tier) }
-			let tierLabels = tierParameters.map(\.property.label) + builderLabels
-			if generatesPlainInitializers || tierLabels.isEmpty,
-			   let handWrittenInitializer = seam.otherInitializers.first(where: { Self.initializer($0, isCallableWithLabels: tierLabels) })
-			{
+			let labelsOfInitializers = [shapedBuilders.builders.map { $0.label(inTierAt: tier) }]
+				+ (shapedBuilders.buildersBesideFulfillersLevels.map { [$0.compactMap { $0.labelByTier[tier] }] } ?? [])
+			for builderLabels in labelsOfInitializers {
+				let tierLabels = tierParameters.map(\.property.label) + builderLabels
+				guard generatesPlainInitializers || tierLabels.isEmpty,
+				      let handWrittenInitializer = seam.otherInitializers.first(where: { Self.initializer($0, isCallableWithLabels: tierLabels) })
+				else { continue }
 				errors.append(.seam(.init(
 					seam: seam,
 					kind: .parameters(.initializerCollides(parameters: tierParameters, builderLabels: builderLabels, handWrittenInitializer: handWrittenInitializer)),
@@ -2145,7 +2157,7 @@ extension DependencyTreeGenerator {
 		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
 			throw error
 		}
-		return ScopeGenerator.SeamRoot(
+		var seamRoot = ScopeGenerator.SeamRoot(
 			signature: SeamSignature(
 				seamType: seam.concreteInstantiable,
 				parameters: parameters,
@@ -2159,6 +2171,9 @@ extension DependencyTreeGenerator {
 				caseIndexByHole: holesAndPlaces.caseIndices(of: holes),
 			),
 		)
+		seamRoot.buildersBesideFulfillersLevels = shapedBuilders.buildersBesideFulfillersLevels
+		seamRoot.placesLeftNil = placesLeftNil
+		return seamRoot
 	}
 
 	/// Whether a call of `initializer` can pass exactly `labels`, in order: they match its arguments' labels in order,

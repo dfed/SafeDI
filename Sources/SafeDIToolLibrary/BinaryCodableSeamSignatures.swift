@@ -1268,6 +1268,7 @@ extension SeamSignature.Builder: BinarySchemaMember {
 				BinaryLayoutField("accessCause", \.accessCause),
 				BinaryLayoutField("narrowingInnerSeam", \.narrowingInnerSeam),
 				BinaryLayoutField("narrowerTierLabels", \.narrowerTierLabels),
+				BinaryLayoutField("leadsOnlyThroughFulfillersLevels", \.leadsOnlyThroughFulfillersLevels),
 			],
 			// The initializer derives it from `parameterType`.
 			unwrittenProperties: ["parameterTypeWithoutAny"],
@@ -1286,6 +1287,7 @@ extension SeamSignature.Builder: BinarySchemaMember {
 			accessCause: reader.read() as TypeAccessProof.Cause?,
 			narrowingInnerSeam: reader.read() as TypeDescription?,
 			narrowerTierLabels: reader.read(),
+			leadsOnlyThroughFulfillersLevels: reader.read(),
 		)
 	}
 
@@ -1300,6 +1302,7 @@ extension SeamSignature.Builder: BinarySchemaMember {
 		writer.write(accessCause)
 		writer.write(narrowingInnerSeam)
 		writer.write(narrowerTierLabels)
+		writer.write(leadsOnlyThroughFulfillersLevels)
 	}
 }
 

@@ -209,6 +209,24 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		])
 	}
 
+	/// `Garage` can’t ask for the `package` places beneath its engine, so it lists them, is shaped again without them and keeps
+	/// the initializer of SafeDI 2.4.6. The places of its lamp, which it asks for, are looked at for the list too.
+	@Test(arguments: ["public", "package"])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes(access: String) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for places in Self.lengths {
+			try await work.append(countedWork(of: Self.libraryThatAsksForPlaces(places, access: access)))
+		}
+		#expect(work.map { $0[.listingPlacesLeftNil, default: 0] } == (access == "package" ? [16, 32, 64] : [0, 0, 0]))
+		// `Garage` hands each place every value bound before it, so these three grow with the pairs of places, whether or not the
+		// initializer asks for them, and are held to the exact counts.
+		#expect(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) } == [.bindingTypeBodies, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == (access == "package" ? [230, 430, 1_022] : [123, 223, 519]))
+		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == (access == "package" ? [136, 328, 904] : [62, 154, 434]))
+		#expect(work.map { $0[.orderingRowsOfTypeBodies, default: 0] } == (access == "package" ? [40, 104, 328] : [60, 144, 408]))
+	}
+
 	/// The library’s own code and `.safedi` hold no name that grows with the places.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -334,6 +352,28 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			} + [
 				"import Lists\n\n" + type("Home", isLibraryType: true, indices.map { "@Instantiated let list\($0): List\($0)" }),
 			], dependencies: ["Lists", "Rows"]),
+		]
+	}
+
+	/// `Garage`, whose car’s engine leaves `places` open, each `access`, and whose lamp leaves as many `public` ones open.
+	private static func libraryThatAsksForPlaces(_ places: Int, access: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Cars", packageName: "Shop", swiftFileContent: [
+				"public protocol Drive: AnyObject {}",
+				type("Car", isLibraryType: true, [#"@Instantiated(fulfilledByType: "Motor") let drive: any Drive"#]),
+			]),
+			ModuleFixture(name: "Motors", packageName: "Shop", swiftFileContent: [
+				"public protocol Engine: AnyObject {}",
+				"import Cars\n\n" + type("Motor", isLibraryType: true, conformances: ", Drive", [#"@Instantiated(fulfilledByType: "Piston") let engine: any Engine"#]),
+			], dependencies: ["Cars"]),
+			ModuleFixture(name: "Garages", packageName: "Shop", swiftFileContent: (0..<places).flatMap { place in
+				["\(access) protocol Spark\(place): AnyObject {}", "public protocol Bulb\(place): AnyObject {}"]
+			} + [
+				"import Cars\nimport Motors\n\n" + type("Piston", isLibraryType: true, conformances: ", Engine", (0..<places).map { #"@Instantiated(fulfilledByType: "Plug\#($0)", onlyIfAvailable: true) let spark\#($0): (any Spark\#($0))?"# })
+					.replacingOccurrences(of: "public", with: access),
+				type("Lamp", isLibraryType: true, (0..<places).map { #"@Instantiated(fulfilledByType: "Glass\#($0)", onlyIfAvailable: true) let bulb\#($0): (any Bulb\#($0))?"# }),
+				"import Cars\nimport Motors\n\n" + type("Garage", isLibraryType: true, ["@Instantiated let car: Car", "@Instantiated let lamp: Lamp"]),
+			], dependencies: ["Cars", "Motors"]),
 		]
 	}
 
