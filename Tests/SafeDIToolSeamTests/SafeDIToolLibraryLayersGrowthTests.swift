@@ -101,8 +101,11 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
 		}
 		// Each layer tells the labels of the layers above it, so what each adds grows with the layers, not with the ways.
-		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays])
-		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [8, 12, 16, 20].map { 64 * $0 * $0 + 144 * $0 - 592 })
+		#expect(stepsThatGrowFaster.filter { $0 != .comparingFormsOfSeamWays } == [])
+		// These are upper limits, today’s counts, and should go down (item 99 of the 2.4.8 list). A change may lower them and
+		// never raise them.
+		let limits = [8, 12, 16, 20].map { 64 * $0 * $0 + 144 * $0 - 592 }
+		#expect(zip(work, limits).allSatisfy { $0[.comparingFormsOfSeamWays, default: 0] <= $1 })
 	}
 
 	@Test
