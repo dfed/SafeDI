@@ -183,7 +183,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 	/// `typedNil` spells an override that is none where the call needs it to name its type.
 	private func member(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
 		let member = "\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
-		guard types.places.mayBeLeftOut[call.caller], !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) else { return member }
+		// `Sendable` places keep the configuration itself, so the call that starts them reads the member itself too.
+		let readsMemberItself = !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) || startsSendablePlaces(at: call)
+		guard types.places.mayBeLeftOut[call.caller], readsMemberItself else { return member }
 		return "\(isLeftOut) ? \(typedNil ?? noOverrides(at: call)) : \(member)"
 	}
 
