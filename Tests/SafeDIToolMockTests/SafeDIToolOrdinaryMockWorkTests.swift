@@ -269,6 +269,47 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// No two mocks share `Store`, whose `Badge` reads a `Theme` that only `Page` has, so the mocks that lead to it are looked for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsHomesInWorkThatGrowsWithTheMocks_whenMocksBuildActorInTypeTheyDoNotShare() async throws {
+		let session = """
+		@Instantiable(generateMock: true, customMockName: "preview")
+		public actor Session: Instantiable {
+			public init(client: Client) {
+				self.client = client
+			}
+
+			public static func preview(client: Client) -> Session {
+				Session(client: client)
+			}
+
+			@Instantiated let client: Client
+		}
+
+		"""
+		let badge = """
+		@Instantiable
+		public final class Badge: Instantiable {
+			public init(theme: Theme?) {
+				self.theme = theme
+			}
+
+			@Received(onlyIfAvailable: true) let theme: Theme?
+		}
+
+		"""
+		var steps = [Int]()
+		for screenCount in [10, 20, 40] {
+			let types = [session, Self.type("Client"), Self.type("Theme"), badge, Self.type("Footer", ["@Received theme: Theme"]), Self.type("Page", ["@Instantiated theme: Theme", "@Instantiated footer: Footer"], hasMock: true), Self.type("Store", ["@Instantiated session: Session", "@Instantiated badge: Badge"]), Self.type("Panel", ["@Instantiated store: Store"])] + (0..<screenCount).map { screen in
+				Self.type("Screen\(screen)", ["@Instantiated session: Session", "@Instantiated store: Store", "@Instantiated panel: Panel"], hasMock: true)
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.findingHomesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	// MARK: Private
 
 	struct Text: Equatable, Sendable {
