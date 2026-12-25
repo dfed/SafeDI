@@ -128,23 +128,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenLibraryKeepsTypeOfTheNameOfOneTheLoopBuildsAgain(isReversed: Bool) async throws {
 		var files = [String]()
 		for keptName in ["A", "Shelf"] {
-			let output = try await executeSafeDIToolMultiModuleTest(modules: [
-				Self.featureKeepingItsLoop(isReversed: isReversed),
-				Self.module("Outer", [
-					Self.keptType(keptName, ["@Instantiated let hub: Hub"]),
-					Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(keptName)"]).replacingOccurrences(of: "public init(", with: "init("),
-				], importing: ["Feature"]),
-				Self.app(
-					root: ["@Instantiated let tag: Tag", "@Instantiated let hub: Hub", "@Instantiated let upper: Upper", "@Instantiated let panel: Panel"],
-					fill: [App.Read.instance.declaration],
-					types: [
-						Self.type("Panel", ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let page: Page"]),
-						Self.type("Page", [App.Read.wrapper.declaration]),
-					],
-					isReversed: isReversed,
-					importing: ["Feature", "Outer"],
-				),
-			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.libraryAboveKeepingType(named: keptName, isReversed: isReversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
 			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
 			files.append(file.replacing(#/_[0-9A-F]{16}(?![0-9A-Za-z])/#, with: "").replacing("Shelf", with: "A"))
 		}
@@ -201,17 +185,97 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 	mutating func generate_addsToTheSharedFunctionWhatEachCallAdds_whenEveryLibraryAboveKeepsTypeOfTheNameOfOneInTheLoop() async {
 		var steps = [Int]()
 		for libraries in [5, 10, 20] {
-			let names = (0..<libraries).map { "Shell\($0)" }
-			await steps.append(stepsAnsweringReads(of: [Self.featureKeepingItsLoop(isReversed: false)] + names.enumerated().map { index, name in
-				Self.module(name, [
-					Self.keptType("A", ["@Instantiated let hub: Hub"]),
-					Self.type("Upper\(index)", isSeam: true, ["@Instantiated let kept: A"]).replacingOccurrences(of: "public init(", with: "init("),
-				], importing: ["Feature"])
-			} + [
-				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>"] + names.indices.map { "@Instantiated let upper\($0): Upper\($0)" }, fill: [App.Read.wrapper.declaration], importing: ["Feature"] + names),
-			], countedAs: .comparingLibraryLevels))
+			await steps.append(stepsAnsweringReads(of: Self.librariesKeepingTypeOfTheNameOfOneInTheLoop(count: libraries), countedAs: .comparingLibraryLevels))
 		}
 		#expect(steps == [234, 474, 954])
+	}
+
+	/// The shared function's body takes every parameter that its calls add, each once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesBackEachAddedParameterOnce_whenEveryLibraryAboveKeepsTypeOfTheNameOfOneInTheLoop() async {
+		var steps = [Int]()
+		for libraries in [5, 10, 20] {
+			await steps.append(stepsAnsweringReads(of: Self.librariesKeepingTypeOfTheNameOfOneInTheLoop(count: libraries), countedAs: .bindingTypeBodies))
+		}
+		#expect(steps == [357, 642, 1_212])
+	}
+
+	@Test(arguments: [1, 3])
+	mutating func generate_throwsOneUnpassableCycleLabel_whenCallsOfSeveralLibrariesShareTheFunctionOfTheLoop(libraries: Int) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):\(libraries + 9):5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: Feature.A -> LiveApi. A dependency cycle builds `Feature.A` again beneath `B`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Feature.A` one value of `tag`. `Feature.A` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+			\(fixtures["Feature"]!["B.swift"]):8:5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.librariesKeepingTypeOfTheNameOfOneInTheLoop(count: libraries), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// Both calls share the loop's functions, whose place hands its fill the `tag` of the round it is built in.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheLabelOfItsRound_whenLibrarysLoopTakesTheLabel(integration: MultiModuleIntegration) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.libraryAboveKeepingType(named: "A", isReversed: false), integration: integration, filesToDelete: &filesToDelete)
+		func remark(_ module: String, _ type: String) -> String {
+			switch integration {
+			case .moduleInfo:
+				"// If this line does not compile, compile the code SafeDI generates for module \(module) into \(module): under Bazel, add \(module)’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes."
+			case .swiftPackagePlugin:
+				"// If this line does not compile, add the SafeDI plugin to the target that declares \(type)."
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == [integration == .moduleInfo ? "App.swift" : "Root+SafeDI.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Outer)
+		import Outer
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        let tag = Tag()
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder() -> Hub.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(aBuilder: { __safeDI_aBuilder() })
+		        }
+		        @Sendable nonisolated func __safeDI_aBuilder() -> Hub.__safeDI_ApiCarrier_A<any Api> {
+		            .init(api: { values in LiveApi(tag: values.tag) })
+		        }
+		        func __safeDI_hub() -> Hub {
+		            _ = Hub.__safeDI_Hub_31B9F41B494BA877.self \(remark("Feature", "Hub"))
+		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder())
+		        }
+		        let hub: Hub = __safeDI_hub()
+		        @Sendable nonisolated func __safeDI_apiSendableBuilder_() -> Upper.__safeDI_ApiSendableCarrier<any Api> {
+		            .init(kept_Sendable: __safeDI_kept_Sendable())
+		        }
+		        @Sendable nonisolated func __safeDI_kept_Sendable() -> Upper.__safeDI_ApiSendableCarrier_A<any Api> {
+		            .init(hub_Sendable: __safeDI_apiSendableBuilder())
+		        }
+		        func __safeDI_upper() -> Upper {
+		            _ = Upper.__safeDI_Upper_B539E6C263D40A60.self \(remark("Outer", "Upper"))
+		            return Upper(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder_())
+		        }
+		        let upper: Upper = __safeDI_upper()
+		        @Sendable nonisolated func __safeDI_tag() -> Tag {
+		            Tag()
+		        }
+		        func __safeDI_panel() -> Panel {
+		            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
+		            let page = Page(tag: tag)
+		            return Panel(tag: tag, page: page)
+		        }
+		        let panel: Panel = __safeDI_panel()
+		        self.init(tag: tag, hub: hub, upper: upper, panel: panel)
+		    }
+		}
+		"""])
 	}
 
 	/// The type a loop takes a label for is looked up among the types on the way to a place, once for each place.
@@ -365,6 +429,40 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 			keptType("B", ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let aBuilder: SendableInstantiator<A>"], isReversed: isReversed),
 			type("Hub", isSeam: true, ["@Instantiated let aBuilder: SendableInstantiator<A>"]).replacingOccurrences(of: "public init(", with: "init("),
 		])
+	}
+
+	/// A library whose `Upper` builds `Hub` beneath a type of its own, and an app whose root builds both.
+	private static func libraryAboveKeepingType(named keptName: String, isReversed: Bool) -> [ModuleFixture] {
+		[
+			featureKeepingItsLoop(isReversed: isReversed),
+			module("Outer", [
+				keptType(keptName, ["@Instantiated let hub: Hub"]),
+				type("Upper", isSeam: true, ["@Instantiated let kept: \(keptName)"]).replacingOccurrences(of: "public init(", with: "init("),
+			], importing: ["Feature"]),
+			app(
+				root: ["@Instantiated let tag: Tag", "@Instantiated let hub: Hub", "@Instantiated let upper: Upper", "@Instantiated let panel: Panel"],
+				fill: [App.Read.instance.declaration],
+				types: [
+					type("Panel", ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let page: Page"]),
+					type("Page", [App.Read.wrapper.declaration]),
+				],
+				isReversed: isReversed,
+				importing: ["Feature", "Outer"],
+			),
+		]
+	}
+
+	/// `count` libraries above `Hub` that each keep a type of the name of one in its loop, and an app that builds all of them.
+	private static func librariesKeepingTypeOfTheNameOfOneInTheLoop(count: Int) -> [ModuleFixture] {
+		let names = (0..<count).map { "Shell\($0)" }
+		return [featureKeepingItsLoop(isReversed: false)] + names.enumerated().map { index, name in
+			module(name, [
+				keptType("A", ["@Instantiated let hub: Hub"]),
+				type("Upper\(index)", isSeam: true, ["@Instantiated let kept: A"]).replacingOccurrences(of: "public init(", with: "init("),
+			], importing: ["Feature"])
+		} + [
+			app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>"] + names.indices.map { "@Instantiated let upper\($0): Upper\($0)" }, fill: [App.Read.wrapper.declaration], importing: ["Feature"] + names),
+		]
 	}
 
 	private static func app(root: [String], fill: [String], types: [String] = [], isReversed: Bool = false, importing libraries: [String] = ["Feature"]) -> ModuleFixture {
