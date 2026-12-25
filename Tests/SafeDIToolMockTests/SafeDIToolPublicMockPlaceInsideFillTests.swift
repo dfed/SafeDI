@@ -1024,7 +1024,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			)
 			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
 		}
-		#expect(stepsFound == [2262, 3762, 6762])
+		#expect(stepsFound == [2_262, 3_762, 6_762])
 	}
 
 	/// Each `Vault` calls the mock of the one before it and passes the place of the first up, whose fill closes a cycle
