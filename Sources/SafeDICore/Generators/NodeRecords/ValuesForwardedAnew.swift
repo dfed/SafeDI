@@ -33,8 +33,10 @@
 ///
 /// The declarations beneath the fills are walked once for the call and once more for each label. Only where a call that builds
 /// a place again lies beneath a declaration of the label, so where an error follows, is the label looked for further, for all
-/// its calls and places at once: which declarations are above which calls, and which fills lead to those (`ends(reachedFrom:of:along:work:)`).
-/// What is left for each call and place is what the error names. All of it is held until the call is judged.
+/// its calls and places at once. The error then names every such declaration, call and place, but not every pair of them, whose
+/// number grows with one times the other: a declaration comes with the nearest call beneath it, a call with the nearest
+/// declaration above it, and a place with the nearest declaration beneath it. A walk that meets each type once finds each of
+/// these. All of it is held until the call is judged.
 struct ValuesForwardedAnew {
 	/// - Parameters:
 	///   - fills: The call's own fills.
@@ -70,31 +72,16 @@ struct ValuesForwardedAnew {
 		}
 	}
 
-	/// Each declaration of `label` that is the first on some way from a fill to one of `calls`, once for each place whose fill
-	/// leads to it and for each of the calls that it leads to. The calls are among those of the label that this was made with.
+	/// The declarations of `label` that are the first on some way from a fill to one of `calls`, each with a call beneath it and
+	/// with places whose fills lead to it. The calls are among those of the label that this was made with, and each that has a
+	/// declaration above it is named with one. A declaration named only with a call of another place's is left out.
 	mutating func declarations(of label: String, before calls: [DeclarationID], work: inout Int) -> [DependencyTreeGenerator.DeclarationOnPathToReenteringCall] {
-		let ways = waysOfLabel(label, work: &work)
+		let waysByCall = waysOfLabel(label, work: &work)
 		work += calls.count
-		var callsByIndex = [Int: [Call]]()
-		for call in calls.uniqued() {
-			for (index, made) in ways.callsAndIndicesByCall[call] ?? [] {
-				work += 1
-				callsByIndex[index, default: []].append(made)
-			}
-		}
-		return callsByIndex.sorted { $0.key < $1.key }.flatMap { index, calls in
-			work += calls.count * ways.placesByIndex[index].count
-			return calls.flatMap { call in
-				ways.placesByIndex[index].map { place in
-					DependencyTreeGenerator.DeclarationOnPathToReenteringCall(
-						declaration: ways.first[index].declaration,
-						pathHole: place,
-						callingType: world.scope(of: call.caller).instantiable.concreteInstantiable,
-						callProperty: call.property,
-						calledSeam: world.scope(of: call.call).instantiable.concreteInstantiable,
-					)
-				}
-			}
+		return calls.uniqued().flatMap { call in
+			let ways = waysByCall[call] ?? []
+			work += ways.count
+			return ways
 		}
 	}
 
@@ -120,29 +107,18 @@ struct ValuesForwardedAnew {
 	}
 
 	/// A call of a library and the declaration whose scope makes it.
-	private struct Call {
+	private struct Call: Hashable {
 		let caller: DeclarationID
 		let call: DeclarationID
-		let property: Property
 	}
 
 	/// The declarations of one label that no other is above.
 	private struct DeclarationsOfLabel {
-		let first: [FirstDeclaration]
-		/// What some declaration of `first` is above.
-		let beneath: Set<DeclarationID>
-		/// What leads to each declaration that a way from a fill reaches with no declaration of the label above it.
-		let reachedFrom: [DeclarationID: [DeclarationID]]
-	}
-
-	/// The calls beneath each declaration of a label that no other is above, and the places whose fills lead to it, the
-	/// declarations named by their index in `first`.
-	private struct WaysOfLabel {
 		var first = [FirstDeclaration]()
-		/// Each caller of a call and an index of a declaration above it, for the calls that have any above.
-		var callsAndIndicesByCall = [DeclarationID: [(index: Int, call: Call)]]()
-		/// The places whose fills lead to each that is above some call, in the order the places are declared.
-		var placesByIndex = [[SeamSignature.Hole]]()
+		/// What leads to each declaration that a way from a fill reaches with no declaration of the label above it.
+		var reachedFrom = [DeclarationID: [DeclarationID]]()
+		/// The position in `fills` of the nearest fill above each of those declarations.
+		var fillAbove = [DeclarationID: Int]()
 	}
 
 	private let world: ModuleFillJudgeWorld
@@ -153,44 +129,36 @@ struct ValuesForwardedAnew {
 	private var placesByFill = [DeclarationID: [SeamSignature.Hole]]()
 	private var childrenByDeclaration = [DeclarationID: [Child]]()
 	private var parentsByDeclaration = [DeclarationID: [DeclarationID]]()
-	private var waysByLabel = [String: WaysOfLabel]()
+	/// For each label, the declarations named with each call.
+	private var waysByLabel = [String: [DeclarationID: [DependencyTreeGenerator.DeclarationOnPathToReenteringCall]]]()
 
 	private func declarationsOfLabel(_ label: String, work: inout Int) -> DeclarationsOfLabel {
-		var first = [FirstDeclaration]()
-		var reachedFrom = [DeclarationID: [DeclarationID]]()
-		var met = Set<DeclarationID>()
-		var above = fills
-		while let declaration = above.popLast() {
-			guard met.insert(declaration).inserted else { continue }
-			work += 1
-			guard let own = world.reentryScopeDeclarations(of: declaration).first(where: { $0.property.label == label }) else {
-				for child in childrenByDeclaration[declaration] ?? [] {
-					// Any nearer declaration of a label hides the one above it, whatever the type of either.
-					if let around = child.declaredAround.first(where: { $0.property.label == label }) {
-						first.append(FirstDeclaration(declaration: around, reaching: child.declaration, caller: declaration))
-					} else {
-						reachedFrom[child.declaration, default: []].append(declaration)
-						above.append(child.declaration)
+		var declared = DeclarationsOfLabel()
+		declared.fillAbove = Self.nearest(
+			of: fills.enumerated().map { (declaration: $1, position: $0) },
+			along: { declaration in
+				if let own = world.reentryScopeDeclarations(of: declaration).first(where: { $0.property.label == label }) {
+					declared.first.append(FirstDeclaration(declaration: own, reaching: declaration, caller: nil))
+					return []
+				} else {
+					return (childrenByDeclaration[declaration] ?? []).compactMap { child in
+						// Any nearer declaration of a label hides the one above it, whatever the type of either.
+						if let around = child.declaredAround.first(where: { $0.property.label == label }) {
+							declared.first.append(FirstDeclaration(declaration: around, reaching: child.declaration, caller: declaration))
+							return nil
+						} else {
+							declared.reachedFrom[child.declaration, default: []].append(declaration)
+							return child.declaration
+						}
 					}
 				}
-				continue
-			}
-			first.append(FirstDeclaration(declaration: own, reaching: declaration, caller: nil))
-		}
-		var beneath = Set<DeclarationID>()
-		var pending = [DeclarationID]()
-		for declaration in first {
-			pending += declaration.caller == nil ? (childrenByDeclaration[declaration.reaching] ?? []).map(\.declaration) : [declaration.reaching]
-		}
-		while let declaration = pending.popLast() {
-			work += 1
-			guard beneath.insert(declaration).inserted else { continue }
-			pending += (childrenByDeclaration[declaration] ?? []).map(\.declaration)
-		}
-		return DeclarationsOfLabel(first: first, beneath: beneath, reachedFrom: reachedFrom)
+			},
+			work: &work,
+		)
+		return declared
 	}
 
-	private mutating func waysOfLabel(_ label: String, work: inout Int) -> WaysOfLabel {
+	private mutating func waysOfLabel(_ label: String, work: inout Int) -> [DeclarationID: [DependencyTreeGenerator.DeclarationOnPathToReenteringCall]] {
 		if let made = waysByLabel[label] {
 			return made
 		} else {
@@ -200,141 +168,111 @@ struct ValuesForwardedAnew {
 		}
 	}
 
-	private func makeWays(ofLabel label: String, work: inout Int) -> WaysOfLabel {
-		var ways = WaysOfLabel()
+	private func makeWays(ofLabel label: String, work: inout Int) -> [DeclarationID: [DependencyTreeGenerator.DeclarationOnPathToReenteringCall]] {
 		let declared = declarationsOfLabel(label, work: &work)
-		guard !declared.first.isEmpty else { return ways }
-		// Sorted, since the order of a set would reach how much work is counted.
-		let calls = (callsByLabel[label] ?? []).sorted().filter { declared.beneath.contains($0) }
-		work += calls.count
-		guard !calls.isEmpty else { return ways }
-		ways.first = declared.first
-		let indicesByReaching = Dictionary(grouping: declared.first.indices) { declared.first[$0].reaching }
-		var callersByCall = [DeclarationID: [DeclarationID]]()
-		for call in calls {
-			let callers = (parentsByDeclaration[call] ?? []).uniqued()
-			work += callers.count
-			callersByCall[call] = callers
-		}
-		// Only what lies beneath a declaration, or makes one, is on a way from it.
-		let reachingByCaller = Self.ends(
-			reachedFrom: Set(callersByCall.values.joined()).filter { declared.beneath.contains($0) || indicesByReaching[$0] != nil },
-			of: Set(indicesByReaching.keys),
-			along: { declaration in
-				(parentsByDeclaration[declaration] ?? []).filter { declared.beneath.contains($0) || indicesByReaching[$0] != nil }
-			},
+		guard !declared.first.isEmpty else { return [:] }
+		let declarationAbove = Self.nearest(
+			of: declared.first.enumerated().map { (declaration: $1.reaching, position: $0) },
+			along: { (childrenByDeclaration[$0] ?? []).map(\.declaration) },
 			work: &work,
 		)
-		var indicesAboveCalls = Set<Int>()
-		for call in calls {
-			guard let property = world.property(of: call) else { continue }
-			let indicesAroundByCaller = Dictionary(grouping: indicesByReaching[call] ?? []) { declared.first[$0].caller }
-			for caller in callersByCall[call] ?? [] {
-				let made = Call(caller: caller, call: call, property: property)
-				var indices = Set(indicesAroundByCaller[caller] ?? [])
-				for reaching in reachingByCaller[caller] ?? [] {
-					indices.formUnion(indicesByReaching[reaching] ?? [])
-				}
-				work += indices.count
-				if !indices.isEmpty {
-					// The indices are told apart again where they are read, so the set's order reaches nothing.
-					ways.callsAndIndicesByCall[call, default: []] += indices.map { ($0, made) }
-					indicesAboveCalls.formUnion(indices)
-				}
+		// Sorted, since the order of a set would decide between two calls that are equally near.
+		let calls = (callsByLabel[label] ?? []).sorted().flatMap { call in
+			(parentsByDeclaration[call] ?? []).uniqued().map { Call(caller: $0, call: call) }
+		}
+		// Only what lies beneath a declaration, or makes one, is on a way from it.
+		let callBeneath = Self.nearest(
+			of: calls.enumerated().map { (declaration: $1.caller, position: $0) }.filter { declarationAbove[$0.declaration] != nil },
+			along: { (parentsByDeclaration[$0] ?? []).filter { declarationAbove[$0] != nil } },
+			work: &work,
+		)
+		// A library that builds a place again to fill one of its own is a call right beneath what it declares around that one.
+		var indexAroundByCall = [Call: Int]()
+		for (index, first) in declared.first.enumerated() {
+			if let caller = first.caller {
+				indexAroundByCall[Call(caller: caller, call: first.reaching)] = index
 			}
 		}
-		let indicesByEnd = Dictionary(grouping: indicesAboveCalls) { declared.first[$0].end }
-		let fillsByEnd = Self.ends(
-			reachedFrom: Set(indicesByEnd.keys),
-			of: Set(fills),
+		let indexAbove = calls.map { indexAroundByCall[$0] ?? declarationAbove[$0.caller] }
+		var positionByAroundCall = [Call: Int]()
+		for (position, call) in calls.enumerated() where indexAroundByCall[call] != nil {
+			positionByAroundCall[call] = position
+		}
+		work += declared.first.count + calls.count
+		var positionsByIndex = [[Int]](repeatedly: [], count: declared.first.count)
+		for (position, index) in indexAbove.enumerated() {
+			if let index {
+				positionsByIndex[index].append(position)
+			}
+		}
+		for (index, first) in declared.first.enumerated() {
+			let around = first.caller.flatMap { positionByAroundCall[Call(caller: $0, call: first.reaching)] }
+			if let position = around ?? callBeneath[first.reaching], indexAbove[position] != index {
+				positionsByIndex[index].append(position)
+			}
+		}
+		let placesByIndex = placesLeading(to: declared, among: declared.first.indices.filter { !positionsByIndex[$0].isEmpty }, work: &work)
+		var waysByCall = [DeclarationID: [DependencyTreeGenerator.DeclarationOnPathToReenteringCall]]()
+		for (index, positions) in positionsByIndex.enumerated() {
+			for call in positions.map({ calls[$0] }) {
+				guard let property = world.property(of: call.call) else { continue }
+				work += 1
+				waysByCall[call.call, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(
+					declaration: declared.first[index].declaration,
+					pathHoles: placesByIndex[index],
+					callingType: world.scope(of: call.caller).instantiable.concreteInstantiable,
+					callProperty: property,
+					calledSeam: world.scope(of: call.call).instantiable.concreteInstantiable,
+				))
+			}
+		}
+		return waysByCall
+	}
+
+	/// The places named with each declaration of `declared.first` that `indices` holds: every place whose fill it is the
+	/// nearest beneath, and the first place of the nearest fill above it.
+	private func placesLeading(to declared: DeclarationsOfLabel, among indices: [Int], work: inout Int) -> [[SeamSignature.Hole]] {
+		let declarationBeneath = Self.nearest(
+			of: indices.map { (declaration: declared.first[$0].end, position: $0) },
 			along: { declared.reachedFrom[$0] ?? [] },
 			work: &work,
 		)
-		var positionByFill = [DeclarationID: Int]()
-		for (position, fill) in fills.enumerated() {
-			positionByFill[fill] = position
-		}
-		ways.placesByIndex = [[SeamSignature.Hole]](repeatedly: [], count: declared.first.count)
-		for (end, indices) in indicesByEnd {
-			let places = (fillsByEnd[end] ?? []).sorted { (positionByFill[$0] ?? 0) < (positionByFill[$1] ?? 0) }.flatMap { placesByFill[$0] ?? [] }
-			work += places.count
-			for index in indices {
-				ways.placesByIndex[index] = places
+		var placesByIndex = [[SeamSignature.Hole]](repeatedly: [], count: declared.first.count)
+		for fill in fills {
+			if let index = declarationBeneath[fill] {
+				placesByIndex[index] += placesByFill[fill] ?? []
 			}
 		}
-		return ways
+		for index in indices {
+			if let position = declared.fillAbove[declared.first[index].end], declarationBeneath[fills[position]] != index {
+				placesByIndex[index] += (placesByFill[fills[position]] ?? []).prefix(1)
+			}
+		}
+		work += indices.count + placesByFill.values.reduce(0) { $0 + $1.count }
+		return placesByIndex
 	}
 
-	/// Those of `ends` that the steps of `next` lead to from each of `starts`, itself included.
-	///
-	/// What the steps lead to is met once, whatever the counts of starts and ends. Then the fewer of the two are handed along
-	/// the steps, so that one call beneath many declarations, or one declaration above many calls, costs a walk. Declarations of
-	/// one loop share a set, and so does one that is handed nothing beyond the largest set that leads to it: that costs the
-	/// smaller ones. A set is made only where sets meet and none holds the others, at the cost of what they hold. So where
-	/// declarations and calls grow together over types that lead to ever other mixes of them, a type costs the fewer of the two.
-	private static func ends(reachedFrom starts: Set<DeclarationID>, of ends: Set<DeclarationID>, along next: (DeclarationID) -> [DeclarationID], work: inout Int) -> [DeclarationID: [DeclarationID]] {
-		var numberByDeclaration = [DeclarationID: Int]()
-		var declarations = [DeclarationID]()
-		// Sorted, as `arrows` are where they are followed, so the work is the same on every run.
-		var pending = starts.sorted()
-		while let declaration = pending.popLast() {
-			work += 1
-			guard numberByDeclaration[declaration] == nil else { continue }
-			numberByDeclaration[declaration] = declarations.count
-			declarations.append(declaration)
-			pending += next(declaration)
+	/// The position of the nearest of `starts` to each declaration that the steps of `next` lead to from any of them, those
+	/// included: of several equally near, the one whose way comes first in the order of the starts and of each step. Each
+	/// declaration is met once and `next` is asked once for each, in the order they are met.
+	private static func nearest(of starts: [(declaration: DeclarationID, position: Int)], along next: (DeclarationID) -> [DeclarationID], work: inout Int) -> [DeclarationID: Int] {
+		var positionByDeclaration = [DeclarationID: Int]()
+		var met = [DeclarationID]()
+		work += starts.count
+		for start in starts where positionByDeclaration[start.declaration] == nil {
+			positionByDeclaration[start.declaration] = start.position
+			met.append(start.declaration)
 		}
-		let endsReached = declarations.filter { ends.contains($0) }
-		var arrows = declarations.map { Set(next($0).compactMap { numberByDeclaration[$0] }) }
-		let handsEnds = endsReached.count <= starts.count
-		if !handsEnds {
-			var reversed = [Set<Int>](repeating: [], count: arrows.count)
-			for (number, targets) in arrows.enumerated() {
-				for target in targets {
-					reversed[target].insert(number)
-				}
+		var read = 0
+		while read < met.count {
+			let reached = next(met[read])
+			work += 1 + reached.count
+			for declaration in reached where positionByDeclaration[declaration] == nil {
+				positionByDeclaration[declaration] = positionByDeclaration[met[read]]
+				met.append(declaration)
 			}
-			arrows = reversed
+			read += 1
 		}
-		let handed = handsEnds ? ends : starts
-		let componentByNumber = ScopeGenerator.stronglyConnectedComponents(of: arrows)
-		let numbersByComponent = Dictionary(grouping: declarations.indices) { componentByNumber[$0] }
-		var sets = [Set<DeclarationID>]()
-		var positionBySet = [Set<DeclarationID>: Int]()
-		var positionByComponent = [Int: Int]()
-		// A component is numbered after every one that it leads to.
-		for (component, numbers) in numbersByComponent.sorted(by: { $0.key < $1.key }) {
-			let own = Set(numbers.map { declarations[$0] }.filter { handed.contains($0) })
-			let positions = Set(numbers.flatMap { arrows[$0] }.compactMap { positionByComponent[componentByNumber[$0]] })
-			let largest = positions.max { (sets[$0].count, $0) < (sets[$1].count, $1) }
-			let smaller = own.union(positions.filter { $0 != largest }.flatMap { sets[$0] })
-			work += own.count + positions.reduce(0) { $0 + ($1 == largest ? 0 : sets[$1].count) }
-			if let largest, smaller.isSubset(of: sets[largest]) {
-				positionByComponent[component] = largest
-			} else {
-				let met = largest.map { smaller.union(sets[$0]) } ?? smaller
-				work += met.count
-				if let position = positionBySet[met] {
-					positionByComponent[component] = position
-				} else {
-					positionBySet[met] = sets.count
-					positionByComponent[component] = sets.count
-					sets.append(met)
-				}
-			}
-		}
-		var endsByStart = [DeclarationID: [DeclarationID]]()
-		for declaration in handsEnds ? Array(starts) : endsReached {
-			guard let number = numberByDeclaration[declaration], let position = positionByComponent[componentByNumber[number]] else { continue }
-			work += sets[position].count
-			if handsEnds {
-				endsByStart[declaration] = Array(sets[position])
-			} else {
-				for start in sets[position] {
-					endsByStart[start, default: []].append(declaration)
-				}
-			}
-		}
-		return endsByStart
+		return positionByDeclaration
 	}
 }

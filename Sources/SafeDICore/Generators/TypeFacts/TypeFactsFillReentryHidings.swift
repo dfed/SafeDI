@@ -635,7 +635,7 @@ extension TypeFactsGraph {
 							let calledType = scope(of: stateKeys[frame.state].declaration).instantiable.concreteInstantiable
 							for fillEdge in reenteringEdges {
 								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[firstDeclaration], pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
+								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[firstDeclaration], pathHoles: [pathHole], callingType: callingType, callProperty: property, calledSeam: calledType))
 								hiddenByFillKey[fillEdge.key] = hidden
 							}
 						}
