@@ -51,6 +51,17 @@ import SwiftSyntax
 /// The module's own files are those the build compiles into the module: a dependency's file, which a SwiftPM build
 /// hands the tool too, says nothing of the module's own imports (`ImportStatement.sourceFilePath`).
 ///
+/// A declaration names the types of its signature, and an initializer the global actor among its attributes too, which
+/// the compiler checks like a parameter's type (Swift 6.2 to 6.4: “public initializer 'init()' cannot have internal
+/// global actor”). It checks no function's or property's, so there the actor asks for no level. A declaration counts at the level code
+/// outside it can use it with, as it does for the compiler: a `public` initializer of a `package` type asks for a
+/// `package` import, and one of an `internal` type for none.
+///
+/// SafeDI reads a declaration of such an actor wherever it is among the files of the run. A Bazel or Tuist run reads
+/// another module only through its module info, which leaves out a `public` type the module's own declarations never
+/// mention, so an actor only this module mentions is a type SafeDI read no declaration of there, and the qualified
+/// spelling is what tells its module.
+///
 /// A type a declaration names is attributed to the modules that declare it as SafeDI read them, to SafeDI for its
 /// wrappers, and to the module a qualified spelling names. A type SafeDI read no declaration of in a module it knows,
 /// the standard library's and Foundation's among them, may come from any module the file imports, so it is attributed
@@ -84,6 +95,7 @@ public struct GeneratedImportAccess: Sendable {
 			// No generated import spells a level, so no type is attributed.
 			declaringModulesByTypeName = [:]
 			dependencyFileModuleNamesByTypeName = [:]
+			ownTypeLevelsByDeclarationKey = [:]
 			return
 		}
 		/// The module a declaration in the file at `sourceFilePath` declares its type in, or `nil` for a module SafeDI does
@@ -99,6 +111,14 @@ public struct GeneratedImportAccess: Sendable {
 		}
 		var declaringModulesByTypeName = [String: Set<DeclaringModule>]()
 		var dependencyFileModuleNamesByTypeName = [String: Set<String>]()
+		var ownTypeLevelsByDeclarationKey = [String: AccessLevel]()
+		/// Of several declarations of one type, which clauses of a platform block declare, the widest counts, since an
+		/// import too narrow does not compile and one too wide only warns.
+		func recordOwnType(_ typeDescription: TypeDescription, level: AccessLevel) {
+			let key = typeDescription.plainDeclarationKey
+			let recordedLevel = ownTypeLevelsByDeclarationKey[key] ?? level
+			ownTypeLevelsByDeclarationKey[key] = recordedLevel.capped(by: level) == recordedLevel ? level : recordedLevel
+		}
 		for instantiable in instantiables {
 			// An extension's `@Instantiable` declares no type: its extended type's own declaration, if SafeDI read it, is
 			// a plain one.
@@ -107,6 +127,9 @@ public struct GeneratedImportAccess: Sendable {
 			   let declaringModule = declaringModule(moduleName: instantiable.moduleName, sourceFilePath: instantiable.sourceFilePath)
 			{
 				declaringModulesByTypeName[typeName, default: []].insert(declaringModule)
+				if declaringModule == .emitting {
+					recordOwnType(instantiable.concreteInstantiable, level: .effective(ofTypeDeclaredBy: instantiable))
+				}
 			}
 			// A dependency's file that names a type imports the module that declares it.
 			if let sourceFilePath = instantiable.sourceFilePath,
@@ -124,10 +147,14 @@ public struct GeneratedImportAccess: Sendable {
 			   let declaringModule = declaringModule(moduleName: plainTypeDeclaration.moduleName, sourceFilePath: plainTypeDeclaration.sourceFilePath)
 			{
 				declaringModulesByTypeName[typeName, default: []].insert(declaringModule)
+				if declaringModule == .emitting {
+					recordOwnType(plainTypeDeclaration.typeDescription, level: plainTypeDeclaration.levelBeforeExtendedTypeCap)
+				}
 			}
 		}
 		self.declaringModulesByTypeName = declaringModulesByTypeName
 		self.dependencyFileModuleNamesByTypeName = dependencyFileModuleNamesByTypeName
+		self.ownTypeLevelsByDeclarationKey = ownTypeLevelsByDeclarationKey
 	}
 
 	// MARK: Public
@@ -231,7 +258,23 @@ public struct GeneratedImportAccess: Sendable {
 		private static let levelsOtherModulesCanName: Set<AccessLevel> = [.open, .public, .package]
 	}
 
+	/// The outermost names of the types the attributes `text` spells name, as `generatedInitializerAttributes`
+	/// spells them: the global actors among them, and none of the language's own attributes.
+	public static func typeNames(inAttributes text: String) -> Set<String> {
+		guard !text.isEmpty else {
+			return []
+		}
+		return TypeNameCollector.typeNames(in: Parser.parse(source: "\(text) func attributed() {}"))
+			.subtracting(attributeNamesNoImportProvides)
+	}
+
 	// MARK: Internal
+
+	/// The attributes of the language an initializer can have, and its own global actor. Any other attribute of one is a
+	/// global actor a module declares.
+	fileprivate static let attributeNamesNoImportProvides: Set<String> = [
+		"MainActor", "available", "discardableResult", "inlinable", "inline", "preconcurrency", "usableFromInline",
+	]
 
 	/// How a generated file spells its import of a module.
 	indirect enum Spelling: Equatable {
@@ -313,7 +356,7 @@ public struct GeneratedImportAccess: Sendable {
 		guard code.contains("public ") || code.contains("package ") || code.contains("@usableFromInline") else {
 			return NamedTypes(publicTypeNames: [], packageTypeNames: [])
 		}
-		let visitor = SignatureTypeNameVisitor(viewMode: .sourceAccurate)
+		let visitor = SignatureTypeNameVisitor(ownTypeLevelsByDeclarationKey: ownTypeLevelsByDeclarationKey)
 		visitor.walk(Parser.parse(source: code))
 		return NamedTypes(publicTypeNames: visitor.publicTypeNames, packageTypeNames: visitor.packageTypeNames)
 	}
@@ -373,6 +416,9 @@ public struct GeneratedImportAccess: Sendable {
 	/// The modules that the dependencies' files declaring an `@Instantiable` that names a type import at `package` or
 	/// wider, by the type's outermost name.
 	private let dependencyFileModuleNamesByTypeName: [String: Set<String>]
+	/// The access with which code outside its declaration can use each type SafeDI read a declaration of in the module
+	/// the code is generated in, by the type (`TypeDescription.plainDeclarationKey`).
+	private let ownTypeLevelsByDeclarationKey: [String: AccessLevel]
 
 	/// Whether one of the types named `typeNames`, which declarations of `level` or wider name, may be declared by the
 	/// module named `moduleName`.
@@ -445,44 +491,83 @@ enum WellKnownTypeNames {
 }
 
 /// Collects the outermost names of the types the `public`, `@usableFromInline`, and `package` declarations of a
-/// generated file name in their signatures: parameter types and default values, result types, and stored property
-/// types. Generated code spells each declaration's level on the declaration itself, never on an enclosing extension.
+/// generated file name: the global actor among their attributes, and in their signatures parameter types and default
+/// values, result types, and stored property types. Generated code spells each declaration's level on the declaration
+/// itself, never on an enclosing extension. The level of each type enclosing a declaration caps the declaration's.
 private final class SignatureTypeNameVisitor: SyntaxVisitor {
+	init(ownTypeLevelsByDeclarationKey: [String: AccessLevel]) {
+		self.ownTypeLevelsByDeclarationKey = ownTypeLevelsByDeclarationKey
+		super.init(viewMode: .sourceAccurate)
+	}
+
 	var publicTypeNames = Set<String>()
 	var packageTypeNames = Set<String>()
 
+	override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+		// A type SafeDI read no declaration of caps nothing.
+		enter(typeWithLevel: ownTypeLevelsByDeclarationKey[node.extendedType.typeDescription.plainDeclarationKey] ?? .open)
+	}
+
+	override func visitPost(_: ExtensionDeclSyntax) {
+		enclosingLevels.removeLast()
+	}
+
+	override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+		enter(typeWithLevel: node.modifiers.spelledAccessLevel ?? .internal)
+	}
+
+	override func visitPost(_: StructDeclSyntax) {
+		enclosingLevels.removeLast()
+	}
+
+	override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
+		enter(typeWithLevel: node.modifiers.spelledAccessLevel ?? .internal)
+	}
+
+	override func visitPost(_: ClassDeclSyntax) {
+		enclosingLevels.removeLast()
+	}
+
 	override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
-		record(node.signature, modifiers: node.modifiers, attributes: node.attributes)
+		record(TypeNameCollector.typeNames(in: node.signature), modifiers: node.modifiers, attributes: node.attributes)
 		return .skipChildren
 	}
 
 	override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
-		record(node.signature, modifiers: node.modifiers, attributes: node.attributes)
+		let attributeTypeNames = TypeNameCollector.typeNames(in: node.attributes)
+			.subtracting(GeneratedImportAccess.attributeNamesNoImportProvides)
+		record(TypeNameCollector.typeNames(in: node.signature).union(attributeTypeNames), modifiers: node.modifiers, attributes: node.attributes)
 		return .skipChildren
 	}
 
 	override func visit(_ node: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
 		for binding in node.bindings {
 			if let typeAnnotation = binding.typeAnnotation {
-				record(typeAnnotation, modifiers: node.modifiers, attributes: node.attributes)
+				record(TypeNameCollector.typeNames(in: typeAnnotation), modifiers: node.modifiers, attributes: node.attributes)
 			}
 		}
 		return .skipChildren
 	}
 
-	private func record(_ signature: some SyntaxProtocol, modifiers: DeclModifierListSyntax, attributes: AttributeListSyntax) {
-		let isUsableFromInline = attributes.contains { attribute in
-			attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "usableFromInline"
-		}
-		switch modifiers.spelledAccessLevel {
+	private let ownTypeLevelsByDeclarationKey: [String: AccessLevel]
+	/// The level of each type enclosing the declaration being visited, capped by those enclosing it, the outermost first.
+	private var enclosingLevels = [AccessLevel]()
+
+	private func enter(typeWithLevel level: AccessLevel) -> SyntaxVisitorContinueKind {
+		enclosingLevels.append(level.capped(by: enclosingLevels.last ?? .open))
+		return .visitChildren
+	}
+
+	private func record(_ typeNames: Set<String>, modifiers: DeclModifierListSyntax, attributes: AttributeListSyntax) {
+		let isUsableFromInline = attributes.contains { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "usableFromInline" }
+		let level = (modifiers.spelledAccessLevel ?? .internal).capped(by: enclosingLevels.last ?? .open)
+		switch isUsableFromInline ? .public : level {
 		case .open, .public:
-			publicTypeNames.formUnion(TypeNameCollector.typeNames(in: signature))
+			publicTypeNames.formUnion(typeNames)
 		case .package:
-			packageTypeNames.formUnion(TypeNameCollector.typeNames(in: signature))
-		case .internal, .fileprivate, .private, nil:
-			if isUsableFromInline {
-				publicTypeNames.formUnion(TypeNameCollector.typeNames(in: signature))
-			}
+			packageTypeNames.formUnion(typeNames)
+		case .internal, .fileprivate, .private:
+			break
 		}
 	}
 }

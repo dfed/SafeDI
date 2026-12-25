@@ -1000,7 +1000,9 @@ private func isASCIIWordByte(_ byte: UInt8) -> Bool {
 /// prove the access of a parameter SafeDI generates. A nested name is what a file declaring the type inside an extension
 /// of the type enclosing it shows (`extension Space.Inner { struct Config {} }`), and the second name of a mention
 /// qualified by a module's name (`Core.Theme`) is the type's. An alias's fulfilling property is one: a seam whose tree
-/// receives it takes it. Each name is spelled without the backticks it was written with (`KeptPlainTypeNames`).
+/// receives it takes it. A global actor its `generatedInitializerAttributes` spell is one too: the module that
+/// declares it tells the level a generated file imports it at (`GeneratedImportAccess`). Each name is spelled without the
+/// backticks it was written with (`KeptPlainTypeNames`).
 func mentionedTypeNames(of instantiables: [Instantiable]) -> Set<String> {
 	var mentionedTypeNames = Set<String>()
 	insertMentionedTypeNames(of: instantiables, into: &mentionedTypeNames)
@@ -1035,6 +1037,7 @@ func insertMentionedTypeNames(of instantiables: [Instantiable], into mentionedTy
 		for argument in instantiable.mockInitializer?.arguments ?? [] {
 			insertNames(mentionedIn: argument.typeDescription)
 		}
+		mentionedTypeNames.formUnion(GeneratedImportAccess.typeNames(inAttributes: instantiable.generatedInitializerAttributes))
 	}
 }
 
