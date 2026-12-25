@@ -130,6 +130,41 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoop_whenMembersThatBuildAnActorDouble() async throws {
+		// Each member builds an actor that receives the next member's builder, which the actor's function makes itself.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			[seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: (0..<size).map { "@Instantiated let member\($0)Builder: Instantiator<Member\($0)>" })]
+				+ (0..<size).flatMap { member in
+					[
+						seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Instantiated let cache\(member): Cache\(member)"]),
+						Self.actor(named: "Cache\(member)", declarations: ["@Received let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>"]),
+					]
+				}
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheLoops_whenLoopsInsideOneAnotherThatEachHoldAnActorDouble() async throws {
+		// Each page binds a loop of its own and builds the next page, whose functions stand inside its own function.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			let pages = (0..<size).map { page in
+				let cache = page > 0 ? ["@Instantiated let cache\(page): Cache\(page)"] : []
+				return seamFixtureType(named: "Page\(page)", isFinalClass: true, declarations: ["@Instantiated let screen\(page)Builder: Instantiator<Screen\(page)>"] + cache)
+			}
+			let screens = (0..<size).map { page in
+				let nextPage = page + 1 < size ? ["@Instantiated let page\(page + 1)Builder: Instantiator<Page\(page + 1)>"] : []
+				return seamFixtureType(named: "Screen\(page)", isFinalClass: true, declarations: nextPage + ["@Received let screen\(page)Builder: Instantiator<Screen\(page)>"])
+			}
+			let caches = (1..<size).map { page in
+				Self.actor(named: "Cache\(page)", declarations: ["@Received let screen\(page - 1)Builder: Instantiator<Screen\(page - 1)>"])
+			}
+			return [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"])] + pages + screens + caches
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoop_whenMembersDeclaringAValueAgainDouble() async throws {
 		// The loop above, where every second member declares one of them again: each reaches the reader from
 		// many members, and a member still meets it once for each call that hands it on. The sizes stay small because the test
@@ -355,6 +390,11 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	private static let countedSteps = steps + [.writingLoopsOfRoot, .findingCapturesOfRoot]
 
 	private var filesToDelete: [URL]
+
+	private static func actor(named name: String, declarations: [String]) -> String {
+		seamFixtureType(named: name, isFinalClass: true, declarations: declarations)
+			.replacingOccurrences(of: "final class \(name)", with: "actor \(name)")
+	}
 
 	/// A loop of `size` builders, each of which builds the next and the one after it, whose last member reads the root's
 	/// `valueCount` lazy values, and in which each member declares again the values `declaringAgain` names.

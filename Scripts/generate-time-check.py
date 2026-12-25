@@ -304,6 +304,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of a ring of screens, the row's number its length, each receiving `service` and
                                holding an `Instantiator` of the next, the last one's of the first. It compares 1,000
                                screens with 2,000.
+  RAC-ring-with-actors         one module: the root holds an `Instantiator` of every screen of a ring, the row's number
+                               its length. Each screen builds an actor that receives the builder of the next screen,
+                               which the actor's function makes itself. It compares 500 screens with 1,000.
   SS-seams-over-one-shared-tree
                                one module: a binary tree of 200 types, each receiving `service`, and the row's number
                                of seams, each receiving `service` and instantiating the tree's first type, so every
@@ -1672,6 +1675,18 @@ def shape_ring(screens, mock=False):
     for screen in range(screens):
         source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service"), builder((screen + 1) % screens)])
     source += declaration("@Instantiable(generateMock: true)" if mock else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
+
+def shape_ring_with_actors(screens):
+    """One module: a root that holds an `Instantiator` of each of `screens` screens on one cycle. Each screen builds a cache,
+    an `actor` that receives the `Instantiator` of the next screen, the last one's of the first, so the function that
+    constructs each cache makes that builder itself."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [builder(screen) for screen in range(screens)])
+    for screen in range(screens):
+        _, label, type_ = builder((screen + 1) % screens)
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Instantiated", f"cache{screen}", f"Cache{screen}")])
+        source += declaration("@Instantiable", f"Cache{screen}", [("@Received", label, type_)]).replace("final class", "actor")
     return [("App", [], source)]
 
 

@@ -62,6 +62,39 @@ struct RootReads {
 
 		/// The root's item the function captures in place of taking a parameter.
 		var capturedItem: Int?
+		/// The member of a loop of builders that every call's value is, where a function that constructs an `actor` may make it.
+		var origin = Origin.notAsked
+		/// The member the function makes itself in place of taking a parameter (`findMembersMadeForActors()`).
+		var madeMember: LoopMember?
+		/// Whether the function only hands the value on to functions that make it themselves.
+		var isUnneeded = false
+
+		/// Whether the function takes the value as a parameter.
+		var isParameter: Bool {
+			exists && capturedItem == nil && madeMember == nil && !isUnneeded
+		}
+	}
+
+	/// What every call's value of a row is.
+	enum Origin: Equatable {
+		/// No call was asked yet.
+		case notAsked
+		/// The member of a loop of builders, made for the call or bound beside it.
+		case member(LoopMember)
+		/// The calls hand different values, or one that is no such member.
+		case other
+	}
+
+	/// A member of a loop of builders: the function whose body binds the loop and the item's index in that body.
+	struct LoopMember: Hashable {
+		let function: Int
+		let item: Int
+	}
+
+	/// Where a function is declared that can't stand among the root's own: in the function `function`, before its item `item`.
+	struct Place: Equatable {
+		let function: Int
+		let item: Int
 	}
 
 	/// The bodies the root reaches, the root's own first, in the order a walk from the root first reaches them.
@@ -70,6 +103,10 @@ struct RootReads {
 	/// Whether a `@Sendable` function may capture a wrapper that is not `Sendable`, which the root's build refuses
 	/// (`RootCaptures`).
 	private(set) var mayCaptureNonSendableWrapper = false
+	/// The function each function is declared in, by the function's index: `nil` for one declared among the root's own.
+	private(set) var places = [Place?]()
+	/// The functions that aren’t `@Sendable` though their body asks for it (`leaveSendableOff`).
+	private var functionsNotSendable = Set<Int>()
 
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
@@ -107,6 +144,7 @@ struct RootReads {
 			}
 		}
 		self.functionByBody = functionByBody
+		places = [Place?](repeating: nil, count: functions.count)
 		rows = [Row](repeating: Row(), count: rowCount)
 		for function in functions {
 			for (row, held) in bodies[function.body].rows.enumerated() {
@@ -115,6 +153,7 @@ struct RootReads {
 		}
 		answerRows()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
+		findMembersMadeForActors()
 		findRootItems()
 		GenerationWork.record(functions.count + rowSteps, by: .settlingReadsOfRoot)
 	}
@@ -302,9 +341,188 @@ struct RootReads {
 			for row in function.firstRow..<(function.firstRow + body.rows.count) where rows[row].rootItem >= 0 {
 				let item = Int(rows[row].rootItem)
 				let property = rootItems[item].property
-				guard item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				guard rows[row].madeMember == nil, item < function.firstRootItem, !body.ownNames.contains(property.label), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedItem = item
 			}
 		}
+	}
+
+	// MARK: Builders a function makes itself
+
+	/// Finds the builders of a loop that a function which constructs an `actor` makes itself, as its first
+	/// statements, in place of taking them as parameters.
+	///
+	/// Swift takes away what the initializer of an `actor` is handed, and with it all it was built of, unless that is
+	/// `Sendable`. A function can give away what it made itself, and no plain parameter: Swift 6.2 reports "sending
+	/// 'serviceBuilder' risks causing data races" in the Swift 6 language mode. SafeDI can't know what is `Sendable`, and making
+	/// the value in the function asks for nothing: it is made as often and at the same moment as the caller would make it.
+	///
+	/// A function that makes a member of a loop another function binds is declared in that function, beside the loop, and so is
+	/// each function that calls it.
+	private mutating func findMembersMadeForActors() {
+		let constructingActors = functions.indices.dropFirst().filter { constructsActor(bodies[functions[$0].body]) }
+		guard !constructingActors.isEmpty else { return }
+		settle { reads, caller, call, row, called in
+			guard reads.rows[called].exists, reads.rows[called].origin != .other else { return false }
+			let origin = reads.origin(of: call.answers[row], in: caller)
+			guard origin != .notAsked, origin != reads.rows[called].origin else { return false }
+			reads.rows[called].origin = reads.rows[called].origin == .notAsked ? origin : .other
+			return true
+		}
+		var membersMade = Set<LoopMember>()
+		var toDeclareInside = [(function: Int, place: Place)]()
+		var notSendable = [(function: Int, binding: Int)]()
+		for index in constructingActors {
+			let body = bodies[functions[index].body]
+			for (row, held) in body.rows.enumerated() {
+				let taken = functions[index].firstRow + row
+				guard case let .member(member) = rows[taken].origin, values[Int(held.value)].property.propertyType.isNonSendableWrapper else { continue }
+				let binding = bodies[functions[member.function].body]
+				rows[taken].madeMember = member
+				membersMade.insert(member)
+				if body.isSendable, !binding.isMadeInSendableFunction(member.item) {
+					notSendable.append((index, member.function))
+				}
+				if member.function > 0 {
+					toDeclareInside.append((index, Place(function: member.function, item: Int(binding.items[member.item].loop))))
+				}
+			}
+		}
+		guard !membersMade.isEmpty else { return }
+		leaveOutUnneededRows(of: membersMade)
+		guard !toDeclareInside.isEmpty else { return }
+		var callers = [[Int]](repeating: [], count: functions.count)
+		for (caller, function) in functions.enumerated() {
+			for call in bodies[function.body].calls where !call.isInPlace {
+				rowSteps += 1
+				callers[self.function(ofBody: call.body)].append(caller)
+			}
+		}
+		declareInside(toDeclareInside, callers: callers)
+		leaveSendableOff(notSendable, callers: callers)
+	}
+
+	/// Whether the function of `body` hands the initializer of an `actor` something: its own type's, or that of a type it
+	/// constructs in place. An extension’s `instantiate` method is no initializer of the type.
+	private func constructsActor(_ body: TypeBody) -> Bool {
+		switch body.kind {
+		case .type, .libraryCall:
+			body.scope.instantiable.declarationType == .actorType
+				|| body.calls.contains { $0.isInPlace && bodies[Int($0.body)].scope.instantiable.declarationType == .actorType }
+		case .level, .placeBuilder:
+			false
+		}
+	}
+
+	private func origin(of answer: TypeBody.Answer, in caller: Int) -> Origin {
+		switch answer {
+		case let .made(item):
+			return .member(LoopMember(function: caller, item: Int(item)))
+		case let .item(item):
+			// What is bound beside the loop is one more builder of the member, which builds the same.
+			return bodies[functions[caller].body].items[Int(item)].loop >= 0 ? .member(LoopMember(function: caller, item: Int(item))) : .other
+		case let .row(row):
+			let above = rows[index(ofRow: row, in: caller)]
+			// A caller that has no value hands `nil`.
+			return above.exists ? above.origin : .other
+		case .forwarded, .field, .handed, .nothing, .notBoundYet:
+			return .other
+		}
+	}
+
+	/// Marks each row of `members` that its function neither reads nor hands to a function that takes it.
+	private mutating func leaveOutUnneededRows(of members: Set<LoopMember>) {
+		var handedBy = [Int: [Int]]()
+		var needed = Set<Int>()
+		var candidates = [Int]()
+		for function in functions {
+			let body = bodies[function.body]
+			// A level's function hands its closure what the closure reads.
+			if case .placeBuilder = body.kind {
+				continue
+			}
+			for row in body.rows.indices {
+				let taken = function.firstRow + row
+				guard rows[taken].madeMember == nil, case let .member(member) = rows[taken].origin, members.contains(member) else { continue }
+				candidates.append(taken)
+				if !body.reads(ofRow: row).isEmpty {
+					needed.insert(taken)
+				}
+				for use in body.uses(ofRow: row) {
+					rowSteps += 1
+					let call = body.calls[Int(use.call)]
+					if call.isInPlace {
+						needed.insert(taken)
+					} else {
+						let called = index(ofRow: use.row, in: self.function(ofBody: call.body))
+						if rows[called].exists, rows[called].madeMember == nil {
+							handedBy[called, default: []].append(taken)
+							if rows[called].origin != rows[taken].origin {
+								needed.insert(taken)
+							}
+						}
+					}
+				}
+			}
+		}
+		var toVisit = Array(needed)
+		while let called = toVisit.popLast() {
+			for taken in handedBy[called] ?? [] {
+				rowSteps += 1
+				if needed.insert(taken).inserted {
+					toVisit.append(taken)
+				}
+			}
+		}
+		for taken in candidates where !needed.contains(taken) {
+			rows[taken].isUnneeded = true
+		}
+	}
+
+	/// Declares each function of `functionsAtPlaces` at its place, with every function that calls it.
+	///
+	/// All calls of such a function hand on the member the place's function binds, so that function stands on every way from
+	/// the root to it, and to whatever calls it. Where a function has two such places, one is inside the other, and it stands
+	/// in the inner.
+	private mutating func declareInside(_ functionsAtPlaces: [(function: Int, place: Place)], callers: [[Int]]) {
+		// The function each one stands in, directly or further out, or itself: a way to the outermost found so far.
+		var outermost = Array(functions.indices)
+		// The walk reaches the outer function first, so the inner places come first here, and the last of one function's.
+		for (function, place) in functionsAtPlaces.sorted(by: { ($0.place.function, $0.place.item, $0.function) > ($1.place.function, $1.place.item, $1.function) }) {
+			var toVisit = [function]
+			while var next = toVisit.popLast() {
+				rowSteps += 1
+				// What stands in an inner function already stands wherever that one does.
+				while outermost[next] != next {
+					rowSteps += 1
+					outermost[next] = outermost[outermost[next]]
+					next = outermost[next]
+				}
+				guard next != place.function else { continue }
+				places[next] = place
+				outermost[next] = place.function
+				toVisit += callers[next]
+			}
+		}
+	}
+
+	/// Leaves `@Sendable` off each function of `functions` and off those between it and the function that binds the member it
+	/// makes: that function’s plain builders call them, never a `@Sendable` closure, and what makes the member isn’t
+	/// `@Sendable` either.
+	private mutating func leaveSendableOff(_ functions: [(function: Int, binding: Int)], callers: [[Int]]) {
+		// What binds the outer member comes first: the walk to it passes every function the walk to an inner one does.
+		for (function, binding) in functions.sorted(by: { ($0.binding, $0.function) < ($1.binding, $1.function) }) {
+			var toVisit = [function]
+			while let next = toVisit.popLast() {
+				rowSteps += 1
+				guard next != binding, functionsNotSendable.insert(next).inserted else { continue }
+				toVisit += callers[next]
+			}
+		}
+	}
+
+	/// Whether the function of index `index` is declared `@Sendable`.
+	func isSendable(function index: Int) -> Bool {
+		bodies[functions[index].body].isSendable && !functionsNotSendable.contains(index)
 	}
 }
