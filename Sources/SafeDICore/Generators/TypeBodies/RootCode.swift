@@ -1023,7 +1023,7 @@ struct RootCode {
 			let value = taken.form.contains(.isLazy)
 				? wrapped(source, of: module.spellings[Int(body.rows[Int(row)].spelling)].typeDescription, as: taken)
 				: source.value
-			return Argument(label: rowNames[index], value: value)
+			return Argument(label: rowNames[index], value: taken.isReadByClosureForActor ? "{ \(value) }" : value)
 		}
 	}
 
@@ -1049,7 +1049,9 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return if taken.takesMaker {
+		return if taken.isReadByClosureForActor {
+			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
+		} else if taken.takesMaker {
 			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
 		} else {
 			// What an actor’s initializer takes holds the level its places are read from.
@@ -1107,6 +1109,11 @@ struct RootCode {
 		var value: String {
 			form.contains(.isLazy) ? "\(expression).\(Dependency.lazilyInstantiatedInstancePropertyName)" : expression
 		}
+	}
+
+	/// What reads the row of the index `row` in its own function: its name, or a call of the closure the function takes for it.
+	private func readOfRow(_ row: Int) -> String {
+		rowNames[row] + (reads.rows[row].isReadByClosureForActor ? "()" : "")
 	}
 
 	/// The row of the index `row`, which the code reads as `name`: nothing where no call hands it a value.
@@ -1350,7 +1357,7 @@ struct RootCode {
 		case let .forwarded(position):
 			Source(expression: body.name(ofForwarded: body.forwarded[Int(position)]), form: form)
 		case let .row(row):
-			source(ofRow: reads.index(ofRow: row, in: function), named: rowNames[reads.index(ofRow: row, in: function)], answering: answer, given: form, in: function)
+			source(ofRow: reads.index(ofRow: row, in: function), named: readOfRow(reads.index(ofRow: row, in: function)), answering: answer, given: form, in: function)
 		case let .handed(call, row):
 			source(ofRow: reads.index(ofRow: row, handedByCallAt: call, of: function), named: handedNames[HandingCall(function: function, call: call)]?[Int(row)] ?? "", answering: answer, given: form, in: function)
 		case let .level(use):

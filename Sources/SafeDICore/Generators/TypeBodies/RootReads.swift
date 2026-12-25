@@ -47,6 +47,8 @@ struct RootReads {
 		var isCapturedByActor = false
 		/// Whether the value is a level that the function takes as `sending` (`TypeBody.Row.isSentToActor`).
 		var isSentToActor = false
+		/// Whether the function takes a closure that reads the level (`TypeBody.Row.isReadByClosureForActor`).
+		var isReadByClosureForActor = false
 		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
 		var rootValue = Self.noValue
 		/// No call was asked yet.
@@ -184,6 +186,7 @@ struct RootReads {
 				rows[function.firstRow + row].isCaptured = held.isCaptured
 				rows[function.firstRow + row].isCapturedByActor = held.isCapturedByActor
 				rows[function.firstRow + row].isSentToActor = held.isSentToActor
+				rows[function.firstRow + row].isReadByClosureForActor = held.isReadByClosureForActor
 			}
 		}
 		answerRows()
@@ -479,7 +482,7 @@ struct RootReads {
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
 				let name = isForwarded ? root.name(ofForwarded: property) : property.label
-				guard rows[row].madeMember == nil, !rows[row].takesMaker, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				guard rows[row].madeMember == nil, !rows[row].takesMaker, !rows[row].isReadByClosureForActor, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 			}
 		}
