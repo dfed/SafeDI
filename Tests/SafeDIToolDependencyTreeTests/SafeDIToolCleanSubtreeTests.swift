@@ -677,7 +677,7 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 		// No declaration fulfills `Missing`, which the trees report before any walk, while `Root`’s mock takes it as a
 		// parameter and its walk begins. The walk validates more scopes with every screen than the last screen added, 83 of 8
 		// screens and 223 of 10, so of 60 screens it would not end: the test ends only because the walk stops once the trees
-		// throw.
+		// throw. No time limit; see `mock_generatesWithinTimeLimit_whenReceivedDependenciesFormDeepChainOfDiamonds`.
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
 			\(fixtures["Root.swift"]):14:5: error: No @Instantiable type or extension fulfills `Missing`, which @Instantiated property `missing: Missing` instantiates. Decorate `Missing`, or an extension of it, with @Instantiable, or list `Missing` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `Missing` is in another target, add that target’s folder to `additionalDirectoriesToInclude` in this target’s `#SafeDIConfiguration`, or, in a SafeDITool run by hand, list the `.safedi` file of its module in the file you pass to `--dependent-module-info-file-path`.
@@ -702,13 +702,17 @@ struct SafeDIToolCleanSubtreeTests: ~Copyable {
 					}
 					return (Outcome.generated([:]), filesToDelete)
 				} catch {
-					return (Outcome.error("\(error)"), filesToDelete)
+					return (Outcome.error(Self.withFixtureNames("\(error)")), filesToDelete)
 				}
 			}
 			let (outcome, writtenFiles) = await task.value
 			filesToDelete = writtenFiles
 			return outcome
 		}
+		// The run got as far as the trees' error, beside which the walk begins.
+		#expect(run.outcome == .error("""
+		Root.swift:14:5: error: No @Instantiable type or extension fulfills `Missing`, which @Instantiated property `missing: Missing` instantiates. Decorate `Missing`, or an extension of it, with @Instantiable, or list `Missing` in the `fulfillingAdditionalTypes` of an @Instantiable type that conforms to it. If a declaration that fulfills `Missing` is in another target, add that target’s folder to `additionalDirectoriesToInclude` in this target’s `#SafeDIConfiguration`, or, in a SafeDITool run by hand, list the `.safedi` file of its module in the file you pass to `--dependent-module-info-file-path`.
+		"""))
 		#expect(run.validatedScopeCount == 0)
 	}
 
