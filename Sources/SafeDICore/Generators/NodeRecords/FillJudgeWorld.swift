@@ -287,7 +287,8 @@ struct ModuleFillJudgeWorld {
 	/// The types the module's code can construct, its libraries' included, where a library's own types on the way to a place
 	/// are found.
 	private var instantiables = [TypeDescription: Instantiable]()
-	/// The labels each type of `instantiables` that forwards any forwards.
+	/// The labels each type of `instantiables` that forwards any forwards: made once for the module, in steps that grow with the
+	/// dependencies of those types.
 	private var forwardedLabelsByType = [TypeDescription: Set<String>]()
 
 	/// The world, with `instantiables` as the types its libraries' files name.
@@ -458,9 +459,9 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		)
 		for (key, calls) in callsByKey {
 			for label in labelsMissedByKey[key] ?? [] {
-				let declarations = values.declarations(of: label, before: calls, work: &work)
-				if !declarations.isEmpty {
-					hidings[key, default: .init()].pathDeclarations[label] = declarations
+				if let found = values.declarations(of: label, before: calls, forFillOf: key, work: &work) {
+					hidings[key, default: .init()].pathDeclarations[label] = found.declarations
+					hidings[key, default: .init()].pathDeclarationsNumbers[label] = found.number
 				}
 			}
 		}

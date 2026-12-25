@@ -656,7 +656,7 @@ extension DependencyTreeGenerator {
 			labelsReadElsewhere.formUnion(context.hidden.calledCopyDeclarations.keys)
 			for label in context.hidden.pathDeclarations.keys.sorted() where !labelsReadElsewhere.contains(label) {
 				for hiding in context.hidden.pathDeclarations[label] ?? [] {
-					reenteringCallDeclarations += hiding.reenteringCallDeclarations(reentering: hole, fillingModule: fillingModule)
+					reenteringCallDeclarations.append(hiding.reenteringCallDeclaration(reentering: hole, fillingModule: fillingModule))
 				}
 			}
 			// The visible build reports a declaration on the path to the call before a field of a place whose fill makes it.
@@ -1217,11 +1217,11 @@ extension DependencyTreeGenerator {
 	/// its fill binds of it, and the tree's reads of it. Two places of one case with equal keys are judged alike but for the
 	/// place a finding names, so one judgement serves both. Each fact is kept whole, its locations included, since a finding
 	/// names them; a declaration on a path to a call that passes the fill on keeps only what a finding reads of it
-	/// (`DeclarationOnPathToReenteringCall.reenteringCallDeclarations(reentering:fillingModule:)`).
+	/// (`DeclarationOnPathToReenteringCall.reenteringCallDeclaration(reentering:fillingModule:)`).
 	private struct LabelJudgementKey: Hashable {
 		struct PathDeclaration: Hashable {
 			let declaration: SeamSignature.Hole.UncarriedDeclaration
-			let pathPlaces: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]
+			let pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
 			let callingType: TypeDescription
 			let callProperty: Property
 			let calledSeam: TypeDescription
@@ -1275,9 +1275,10 @@ extension DependencyTreeGenerator {
 			declarationsHiddenByFields = hole.declarationsHiddenByFields.filter { $0.property.label == label }.map {
 				DeclarationHiddenByField(property: $0.property, declaringType: $0.declaringType, declarationLocation: $0.declarationLocation, calledSeam: $0.calledSeam, receivingSeam: $0.receivingSeam)
 			}
-			pathDeclarations = entry.hidden.pathDeclarations[label]?.map {
-				PathDeclaration(declaration: $0.declaration, pathPlaces: $0.pathHoles.map { .init($0) }, callingType: $0.callingType, callProperty: $0.callProperty, calledSeam: $0.calledSeam)
-			}
+			pathDeclarationsNumber = entry.hidden.pathDeclarationsNumbers[label]
+			pathDeclarations = pathDeclarationsNumber == nil ? entry.hidden.pathDeclarations[label]?.map {
+				PathDeclaration(declaration: $0.declaration, pathPlace: .init($0.pathHole), callingType: $0.callingType, callProperty: $0.callProperty, calledSeam: $0.calledSeam)
+			} : nil
 			calledCopyDeclarations = entry.hidden.calledCopyDeclarations[label]
 			fieldsOfReenteringPlaces = entry.hidden.fieldsOfReenteringPlaces[label]
 			// What the place's own fill binds in the field's place, which its generator, not the hole, says.
@@ -1293,6 +1294,8 @@ extension DependencyTreeGenerator {
 		let reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration]
 		let reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField]
 		let declarationsHiddenByFields: [DeclarationHiddenByField]
+		let pathDeclarationsNumber: Int?
+		/// `nil` too where `pathDeclarationsNumber` stands for them.
 		let pathDeclarations: [PathDeclaration]?
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]?
 		let fieldsOfReenteringPlaces: [SeamSignature.Hole.FieldOfReenteringPlace]?
@@ -1626,7 +1629,7 @@ extension DependencyTreeGenerator {
 				findings.append(.init(hole: hole, kind: .declarationBoundOnPathToReenteringCall(
 					reader: reader,
 					readsOnlyIfAvailable: onlyIfAvailable,
-					hidings: hidings.flatMap { $0.reenteringCallDeclarations(reentering: hole, fillingModule: callerModule) },
+					hidings: hidings.map { $0.reenteringCallDeclaration(reentering: hole, fillingModule: callerModule) },
 					reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
 					fillingModule: callerModule,
 					seamModule: seamModule,
@@ -1766,30 +1769,28 @@ extension DependencyTreeGenerator {
 	/// with that call.
 	struct DeclarationOnPathToReenteringCall {
 		let declaration: SeamSignature.Hole.UncarriedDeclaration
-		/// The holes of the fills whose trees hold a path to the declaration, in one order for all places judged with them.
-		let pathHoles: [SeamSignature.Hole]
+		/// The hole of the fill whose tree holds the path.
+		let pathHole: SeamSignature.Hole
 		/// The type whose scope makes the call.
 		let callingType: TypeDescription
 		let callProperty: Property
 		let calledSeam: TypeDescription
 
 		/// The declaration as a fill of a place inside the fill of `hole`, the place built again, cannot read it, where
-		/// `fillingModule` fills `hole`, once for each of `pathHoles`.
-		func reenteringCallDeclarations(reentering hole: SeamSignature.Hole, fillingModule: ModuleIdentity) -> [SeamSignature.Hole.ReenteringCallDeclaration] {
-			pathHoles.map { pathHole in
-				SeamSignature.Hole.ReenteringCallDeclaration(
-					property: declaration.property,
-					declaringType: declaration.declaringType,
-					declarationLocation: declaration.declarationLocation,
-					pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole),
-					callingType: callingType,
-					callProperty: callProperty,
-					calledSeam: calledSeam,
-					reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
-					reenteredSeamModule: hole.scopeSeamModule,
-					fillingModule: fillingModule,
-				)
-			}
+		/// `fillingModule` fills `hole`.
+		func reenteringCallDeclaration(reentering hole: SeamSignature.Hole, fillingModule: ModuleIdentity) -> SeamSignature.Hole.ReenteringCallDeclaration {
+			SeamSignature.Hole.ReenteringCallDeclaration(
+				property: declaration.property,
+				declaringType: declaration.declaringType,
+				declarationLocation: declaration.declarationLocation,
+				pathPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole),
+				callingType: callingType,
+				callProperty: callProperty,
+				calledSeam: calledSeam,
+				reenteredPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole),
+				reenteredSeamModule: hole.scopeSeamModule,
+				fillingModule: fillingModule,
+			)
 		}
 	}
 
@@ -1800,8 +1801,11 @@ extension DependencyTreeGenerator {
 	struct FillReentryHidings {
 		/// The declarations of the scopes on the paths from a fill's root to each call inside it that passes this fill on,
 		/// by label: of each path, the first it declares of the label. Every path's, since which path a walk meets first
-		/// follows the order of the files that declare the fills' places.
+		/// follows the order of the files that declare the fills' places; from `ValuesForwardedAnew`, not every pair of them.
 		var pathDeclarations = [String: [DeclarationOnPathToReenteringCall]]()
+		/// For a label whose `pathDeclarations` are shared between the fills of one call, a number that only fills with the same
+		/// ones have, so that a place compares it and not the declarations.
+		var pathDeclarationsNumbers = [String: Int]()
 		/// The declarations the copies of this fill's hole that those calls' seams take do not carry, by label: every copy's,
 		/// since which call a walk meets first follows the order of the files that declare the fills' places, and two seams'
 		/// copies name different declarations. A declaration two calls hide gives findings that print the same, which
@@ -2477,7 +2481,9 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			case let .declarationBoundOnPathToReenteringCall(reader, readsOnlyIfAvailable, hidings, reenteredPlace, fillingModule, seamModule):
 				// One clause per declaration and call, naming the places of every path that reaches that call from that
 				// declaration, in the order of the declaring type, then the call, then the places: which path a walk meets first
-				// follows the order of the files that declare the fills' places, so none is picked.
+				// follows the order of the files that declare the fills' places, so none is picked here. `ValuesForwardedAnew` has
+				// picked before, by distance and then by where a place is declared, since its pairs grow with their square. The
+				// table of the clauses and the set of the notes grow with the hidings of this one finding.
 				struct Clause {
 					let order: [String]
 					let declaration: SeamSignature.Hole.ReenteringCallDeclaration

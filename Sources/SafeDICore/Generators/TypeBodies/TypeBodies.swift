@@ -466,7 +466,8 @@ struct TypeBodies: Sendable {
 					groups[index].calls.narrowest = places.reach
 				}
 				for (level, found) in loopParametersByLevel {
-					// Into the sets the group keeps, so that a call costs what it adds and not what the calls before it added.
+					// Into the sets the group keeps, so that a call costs what it adds and not what the calls before it added. A step is
+					// an element written to a set: making new sets here would write those of the calls before again, and count them.
 					for (enumCase, parameters) in found.enumerated() {
 						for parameter in parameters {
 							steps += 1
