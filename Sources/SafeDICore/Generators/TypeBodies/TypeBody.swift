@@ -245,6 +245,9 @@ struct TypeBody: Sendable {
 			/// Another property under a new name, by the read of the given index, or, in a mock, what nothing in the module
 			/// can build, read of the mock's overrides, with no declaration that renames it (`reference`).
 			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
+			/// What a mock takes as a `@Sendable` autoclosure, evaluated once by each function of a type that instantiates it:
+			/// the closure `mock()` holds, by the read of the given index.
+			case evaluated(of: Property, read: Int32)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
 			/// An open place of a library's own tree, by the given index among the body's uses of levels.
@@ -383,6 +386,9 @@ struct TypeBody: Sendable {
 		var values = [Property]()
 		/// Where each of `values` comes from, by its position.
 		var origins = [ValueOrigin]()
+		/// Those of `values` that the root takes for an item it otherwise builds, which what an item bound before that one
+		/// builds reads in its place (`TypeBodies.readParametersOfItemsBoundLater()`).
+		var parametersOfItems = Set<Property>()
 		var namesApart = [Property: String]()
 		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
 		/// hands on an override that stands in front of a value its type is forwarded.
@@ -818,6 +824,7 @@ struct TypeBody: Sendable {
 		namesHandedOn = boundByRoot.namesHandedOn
 		overridesAlone = boundByRoot.overridesAlone
 		originsOfValuesOfRoot = boundByRoot.origins
+		parametersOfItems = boundByRoot.parametersOfItems
 		placesOfChildren = boundByRoot.placesOfChildren
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
@@ -877,6 +884,8 @@ struct TypeBody: Sendable {
 	private let callsByForwarded: [Property: String]
 	/// Where each of `forwarded` comes from, for a mock root (`RootBindings.origins`); empty for every other body.
 	let originsOfValuesOfRoot: [ValueOrigin]
+	/// Those of a root's `forwarded` that it takes for an item it otherwise builds (`RootBindings.parametersOfItems`).
+	let parametersOfItems: Set<Property>
 	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
 	let placesOfChildren: [Property: ChildPlace]
 	/// The names a root binds properties under in place of their labels (`RootBindings`).

@@ -379,6 +379,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingFormsWhereCallsMerge: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockRootPinColumns: Unit(of: .module, asserting: .flatInRoots),
+		.foldingReceivesBeneathOwnLabel: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockWorldColumns: Unit(of: .module, asserting: .flatInRoots),
 		.findingMockRootPins: Unit(of: .world, asserting: .noInteraction),
 		.claimingNamesBeneathHomes: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
@@ -482,6 +483,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
+		.findingClosuresOfValues: Unit(of: .world, asserting: .boundedByOutput),
 		.recordingConfigurationsOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		// Each mock reads what its own `mock()` takes.
 		.readingForwardedValuesOfOverrides: Unit(of: .world, asserting: .boundedByOutput),

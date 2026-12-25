@@ -73,6 +73,200 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: shape)
 	}
 
+	/// 2.4.6 answers these by the order the types declare their properties in: it takes no override of the value in the first
+	/// and the third, and hands the second’s to one place in either order.
+	@Test(arguments: shapesOfLoopsWithAndWithoutSendableBuilder)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable(_ shape: Shape) async throws {
+		try await expectValues(of: shape)
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTypeWithOverrideOutsideSendableBuilderOnly_whenOneBuilderOfLoopIsSendable(reversed: Bool) async throws {
+		let shape = try #require(Self.shapesOfLoopsWithAndWithoutSendableBuilder.first)
+		let content = shape.swiftFileContent(reversed: reversed) + ["public struct Given: Q { public init() {} }"]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: content.enumerated().map { ("File\($0.offset).swift", $0.element) })
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let page = "Root.mock(safeDIOverrides: .init(q: Given())).page.instantiate()"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "first round", expression: "\(page).section.instantiate().q != nil"),
+				DifferentialValueProbe(name: "second round", expression: "\(page).section.instantiate().page.instantiate().section.instantiate().q != nil"),
+				DifferentialValueProbe(name: "in the `Sendable` builder", expression: "\(page).loader.loaded.instantiate().section.instantiate().q != nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(description == """
+		probe first round
+		Bool true
+		probe second round
+		Bool true
+		probe in the `Sendable` builder
+		Bool false
+
+		""")
+	}
+
+	/// `mock()` takes an override of `Badge`’s `q` by its label, as 2.4.6 does. One of `Section`’s, which has another type and
+	/// which 2.4.6 doesn’t offer, would rename it to `q_Item`, and a test that sets `q` would no longer compile.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsNameOfOverride_whenLoopWithSendableBuilderDeclaresAnotherValueOfItsLabel(reversed: Bool) async throws {
+		let shape = Shape(
+			title: "loop with a second way round through a `Sendable` builder, beside a receiver of another value of the label",
+			types: """
+			Root!: page:I<Page> badge:Badge
+			Page: section:I<Section> loader:Loader
+			Section: q page:I<Page>
+			Loader: loaded:SI<Page>
+			Badge: q:?Item?
+			Item:
+			""",
+			valuesInDeclaredOrder: [],
+			valuesInReversedOrder: [],
+		)
+		let output = try await executeSafeDIToolTest(swiftFileContent: shape.swiftFileContent(reversed: reversed), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let text = try #require(output.mockFiles["Root+SafeDIMock.swift"])
+		#expect(text.matches(of: /let (.*) = (.*safeDIOverrides\.q.*)/).map { "\($0.output.1) = \($0.output.2)" } == ["q: Item? = safeDIOverrides.q"], "Unexpected output \(text)")
+		#expect(text.matches(of: /let q: Q\? = (.*)/).map { String($0.output.1) } == ["nil", "nil"], "Unexpected output \(text)")
+	}
+
+	/// `Plain`’s mock takes `outside` as a value and `ThreadSafe`’s as a `@Sendable` autoclosure, and both write one function of
+	/// `Leaf`, which evaluates a closure: `Plain`’s mock makes one of its value. `Own` makes none, since no function of its mock
+	/// evaluates it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsValueNothingBuilds_whenOneMockReadsItInsideSendableBuilderAndAnotherOutside() async throws {
+		let fixtureFiles = [
+			"Outside.swift": """
+			public final class Outside {
+			    public init(_ name: String) { self.name = name }
+			    public let name: String
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(outside: Outside) { self.outside = outside }
+			    @Instantiated public let outside: Outside
+			}
+			""",
+			"Own.swift": """
+			@Instantiable(generateMock: true)
+			public final class Own: Instantiable {
+			    public init(outside: Outside) { self.outside = outside }
+			    @Instantiated public let outside: Outside
+			}
+			""",
+			"Plain.swift": """
+			@Instantiable(generateMock: true)
+			public final class Plain: Instantiable {
+			    public init(leaf: Leaf) { self.leaf = leaf }
+			    @Instantiated public let leaf: Leaf
+			}
+			""",
+			"ThreadSafe.swift": """
+			@Instantiable(generateMock: true)
+			public final class ThreadSafe: Instantiable {
+			    public init(leafBuilder: SendableInstantiator<Leaf>) { self.leafBuilder = leafBuilder }
+			    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+			}
+			""",
+		]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Plain+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Plain {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: ((Outside) -> Leaf)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf
+		            )
+		        }
+
+		        var leaf: ((Outside) -> Leaf)? { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: ((Outside) -> Leaf)?
+		            ) {
+		                self.leaf = leaf
+		            }
+
+		            let leaf: ((Outside) -> Leaf)?
+		        }
+		    }
+
+		    static func mock(
+		        outside: Outside,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Plain {
+		        let __safeDI_outside = { outside }
+		        func __safeDI_leaf(safeDIBuilder: ((Outside) -> Leaf)?) -> Leaf {
+		            let outside = __safeDI_outside()
+		            return if let safeDIBuilder { safeDIBuilder(outside) } else { Leaf(outside: outside) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf(safeDIBuilder: safeDIOverrides.leaf)
+		        return Plain(leaf: leaf)
+		    }
+		}
+		#endif
+		""")
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "outside", expression: "{ let outside = Outside(\"one\"); return Plain.mock(outside: outside).leaf.outside === outside }()"),
+				DifferentialValueProbe(name: "in the `Sendable` builder", expression: "ThreadSafe.mock(outside: Outside(\"two\")).leafBuilder.instantiate().outside.name"),
+				DifferentialValueProbe(name: "in the mocked type", expression: "Own.mock(outside: Outside(\"three\")).outside.name"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe outside
+		Bool true
+		probe in the `Sendable` builder
+		String "two"
+		probe in the mocked type
+		String "three"
+
+		""")
+	}
+
+	/// A mock takes a value for `Room` or `Leaf`, which instantiates it and no declaration builds it, where the same label
+	/// stands for something else too. The type's function evaluates a closure of the value, which no declaration hides.
+	@Test(arguments: valuesTakenBesideAnotherOfTheirLabel)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsValueNothingBuildsToTheTypeThatInstantiatesIt_whenItsLabelStandsForSomethingElseToo(_ value: TakenValue) async throws {
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: value.types.enumerated().map { ($0.offset == 1 ? "Hall.swift" : "Type\($0.offset).swift", $0.element) })
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Hall+SafeDIMock.swift"] == value.expectedMock)
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [DifferentialValueProbe(name: "names", expression: value.names)],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		#expect(description == """
+		probe names
+		String "\(value.expectedNames)"
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -136,6 +330,467 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		}
 	}
 
+	struct TakenValue: CustomTestStringConvertible {
+		let title: String
+		/// `Outside`, `Hall`, which has the mock, and the other types.
+		let types: [String]
+		/// The names of the values a mocked `Hall` and the types beneath it hold.
+		let names: String
+		let expectedNames: String
+		let expectedMock: String
+
+		var testDescription: String {
+			title
+		}
+	}
+
+	private static let valuesTakenBesideAnotherOfTheirLabel = [
+		TakenValue(
+			title: "mocked type receives another value of its label and type",
+			types: [
+				"""
+				public final class Outside {
+				    public init(_ name: String) { self.name = name }
+				    public let name: String
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Hall: Instantiable {
+				    public init(outside: Outside, room: Room, desk: Desk) { self.outside = outside; self.room = room; self.desk = desk }
+				    @Received public let outside: Outside
+				    @Instantiated public let room: Room
+				    @Instantiated public let desk: Desk
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Room: Instantiable {
+				    public init(outside: Outside, desk: Desk) { self.outside = outside; self.desk = desk }
+				    @Instantiated public let outside: Outside
+				    @Instantiated public let desk: Desk
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Desk: Instantiable {
+				    public init(outside: Outside) { self.outside = outside }
+				    @Received public let outside: Outside
+				}
+				""",
+			],
+			names: #"{ let hall = Hall.mock(outside: Outside("hall"), outside_Outside: Outside("room")); return [hall.outside.name, hall.room.outside.name, hall.room.desk.outside.name, hall.desk.outside.name].joined(separator: " ") }()"#,
+			expectedNames: "hall room room hall",
+			expectedMock: """
+			// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+			// Any modifications made to this file will be overwritten on subsequent builds.
+			// Please refrain from editing this file directly.
+
+			#if DEBUG
+			extension Hall {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            room: Room.SafeDIMockConfiguration = .init(),
+			            desk: ((Outside) -> Desk)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                room: room,
+			                desk: desk
+			            )
+			        }
+
+			        var room: Room.SafeDIMockConfiguration { __safeDI_storage.room }
+			        var desk: ((Outside) -> Desk)? { __safeDI_storage.desk }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                room: Room.SafeDIMockConfiguration,
+			                desk: ((Outside) -> Desk)?
+			            ) {
+			                self.room = room
+			                self.desk = desk
+			            }
+
+			            let room: Room.SafeDIMockConfiguration
+			            let desk: ((Outside) -> Desk)?
+			        }
+			    }
+
+			    static func mock(
+			        outside: Outside,
+			        outside_Outside: Outside,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Hall {
+			        let __safeDI_outside_Outside = { outside_Outside }
+			        func __safeDI_room(safeDIOverrides: Room.SafeDIMockConfiguration) -> Room {
+			            let outside = __safeDI_outside_Outside()
+			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(outside, desk) } else { Room(outside: outside, desk: desk) }
+			        }
+			        let room: Room = __safeDI_room(safeDIOverrides: safeDIOverrides.room)
+			        let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
+			        return Hall(outside: outside, room: room, desk: desk)
+			    }
+			}
+			#endif
+			""",
+		),
+		TakenValue(
+			title: "type beneath the mock is forwarded another value of its label and type",
+			types: [
+				"""
+				public final class Outside {
+				    public init(_ name: String) { self.name = name }
+				    public let name: String
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Hall: Instantiable {
+				    public init(guestBuilder: Instantiator<Guest>, room: Room) { self.guestBuilder = guestBuilder; self.room = room }
+				    @Instantiated public let guestBuilder: Instantiator<Guest>
+				    @Instantiated public let room: Room
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Guest: Instantiable {
+				    public init(outside: Outside, room: Room, desk: Desk) { self.outside = outside; self.room = room; self.desk = desk }
+				    @Forwarded public let outside: Outside
+				    @Instantiated public let room: Room
+				    @Instantiated public let desk: Desk
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Room: Instantiable {
+				    public init(outside: Outside, desk: Desk) { self.outside = outside; self.desk = desk }
+				    @Instantiated public let outside: Outside
+				    @Instantiated public let desk: Desk
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Desk: Instantiable {
+				    public init(outside: Outside) { self.outside = outside }
+				    @Received public let outside: Outside
+				}
+				""",
+			],
+			names: #"{ let hall = Hall.mock(outside_Outside: Outside("room")); let guest = hall.guestBuilder.instantiate(Outside("guest")); return [hall.room.outside.name, guest.outside.name, guest.room.outside.name, guest.room.desk.outside.name, guest.desk.outside.name].joined(separator: " ") }()"#,
+			expectedNames: "room guest room room guest",
+			expectedMock: """
+			// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+			// Any modifications made to this file will be overwritten on subsequent builds.
+			// Please refrain from editing this file directly.
+
+			#if DEBUG
+			extension Hall {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            guestBuilder: Guest.SafeDIMockConfiguration = .init(),
+			            room: Room.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                guestBuilder: guestBuilder,
+			                room: room
+			            )
+			        }
+
+			        var guestBuilder: Guest.SafeDIMockConfiguration { __safeDI_storage.guestBuilder }
+			        var room: Room.SafeDIMockConfiguration { __safeDI_storage.room }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                guestBuilder: Guest.SafeDIMockConfiguration,
+			                room: Room.SafeDIMockConfiguration
+			            ) {
+			                self.guestBuilder = guestBuilder
+			                self.room = room
+			            }
+
+			            let guestBuilder: Guest.SafeDIMockConfiguration
+			            let room: Room.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        outside_Outside: Outside,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Hall {
+			        let __safeDI_outside_Outside = { outside_Outside }
+			        func __safeDI_room(safeDIOverrides: Room.SafeDIMockConfiguration) -> Room {
+			            let outside = __safeDI_outside_Outside()
+			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(outside, desk) } else { Room(outside: outside, desk: desk) }
+			        }
+			        func __safeDI_guestBuilder(outside: Outside, safeDIOverrides: Guest.SafeDIMockConfiguration) -> Guest {
+			            let room: Room = __safeDI_room(safeDIOverrides: safeDIOverrides.room)
+			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(outside, room, desk) } else { Guest(outside: outside, room: room, desk: desk) }
+			        }
+			        let guestBuilder = Instantiator<Guest> {
+			            __safeDI_guestBuilder(outside: $0, safeDIOverrides: safeDIOverrides.guestBuilder)
+			        }
+			        let room: Room = __safeDI_room(safeDIOverrides: safeDIOverrides.room)
+			        return Hall(guestBuilder: guestBuilder, room: room)
+			    }
+			}
+			#endif
+			""",
+		),
+		TakenValue(
+			title: "type beneath the mock renames another value to its label and type",
+			types: [
+				"""
+				public final class Outside {
+				    public init(_ name: String) { self.name = name }
+				    public let name: String
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Hall: Instantiable {
+				    public init(other: Outside, guest: Guest, room: Room) { self.other = other; self.guest = guest; self.room = room }
+				    @Received public let other: Outside
+				    @Instantiated public let guest: Guest
+				    @Instantiated public let room: Room
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Guest: Instantiable {
+				    public init(outside: Outside, room: Room, desk: Desk) { self.outside = outside; self.room = room; self.desk = desk }
+				    @Received(fulfilledByDependencyNamed: "other", ofType: Outside.self) public let outside: Outside
+				    @Instantiated public let room: Room
+				    @Instantiated public let desk: Desk
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Room: Instantiable {
+				    public init(outside: Outside, desk: Desk) { self.outside = outside; self.desk = desk }
+				    @Instantiated public let outside: Outside
+				    @Instantiated public let desk: Desk
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Desk: Instantiable {
+				    public init(outside: Outside) { self.outside = outside }
+				    @Received public let outside: Outside
+				}
+				""",
+			],
+			names: #"{ let hall = Hall.mock(other: Outside("other"), outside_Outside: Outside("room")); return [hall.other.name, hall.room.outside.name, hall.guest.outside.name, hall.guest.room.outside.name, hall.guest.room.desk.outside.name, hall.guest.desk.outside.name].joined(separator: " ") }()"#,
+			expectedNames: "other room other room room other",
+			expectedMock: """
+			// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+			// Any modifications made to this file will be overwritten on subsequent builds.
+			// Please refrain from editing this file directly.
+
+			#if DEBUG
+			extension Hall {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            guest: Guest.SafeDIMockConfiguration = .init(),
+			            room: Room.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                guest: guest,
+			                room: room
+			            )
+			        }
+
+			        var guest: Guest.SafeDIMockConfiguration { __safeDI_storage.guest }
+			        var room: Room.SafeDIMockConfiguration { __safeDI_storage.room }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                guest: Guest.SafeDIMockConfiguration,
+			                room: Room.SafeDIMockConfiguration
+			            ) {
+			                self.guest = guest
+			                self.room = room
+			            }
+
+			            let guest: Guest.SafeDIMockConfiguration
+			            let room: Room.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        other: Outside,
+			        outside_Outside: Outside,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Hall {
+			        let __safeDI_outside_Outside = { outside_Outside }
+			        func __safeDI_room(safeDIOverrides: Room.SafeDIMockConfiguration) -> Room {
+			            let outside = __safeDI_outside_Outside()
+			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(outside, desk) } else { Room(outside: outside, desk: desk) }
+			        }
+			        func __safeDI_guest(safeDIOverrides: Guest.SafeDIMockConfiguration) -> Guest {
+			            let outside: Outside = other // Declared as Guest.outside
+			            let room: Room = __safeDI_room(safeDIOverrides: safeDIOverrides.room)
+			            let desk = if let safeDIBuilder = safeDIOverrides.desk { safeDIBuilder(outside) } else { Desk(outside: outside) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(outside, room, desk) } else { Guest(outside: outside, room: room, desk: desk) }
+			        }
+			        let guest: Guest = __safeDI_guest(safeDIOverrides: safeDIOverrides.guest)
+			        let room: Room = __safeDI_room(safeDIOverrides: safeDIOverrides.room)
+			        return Hall(other: other, guest: guest, room: room)
+			    }
+			}
+			#endif
+			""",
+		),
+		TakenValue(
+			title: "function that builds a type is named for its label",
+			types: [
+				"""
+				public final class Outside {
+				    public init(_ name: String) { self.name = name }
+				    public let name: String
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Hall: Instantiable {
+				    public init(leaf: Leaf, side: Side, outsideBuilder: Instantiator<Built>) { self.leaf = leaf; self.side = side; self.outsideBuilder = outsideBuilder }
+				    @Instantiated public let leaf: Leaf
+				    @Instantiated public let side: Side
+				    @Instantiated public let outsideBuilder: Instantiator<Built>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class Porch: Instantiable {
+				    public init(leafBuilder: SendableInstantiator<Leaf>) { self.leafBuilder = leafBuilder }
+				    @Instantiated public let leafBuilder: SendableInstantiator<Leaf>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(outside: Outside) { self.outside = outside }
+				    @Instantiated public let outside: Outside
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Side: Instantiable {
+				    public init(outside: Built, row: Row) { self.outside = outside; self.row = row }
+				    @Instantiated public let outside: Built
+				    @Instantiated public let row: Row
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Row: Instantiable {
+				    public init(outside: Built) { self.outside = outside }
+				    @Received public let outside: Built
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Built: Instantiable {
+				    public init(seat: Seat) { self.seat = seat }
+				    @Instantiated public let seat: Seat
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Seat: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			names: #"{ let hall = Hall.mock(outside: Outside("hall")); return "\(hall.leaf.outside.name) \(hall.side.outside === hall.side.row.outside)" }()"#,
+			expectedNames: "hall true",
+			expectedMock: """
+			// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+			// Any modifications made to this file will be overwritten on subsequent builds.
+			// Please refrain from editing this file directly.
+
+			#if DEBUG
+			extension Hall {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            leaf: ((Outside) -> Leaf)? = nil,
+			            side: Side.SafeDIMockConfiguration = .init(),
+			            outsideBuilder: Built.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                leaf: leaf,
+			                side: side,
+			                outsideBuilder: outsideBuilder
+			            )
+			        }
+
+			        var leaf: ((Outside) -> Leaf)? { __safeDI_storage.leaf }
+			        var side: Side.SafeDIMockConfiguration { __safeDI_storage.side }
+			        var outsideBuilder: Built.SafeDIMockConfiguration { __safeDI_storage.outsideBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                leaf: ((Outside) -> Leaf)?,
+			                side: Side.SafeDIMockConfiguration,
+			                outsideBuilder: Built.SafeDIMockConfiguration
+			            ) {
+			                self.leaf = leaf
+			                self.side = side
+			                self.outsideBuilder = outsideBuilder
+			            }
+
+			            let leaf: ((Outside) -> Leaf)?
+			            let side: Side.SafeDIMockConfiguration
+			            let outsideBuilder: Built.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        outside: Outside,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Hall {
+			        let __safeDI_outside = { outside }
+			        func __safeDI_leaf(safeDIBuilder: ((Outside) -> Leaf)?) -> Leaf {
+			            let outside = __safeDI_outside()
+			            return if let safeDIBuilder { safeDIBuilder(outside) } else { Leaf(outside: outside) }
+			        }
+			        let leaf: Leaf = __safeDI_leaf(safeDIBuilder: safeDIOverrides.leaf)
+			        func __safeDI_outside_(safeDIOverrides: Built.SafeDIMockConfiguration) -> Built {
+			            let seat = if let safeDIBuilder = safeDIOverrides.seat { safeDIBuilder() } else { Seat() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(seat) } else { Built(seat: seat) }
+			        }
+			        func __safeDI_side(safeDIOverrides: Side.SafeDIMockConfiguration) -> Side {
+			            let outside: Built = __safeDI_outside_(safeDIOverrides: safeDIOverrides.outside)
+			            let row = if let safeDIBuilder = safeDIOverrides.row { safeDIBuilder(outside) } else { Row(outside: outside) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(outside, row) } else { Side(outside: outside, row: row) }
+			        }
+			        let side: Side = __safeDI_side(safeDIOverrides: safeDIOverrides.side)
+			        let outsideBuilder = Instantiator<Built> {
+			            __safeDI_outside_(safeDIOverrides: safeDIOverrides.outsideBuilder)
+			        }
+			        return Hall(leaf: leaf, side: side, outsideBuilder: outsideBuilder)
+			    }
+			}
+			#endif
+			""",
+		),
+	]
+
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectValues(of shape: Shape) async throws {
 		for (reversed, expected) in [(false, shape.valuesInDeclaredOrder), (true, shape.valuesInReversedOrder)] {
@@ -156,6 +811,18 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Root!: page:I<Page> row:SI<Row> feed:Feed
 			Page: list:I<List>
 			List: page:I<Page>
+			Row+: q
+			Feed: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+		),
+		Shape(
+			title: "loop in the mock, and a parameter with a default value",
+			types: """
+			Root!: page:I<Page>
+			Page: root:I<Root> top:Top feed:Feed
+			Top: row:SI<Row>
 			Row+: q
 			Feed: q
 			""",
@@ -391,6 +1058,40 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		),
 	]
 
+	private static let shapesOfLoopsWithAndWithoutSendableBuilder = [
+		Shape(
+			title: "loop with a second way round through a `Sendable` builder",
+			types: """
+			Root!: page:I<Page>
+			Page: section:I<Section> loader:Loader
+			Section: q page:I<Page>
+			Loader: loaded:SI<Page>
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
+		),
+		Shape(
+			title: "type that the mocked type builds and that builds itself",
+			types: """
+			Root!: item:Item badge:I<Badge>
+			Item: badge:I<Badge> next:I<Item> q
+			Badge: inner:SI<Item>
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+		),
+		Shape(
+			title: "type built lazily as two properties",
+			types: """
+			Root!: gate:L<Gate> base:L<Gate>
+			Gate: base:SI<Gate> shown:Shown
+			Shown: base:I<Gate> q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
+		),
+	]
+
 	private static let shapesWithAReceiver = [
 		Shape(
 			title: "receiver beside the type, built in place",
@@ -556,6 +1257,16 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 
 	private static let shapesThatGiveNil = [
 		Shape(
+			title: "loop whose only way round is through a `Sendable` builder",
+			types: """
+			Root!: page:I<Page>
+			Page: section:I<Section>
+			Section: q page:SI<Page>
+			""",
+			valuesInDeclaredOrder: ["nil", "nil"],
+			valuesInReversedOrder: ["nil", "nil"],
+		),
+		Shape(
 			title: "receiver beside the type, built in a `Sendable` builder",
 			types: """
 			Root!: side:Side vault:SI<Vault>
@@ -577,18 +1288,6 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			""",
 			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil", "q_above"],
 			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil", "nil"],
-		),
-		Shape(
-			title: "loop in the mock, and a parameter with a default value",
-			types: """
-			Root!: page:I<Page>
-			Page: root:I<Root> top:Top feed:Feed
-			Top: row:SI<Row>
-			Row+: q
-			Feed: q
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "loop in the mock, and no type outside the builder that declares the value",

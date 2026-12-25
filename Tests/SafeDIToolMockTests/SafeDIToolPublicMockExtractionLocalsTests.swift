@@ -39,7 +39,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 
 	// MARK: Tests – a local each body that places a node binds
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsWholeConfigurationLocalInEachBody_whenSendableInstantiatorsOfTwoParentsBuildOneType() async throws {
 		// `A1` and `B1` each build `X` for a `SendableInstantiator`, so `X`'s one function is handed its whole configuration, which
 		// each body binds to a local before the function's `@Sendable` wrapper, as it binds `X`'s builder; the line read the
@@ -164,7 +164,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsExtractionLocalsOfOwnOverrides_whenActorsArgumentIsBuiltByAnotherParentToo() async throws {
 		// `A1` is an actor, so `X`, its argument, reads the locals `A1`'s extraction binds, named along `a1`. `B1` builds `X` too,
 		// outside that extraction: its body binds the same locals of its own overrides before `X`'s place, where the line passed
@@ -290,7 +290,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsLocalsOfOwnExtraction_whenTwoActorsArgumentsShareOneType() async throws {
 		// `X` is beneath two actors, `A1` and `B1`, so each actor's extraction binds `X`'s locals along its own path. `X`'s record
 		// reads those named along `a1`, which `B1`'s body holds as its own extraction's locals named along `b1`.
@@ -409,7 +409,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsExtractionStartsLocals_whenExtractionStartIsBuiltBySecondParentOutsideIt() async throws {
 		// `X` starts the extraction of `B1`'s actor argument, and its first parent, `A2`, binds `X`'s locals before its place. `B1`,
 		// its second parent, binds them too, of its own overrides, where the line passed `nil` for `X`'s `title` and builder.
@@ -647,7 +647,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 
 	// MARK: Tests – growth
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsExtractionLocalsOfAnotherBodyOncePerNodeBeneath_whenChainBeneathSharedTypeGrows() async throws {
 		// `X`, the argument of the actor `A1`, is built by `B1` too, outside `A1`'s extraction, so `B1`'s body binds the locals
@@ -666,7 +666,7 @@ struct SafeDIToolPublicMockExtractionLocalsTests: ~Copyable {
 		#expect(visits[1] - visits[0] == 1, "\(visits)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsExtractionLocalsOfAnotherBodyOncePerNodeBeneathEachOutsideParent_whenOutsideParentsAndChainDouble() async throws {
 		// `B1` … `B<parents>` each build `X` outside the actor `A1`'s extraction. Every outside parent builds `X` through one

@@ -4148,7 +4148,7 @@ struct SafeDIToolGraphFuzzerTests {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> S99_PassedLabelHost {
 		        let passedTracker: S99_PassedLabelTracker? = safeDIOverrides.passedTracker
-		        func __safeDI_passedSibling(passedTracker: S99_PassedLabelTracker, safeDIOverrides: S99_PassedLabelSibling.SafeDIMockConfiguration) -> S99_PassedLabelSibling {
+		        func __safeDI_passedSibling(passedTracker: S99_PassedLabelTracker?, safeDIOverrides: S99_PassedLabelSibling.SafeDIMockConfiguration) -> S99_PassedLabelSibling {
 		            let passedTrackerAlias: S99_PassedLabelTracker? = passedTracker // Declared as S99_PassedLabelSibling.passedTrackerAlias
 		            let passedLeaf = if let safeDIBuilder = safeDIOverrides.passedLeaf { safeDIBuilder(passedTrackerAlias) } else { S99_PassedLabelLeaf(passedTrackerAlias: passedTrackerAlias) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(passedTrackerAlias, passedLeaf) } else { S99_PassedLabelSibling(passedTrackerAlias: passedTrackerAlias, passedLeaf: passedLeaf) }
@@ -4811,7 +4811,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// `lazyCycleEnteredFieldFirstFixture` with `T4` building `T2` under a `Sendable` builder: the two builders of `T2`
 	/// are two cycles of one walk key, so each call that enters either hands the other's slot
-	/// (`sharingWalkKeyWith: <slot>`), also where the configurations drop its field (base corpus seed 3196's shape).
+	/// (`sharedWalkKey: <number>`), also where the configurations drop its field (base corpus seed 3196's shape).
 	private static var lazyCycleSharingWalkKeyFixture: GraphFuzzerFixture {
 		let prefix = mockDifferencePrefix
 		return GraphFuzzerFixture(seed: 1_000_000_011, swiftFileContent: [

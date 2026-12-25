@@ -461,6 +461,10 @@ public struct GenerationWork: Sendable {
 		/// runs: each entry written, the required receives' sets beneath each declaration of the shared graph and within
 		/// its subtree. The shared graph's declarations decide it, never the worlds that reach them.
 		case foldingMockRootPinColumns
+		/// Folding, for a mock root whose world pins a receive, what places receive beneath a node of their own label
+		/// (`TypeFactsGraph.rootLevelReceives`): each declaration of the world, and each such receive. Where no node of a
+		/// label holds one, nothing is folded.
+		case foldingReceivesBeneathOwnLabel
 		/// Folding the mock worlds' columns once per module (`MockWorldsSharedColumns`), where the module builds the mock
 		/// worlds' graph (`MockWorldsGraph`): each declaration of the shared graph, once. The shared graph's declarations
 		/// decide it, never the worlds that reach them.
@@ -641,6 +645,9 @@ public struct GenerationWork: Sendable {
 		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
 		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.
 		case findingLoopsOfMock
+		/// Finding the closures one mock makes of values it takes plainly, in a module where another mock takes such a value as
+		/// a `@Sendable` autoclosure (`MockTypeBodies.closuresOfValues(readBy:ofRoot:)`): each function the mock writes or calls.
+		case findingClosuresOfValues
 		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
 		case recordingConfigurationsOfMockTypes
 		/// Finding which overrides of a mock written from its module's bodies a value the mocked type is forwarded stands in for

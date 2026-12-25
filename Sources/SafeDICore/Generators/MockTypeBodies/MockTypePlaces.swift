@@ -83,7 +83,9 @@ struct TypesBuiltAsTwo: Sendable {
 struct MockTypePlaces: Sendable {
 	/// - Parameter readsFieldBeforeNearest: Whether the mocks that enter the places build a type of their loops as two types
 	///   (`TypesBuiltAsTwo.areBuilt(inLoops:)`).
-	init(of module: TypeBodies, cycleEdges: Set<ScopeGenerator.CycleEdge>, readsFieldBeforeNearest: Bool) {
+	/// - Parameter sendableConfigurationTypeNames: The types whose configurations are `Sendable`, among them every type that
+	///   a `@Sendable` function or a builder sent to an actor builds, and all that such a type builds.
+	init(of module: TypeBodies, cycleEdges: Set<ScopeGenerator.CycleEdge>, readsFieldBeforeNearest: Bool, sendableConfigurationTypeNames: Set<String>) {
 		self.readsFieldBeforeNearest = readsFieldBeforeNearest
 		let bodies = module.bodies
 		takesPlaces = [Bool](repeating: false, count: bodies.count)
@@ -110,6 +112,7 @@ struct MockTypePlaces: Sendable {
 		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
 		var slotByIdentity = [Identity: Int32]()
 		var bodiesBySlot = [[Int]]()
+		var walkKeys = [WalkKey]()
 		var identitiesByConfiguration = [Configuration: Set<Identity>]()
 		for (caller, body) in bodies.enumerated() {
 			for (call, called) in body.calls.enumerated() {
@@ -121,14 +124,20 @@ struct MockTypePlaces: Sendable {
 				if Int(slot) == bodiesBySlot.count {
 					slotByIdentity[identity] = slot
 					bodiesBySlot.append([])
+					walkKeys.append(WalkKey(of: identity))
 				}
 				bodiesBySlot[Int(slot)].append(Int(called.body))
 				calls[caller][call].slot = slot
 			}
 		}
 		slotCount = bodiesBySlot.count
-		findSlotsSharingKey(of: slotByIdentity)
-		findSlotsBuiltAlike(bodiesBySlot: bodiesBySlot, in: module)
+		if readsFieldBeforeNearest {
+			sharedWalkKeyBySlot = MockEnteredSlot.numbersOfSharedWalkKeys(walkKeys)
+			constructionBySlot = Self.constructions(bodiesBySlot: bodiesBySlot, in: module)
+		} else {
+			sharedWalkKeyBySlot = [Int?](repeating: nil, count: slotCount)
+			constructionBySlot = sharedWalkKeyBySlot
+		}
 		// A configuration built under several identities, one of them a slot's, is looked up by its type too.
 		let configurationsOfSlots = Set(bodiesBySlot.flatMap { $0.map { Configuration(of: bodies[$0]) } })
 		func isLookedUpByType(_ body: Int) -> Bool {
@@ -166,7 +175,7 @@ struct MockTypePlaces: Sendable {
 		for (index, body) in bodies.enumerated() where !body.isRoot {
 			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
-		findBodiesHandedSendablePlaces(in: module, callers: callers)
+		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		GenerationWork.record(calls.reduce(bodies.count) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
 		use = use(in: module)
 	}
@@ -206,13 +215,15 @@ struct MockTypePlaces: Sendable {
 	/// Whether the mocks that enter these places build a type of their loops as two types (`TypesBuiltAsTwo.areBuilt(inLoops:)`). A
 	/// call then reads its own field before the nearest place of its type (`MockEnteredSlots.readsFieldBeforeNearest`).
 	let readsFieldBeforeNearest: Bool
-	/// By slot, where calls read their own field first: the other slots, in order, that build the same type under the same
-	/// property type and another label (`MockEnteredSlots.slotsSharingWalkKeyBySlot`). Empty otherwise.
-	private(set) var slotsSharingKey = [[Int]]()
+	/// By slot, where calls read their own field first: the number that the slot has in common with every other that builds
+	/// the same type under the same property type and another label (`MockEnteredSlot.numbersOfSharedWalkKeys(_:)`). `nil`
+	/// where no other does.
+	private(set) var sharedWalkKeyBySlot = [Int?]()
 
 	/// By slot, where calls read their own field first and loops build the slot's type both with its initializer and with its
-	/// hand-written mock method: the slots, in order, that build it the slot's way. Empty otherwise.
-	private(set) var slotsBuiltAlike = [[Int]]()
+	/// hand-written mock method: the first slot that builds it the slot's way, which stands for that construction. `nil`
+	/// where they build it one way.
+	private(set) var constructionBySlot = [Int?]()
 
 	/// Finds the bodies of types built both ways whose configuration describes the other way, and leaves out their calls:
 	/// the configuration has no member for them. A configuration describes a construction that no call left out is above:
@@ -244,24 +255,11 @@ struct MockTypePlaces: Sendable {
 		}
 	}
 
-	/// Finds the slots of each configuration, where its type has another.
-	private mutating func findSlotsBuiltAlike(bodiesBySlot: [[Int]], in module: TypeBodies) {
-		guard readsFieldBeforeNearest else { return }
+	/// By slot: the first slot of its configuration, where its type has another.
+	private static func constructions(bodiesBySlot: [[Int]], in module: TypeBodies) -> [Int?] {
 		let configurations = bodiesBySlot.map { Configuration(of: module.bodies[$0[0]]) }
-		let slotsByConfiguration = Dictionary(grouping: configurations.indices, by: { configurations[$0] })
-		slotsBuiltAlike = configurations.map { configuration in
-			slotsByConfiguration[configuration.builtTheOtherWay] == nil ? [] : slotsByConfiguration[configuration, default: []]
-		}
-	}
-
-	/// Finds the slots of one key.
-	private mutating func findSlotsSharingKey(of slotByIdentity: [Identity: Int32]) {
-		guard readsFieldBeforeNearest else { return }
-		let slotsByKey = Dictionary(grouping: slotByIdentity, by: { WalkKey(of: $0.key) }).mapValues { $0.map { Int($0.value) }.sorted() }
-		slotsSharingKey = [[Int]](repeating: [], count: slotCount)
-		for (identity, slot) in slotByIdentity {
-			slotsSharingKey[Int(slot)] = slotsByKey[WalkKey(of: identity), default: []].filter { $0 != Int(slot) }
-		}
+		let firstSlotByConfiguration = Dictionary(zip(configurations, configurations.indices), uniquingKeysWith: { first, _ in first })
+		return configurations.map { firstSlotByConfiguration[$0.builtTheOtherWay] == nil ? nil : firstSlotByConfiguration[$0] }
 	}
 
 	/// Finds the bodies beneath a call the configurations leave out in which, or beneath which, a construction takes a
@@ -305,18 +303,26 @@ struct MockTypePlaces: Sendable {
 
 	/// Finds the bodies whose places some function captures as `Sendable`, and those that hand them theirs or are handed
 	/// them: the functions of one group hand on one value, so they take it in one form.
-	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]]) {
+	///
+	/// A body whose configuration is not `Sendable` takes plain places, which cannot be handed on as `Sendable`, and so do
+	/// those above it. It hands a `Sendable` function beneath it no place entered, which loses nothing: a place that the
+	/// function's calls could return to, or read as the nearest of its type, builds this body's type beneath it, and in the
+	/// function too, which makes this body's configuration `Sendable`.
+	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]], sendableConfigurationTypeNames: Set<String>) {
+		let hasSendableConfiguration = module.bodies.map { sendableConfigurationTypeNames.contains($0.scope.instantiable.concreteInstantiable.asSource) }
 		var pending = [Int]()
 		for (caller, body) in module.bodies.enumerated() {
 			for call in body.calls where takesPlaces[Int(call.body)] && (body.isSendable || body.sendsArgumentsToActor || call.isInSendableFunction) {
 				pending.append(Int(call.body))
-				pending.append(caller)
+				if hasSendableConfiguration[caller] {
+					pending.append(caller)
+				}
 			}
 		}
 		while let body = pending.popLast() {
 			guard takesPlaces[body], !takesSendablePlaces[body] else { continue }
 			takesSendablePlaces[body] = true
-			pending += callers[body].map(\.body) + module.bodies[body].calls.map { Int($0.body) }
+			pending += callers[body].map(\.body).filter { hasSendableConfiguration[$0] } + module.bodies[body].calls.map { Int($0.body) }
 		}
 	}
 
@@ -334,9 +340,9 @@ struct MockTypePlaces: Sendable {
 			leavesOut: mayBeLeftOut.contains(true),
 			leavesRepeatsOut: leavesRepeatsOut,
 			readsFieldBeforeNearest: readsFieldBeforeNearest,
-			sharesWalkKeys: slotsSharingKey.contains { !$0.isEmpty },
-			tellsConstructionsApart: slotsBuiltAlike.contains { !$0.isEmpty },
-			slotCount: slotCount,
+			sharesWalkKeys: sharedWalkKeyBySlot.contains { $0 != nil },
+			tellsConstructionsApart: constructionBySlot.contains { $0 != nil },
+			slotCount: MockEnteredSlot.numberCount(slotCount: slotCount, sharedWalkKeys: sharedWalkKeyBySlot),
 		)
 	}
 
@@ -345,9 +351,9 @@ struct MockTypePlaces: Sendable {
 		takesSendablePlaces[index] ? .sendableBesidePlain : .plain
 	}
 
-	/// Whether each configuration handed with `Sendable` places is `Sendable`.
-	func canBeHanded(in module: TypeBodies, sendableConfigurationTypeNames: Set<String>) -> Bool {
-		module.bodies.indices.allSatisfy { !takesSendablePlaces[$0] || sendableConfigurationTypeNames.contains(module.bodies[$0].scope.instantiable.concreteInstantiable.asSource) }
+	/// Whether `call` of the body at `caller` starts the `Sendable` places of a loop: the caller's are plain.
+	func startsSendablePlaces(at call: Int, of caller: Int, in module: TypeBodies) -> Bool {
+		takesPlaces[caller] && !takesSendablePlaces[caller] && takesSendablePlaces[Int(module.bodies[caller].calls[call].body)]
 	}
 
 	/// What a path closes on: the property a call builds, as cycle validation reads it, and the type.

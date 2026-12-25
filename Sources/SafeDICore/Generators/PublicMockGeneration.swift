@@ -248,6 +248,25 @@ extension ScopeGenerator {
 	static func publicMockParameterProperty(of property: Property) -> Property {
 		Property(label: property.label, typeDescription: .optional(property.typeDescription.unwrapped))
 	}
+
+	/// The name of the parameter a public mock takes for each of `promotedNodes`, each with the name its binding has.
+	///
+	/// A promoted `LazilyInstantiated` is taken as the wrapper under its label, unless another parameter takes that name: a
+	/// default-valued or forwarded parameter of the mocked type, or another promoted dependency, such as another
+	/// `LazilyInstantiated` of the label, which takes its label too. It then takes the name its binding is named apart by.
+	static func publicMockPromotedParameterNames(of promotedNodes: [(property: Property, name: String)], besideParametersNamed leadingParameterNames: Set<String>) -> [(property: Property, name: String)] {
+		func labelOrName(of property: Property, named name: String) -> String {
+			property.propertyType.isLazilyInstantiated ? property.label : name
+		}
+		var countByName = [String: Int]()
+		for (property, name) in promotedNodes {
+			countByName[labelOrName(of: property, named: name), default: 0] += 1
+		}
+		return promotedNodes.map { property, name in
+			let preferredName = labelOrName(of: property, named: name)
+			return (property, leadingParameterNames.contains(preferredName) || countByName[preferredName, default: 0] > 1 ? name : preferredName)
+		}
+	}
 }
 
 /// How the body of a public mock differs from an internal mock's, passed down its tree.
@@ -654,21 +673,8 @@ extension ScopeGenerator {
 		// The received dependencies the mock builds and those received only if available, each `T? = nil`, by name.
 		var promotedParameterNames = [Property: String]()
 		var optionalReceivedParameters = [PublicMockParameter]()
-		// A promoted `LazilyInstantiated` is taken as the wrapper under its label, unless another parameter takes that name: a
-		// default-valued or forwarded parameter of the mocked type, or another promoted dependency, such as another
-		// `LazilyInstantiated` of the label, which takes its label too. It then takes the name its binding is named apart by.
-		let leadingParameterNames = Set(leadingParameters.map(\.name))
-		func labelOrName(of property: Property, named name: String) -> String {
-			property.propertyType.isLazilyInstantiated ? property.label : name
-		}
-		var promotedParameterCountByName = [String: Int]()
-		for (property, name) in promotedNodes {
-			promotedParameterCountByName[labelOrName(of: property, named: name), default: 0] += 1
-		}
-		for (property, name) in promotedNodes {
+		for (property, parameterName) in publicMockPromotedParameterNames(of: promotedNodes, besideParametersNamed: Set(leadingParameters.map(\.name))) {
 			let parameterProperty = publicMockParameterProperty(of: property)
-			let preferredName = labelOrName(of: property, named: name)
-			let parameterName = leadingParameterNames.contains(preferredName) || promotedParameterCountByName[preferredName, default: 0] > 1 ? name : preferredName
 			promotedParameterNames[property] = parameterName
 			optionalReceivedParameters.append(PublicMockParameter(name: parameterName, type: parameterProperty.typeDescription, typeSource: parameterProperty.typeDescription.asSource, defaultSource: "nil", defaultKind: .nilValue, access: access(of: parameterProperty.typeDescription, receivedAs: property.label), accessCause: cause(of: parameterProperty.typeDescription, receivedAs: property.label), role: .received(parameterProperty, isRequired: false), isBuiltWhenNil: true, builtWrapper: property.propertyType.isLazilyInstantiated ? property : nil))
 		}

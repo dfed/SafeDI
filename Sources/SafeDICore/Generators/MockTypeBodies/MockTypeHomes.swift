@@ -267,7 +267,9 @@ struct MockTypeHomes: Sendable {
 extension MockTypeBodies {
 	/// The reads of the body of the index `body` as a mock's root or as a home, where code that spells `attributes` holds it.
 	func reads(ofRoot body: Int, attributes: String) -> RootReads {
-		let shared = { homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
+		// A public mock's configurations are its own, so its functions are none that an internal mock's could be.
+		let sharesFunctions = !module.bodies[body].isPublicMockRoot
+		let shared = { !sharesFunctions ? nil : homes.home(ofBody: $0, in: module, calledFrom: body, attributes: attributes) }
 		let handsUnprovidedValues = unprovidedValues.areHanded(bySendableFunctionsOf: body, in: module) { shared($0) != nil }
 		return RootReads(root: body, in: module, handsUnprovidedValues: handsUnprovidedValues, unprovidedValuesHanded: unprovidedValues.handed(besideForwardedValuesOf: module.bodies[body]), shared: shared)
 	}
@@ -294,7 +296,7 @@ extension MockTypeBodies {
 			guard declarationByRow[row] == nil else { continue }
 			let instantiable = module.bodies[Int(row)].scope.instantiable
 			let reads = reads(ofRoot: Int(row), attributes: instantiable.mockAttributes)
-			let lines = try RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self))
+			let lines = try RootCode(of: reads, in: module, writtenAs: MockTypeCodeForm(of: self, publicMock: nil))
 				.sharedFunctionLines(named: ReservedName.mockBuilderFunctionName, attributes: instantiable.mockAttributes)
 			let called = calledHomes(of: reads)
 			declarationByRow[row] = MockHomes.Declaration(

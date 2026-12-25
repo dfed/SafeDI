@@ -570,7 +570,7 @@ private struct Rendering {
 			// field's type.
 			let enteredPlaces = otherFileLeavesPlacesOut ? "\(entry.places).\(Self.leavingOutMemberName)" : entry.places
 			let trailingArgument = entry.entersFieldFirst ? ", \(Self.ownFieldLeftOutArgumentLabel): true" : entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""
-			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument)\(Self.slotsSharingWalkKeyText(of: call, handingFieldOf: entry.field.type)))\(call.trailingTrivia)"
+			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument)\(Self.sharedWalkKeyText(of: call, handingFieldOf: entry.field.type)))\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
 		} else if let expression = node.as(IfExprSyntax.self), !droppedFields.isEmpty, let rest = Self.restOfLeftOutAlternative(expression) {
@@ -884,10 +884,10 @@ private struct Rendering {
 	/// edge is one the configurations leave out. A place entered by a function that reads its field first
 	/// (`__safeDI_entered.enteringFieldFirst(<slot>, <read>)`) is entered alike in the other outcome, which says its own
 	/// field is left out (`__safeDI_entered[.leavingOut].enteringFieldFirst(<slot>, C(), ownFieldLeftOut: true)`). Both
-	/// outcomes hand such a call the same slots sharing its walk key (`sharingWalkKeyWith: <slot>, …`), which the
-	/// configurations' fields do not decide, so they are read past and kept (`argumentsBeforeSlotsSharingWalkKey(of:)`).
+	/// outcomes hand such a call the same number of the walk key its slot shares (`sharedWalkKey: <number>`), which the
+	/// configurations' fields do not decide, so they are read past and kept (`argumentsBeforeSharedWalkKey(of:)`).
 	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (places: String, slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool, entersFieldFirst: Bool)? {
-		let arguments = Self.argumentsBeforeSlotsSharingWalkKey(of: call)
+		let arguments = Self.argumentsBeforeSharedWalkKey(of: call)
 		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self) else { return nil }
 		let entersFieldFirst = callee.declName.baseName.text == Self.enteringFieldFirstFunctionName
 		// A call may also enter the nearest place of its type, `nearestOfType: true`, which both outcomes pass.
@@ -1347,7 +1347,7 @@ private struct Rendering {
 			      Self.isEnteredPlaces(callee.base),
 			      Self.isEnteringFunctionName(callee.declName.baseName.text),
 			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil,
-			      Self.argumentsBeforeSlotsSharingWalkKey(of: handed).count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
+			      Self.argumentsBeforeSharedWalkKey(of: handed).count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
 			else {
 				candidates.remove(name)
 				continue
@@ -1413,7 +1413,7 @@ private struct Rendering {
 	/// Whether `entering` is `__safeDI_entered.enteringFieldFirst(slot, C(), ownFieldLeftOut: true)`, which enters a place
 	/// with a new configuration, as the other outcome hands where its configuration holds no field.
 	private static func entersWithOwnFieldLeftOut(_ entering: FunctionCallExprSyntax) -> Bool {
-		let arguments = argumentsBeforeSlotsSharingWalkKey(of: entering)
+		let arguments = argumentsBeforeSharedWalkKey(of: entering)
 		guard entering.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == enteringFieldFirstFunctionName,
 		      arguments.count == 3,
 		      let last = arguments.last
@@ -1421,18 +1421,18 @@ private struct Rendering {
 		return last.label?.text == ownFieldLeftOutArgumentLabel && last.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
 	}
 
-	/// The arguments of `call` before those that `enteringFieldFirst` takes last where they apply: the slots that share its
-	/// walk key (`sharingWalkKeyWith: <slot>, …`), a configuration without overrides (`withoutOverrides: C()`) and the slots
-	/// built alike (`builtAlikeIn: <slot>, …`).
-	private static func argumentsBeforeSlotsSharingWalkKey(of call: FunctionCallExprSyntax) -> [LabeledExprSyntax] {
-		Array(call.arguments.prefix { ![sharingWalkKeyArgumentLabel, withoutOverridesArgumentLabel, builtAlikeArgumentLabel].contains($0.label?.text) })
+	/// The arguments of `call` before those that `enteringFieldFirst` takes last where they apply: the number of the walk
+	/// key its slot shares (`sharedWalkKey: <number>`), a configuration without overrides (`withoutOverrides: C()`) and the
+	/// way it builds the type (`builtAlike: <number>`).
+	private static func argumentsBeforeSharedWalkKey(of call: FunctionCallExprSyntax) -> [LabeledExprSyntax] {
+		Array(call.arguments.prefix { ![sharedWalkKeyArgumentLabel, withoutOverridesArgumentLabel, builtAlikeArgumentLabel].contains($0.label?.text) })
 	}
 
-	/// The arguments of `call` after `argumentsBeforeSlotsSharingWalkKey(of:)`, spelled with their leading comma, without the
+	/// The arguments of `call` after `argumentsBeforeSharedWalkKey(of:)`, spelled with their leading comma, without the
 	/// new configuration of `type` it hands for a repeated place no override reaches: a call whose own field is left out
 	/// hands none.
-	private static func slotsSharingWalkKeyText(of call: FunctionCallExprSyntax, handingFieldOf type: String) -> String {
-		call.arguments.dropFirst(argumentsBeforeSlotsSharingWalkKey(of: call).count)
+	private static func sharedWalkKeyText(of call: FunctionCallExprSyntax, handingFieldOf type: String) -> String {
+		call.arguments.dropFirst(argumentsBeforeSharedWalkKey(of: call).count)
 			.filter { !($0.label?.text == withoutOverridesArgumentLabel && $0.expression.trimmedDescription == "\(type)()") }
 			.map { ", \($0.label.map { "\($0.text): " } ?? "")\($0.expression.trimmedDescription)" }
 			.joined()
@@ -1672,9 +1672,9 @@ private struct Rendering {
 	private static let enteringFunctionName = "entering"
 	private static let enteringFieldFirstFunctionName = "enteringFieldFirst"
 	private static let ownFieldLeftOutArgumentLabel = "ownFieldLeftOut"
-	private static let sharingWalkKeyArgumentLabel = "sharingWalkKeyWith"
+	private static let sharedWalkKeyArgumentLabel = "sharedWalkKey"
 	private static let withoutOverridesArgumentLabel = "withoutOverrides"
-	private static let builtAlikeArgumentLabel = "builtAlikeIn"
+	private static let builtAlikeArgumentLabel = "builtAlike"
 	private static let leavingOutMemberName = "leavingOut"
 	private static let nearestOfTypeArgumentLabel = "nearestOfType"
 	private static let isLeftOutMemberName = "isLeftOut"

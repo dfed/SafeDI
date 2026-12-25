@@ -4436,7 +4436,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesEachSendableFunctionsOwnValueToLazyWrapper_whenMockTakesAutoclosureAndMakesWrapperOfItsLabel() async throws {
 		// `mock()` takes the `Token` it cannot build as a `@Sendable` autoclosure, binds its value as `token`, and makes
@@ -4692,7 +4692,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMock_whenSendableTypeBuildsItselfAndLeafWithDefault() async throws {
 		let fixture = [
@@ -4884,7 +4884,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsLeftOutFlagToSendableBuilder_whenBuiltLeafHasNoConfigurationAndBuildsQuietDefault() async throws {
 		let fixture = [
@@ -5029,7 +5029,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsNewConfiguration_whenNodeWithNoConfigurationBuildsSendableWrapperOfQuietDefaultLeaf() async throws {
 		let fixture = [
@@ -5177,7 +5177,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsNewConfigurationOfLeftOutPlace_whenSendableChildOfLeftOutMemberReadsFlagAsParameter() async throws {
 		let fixture = [
@@ -5457,7 +5457,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		                __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
 		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf))
-		            return if __safeDI_entered.isLeftOut { Screen(screenBuilder: screenBuilder, leaf: leaf, service: service) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leaf, service) } else { Screen(screenBuilder: screenBuilder, leaf: leaf, service: service) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, leaf, service) } else { Screen(screenBuilder: screenBuilder, leaf: leaf, service: service) }
 		        }
 		        @Sendable nonisolated func __safeDI_leaf(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            if __safeDI_entered.isLeftOut { Leaf(service: service) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, __safeDI_entered.configuration.stamp()) } else { Leaf(service: service, stamp: __safeDI_entered.configuration.stamp()) }
@@ -5590,13 +5590,13 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_leafBuilder__overrides))
 		            }
-		            return if __safeDI_entered.isLeftOut { Member(middle: middle, leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(middle, leafBuilder) } else { Member(middle: middle, leafBuilder: leafBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(middle, leafBuilder) } else { Member(middle: middle, leafBuilder: leafBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_middle_(__safeDI_entered: __safeDI_SendableEntered<Middle.SafeDIMockConfiguration>) -> Middle {
 		            let memberMaker = SendableInstantiator<Member> {
 		                __safeDI_memberMaker(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Member.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Middle(memberMaker: memberMaker) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberMaker) } else { Middle(memberMaker: memberMaker) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberMaker) } else { Middle(memberMaker: memberMaker) }
 		        }
 		        @Sendable nonisolated func __safeDI_leafBuilder(__safeDI_entered: __safeDI_SendableEntered<Leaf.SafeDIMockConfiguration>) -> Leaf {
 		            if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.defaultStamp()) } else { Leaf(defaultStamp: __safeDI_entered.configuration.defaultStamp()) }
@@ -5605,7 +5605,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		            let memberMaker = SendableInstantiator<Member> {
 		                __safeDI_memberMaker(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Member.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Middle(memberMaker: memberMaker) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberMaker) } else { Middle(memberMaker: memberMaker) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(memberMaker) } else { Middle(memberMaker: memberMaker) }
 		        }
 		        let middle: Middle = __safeDI_middle(__safeDI_entered: __safeDI_enteredSendable.entering(0, safeDIOverrides.middle))
 		        func __safeDI_leafBuilder_(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
@@ -5664,7 +5664,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsLeftOutFlagAndNewConfiguration_whenSendableWrapBeneathLeftOutEdgeHasNoConfigurationAndBuildsLeafWithDefault() async throws {
 		let fixture = [
@@ -5803,7 +5803,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsNewConfiguration_whenSendableWrapBeneathLeftOutEdgeBuildsLeafWithSendableBuilder() async throws {
 		let fixture = [

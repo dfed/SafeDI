@@ -110,7 +110,7 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 	static let knownIssues: [UInt64: GraphFuzzerSmallRandomOracle.Outcome] = [
 		// `Two`'s mock declares one builder function of the hole twice, in a cycle of instantiators through a type that
 		// holds the hole (it draws rand seed 357's graph); 2.4.5 compiles it.
-		44_364: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:228:17: error: invalid redeclaration of '__safeDI_engineBuilder_two_make'"),
+		44_364: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:234:17: error: invalid redeclaration of '__safeDI_engineBuilder_two_make'"),
 		// Node records cannot lay `Two`'s mock out, where 2.4.5 generates it.
 		179: notLaidOut(atLine: 29),
 		185: notLaidOut(atLine: 53),

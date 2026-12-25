@@ -3376,17 +3376,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -3429,7 +3435,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -9901,17 +9907,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -9954,7 +9966,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -10159,17 +10171,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -10212,7 +10230,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -10614,17 +10632,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -10667,7 +10691,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -14499,17 +14523,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -14552,7 +14582,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -15030,17 +15060,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -15083,7 +15119,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -15323,7 +15359,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.aBuilder))
@@ -15374,7 +15410,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 		            let bBuilder = Instantiator<B> {
@@ -15439,17 +15475,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -15494,7 +15536,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -15633,7 +15675,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 		            let bBuilder = Instantiator<B> {
@@ -15780,7 +15822,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		            let aBuilder = SendableInstantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let __safeDI_bBuilder__overrides = __safeDI_entered.isLeftOut ? B.SafeDIMockConfiguration() : __safeDI_entered.configuration.bBuilder
@@ -16101,17 +16143,23 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -16154,7 +16202,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -19436,7 +19484,7 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_entered: __safeDI_SendableEntered<B.SafeDIMockConfiguration>) -> B {
 		            let a: A = __safeDI_a_(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, A.SafeDIMockConfiguration()))
-		            return if __safeDI_entered.isLeftOut { B(a: a) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(a) } else { B(a: a) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(a) } else { B(a: a) }
 		        }
 		        @Sendable nonisolated func __safeDI_a_(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let __safeDI_bBuilder__overrides = __safeDI_entered.isLeftOut ? B.SafeDIMockConfiguration() : __safeDI_entered.configuration.bBuilder
@@ -20322,16 +20370,14 @@ struct SafeDIToolMockGenerationTests: ~Copyable {
 		        userService: UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
+		        let __safeDI_userService = { userService }
 		        func __safeDI_accountView(safeDIOverrides: AccountView.SafeDIMockConfiguration) -> AccountView {
+		            let userService = __safeDI_userService()
 		            let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(userService) } else { Settings(userService: userService) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService, settings) } else { AccountView(userService: userService, settings: settings) }
 		        }
 		        let accountView: AccountView = __safeDI_accountView(safeDIOverrides: safeDIOverrides.accountView)
-		        func __safeDI_banner() -> Banner {
-		            let userService: UserService = userService_UserService
-		            return if let safeDIBuilder = safeDIOverrides.banner { safeDIBuilder(userService) } else { Banner(userService: userService) }
-		        }
-		        let banner: Banner = __safeDI_banner()
+		        let banner = if let safeDIBuilder = safeDIOverrides.banner { safeDIBuilder(userService_UserService) } else { Banner(userService: userService_UserService) }
 		        return Dashboard(accountView: accountView, banner: banner)
 		    }
 		}

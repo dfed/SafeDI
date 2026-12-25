@@ -53,7 +53,7 @@ public enum NodeRecordsObservation {
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
-	/// Whether the mocks of a module without a public mock or a library type are written from its types' bodies
+	/// Whether the mocks of a module `MockTypeBodies.supports` takes are written from its types' bodies
 	/// (`MockTypeBodies`), as they are wherever no test turns it off. A test of the node records that still lay out every
 	/// other module's mocks does, to state them on a small module.
 	@TaskLocal public static var writesMocksFromTypeBodies = true

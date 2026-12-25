@@ -21,23 +21,26 @@
 extension MockLowering {
 	/// The statements of the mock of `instantiable`, written from the bodies of the module's types, and what its file imports
 	/// for them; `nil` where `types` holds no root of it.
+	/// - Parameter publicMock: What the root of a public mock names; `nil` for an internal mock.
 	/// - Throws: Where a type's function needs a value that `mock()` neither takes nor makes.
-	static func typeBodyStatements(of instantiable: Instantiable, from types: MockTypeBodies, bindings: RootBindings) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>)? {
+	static func typeBodyStatements(of instantiable: Instantiable, from types: MockTypeBodies, bindings: RootBindings, publicMock: PublicMockRootNames?) throws -> (statements: RootStatements, fulfillers: Set<FulfillerImports.Fulfiller>)? {
 		guard let position = types.root(of: instantiable) else { return nil }
 		let module = types.module
 		let reads = types.reads(ofRoot: module.roots[position], attributes: instantiable.mockAttributes)
 		try reads.throwMissingValue(in: module, root: instantiable)
 		let types = types.enteringPlaces(ofMockWriting: reads)
-		let form = MockTypeCodeForm(of: types)
+		let form = MockTypeCodeForm(of: types, publicMock: publicMock)
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
-		var lines = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
+		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.name) = { \($0.valueName) }" }
+		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
 		lines += overrideAloneLines(of: module.bodies[module.roots[position]], reads: reads)
 		let statements = try RootCode(of: reads, in: module, writtenAs: form).statements()
 		if !statements.isEmpty {
 			lines.append(GeneratedCode.lines(statements).spelled())
 		}
+		MockRootTreeChecksObservation.observesMockFromTypeBodies?(instantiable.concreteInstantiable.asSource)
 		if let observer = NodeRecordsObservation.observer {
 			var report = NodeRecordsReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: reads.functions.count, treeForcers: [])
 			report.isMockRoot = true

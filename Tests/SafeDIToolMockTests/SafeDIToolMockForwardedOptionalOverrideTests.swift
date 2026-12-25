@@ -348,10 +348,11 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		)
 	}
 
-	/// A public mock takes the override as a parameter that is `nil` unless it is passed.
+	/// A public mock takes the override as a parameter, and the forwarded value stands in for it while it isn’t passed. SafeDI
+	/// 2.4.6 hands `Desk` `nil` there.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsRenamedReadOverride_whenPublicMocksTypeForwardsOptionalForm(reversesProperties: Bool) async throws {
+	mutating func mock_handsRenamedReadForwardedValueUnlessParameterIsPassed_whenPublicMocksTypeForwardsOptionalForm(reversesProperties: Bool) async throws {
 		try await expectPrint(
 			ofTypes: [
 				FixtureType("Room", arguments: "generateMock: .public", properties: [
@@ -364,11 +365,15 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 			],
 			reversesProperties: reversesProperties,
 			running: """
-			let room = Room.mock(lamp: Lamp("forwarded"), lamp_Lamp: Lamp("override"))
-			print([room.lamp, room.desk.readingLamp].map { $0?.name ?? "nil" })
+			for room in [Room.mock(lamp: Lamp("forwarded")), Room.mock(lamp: nil), Room.mock(lamp: Lamp("forwarded"), lamp_Lamp: Lamp("override")), Room.mock(lamp: nil, lamp_Lamp: Lamp("override"))] {
+			    print([room.lamp, room.desk.readingLamp].map { $0?.name ?? "nil" })
+			}
 			""",
 			printed: """
+			["forwarded", "forwarded"]
+			["nil", "nil"]
 			["forwarded", "override"]
+			["nil", "override"]
 			""",
 		)
 	}

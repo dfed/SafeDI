@@ -44,6 +44,7 @@ enum MockRootTreeChecksOracle {
 		let (foldComparisons, foldContinuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
 		let enclosingFoldObserver = MockRootTreeChecksObservation.comparesFold
 		let (cycleValidations, cycleValidationContinuation) = AsyncStream.makeStream(of: MockRootCycleValidationComparison.self)
+		let (mocksFromTypeBodies, mocksFromTypeBodiesContinuation) = AsyncStream.makeStream(of: String.self)
 		// A run that throws is compared too: the comparisons are made before any mock root's tree is validated.
 		let result: Swift.Result<Result, any Error>
 		do {
@@ -56,7 +57,9 @@ enum MockRootTreeChecksOracle {
 					enclosingFoldObserver?(comparison)
 				}) {
 					try await MockRootCycleValidationObservation.$comparesWholeWalk.withValue(TaskLocalFunction { cycleValidationContinuation.yield($0) }) {
-						try await operation()
+						try await MockRootTreeChecksObservation.$observesMockFromTypeBodies.withValue(TaskLocalFunction { mocksFromTypeBodiesContinuation.yield($0) }) {
+							try await operation()
+						}
 					}
 				}
 			})
@@ -66,6 +69,7 @@ enum MockRootTreeChecksOracle {
 		continuation.finish()
 		foldContinuation.finish()
 		cycleValidationContinuation.finish()
+		mocksFromTypeBodiesContinuation.finish()
 		// The cycle validation that walks the records and skips the subtrees closing no cycle reports what the whole walk of
 		// the scope does, asking only about records a mock root's walk can reach, and the reach read from the folded subtrees
 		// answers as the walk of the scope.
@@ -97,11 +101,15 @@ enum MockRootTreeChecksOracle {
 				rootsInOrderAsked.append(comparison.root)
 			}
 		}
+		// A mock written from its types' bodies reports the captures its bodies hold (`RootCaptures`), as a production root
+		// does, and never reads the fold's answer. SafeDIToolMockSendableBuilderCaptureTests and
+		// SafeDIToolMockGenerationErrorTests compare what it reports.
+		let rootsFromTypeBodies = await mocksFromTypeBodies.reduce(into: Set<String>()) { $0.insert($1) }
 		for comparison in rootsInOrderAsked.compactMap({ lastFoldComparisonByRoot[$0] }) {
 			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
 				TypeFactsChecks.append("world answers fold: scopes ask \(comparison.scopesAsk.sendableCapture ? "capture" : "-") \(comparison.scopesAsk.cycleLabel ? "cycle" : "-"), sendable capture \(comparison.sendableCapture.foldClears ? "cleared" : "open") world: \(comparison.sendableCapture.worldFinds.map(String.init) ?? "unasked"), cycle label \(comparison.cycleLabel.foldClears ? "cleared" : "open") world: \(comparison.cycleLabel.worldFinds.map(String.init) ?? "unasked") \(comparison.root)\n", toFileAt: path)
 			}
-			if comparison.sendableCapture.foldClears, comparison.sendableCapture.worldFinds == true {
+			if !rootsFromTypeBodies.contains(comparison.root), comparison.sendableCapture.foldClears, comparison.sendableCapture.worldFinds == true {
 				Issue.record(Comment(rawValue: "The fold clears the Sendable capture check of the mock of \(comparison.root), whose world finds a capture"))
 			}
 			if comparison.cycleLabel.foldClears, comparison.cycleLabel.worldFinds == true {

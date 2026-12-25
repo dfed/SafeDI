@@ -460,44 +460,47 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		        let items: Value? = safeDIOverrides.items
 		        let screenBuilder: Instantiator<Screen>? = safeDIOverrides.screenBuilder
 		        let items_lazilyInstantiated = items.map { instance in LazilyInstantiated<Value> { instance } }
+		        let __safeDI_token_Token = { token_Token }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let part = if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder() } else { Part() }
-		        func __safeDI_rowBuilder(part: Part, pageBuilder: Instantiator<Page>, safeDIOverrides: ((Instantiator<Page>, Part) -> AnyRow)?) -> AnyRow {
-		            let pageBuilderAlias: Instantiator<Page> = pageBuilder // Declared as Row.pageBuilderAlias
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(pageBuilderAlias, part) } else { AnyRow(Row(pageBuilderAlias: pageBuilderAlias, part: part)) }
-		        }
-		        func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
+		        func __safeDI_pageBuilder(screenBuilder: Instantiator<Screen>?, token: Token, __safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
 		            let part = if let safeDIBuilder = __safeDI_entered.configuration.part { safeDIBuilder() } else { Part() }
-		            func __safeDI_lazyHolder(part: Part, __safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
-		                let items: Instantiator<Value> = items_Instantiator__Value
-		                func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> Page {
-		                    let token: Token = token_Token
-		                    let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_Holder_loopConfiguration.screenBuilder), __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration) }
-		                    let part = if let safeDIBuilder = __safeDI_entered.configuration.part { safeDIBuilder() } else { Part() }
-		                    let lazyHolder = LazilyInstantiated<Holder> {
-		                        __safeDI_lazyHolder(part: part, __safeDI_entered: __safeDI_entered.entering(1, Holder.SafeDIMockConfiguration()))
-		                    }
-		                    return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(part, lazyHolder, screenBuilder, token) } else { Page(part: part, lazyHolder: lazyHolder, screenBuilder: screenBuilder, token: token) }
-		                }
-		                let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pageBuilder), __safeDI_Holder_loopConfiguration: __safeDI_entered.configuration) }
-		                func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> Screen {
-		                    let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Holder_loopConfiguration.pageBuilder), __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration) }
-		                    let rowBuilder = ErasedInstantiator<(), AnyRow> {
-		                        __safeDI_rowBuilder(part: part, pageBuilder: pageBuilder, safeDIOverrides: __safeDI_entered.configuration.rowBuilder)
-		                    }
-		                    return Screen(rowBuilder: rowBuilder, items: nil, part: part)
-		                }
-		                let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.screenBuilder), __safeDI_Holder_loopConfiguration: __safeDI_entered.configuration) }
-		                return Holder(pageBuilder: pageBuilder, screenBuilder: screenBuilder, items: items, token: token_Token)
-		            }
 		            let lazyHolder = LazilyInstantiated<Holder> {
-		                __safeDI_lazyHolder(part: part, __safeDI_entered: __safeDI_entered.entering(1, Holder.SafeDIMockConfiguration()))
+		                __safeDI_lazyHolder(part: part, part_above: part, __safeDI_entered: __safeDI_entered.entering(1, Holder.SafeDIMockConfiguration()))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(part, lazyHolder, screenBuilder, token) } else { Page(part: part, lazyHolder: lazyHolder, screenBuilder: screenBuilder, token: token) }
 		        }
-		        let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.pageBuilder)) }
+		        func __safeDI_lazyHolder(part: Part?, part_above: Part, __safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let token = __safeDI_token_Token()
+		            func __safeDI_make_pageBuilder() -> Instantiator<Page> {
+		                Instantiator<Page> {
+		                    __safeDI_pageBuilder(screenBuilder: __safeDI_make_screenBuilder(), token: token, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pageBuilder))
+		                }
+		            }
+		            func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		                Instantiator<Screen> {
+		                    __safeDI_screenBuilder(part: part, pageBuilder: __safeDI_make_pageBuilder(), part_above: part_above, safeDIOverrides: __safeDI_entered.configuration.screenBuilder)
+		                }
+		            }
+		            let pageBuilder = __safeDI_make_pageBuilder()
+		            let screenBuilder = __safeDI_make_screenBuilder()
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, screenBuilder, items_Instantiator__Value, token) } else { Holder(pageBuilder: pageBuilder, screenBuilder: screenBuilder, items: items_Instantiator__Value, token: token) }
+		        }
+		        func __safeDI_screenBuilder(part: Part?, pageBuilder: Instantiator<Page>, part_above: Part, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let rowBuilder = ErasedInstantiator<(), AnyRow> {
+		                __safeDI_rowBuilder(pageBuilder: pageBuilder, part: part_above, safeDIBuilder: safeDIOverrides.rowBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(rowBuilder, nil, part) } else { Screen(rowBuilder: rowBuilder, items: nil, part: part) }
+		        }
+		        func __safeDI_rowBuilder(pageBuilder: Instantiator<Page>, part: Part, safeDIBuilder: ((Instantiator<Page>, Part) -> AnyRow)?) -> AnyRow {
+		            let pageBuilderAlias: Instantiator<Page> = pageBuilder // Declared as Row.pageBuilderAlias
+		            return if let safeDIBuilder { safeDIBuilder(pageBuilderAlias, part) } else { AnyRow(Row(pageBuilderAlias: pageBuilderAlias, part: part)) }
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(screenBuilder: screenBuilder, token: token, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.pageBuilder))
+		        }
 		        let rowBuilder = ErasedInstantiator<(), AnyRow> {
-		            __safeDI_rowBuilder(part: part, pageBuilder: pageBuilder, safeDIOverrides: safeDIOverrides.rowBuilder)
+		            __safeDI_rowBuilder(pageBuilder: pageBuilder, part: part, safeDIBuilder: safeDIOverrides.rowBuilder)
 		        }
 		        return Screen(rowBuilder: rowBuilder, items: items_lazilyInstantiated, part: part)
 		    }

@@ -611,6 +611,23 @@ enum MockTreeNamesFromWorld {
 		}
 		names.unavailableDependencyPropertiesUncertainVisitsName = unavailablePropertiesUncertainVisitsName
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = unavailablePropertiesUncertainVisitsName.filter { !unavailablePropertiesCertainVisitsName.contains($0) }
+		if reach.holdsSendableWrapperOnCycle, !unavailableLabels.isEmpty {
+			// Whether every variant of a declaration on a mixed cycle is inside a `@Sendable` function hangs on the order the
+			// types declare in, so these are found by the wrappers alone.
+			func outsideWrappers(_ children: Children) -> [DeclarationID] {
+				children.built.filter { !$0.property.propertyType.isSendable && !reach.isInSendableCycle[Int($0.declaration)] }.map(\.declaration)
+			}
+			var visitedOutsideWrappers = [Bool](repeating: false, count: declarationCount)
+			var visitsOutsideWrappers = outsideWrappers(rootChildren)
+			while let declaration = visitsOutsideWrappers.popLast() {
+				guard !visitedOutsideWrappers[Int(declaration)] else { continue }
+				visitedOutsideWrappers[Int(declaration)] = true
+				generationOrderVisits += 1
+				names.unavailableDependencyPropertiesOutsideSendableWrappers.formUnion(childrenOf(declaration).unavailable)
+				visitsOutsideWrappers += outsideWrappers(childrenOf(declaration))
+			}
+			names.unavailableDependencyPropertiesOutsideSendableWrappers.subtract(unavailableProperties)
+		}
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
@@ -1472,7 +1489,7 @@ extension MockTreeNamesFromWorld {
 		}
 		let requiredReceivedProperties = properties(receives.required).union(readOnlyByFills.required)
 		// A property some receiver requires is required, though a fill receives it only if available.
-		let onlyIfAvailableUnwrappedReceivedProperties = properties(receives.onlyIfAvailableUnwrapped)
+		var onlyIfAvailableUnwrappedReceivedProperties = properties(receives.onlyIfAvailableUnwrapped)
 			.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
 			.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
 		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
@@ -1489,6 +1506,18 @@ extension MockTreeNamesFromWorld {
 		} ?? []
 		rowElementsRead += receivedOnlyByCalls.count + passedByCalls.count + passedInsideSendableFunctions.count
 		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
+		var offeredUnread = Set(receives.offeredUnread.map { world.propertyTable[Int($0)] }).subtracting(requiredReceivedProperties.map(\.asUnwrappedProperty))
+		let neitherReadNorOffered = Self.unreadAndNotOffered(
+			offeredUnread.subtracting(receives.offeredUnreadOfTypeHeldTwice.map { world.propertyTable[Int($0)] }),
+			by: world.scope(of: declaration).instantiable,
+			receivedProperties: receivedProperties,
+			childProperties: childrenInBuildOrder.map(\.property),
+		)
+		if !neitherReadNorOffered.isEmpty {
+			offeredUnread.subtract(neitherReadNorOffered)
+			receivedProperties = receivedProperties.filter { !neitherReadNorOffered.contains($0.asUnwrappedProperty) }
+			onlyIfAvailableUnwrappedReceivedProperties.subtract(neitherReadNorOffered)
+		}
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
 			requiredReceivedProperties: requiredReceivedProperties,
@@ -1499,8 +1528,27 @@ extension MockTreeNamesFromWorld {
 			passedByPublicMockCalls: surfacedByPublicMockCalls ?? Set(passedByCalls.map { world.propertyTable[Int($0)] }),
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInsideSendableFunctions.map { world.propertyTable[Int($0)].label }),
 			mockBuilders: nil,
+			offeredUnread: offeredUnread,
 		)
 		return (inputs, childrenInBuildOrder.map(\.property), childrenInBuildOrder.map(\.loop))
+	}
+
+	/// Of `unread`, the values of the tree of `instantiable`'s mock that nothing reads (`TypeFactsReceives.offeredUnread`),
+	/// those `mock()` doesn’t offer. 2.4.6 offers such a value, so a test may set it, in a public mock; where the mock itself
+	/// builds two or more values under the label; where the value is read lazily while a `Sendable` builder has the label; and
+	/// where the type that builder builds is held as a value in two places (`TypeFactsReceives.offeredUnreadOfTypeHeldTwice`),
+	/// whose values `unread` leaves out. It offers no other.
+	private static func unreadAndNotOffered(_ unread: Set<Property>, by instantiable: Instantiable, receivedProperties: Set<Property>, childProperties: [Property]) -> Set<Property> {
+		guard !unread.isEmpty, instantiable.generateMock != .public else { return [] }
+		var childrenByLabel = [String: [Property]]()
+		for property in childProperties {
+			childrenByLabel[property.label, default: []].append(property)
+		}
+		let readLazily = Set(receivedProperties.lazy.filter(\.propertyType.isLazilyInstantiated).map(\.asUnwrappedProperty))
+		return unread.filter { value in
+			let children = childrenByLabel[value.label, default: []]
+			return children.count < 2 && !(readLazily.contains(value) && children.contains(where: \.propertyType.isSendable))
+		}
 	}
 
 	/// What the fills of `world`'s calls read from above `node` that the subtree of no other edge reads: each property

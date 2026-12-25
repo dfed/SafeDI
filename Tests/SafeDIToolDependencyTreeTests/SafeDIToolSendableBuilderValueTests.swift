@@ -871,7 +871,7 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		            let aBuilder = SendableInstantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let __safeDI_bBuilder__overrides = __safeDI_entered.isLeftOut ? B.SafeDIMockConfiguration() : __safeDI_entered.configuration.bBuilder
@@ -978,7 +978,7 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		            let aBuilder = SendableInstantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        let __safeDI_aBuilder__overrides = safeDIOverrides.aBuilder
 		        let aBuilder = SendableInstantiator<A> {
@@ -1564,12 +1564,14 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_service = service
-		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: ((Service) -> Child)?) -> Child {
 		            let service = __safeDI_service()
-		            return if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIBuilder: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(childBuilder: childBuilder)
 		    }
 		}
@@ -1643,12 +1645,14 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_engine = engine
-		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: ((Engine) -> Child)?) -> Child {
 		            let engine = __safeDI_engine()
-		            return if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder(engine) } else { Child(engine: engine) }
+		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Child(engine: engine) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIBuilder: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(childBuilder: childBuilder)
 		    }
 		}
@@ -1721,12 +1725,14 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_serviceBuilder = serviceBuilder
-		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: ((ErasedInstantiator<Void, Service>) -> Child)?) -> Child {
 		            let serviceBuilder = __safeDI_serviceBuilder()
-		            return if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder(serviceBuilder) } else { Child(serviceBuilder: serviceBuilder) }
+		            return if let safeDIBuilder { safeDIBuilder(serviceBuilder) } else { Child(serviceBuilder: serviceBuilder) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIBuilder: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(childBuilder: childBuilder)
 		    }
 		}
@@ -1801,12 +1807,14 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_service = service
-		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> ChildProtocol {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: ((Service) -> ChildProtocol)?) -> ChildProtocol {
 		            let service = __safeDI_service()
-		            return if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
 		        }
-		        let childBuilder = SendableErasedInstantiator<Void, ChildProtocol>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableErasedInstantiator<Void, ChildProtocol> {
+		            __safeDI_childBuilder(safeDIBuilder: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(childBuilder: childBuilder)
 		    }
 		}
@@ -1878,12 +1886,14 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_service = service
-		        let __safeDI_child__safeDIBuilder = safeDIOverrides.child
-		        @Sendable nonisolated func __safeDI_child() -> Child {
+		        @Sendable nonisolated func __safeDI_child(safeDIBuilder: ((Service) -> Child)?) -> Child {
 		            let service = __safeDI_service()
-		            return if let safeDIBuilder = __safeDI_child__safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
 		        }
-		        let child = SendableLazilyInstantiated<Child>(__safeDI_child)
+		        let __safeDI_child__overrides = safeDIOverrides.child
+		        let child = SendableLazilyInstantiated<Child> {
+		            __safeDI_child(safeDIBuilder: __safeDI_child__overrides)
+		        }
 		        return Root(child: child)
 		    }
 		}
@@ -2115,12 +2125,14 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		    ) -> Root {
 		        let __safeDI_service = service
 		        let service = __safeDI_service()
-		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: ((Service) -> Child)?) -> Child {
 		            let service = __safeDI_service()
-		            return if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIBuilder: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(service: service, childBuilder: childBuilder)
 		    }
 		}
@@ -2211,17 +2223,19 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_service = service
-		        func __safeDI_sibling() -> Sibling {
+		        func __safeDI_sibling(safeDIBuilder: ((Service) -> Sibling)?) -> Sibling {
 		            let service = __safeDI_service()
-		            return if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(service) } else { Sibling(service: service) }
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Sibling(service: service) }
 		        }
-		        let sibling: Sibling = __safeDI_sibling()
-		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		        let sibling: Sibling = __safeDI_sibling(safeDIBuilder: safeDIOverrides.sibling)
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIBuilder: ((Service) -> Child)?) -> Child {
 		            let service = __safeDI_service()
-		            return if let safeDIBuilder = __safeDI_childBuilder__safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Child(service: service) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIBuilder: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(sibling: sibling, childBuilder: childBuilder)
 		    }
 		}
@@ -2306,17 +2320,21 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_service = service
+		        @Sendable nonisolated func __safeDI_grandchildBuilder(safeDIBuilder: ((Service) -> Grandchild)?) -> Grandchild {
+		            let service = __safeDI_service()
+		            return if let safeDIBuilder { safeDIBuilder(service) } else { Grandchild(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let service = __safeDI_service()
+		            let grandchildBuilder = Instantiator<Grandchild> {
+		                __safeDI_grandchildBuilder(safeDIBuilder: safeDIOverrides.grandchildBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, grandchildBuilder) } else { Child(service: service, grandchildBuilder: grandchildBuilder) }
+		        }
 		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_grandchildBuilder() -> Grandchild {
-		            let service = __safeDI_service()
-		            return if let safeDIBuilder = __safeDI_childBuilder__overrides.grandchildBuilder { safeDIBuilder(service) } else { Grandchild(service: service) }
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
-		            let service = __safeDI_service()
-		            let grandchildBuilder = Instantiator<Grandchild>(__safeDI_grandchildBuilder)
-		            return if let safeDIBuilder = __safeDI_childBuilder__overrides.safeDIBuilder { safeDIBuilder(service, grandchildBuilder) } else { Child(service: service, grandchildBuilder: grandchildBuilder) }
-		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
 		        return Root(childBuilder: childBuilder)
 		    }
 		}
@@ -2401,13 +2419,15 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_service = service
-		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let service = __safeDI_service()
-		            let grandchild = if let safeDIBuilder = __safeDI_childBuilder__overrides.grandchild { safeDIBuilder(service) } else { Grandchild(service: service) }
-		            return if let safeDIBuilder = __safeDI_childBuilder__overrides.safeDIBuilder { safeDIBuilder(service, grandchild) } else { Child(service: service, grandchild: grandchild) }
+		            let grandchild = if let safeDIBuilder = safeDIOverrides.grandchild { safeDIBuilder(service) } else { Grandchild(service: service) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, grandchild) } else { Child(service: service, grandchild: grandchild) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(childBuilder: childBuilder)
 		    }
 		}
@@ -2502,12 +2522,14 @@ struct SafeDIToolSendableBuilderValueTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_service = service
-		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
-		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let service = __safeDI_service()
-		            return if let safeDIBuilder = __safeDI_childBuilder__overrides.safeDIBuilder { safeDIBuilder(service, __safeDI_childBuilder__overrides.formatter()) } else { Child(service: service, formatter: __safeDI_childBuilder__overrides.formatter()) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, safeDIOverrides.formatter()) } else { Child(service: service, formatter: safeDIOverrides.formatter()) }
 		        }
-		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        let childBuilder = SendableInstantiator<Child> {
+		            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
+		        }
 		        return Root(childBuilder: childBuilder)
 		    }
 		}

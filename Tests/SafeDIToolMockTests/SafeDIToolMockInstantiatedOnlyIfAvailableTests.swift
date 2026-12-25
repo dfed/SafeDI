@@ -1755,10 +1755,10 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics() -> AnyAnalytics {
-		            return AnyAnalytics(DefaultAnalytics.__safeDI_init(name: safeDIOverrides.analytics.name, safeDIBuilder: safeDIOverrides.analytics.safeDIBuilder))
+		        func __safeDI_analytics(safeDIOverrides: __safeDI_DefaultAnalytics_MockConfiguration) -> DefaultAnalytics {
+		            DefaultAnalytics.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let analytics: AnyAnalytics = __safeDI_analytics()
+		        let analytics = AnyAnalytics(__safeDI_analytics(safeDIOverrides: safeDIOverrides.analytics))
 		        return Screen(analytics: analytics)
 		    }
 		}

@@ -21,14 +21,16 @@
 /// The configurations of the types a module's mocks build, each with the first mock that reaches the type, in the order a
 /// walk from the mock finishes them, and the members of each mock's `SafeDIOverrides`.
 ///
-/// Each body is visited once where a mock's overrides reach it and once where none does, whatever the number of mocks.
+/// Each body is visited once where a mock's overrides reach it and once where none does, whatever the number of mocks. The
+/// module's public mocks share configurations of their own, so their walks visit a body as often again.
 struct MockTypeConfigurations: Sendable {
 	init(of module: TypeBodies, places: MockTypePlaces, homes: MockTypeHomes, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) {
 		actorsCalledInHomes = homes.actorsCalledInHomes
-		// By body, then by whether a call the configurations leave out is above it.
-		var isVisited = [[Bool]](repeating: [false, false], count: module.bodies.count)
+		// By body, then by whether a call the configurations leave out is above it and whether a public mock reaches it.
+		var isVisited = [[Bool]](repeating: [Bool](repeating: false, count: 4), count: module.bodies.count)
 		var visitCount = 0
 		for root in module.roots {
+			let isPublic = module.bodies[root].isPublicMockRoot
 			var records = [MockLowering.ConfigurationRecord]()
 			var toVisit = [Visit(body: root, isBeneathCut: false)]
 			while var visit = toVisit.popLast() {
@@ -42,12 +44,23 @@ struct MockTypeConfigurations: Sendable {
 					toVisit.append(visit)
 					let called = Int(body.calls[call].body)
 					let isBeneathCut = visit.isBeneathCut || places.calls[visit.body][call].isCut
-					guard module.bodies[called].mockConstruction.hasConfiguration, !isVisited[called][isBeneathCut ? 1 : 0] else { continue }
-					isVisited[called][isBeneathCut ? 1 : 0] = true
+					let visitIndex = (isBeneathCut ? 1 : 0) + (isPublic ? 2 : 0)
+					guard module.bodies[called].mockConstruction.hasConfiguration, !isVisited[called][visitIndex] else { continue }
+					isVisited[called][visitIndex] = true
 					visitCount += 1
 					toVisit.append(Visit(body: called, isBeneathCut: isBeneathCut, property: body.items[Int(body.calls[call].spot)].property, parentConcreteType: body.isRoot ? nil : body.scope.instantiable.concreteInstantiable.asSource))
-				} else if let property = visit.property, !places.readsNoConfiguration[visit.body] {
-					records.append(Self.record(of: visit, builtAs: property, in: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters))
+				} else if let property = visit.property, isPublic || !places.readsNoConfiguration[visit.body] {
+					var record = Self.record(of: visit, builtAs: property, in: module, places: places, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+					if isPublic {
+						record.publicConstruction = Self.publicConstruction(
+							recordedBy: record,
+							ofBody: visit.body,
+							describesConfiguration: !visit.isBeneathCut && !places.readsNoConfiguration[visit.body],
+							in: module,
+							places: places,
+						)
+					}
+					records.append(record)
 				}
 			}
 			recordsByRoot.append(records)
@@ -63,12 +76,16 @@ struct MockTypeConfigurations: Sendable {
 	func surface(ofRoot position: Int, in module: TypeBodies, places: MockTypePlaces) -> MockLowering.RootSurface {
 		let index = module.roots[position]
 		let body = module.bodies[index]
-		return MockLowering.RootSurface(
+		var surface = MockLowering.RootSurface(
 			hasNodes: !body.items.isEmpty,
 			buildsPropertyNode: !body.calls.isEmpty,
 			overridesFields: Self.members(of: index, in: module, places: places, sendsArgumentsToActor: sendsArgumentsToActor(rootOf: body)).map(\.overridesField),
 			configurations: recordsByRoot[position],
 		)
+		if body.isPublicMockRoot {
+			surface.publicOverridesMembers = Self.publicMembers(of: index, in: module, places: places)
+		}
+		return surface
 	}
 
 	/// Whether the overrides of the mock whose root is `body` are read for an actor's initializer.

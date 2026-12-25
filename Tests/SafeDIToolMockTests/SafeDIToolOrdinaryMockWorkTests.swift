@@ -182,6 +182,26 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each pair of mocks takes a value that nothing builds, one plainly and one as a `@Sendable` autoclosure, so each mock
+	/// that takes it plainly asks which closures its functions evaluate.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsClosuresOfValuesInWorkThatGrowsWithTheMocks_whenOneOfEachPairOfMocksTakesValueAsSendableAutoclosure() async throws {
+		var steps = [Int]()
+		for pairCount in [5, 10, 20] {
+			let types = ["public final class Outside {}\n"] + (0..<pairCount).flatMap { pair in
+				[
+					Self.type("Plain\(pair)", ["@Instantiated leaf: Leaf\(pair)"], hasMock: true),
+					Self.type("ThreadSafe\(pair)", ["@Instantiated leafBuilder: SendableInstantiator<Leaf\(pair)>"], hasMock: true),
+					Self.type("Leaf\(pair)", ["@Instantiated outside: Outside"]),
+				]
+			}
+			try await steps.append(cost(ofFiles: ["Pairs.swift": Self.file(types)]).work[.findingClosuresOfValues, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// The mocked type forwards more optional values, and a type beneath renames each only if available, so the mock offers an
 	/// override in front of each.
 	@Test
@@ -334,6 +354,64 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 		#expect(steps[0] > 0)
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// `Side` builds `Pair` again under more labels, and once as a protocol, so an override set at any of those places holds
+	/// for the others too. A call of the loop names that once and never lists the places.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesTextThatGrowsWithTheLabels_whenLoopBuildsOneTypeUnderMoreLabels() async throws {
+		var bytes = [Int]()
+		for labelCount in [20, 40, 80] {
+			let types = [
+				"public protocol Pairing {}\n",
+				Self.type("Hall", ["@Instantiated pairBuilder: Instantiator<Pair>"], hasMock: true),
+				Self.type("Pair", ["@Instantiated sideBuilder: Instantiator<Side>"], fulfilling: "Pairing"),
+				Self.type("Side", (100..<100 + labelCount).map { "@Instantiated pair\($0)Builder: Instantiator<Pair>" } + ["@Instantiated pairingBuilder: Instantiator<any Pairing>"]),
+			]
+			try await bytes.append(cost(ofFiles: ["Hall.swift": Self.file(types)]).text.bytes)
+		}
+		// The places are numbered, so a few names take a digit more.
+		#expect(Double(bytes[2] - bytes[1]) < 2.1 * Double(bytes[1] - bytes[0]), "\(bytes)")
+	}
+
+	/// More types read one label, each as a type of its own, so the mock binds the label once for each. A read looks only at
+	/// the binding of its type.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenTypesReadOneLabelAsTypesOfTheirOwn() async throws {
+		for (attribute, suffix) in [("@Received", ""), ("@Received(onlyIfAvailable:true)", "?")] {
+			var steps = [Int]()
+			for readerCount in [20, 40, 80] {
+				let readers = 0..<readerCount
+				let types = readers.map { "public final class Token\($0) {}\n" }
+					+ [Self.type("Hall", readers.map { "@Instantiated reader\($0): Reader\($0)" }, hasMock: true)]
+					+ readers.map { Self.type("Reader\($0)", ["\(attribute) token: Token\($0)\(suffix)"]) }
+				try await steps.append(cost(ofFiles: ["Hall.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+			}
+			#expect(steps[0] > 0)
+			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(attribute): \(steps)")
+		}
+	}
+
+	/// Each type has a public mock and builds the next, so each mock writes the functions of the whole chain beneath it, as many
+	/// as in 2.4.6. The mocks don’t share them yet, and settling them takes one step for each type a mock builds beneath itself.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesPublicMocksInWorkThatGrowsWithTheFunctionsReleasedWrites_whenMockedTypesBuildEachOther() async throws {
+		var functions = [Int]()
+		var steps = [Int]()
+		for typeCount in [10, 20, 40] {
+			let types = (0..<typeCount).map { number in
+				Self.type("Link\(number)", number + 1 < typeCount ? ["@Instantiated next: Link\(number + 1)"] : [], hasMock: true)
+					.replacingOccurrences(of: "generateMock: true", with: "generateMock: .public")
+			}
+			let cost = try await cost(ofFiles: ["Links.swift": Self.file(types)])
+			functions.append(cost.text.sharedFunctions + cost.text.localFunctions)
+			steps.append(cost.work[.settlingReadsOfRoot, default: 0])
+		}
+		#expect(functions == [54, 209, 819])
+		#expect(steps == [45, 190, 780])
 	}
 
 	/// `Page` alone leads to the chain of links, whose every link builds a part that `Catalog` builds too.

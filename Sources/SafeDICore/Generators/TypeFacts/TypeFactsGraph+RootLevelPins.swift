@@ -82,8 +82,12 @@ extension TypeFactsGraph {
 	/// the receives of its own children's trees, but not of the trees of the children it promotes, which production builds
 	/// above it, nor any receive of a label it declares itself.
 	///
-	/// Its work is that of the world's receive folds over the pinnable receives' columns, two folds more, and one pass
-	/// over the root's children; it is built only for a world whose pins pin something, and dies with the graph.
+	/// A place beneath a node built as its label, in a form the place does not read, is the exception: no required receive
+	/// pins it, and it is `nil` there because that node hides the mock root's value. The root still offers the value, as
+	/// 2.4.6 does, and passes it to nothing (`TypeFactsReceives.offeredUnread`).
+	///
+	/// Its work is that of the world's receive folds over the pinnable receives' columns, four folds more, and one pass
+	/// over the root's children, and, where the root offers a value nothing reads, one over the graph; it is built only for a world whose pins pin something, and dies with the graph.
 	static func rootLevelReceives(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		pins: TypeFactsMockRootPins,
@@ -180,6 +184,32 @@ extension TypeFactsGraph {
 			},
 			followsEdge: followsEdge,
 		).rows
+		// What the subtree of a node built as a pinnable label receives of that label from above it, in every form.
+		func beneathOwnLabel(base: BitRows, hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void) -> BitRows {
+			var receivesByNode = [Int: [Int32]]()
+			for node in nodes.indices.dropFirst() where nodes[node].key.leaf == .none {
+				guard let label = nodes[node].property?.label, pins.isPinnable(label) else { continue }
+				let receives = base.columns(inRow: node).filter { properties[Int($0)].label == label }
+				if !receives.isEmpty {
+					receivesByNode[node] = receives
+				}
+			}
+			let own = BitRows(rowCount: nodes.count, columnsOf: base) { node, insert in receivesByNode[node]?.forEach(insert) }
+			guard !receivesByNode.isEmpty else { return own }
+			GenerationWork.record(nodes.count + receivesByNode.values.reduce(0) { $0 + $1.count }, by: .foldingReceivesBeneathOwnLabel)
+			return ReadsFromAbove(
+				graph: graph,
+				own: own,
+				hidden: BitRows(rowCount: nodes.count, columnsOf: base) { node, insert in
+					var hiddenProperties = [Int32]()
+					hidden(node) { hiddenProperties.append($0) }
+					hiddenProperties.forEach(insert)
+				},
+				followsEdge: followsEdge,
+			).rows
+		}
+		let exactBeneathOwnLabel = beneathOwnLabel(base: onlyIfAvailable, hidden: hiddenExactly)
+		let unwrappedBeneathOwnLabel = beneathOwnLabel(base: onlyIfAvailableUnwrappedIncludingRequired, hidden: hiddenUnwrapped)
 		// A frontier of a top graph receives nothing only if available of a label the world can pin: the mock worlds' table
 		// shares no declaration whose subtree receives only if available a label some world requires
 		// (`MockWorldsTable.init(worlds:)`'s `pinnableLabels`), and a world pins only labels it requires. So the base rows
@@ -215,9 +245,11 @@ extension TypeFactsGraph {
 		let children = rootEdges.map { Int(graph.edgeTargets[$0]) }
 		var exactRows = [Int: Set<Int32>]()
 		var unwrappedRows = [Int: Set<Int32>]()
+		var readRows = [Int: Set<Int32>]()
 		for child in children {
-			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly) { columns[Int($0)].property }
-			unwrappedRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly) { columns[Int($0)].property }.union(exactBeneathOwnLabel.columns(inRow: child))
+			readRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+			unwrappedRows[child] = readRows[child, default: []].union(unwrappedBeneathOwnLabel.columns(inRow: child))
 		}
 		func rootRow(base: BitRows, rows: [Int: Set<Int32>], hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void, columnProperty: (Int32) -> Int32) -> Set<Int32> {
 			var row = Set(base.columns(inRow: 0).filter { !isPinnable($0) })
@@ -234,6 +266,24 @@ extension TypeFactsGraph {
 		exactRows[0] = rootRow(base: onlyIfAvailable, rows: exactRows, hidden: hiddenExactly) { columns[Int($0)].property }
 		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 
+		let read = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: readRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
+		let offeredUnread = unwrappedRows[0, default: []].subtracting(read).sorted()
+		// How many types hold each type as a value, in one pass over the graph where the mock offers a value nothing reads.
+		var holdersByType = [TypeDescription: Int]()
+		if !offeredUnread.isEmpty {
+			for node in nodes.indices.dropFirst() {
+				for edge in graph.edgeIndices(from: node) where followsEdge(edge) {
+					let held = nodes[Int(graph.edgeTargets[edge])]
+					if held.key.leaf == .none, held.property?.propertyType.isConstant == true {
+						holdersByType[held.scope.instantiable.concreteInstantiable, default: 0] += 1
+					}
+				}
+			}
+			GenerationWork.record(nodes.count + graph.edgeTargets.count, by: .foldingReceivesBeneathOwnLabel)
+		}
+		let labelsOfTypesHeldTwice = Set(children.compactMap { child in
+			nodes[child].key.leaf == .none && holdersByType[nodes[child].scope.instantiable.concreteInstantiable, default: 0] > 1 ? nodes[child].property?.label : nil
+		})
 		return TypeFactsReceives(
 			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
 				guard let exact = exactRows[node] else { return }
@@ -252,6 +302,8 @@ extension TypeFactsGraph {
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
 			publicMockCallRows: receives.publicMockCallRows,
+			offeredUnread: offeredUnread,
+			offeredUnreadOfTypeHeldTwice: offeredUnread.filter { labelsOfTypesHeldTwice.contains(properties[Int($0)].label) },
 		)
 	}
 }

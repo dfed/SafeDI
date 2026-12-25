@@ -1343,7 +1343,7 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Inbox {
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
 		        }
 		        func __safeDI_frame(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
 		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -1386,7 +1386,7 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Outbox {
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { Panel(title: safeDIOverrides.title) }
 		        }
 		        func __safeDI_frame(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
 		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -8070,17 +8070,23 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -8125,7 +8131,7 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -8212,14 +8218,14 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        }
 		        func __safeDI_frame(__safeDI_entered: __safeDI_Entered<Frame.SafeDIMockConfiguration>) -> Frame {
 		            let detail: Detail = __safeDI_detail(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Detail.SafeDIMockConfiguration()))
-		            return if __safeDI_entered.isLeftOut { Frame(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
 		        }
 		        func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let frameBuilder = Instantiator<Frame> {
 		                __safeDI_frame(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.frameBuilder, nearestOfType: true))
 		            }
 		            let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.gauge))
-		            return if __safeDI_entered.isLeftOut { Detail(frameBuilder: frameBuilder, gauge: gauge) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
 		        }
 		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
 		            if __safeDI_entered.isLeftOut { Gauge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.level) } else { Gauge(level: __safeDI_entered.configuration.level) }
@@ -8271,14 +8277,14 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        }
 		        func __safeDI_frame(__safeDI_entered: __safeDI_Entered<Frame.SafeDIMockConfiguration>) -> Frame {
 		            let detail: Detail = __safeDI_detail(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Detail.SafeDIMockConfiguration()))
-		            return if __safeDI_entered.isLeftOut { Frame(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
 		        }
 		        func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let frameBuilder = Instantiator<Frame> {
 		                __safeDI_frame(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.frameBuilder, nearestOfType: true))
 		            }
 		            let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.gauge))
-		            return if __safeDI_entered.isLeftOut { Detail(frameBuilder: frameBuilder, gauge: gauge) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
 		        }
 		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
 		            if __safeDI_entered.isLeftOut { Gauge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.level) } else { Gauge(level: __safeDI_entered.configuration.level) }
@@ -8527,17 +8533,23 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -8582,7 +8594,7 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -8669,14 +8681,14 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        }
 		        func __safeDI_frame(__safeDI_entered: __safeDI_Entered<Frame.SafeDIMockConfiguration>) -> Frame {
 		            let detail: Detail = __safeDI_detail(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Detail.SafeDIMockConfiguration()))
-		            return if __safeDI_entered.isLeftOut { Frame(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
 		        }
 		        func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.gauge))
 		            let frameBuilder = Instantiator<Frame> {
 		                __safeDI_frame(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.frameBuilder, nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(frameBuilder: frameBuilder, gauge: gauge) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
 		        }
 		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
 		            if __safeDI_entered.isLeftOut { Gauge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.level) } else { Gauge(level: __safeDI_entered.configuration.level) }
@@ -8728,14 +8740,14 @@ struct SafeDIToolMockPlacementTests: ~Copyable {
 		        }
 		        func __safeDI_frame(__safeDI_entered: __safeDI_Entered<Frame.SafeDIMockConfiguration>) -> Frame {
 		            let detail: Detail = __safeDI_detail(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Detail.SafeDIMockConfiguration()))
-		            return if __safeDI_entered.isLeftOut { Frame(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Frame(detail: detail) }
 		        }
 		        func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.gauge))
 		            let frameBuilder = Instantiator<Frame> {
 		                __safeDI_frame(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.frameBuilder, nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(frameBuilder: frameBuilder, gauge: gauge) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(frameBuilder, gauge) } else { Detail(frameBuilder: frameBuilder, gauge: gauge) }
 		        }
 		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
 		            if __safeDI_entered.isLeftOut { Gauge() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.level) } else { Gauge(level: __safeDI_entered.configuration.level) }

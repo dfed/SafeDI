@@ -88,20 +88,26 @@ public enum MockProgramEnteredPlaces {
 			]
 		} else {
 			lines += [
-				"final class \(made)<Configuration> {",
+				"nonisolated final class \(made)<Configuration> {",
 				"\(indent)init(_ make: @escaping () -> Configuration) {",
 				"\(indent)\(indent)self.make = make",
 				"\(indent)}",
-				"\(indent)lazy var \(configuration): Configuration = make()",
+				"\(indent)var \(configuration): Configuration {",
+				"\(indent)\(indent)if let kept { return kept }",
+				"\(indent)\(indent)let made = make()",
+				"\(indent)\(indent)kept = made",
+				"\(indent)\(indent)return made",
+				"\(indent)}",
+				"\(indent)private var kept: Configuration?",
 				"\(indent)let make: () -> Configuration",
 				"}",
-				"struct \(configured)<Configuration> {",
+				"nonisolated struct \(configured)<Configuration> {",
 				"\(indent)let made: \(made)<Configuration>",
 				"}",
 			]
 		}
 		lines += [
-			isSendable ? "nonisolated final class \(place): Sendable {" : "final class \(place) {",
+			isSendable ? "nonisolated final class \(place): Sendable {" : "nonisolated final class \(place) {",
 			"\(indent)let slot: Int?",
 			"\(indent)let isNearestOfType: Bool",
 			"\(indent)let configured: \(anyValue)",
@@ -215,7 +221,7 @@ public enum MockProgramEnteredPlaces {
 			// call hands along an edge the configurations leave out, whose defaults may have effects, is made only where
 			// a construction reads it, as the walk's construction evaluates its own defaults.
 			lines += [
-				"struct \(entered)<Configuration> {",
+				"nonisolated struct \(entered)<Configuration> {",
 				"\(indent)init(\(configuration): @autoclosure @escaping () -> Configuration, top: \(place)? = nil\(leavesOut ? ", \(isLeftOut): Bool = false" : "")) {",
 				"\(indent)\(indent)self.init(made: \(made)(\(configuration)), top: top\(carriedOn))",
 				"\(indent)}",

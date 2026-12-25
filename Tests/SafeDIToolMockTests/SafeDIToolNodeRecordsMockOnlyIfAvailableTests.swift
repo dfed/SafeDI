@@ -4890,14 +4890,14 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(screen: screen, tag: tag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
 		        }
 		        func __safeDI_screen(tag: LazilyInstantiated<Tag>?, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
 		            let reader: Reader = __safeDI_reader(tag: tag, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.reader))
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Detail.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Screen(reader: reader, detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
 		        }
 		        func __safeDI_tag(safeDIBuilder: (() -> Tag)?) -> Tag {
 		            if let safeDIBuilder { safeDIBuilder() } else { Tag() }
@@ -5061,7 +5061,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Detail.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Screen(reader: reader, detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
 		        }
 		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let tag = LazilyInstantiated<Tag> {
@@ -5070,7 +5070,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screen))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(screen: screen, tag: tag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
 		        }
 		        func __safeDI_tag(safeDIBuilder: (() -> Tag)?) -> Tag {
 		            if let safeDIBuilder { safeDIBuilder() } else { Tag() }
@@ -5497,7 +5497,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	/// (`session_Session`) because `Marker` receives a `session` of another type, which the root builds. `ReaderFeed` receives
 	/// the instance only if available: it is passed the wrapper's instance, as 2.4.5 passes it, never `nil` (graph fuzzer
 	/// seed 9107753).
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_passesWrapperParametersInstance_whenPublicMocksReceiveOnlyIfAvailableShareLabelWithOtherType() async throws {
 		let fixture = [
 			"""
@@ -5667,7 +5667,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	/// `Screen`'s public mock takes `client: Client? = nil` for the child it promotes, which its node reads first. `Holder`,
 	/// built before `client` because `Client`'s tree receives it, receives `client` only if available: it is passed `nil`, as
 	/// production and 2.4.5 pass it, never the parameter (graph fuzzer seed 9109793).
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_passesNilToReceiveBuiltBeforePromotedChild_whenPublicMockTakesParameterForThatChild() async throws {
 		let fixture = [
 			"""

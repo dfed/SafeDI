@@ -21,8 +21,8 @@
 import SafeDICore
 import Testing
 
-/// Lays every mock out from node records while a test runs, as `generate` does in a module that holds a public mock or a
-/// library type, rather than writing it from its types' bodies. The tests of what node records observe, share and place
+/// Lays every mock out from node records while a test runs, as `generate` does in a module whose mocks hold a place or
+/// call another module's library type or public mock, rather than writing it from its types' bodies. The tests of what node records observe, share and place
 /// carry it, and they go with that layout in 2.4.7.
 struct MocksFromNodeRecordsTrait: SuiteTrait, TestTrait, TestScoping {
 	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {

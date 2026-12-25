@@ -1375,6 +1375,11 @@ actor ScopeGenerator: Sendable {
 		/// function names: `mock()` takes an override of one only where some body reads it. One a certain visit names too,
 		/// that no body reads, refuses the root.
 		var unavailableDependencyPropertiesOnlyUncertainVisitsName = [Property]()
+		/// Properties of the kind that are none of `unavailableDependencyProperties`, though a type built inside no `Sendable`
+		/// wrapper declares them: on a cycle some of whose wrappers are `Sendable`, the tree makes the functions around the type
+		/// `@Sendable` where the types' properties stand in one order and not in another. The types' bodies (`MockTypeBodies`)
+		/// never do, so a mock written from them takes these too.
+		var unavailableDependencyPropertiesOutsideSendableWrappers = Set<Property>()
 		/// The places inside the fills of the tree's calls of other modules' public mocks (`FillPlace`), in the order the calls
 		/// are generated, each a place of a builder `mock()` takes. The query and a public mock's promotion read a tree that
 		/// holds no internal mock's call, so their names leave these four empty (`treeNames(of:readsFills:)`).

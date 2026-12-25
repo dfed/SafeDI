@@ -103,6 +103,26 @@ struct MockUnprovidedValues: Sendable {
 		let property: Property
 	}
 
+	/// What a type is built as: at most two elements for each property.
+	private struct FormsBuilt {
+		private(set) var propertyCount = 0
+		private(set) var isBuiltInSendableWrapper = false
+		private(set) var lazyLabels = Set<String>()
+		private(set) var constantLabels = Set<String>()
+
+		/// Adds a property the type isn't yet counted as.
+		mutating func add(_ property: Property) {
+			propertyCount += 1
+			isBuiltInSendableWrapper = isBuiltInSendableWrapper || property.propertyType.isSendable
+			if property.propertyType.isLazilyInstantiated {
+				lazyLabels.insert(property.label)
+			}
+			if property.propertyType.isConstant {
+				constantLabels.insert(property.label)
+			}
+		}
+	}
+
 	/// The work grows with the functions the root writes and their calls, as `RootReads` does, in a mock that takes an
 	/// override of what is received only if available.
 	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write, where the walk ends.
@@ -117,7 +137,7 @@ struct MockUnprovidedValues: Sendable {
 		}
 		let rootRecord = ObjectIdentifier(module.bodies[root].scope.identity)
 		var visitedBodies: Set = [root]
-		var propertiesByRecord = [ObjectIdentifier: [Property]]()
+		var formsByRecord = [ObjectIdentifier: FormsBuilt]()
 		var callersByBuilt = [Built: Set<ObjectIdentifier>]()
 		var builtInSendableFunctions = [(built: Built, body: Int)]()
 		var buildsLoop = false
@@ -127,7 +147,7 @@ struct MockUnprovidedValues: Sendable {
 			for call in module.bodies[body].calls {
 				let built = built(by: call, of: body)
 				if callersByBuilt[built] == nil {
-					propertiesByRecord[built.record, default: []].append(built.property)
+					formsByRecord[built.record, default: FormsBuilt()].add(built.property)
 					if built.property.propertyType.isSendable {
 						builtInSendableFunctions.append((built, Int(call.body)))
 					}
@@ -142,7 +162,7 @@ struct MockUnprovidedValues: Sendable {
 		guard !buildsLoop || visitedBodies.contains(where: { !module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }) else { return false }
 		/// How many properties the type is built as, the mock itself being one.
 		func propertyCount(_ record: ObjectIdentifier) -> Int {
-			propertiesByRecord[record, default: []].count + (record == rootRecord ? 1 : 0)
+			(formsByRecord[record]?.propertyCount ?? 0) + (record == rootRecord ? 1 : 0)
 		}
 		/// The type that builds `built`, where one call does.
 		func onlyCaller(of built: Built) -> ObjectIdentifier? {
@@ -152,9 +172,8 @@ struct MockUnprovidedValues: Sendable {
 		}
 		/// Whether the type is built in a `Sendable` wrapper, or lazily and plainly as properties of `property`’s label.
 		func isBuiltInConflictingForms(_ record: ObjectIdentifier, as property: Property) -> Bool {
-			let properties = propertiesByRecord[record, default: []]
-			let sameLabel = properties.filter { $0.label == property.label }
-			return properties.contains(where: \.propertyType.isSendable) || sameLabel.contains(where: \.propertyType.isLazilyInstantiated) && sameLabel.contains(where: \.propertyType.isConstant)
+			guard let forms = formsByRecord[record] else { return false }
+			return forms.isBuiltInSendableWrapper || forms.lazyLabels.contains(property.label) && forms.constantLabels.contains(property.label)
 		}
 		let mockedType = module.bodies[root].scope.instantiable.concreteInstantiable
 		var walkedRecords = Set<ObjectIdentifier>()

@@ -185,6 +185,12 @@ struct TypeFactsReceives: Sendable {
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
 	/// world that calls no public mock.
 	var publicMockCallRows: PublicMockCallReceiveRows?
+	/// At a mock root's level, what the root receives only at places that a declaration of the label in another form or a
+	/// pin leaves `nil`, unwrapped, in increasing ID order: the mock offers it, as 2.4.6 does, and nothing reads it.
+	var offeredUnread = [Int32]()
+	/// Those of `offeredUnread` whose label's builder in the mock builds a type that two or more types beneath the mock hold
+	/// as a value.
+	var offeredUnreadOfTypeHeldTwice = [Int32]()
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without

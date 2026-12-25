@@ -7314,15 +7314,15 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
 		        let __safeDI_engine_Engine = engine_Engine
-		        @Sendable nonisolated func __safeDI_carBuilder(safeDIOverrides: (@Sendable (Engine) -> Car)?) -> Car {
-		            let engine_Engine = __safeDI_engine_Engine()
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
+		        @Sendable nonisolated func __safeDI_carBuilder(safeDIBuilder: ((Engine) -> Car)?) -> Car {
+		            let engine = __safeDI_engine_Engine()
+		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Car(engine: engine) }
 		        }
 		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
 		            let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Toolbox() }
-		            let __safeDI_carBuilder__safeDIBuilder = safeDIOverrides.carBuilder
+		            let __safeDI_carBuilder__overrides = safeDIOverrides.carBuilder
 		            let carBuilder = SendableInstantiator<Car> {
-		                __safeDI_carBuilder(safeDIOverrides: __safeDI_carBuilder__safeDIBuilder)
+		                __safeDI_carBuilder(safeDIBuilder: __safeDI_carBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, carBuilder) } else { Garage(engine: engine, carBuilder: carBuilder) }
 		        }

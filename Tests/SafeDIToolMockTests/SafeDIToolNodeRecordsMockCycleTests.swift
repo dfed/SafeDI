@@ -423,17 +423,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -476,7 +482,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -1778,17 +1784,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -1831,7 +1843,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
 		        self.init(made: __safeDI_Made(configuration), top: top)
 		    }
@@ -2746,7 +2758,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let childBuilder = Instantiator<Child> {
 		                __safeDI_childBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Child.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Parent(childBuilder: childBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(childBuilder) } else { Parent(childBuilder: childBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(childBuilder) } else { Parent(childBuilder: childBuilder) }
 		        }
 		        func __safeDI_childBuilder(__safeDI_entered: __safeDI_Entered<Child.SafeDIMockConfiguration>) -> Child {
 		            let parentBuilder = Instantiator<Parent> {
@@ -2836,17 +2848,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -2891,7 +2909,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -3073,7 +3091,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let aBuilder = Instantiator<A> {
 		                __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, A.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { B(aBuilder: aBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
 		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
 		            let bBuilder = Instantiator<B> {
@@ -3165,17 +3183,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -3220,7 +3244,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -3660,7 +3684,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let anyEditorBuilder = ErasedInstantiator<(), AnyEditor> {
 		                AnyEditor(__safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true)))
 		            }
-		            return if __safeDI_entered.isLeftOut { Panel(anyEditorBuilder: anyEditorBuilder, token: token_Token) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyEditorBuilder, token_Token) } else { Panel(anyEditorBuilder: anyEditorBuilder, token: token_Token) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyEditorBuilder, token_Token) } else { Panel(anyEditorBuilder: anyEditorBuilder, token: token_Token) }
 		        }
 		        func __safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_Entered<Editor.SafeDIMockConfiguration>) -> Editor {
 		            let panelBuilder = Instantiator<Panel> {
@@ -3670,7 +3694,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                __safeDI_anyEditorBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Editor.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
 		            let anyTheme: AnyTheme? = (theme as Theme?).map { AnyTheme($0) } // Declared as Editor.anyTheme
-		            return if __safeDI_entered.isLeftOut { Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, editorBuilder, anyTheme, token_Token) } else { Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, editorBuilder, anyTheme, token_Token) } else { Editor(panelBuilder: panelBuilder, editorBuilder: editorBuilder, anyTheme: anyTheme, token: token_Token) }
 		        }
 		        let panelBuilder = Instantiator<Panel> {
 		            __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.panelBuilder))
@@ -3820,20 +3844,20 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> {
 		                AnyBook(__safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)))
 		            }
-		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
 		        }
 		        func __safeDI_pageBuilder(__safeDI_entered: __safeDI_SendableEntered<Page.SafeDIMockConfiguration>) -> Page {
 		            let bookBuilder = SendableInstantiator<Book> {
-		                __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0))
+		                __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
 		            let shelf: Shelf = __safeDI_shelf_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(4, __safeDI_entered.configuration.shelf))
-		            return if __safeDI_entered.isLeftOut { Page(bookBuilder: bookBuilder, shelf: shelf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder, shelf) } else { Page(bookBuilder: bookBuilder, shelf: shelf) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder, shelf) } else { Page(bookBuilder: bookBuilder, shelf: shelf) }
 		        }
 		        func __safeDI_shelf_(__safeDI_entered: __safeDI_SendableEntered<Shelf.SafeDIMockConfiguration>) -> Shelf {
 		            let bookBuilder = Instantiator<Book> {
-		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 3))
+		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
-		            return if __safeDI_entered.isLeftOut { Shelf(bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder) } else { Shelf(bookBuilder: bookBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder) } else { Shelf(bookBuilder: bookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_bookBuilder_(__safeDI_entered: __safeDI_SendableEntered<Book.SafeDIMockConfiguration>) -> Book {
 		            let pageBuilder = Instantiator<Page> {
@@ -3842,23 +3866,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let anyBookBuilder = SendableErasedInstantiator<(), AnyBook> {
 		                AnyBook(__safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true)))
 		            }
-		            return if __safeDI_entered.isLeftOut { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder, anyBookBuilder) } else { Book(pageBuilder: pageBuilder, anyBookBuilder: anyBookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_pageBuilder_(__safeDI_entered: __safeDI_SendableEntered<Page.SafeDIMockConfiguration>) -> Page {
 		            let bookBuilder = SendableInstantiator<Book> {
-		                __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0))
+		                __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
 		            let shelf: Shelf = __safeDI_shelf(__safeDI_entered: __safeDI_entered.enteringFieldFirst(4, __safeDI_entered.configuration.shelf))
-		            return if __safeDI_entered.isLeftOut { Page(bookBuilder: bookBuilder, shelf: shelf) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder, shelf) } else { Page(bookBuilder: bookBuilder, shelf: shelf) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder, shelf) } else { Page(bookBuilder: bookBuilder, shelf: shelf) }
 		        }
 		        @Sendable nonisolated func __safeDI_shelf(__safeDI_entered: __safeDI_SendableEntered<Shelf.SafeDIMockConfiguration>) -> Shelf {
 		            let bookBuilder = Instantiator<Book> {
-		                __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 3))
+		                __safeDI_bookBuilder_(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
-		            return if __safeDI_entered.isLeftOut { Shelf(bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder) } else { Shelf(bookBuilder: bookBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bookBuilder) } else { Shelf(bookBuilder: bookBuilder) }
 		        }
 		        let bookBuilder = Instantiator<Book> {
-		            __safeDI_bookBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringFieldFirst(0, safeDIOverrides.bookBuilder, sharingWalkKeyWith: 3, withoutOverrides: Book.SafeDIMockConfiguration()))
+		            __safeDI_bookBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringFieldFirst(0, safeDIOverrides.bookBuilder, sharedWalkKey: 5, withoutOverrides: Book.SafeDIMockConfiguration()))
 		        }
 		        return Shelf(bookBuilder: bookBuilder)
 		    }
@@ -3999,33 +4023,33 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_chapterBuilder__overrides))
 		            }
 		            let chapter: any Readable = __safeDI_chapter(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.chapter))
-		            return if __safeDI_entered.isLeftOut { Book(chapterBuilder: chapterBuilder, chapter: chapter) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(chapterBuilder, chapter) } else { Book(chapterBuilder: chapterBuilder, chapter: chapter) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(chapterBuilder, chapter) } else { Book(chapterBuilder: chapterBuilder, chapter: chapter) }
 		        }
 		        func __safeDI_chapter(__safeDI_entered: __safeDI_SendableEntered<Chapter.SafeDIMockConfiguration>) -> Chapter {
 		            let page: Page = __safeDI_page_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.page))
-		            return if __safeDI_entered.isLeftOut { Chapter(page: page) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
 		        }
 		        func __safeDI_page_(__safeDI_entered: __safeDI_SendableEntered<Page.SafeDIMockConfiguration>) -> Page {
 		            let otherBookBuilder = Instantiator<Book> {
-		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0))
+		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
 		            let bookBuilder = Instantiator<Book> {
-		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 4))
+		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
-		            return if __safeDI_entered.isLeftOut { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_chapterBuilder(__safeDI_entered: __safeDI_SendableEntered<Chapter.SafeDIMockConfiguration>) -> Chapter {
 		            let page: Page = __safeDI_page(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.page))
-		            return if __safeDI_entered.isLeftOut { Chapter(page: page) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
 		        }
 		        @Sendable nonisolated func __safeDI_page(__safeDI_entered: __safeDI_SendableEntered<Page.SafeDIMockConfiguration>) -> Page {
 		            let otherBookBuilder = Instantiator<Book> {
-		                __safeDI_otherBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0))
+		                __safeDI_otherBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
 		            let bookBuilder = Instantiator<Book> {
-		                __safeDI_otherBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 4))
+		                __safeDI_otherBookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
-		            return if __safeDI_entered.isLeftOut { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_otherBookBuilder(__safeDI_entered: __safeDI_SendableEntered<Book.SafeDIMockConfiguration>) -> Book {
 		            let __safeDI_chapterBuilder__overrides = __safeDI_entered.isLeftOut ? Chapter.SafeDIMockConfiguration() : __safeDI_entered.configuration.chapterBuilder
@@ -4033,10 +4057,10 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_chapterBuilder__overrides))
 		            }
 		            let chapter: any Readable = __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.chapter))
-		            return if __safeDI_entered.isLeftOut { Book(chapterBuilder: chapterBuilder, chapter: chapter) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(chapterBuilder, chapter) } else { Book(chapterBuilder: chapterBuilder, chapter: chapter) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(chapterBuilder, chapter) } else { Book(chapterBuilder: chapterBuilder, chapter: chapter) }
 		        }
 		        let bookBuilder = Instantiator<Book> {
-		            __safeDI_bookBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringFieldFirst(0, safeDIOverrides.bookBuilder, sharingWalkKeyWith: 4, withoutOverrides: Book.SafeDIMockConfiguration()))
+		            __safeDI_bookBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringFieldFirst(0, safeDIOverrides.bookBuilder, sharedWalkKey: 5, withoutOverrides: Book.SafeDIMockConfiguration()))
 		        }
 		        return Library(bookBuilder: bookBuilder)
 		    }
@@ -4050,7 +4074,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	/// builds where it is reads the configuration of the nearest `Crown` around it, and the `Drop` beneath it closes on the
 	/// `Drop` around it. Where that `Drop` was entered left out, beneath `growingBuilder`, the walk built it with no override,
 	/// so the call returns that place’s configuration, not the field of the nearest `Crown` it was handed.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsNoOverrideOfPlaceEnteredLeftOut_whenCallFromPlaceThatReadsNearestOfItsTypeClosesOnIt() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -4174,7 +4198,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		            let depth: Int
 		            let isLeftOut: Bool
 		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?, sharedWalkKey: Int? = nil) {
 		                self.slot = slot
 		                self.isNearestOfType = isNearestOfType
 		                self.configured = configured
@@ -4197,7 +4221,9 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                }
 		                let word = slot.map { $0 >> 6 } ?? -1
 		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		                let wordOfWalkKey = sharedWalkKey.map { $0 >> 6 } ?? -1
+		                let bitOfWalkKey: UInt64 = sharedWalkKey.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0) | (wordOfWalkKey == 0 ? bitOfWalkKey : 0)
 		            }
 		            func has(_ slot: Int) -> Bool {
 		                let bit: UInt64 = 1 << UInt64(slot & 63)
@@ -4236,7 +4262,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                let configuration = handed()
 		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
 		            }
-		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false, sharingWalkKeyWith: Int...) -> __safeDI_Entered<Handed> {
+		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false, sharedWalkKey: Int? = nil) -> __safeDI_Entered<Handed> {
 		                if var place = top, place.has(slot) {
 		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                        place = next
@@ -4245,12 +4271,12 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                        return .init(configuration: place.isLeftOut && isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
 		                    }
 		                }
-		                let leftOut = ownFieldLeftOut || sharingWalkKeyWith.contains { top?.has($0) == true } || self.isLeftOut
+		                let leftOut = ownFieldLeftOut || sharedWalkKey.flatMap { top?.has($0) } == true || self.isLeftOut
 		                if leftOut, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top, sharedWalkKey: sharedWalkKey))
 		                }
 		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), isLeftOut: leftOut, above: top), isLeftOut: leftOut)
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), isLeftOut: leftOut, above: top, sharedWalkKey: sharedWalkKey), isLeftOut: leftOut)
 		            }
 		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
@@ -4261,7 +4287,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_drop(__safeDI_entered: __safeDI_Entered<__safeDI_Drop_MockConfiguration>) -> Drop {
 		            let acornBuilder = SendableInstantiator<Acorn> { __safeDI_acornBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, __safeDI_Acorn_MockConfiguration(), ownFieldLeftOut: true)) }
-		            let otherCrownBuilder = Instantiator<Crown> { __safeDI_crown(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0)) }
+		            let otherCrownBuilder = Instantiator<Crown> { __safeDI_crown(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6)) }
 		            return Drop.__safeDI_init(acornBuilder: acornBuilder, otherCrownBuilder: otherCrownBuilder, size: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.size(), safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.safeDIBuilder)
 		        }
 		        @Sendable nonisolated func __safeDI_acornBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> Acorn {
@@ -4270,7 +4296,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_branch(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
 		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_Drop_MockConfiguration(), ownFieldLeftOut: true))
-		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 4))
+		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6))
 		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
 		        }
 		        @Sendable nonisolated func __safeDI_growingBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_Acorn_MockConfiguration>) -> any Growing {
@@ -4279,10 +4305,10 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		        @Sendable nonisolated func __safeDI_branch_(__safeDI_entered: __safeDI_Entered<__safeDI_Branch_MockConfiguration>) -> Branch {
 		            let drop: Drop = __safeDI_drop(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_Drop_MockConfiguration(), ownFieldLeftOut: true))
-		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 4))
+		            let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_Crown_MockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 6))
 		            return Branch.__safeDI_init(drop: drop, crown: crown, safeDIBuilder: nil)
 		        }
-		        let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.crown, sharingWalkKeyWith: 4))
+		        let crown: Crown = __safeDI_crown(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.crown, sharedWalkKey: 6))
 		        return Garden(crown: crown)
 		    }
 		}
@@ -4383,21 +4409,21 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_nest(__safeDI_entered: __safeDI_Entered<Nest.SafeDIMockConfiguration>) -> Nest {
 		            let twigBuilder = Instantiator<Twig> {
-		                __safeDI_twigBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.twigBuilder, sharingWalkKeyWith: 1, withoutOverrides: Twig.SafeDIMockConfiguration()))
+		                __safeDI_twigBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.twigBuilder, sharedWalkKey: 4, withoutOverrides: Twig.SafeDIMockConfiguration()))
 		            }
 		            let otherTwigBuilder = Instantiator<Twig> {
-		                __safeDI_twigBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.otherTwigBuilder, sharingWalkKeyWith: 0, withoutOverrides: Twig.SafeDIMockConfiguration()))
+		                __safeDI_twigBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.otherTwigBuilder, sharedWalkKey: 4, withoutOverrides: Twig.SafeDIMockConfiguration()))
 		            }
 		            let tuningBuilder = ErasedInstantiator<(), any Tuning> {
 		                __safeDI_twigBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.tuningBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { Nest(twigBuilder: twigBuilder, otherTwigBuilder: otherTwigBuilder, tuningBuilder: tuningBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(twigBuilder, otherTwigBuilder, tuningBuilder) } else { Nest(twigBuilder: twigBuilder, otherTwigBuilder: otherTwigBuilder, tuningBuilder: tuningBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(twigBuilder, otherTwigBuilder, tuningBuilder) } else { Nest(twigBuilder: twigBuilder, otherTwigBuilder: otherTwigBuilder, tuningBuilder: tuningBuilder) }
 		        }
 		        func __safeDI_twigBuilder(__safeDI_entered: __safeDI_Entered<Twig.SafeDIMockConfiguration>) -> Twig {
 		            let otherNestBuilder = Instantiator<Nest> {
 		                __safeDI_nest(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Nest.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Twig(otherNestBuilder: otherNestBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherNestBuilder) } else { Twig(otherNestBuilder: otherNestBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherNestBuilder) } else { Twig(otherNestBuilder: otherNestBuilder) }
 		        }
 		        let nest: Nest = __safeDI_nest(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.nest))
 		        return Root(nest: nest)
@@ -4485,17 +4511,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -4507,7 +4539,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    let depth: Int
 		    let isLeftOut: Bool
 		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?, sharedWalkKey: Int? = nil) {
 		        self.slot = slot
 		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
@@ -4530,7 +4562,9 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		        let word = slot.map { $0 >> 6 } ?? -1
 		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		        let wordOfWalkKey = sharedWalkKey.map { $0 >> 6 } ?? -1
+		        let bitOfWalkKey: UInt64 = sharedWalkKey.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0) | (wordOfWalkKey == 0 ? bitOfWalkKey : 0)
 		    }
 		    func has(_ slot: Int) -> Bool {
 		        let bit: UInt64 = 1 << UInt64(slot & 63)
@@ -4540,7 +4574,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -4578,7 +4612,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let made = __safeDI_Made(handed)
 		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
 		    }
-		    func enteringFieldFirst<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, ownFieldLeftOut: Bool = false, sharingWalkKeyWith: Int..., withoutOverrides: @autoclosure @escaping () -> Handed? = nil) -> __safeDI_Entered<Handed> {
+		    func enteringFieldFirst<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, ownFieldLeftOut: Bool = false, sharedWalkKey: Int? = nil, withoutOverrides: @autoclosure @escaping () -> Handed? = nil) -> __safeDI_Entered<Handed> {
 		        if var place = top, place.has(slot) {
 		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                place = next
@@ -4587,13 +4621,13 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 		            }
 		        }
-		        let leftOut = ownFieldLeftOut || sharingWalkKeyWith.contains { top?.has($0) == true } || self.isLeftOut
+		        let leftOut = ownFieldLeftOut || sharedWalkKey.flatMap { top?.has($0) } == true || self.isLeftOut
 		        if leftOut, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top, sharedWalkKey: sharedWalkKey))
 		        }
-		        let repeats = sharingWalkKeyWith.contains { top?.has($0) == true }
+		        let repeats = sharedWalkKey.flatMap { top?.has($0) } == true
 		        let made = __safeDI_Made { (repeats ? withoutOverrides() : nil) ?? handed() }
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(made: made), isLeftOut: leftOut, above: top), isLeftOut: leftOut)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(made: made), isLeftOut: leftOut, above: top, sharedWalkKey: sharedWalkKey), isLeftOut: leftOut)
 		    }
 		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
 		        let made = __safeDI_Made(handed)
@@ -4611,7 +4645,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	/// `Drop` beneath it closes on the `Drop` around it. Where that `Drop` was entered left out, beneath `otherAcornBuilder`,
 	/// the walk built it with no override, so the call returns that place’s configuration, not the field of the nearest
 	/// `Crown` it was handed.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_readsNoOverrideOfPlaceEnteredLeftOut_whenCallFromPlaceThatReadsNearestOfItsTypeEntersItsSlotAgain() async throws {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
@@ -4936,23 +4970,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.chapterBuilder))
 		            }
 		            let chapter: any Readable = __safeDI_chapterBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.chapter))
-		            return if __safeDI_entered.isLeftOut { Book(chapterBuilder: chapterBuilder, chapter: chapter) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(chapterBuilder, chapter) } else { Book(chapterBuilder: chapterBuilder, chapter: chapter) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(chapterBuilder, chapter) } else { Book(chapterBuilder: chapterBuilder, chapter: chapter) }
 		        }
 		        func __safeDI_chapterBuilder(__safeDI_entered: __safeDI_Entered<Chapter.SafeDIMockConfiguration>) -> Chapter {
 		            let page: Page = __safeDI_page(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.page))
-		            return if __safeDI_entered.isLeftOut { Chapter(page: page) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(page) } else { Chapter(page: page) }
 		        }
 		        func __safeDI_page(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
 		            let otherBookBuilder = Instantiator<Book> {
-		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 0))
+		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(4, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
 		            let bookBuilder = Instantiator<Book> {
-		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharingWalkKeyWith: 4))
+		                __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Book.SafeDIMockConfiguration(), ownFieldLeftOut: true, sharedWalkKey: 5))
 		            }
-		            return if __safeDI_entered.isLeftOut { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBookBuilder, bookBuilder) } else { Page(otherBookBuilder: otherBookBuilder, bookBuilder: bookBuilder) }
 		        }
 		        let bookBuilder = Instantiator<Book> {
-		            __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.bookBuilder, sharingWalkKeyWith: 4, withoutOverrides: Book.SafeDIMockConfiguration()))
+		            __safeDI_bookBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.bookBuilder, sharedWalkKey: 5, withoutOverrides: Book.SafeDIMockConfiguration()))
 		        }
 		        return Library(bookBuilder: bookBuilder)
 		    }
@@ -5067,17 +5101,23 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
+		nonisolated struct __safeDI_Configured<Configuration> {
 		    let made: __safeDI_Made<Configuration>
 		}
-		final class __safeDI_Place {
+		nonisolated final class __safeDI_Place {
 		    let slot: Int?
 		    let isNearestOfType: Bool
 		    let configured: Any
@@ -5089,7 +5129,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    let depth: Int
 		    let isLeftOut: Bool
 		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?, sharedWalkKey: Int? = nil) {
 		        self.slot = slot
 		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
@@ -5112,7 +5152,9 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		        let word = slot.map { $0 >> 6 } ?? -1
 		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		        let wordOfWalkKey = sharedWalkKey.map { $0 >> 6 } ?? -1
+		        let bitOfWalkKey: UInt64 = sharedWalkKey.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0) | (wordOfWalkKey == 0 ? bitOfWalkKey : 0)
 		    }
 		    func has(_ slot: Int) -> Bool {
 		        let bit: UInt64 = 1 << UInt64(slot & 63)
@@ -5122,7 +5164,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
+		nonisolated struct __safeDI_Entered<Configuration> {
 		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
 		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
 		    }
@@ -5160,7 +5202,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		        let made = __safeDI_Made(handed)
 		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
 		    }
-		    func enteringFieldFirst<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, ownFieldLeftOut: Bool = false, sharingWalkKeyWith: Int..., withoutOverrides: @autoclosure @escaping () -> Handed? = nil) -> __safeDI_Entered<Handed> {
+		    func enteringFieldFirst<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, ownFieldLeftOut: Bool = false, sharedWalkKey: Int? = nil, withoutOverrides: @autoclosure @escaping () -> Handed? = nil) -> __safeDI_Entered<Handed> {
 		        if var place = top, place.has(slot) {
 		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                place = next
@@ -5169,13 +5211,13 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
 		            }
 		        }
-		        let leftOut = ownFieldLeftOut || sharingWalkKeyWith.contains { top?.has($0) == true } || self.isLeftOut
+		        let leftOut = ownFieldLeftOut || sharedWalkKey.flatMap { top?.has($0) } == true || self.isLeftOut
 		        if leftOut, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top, sharedWalkKey: sharedWalkKey))
 		        }
-		        let repeats = sharingWalkKeyWith.contains { top?.has($0) == true }
+		        let repeats = sharedWalkKey.flatMap { top?.has($0) } == true
 		        let made = __safeDI_Made { (repeats ? withoutOverrides() : nil) ?? handed() }
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(made: made), isLeftOut: leftOut, above: top), isLeftOut: leftOut)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(made: made), isLeftOut: leftOut, above: top, sharedWalkKey: sharedWalkKey), isLeftOut: leftOut)
 		    }
 		}
 		#endif
@@ -6176,7 +6218,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of
 	/// each root, sorted by root.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsSendableChildsConfigurationToLocalBeforeItsFunction_whenTypeThatBuildsItselfBuildsSendableChildWithDefault() async throws {
 		let fixture = [
