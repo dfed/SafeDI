@@ -13870,7 +13870,8 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 	/// The same, of `Sendable` wrappers.
 	case sendableBuildersReceivingEachOther
 	/// A member of such a loop whose builder function takes cycle parameters, which a function of its own wraps
-	/// (`__safeDI_tBuilder_received`), passing the declaring scope's values.
+	/// (`__safeDI_tBuilder_received`), passing the declaring scope's values, or a member a `__safeDI_make_…` function makes
+	/// from what another such function returns.
 	case receivedLoopMemberWithCycleParameters
 	/// The same, of a `Sendable` member, whose wrapping function is `@Sendable`.
 	case sendableReceivedLoopMemberWithCycleParameters

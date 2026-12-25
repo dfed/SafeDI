@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import Testing
 
 /// A production app written as one line per type, the fixture it stands for, and the tree the Manual says its root
 /// builds, written out place by place.
@@ -91,7 +92,17 @@ struct UnrolledProductionTree {
 		/// Whether `receive`, of the same `dependency`, reads this declaration: an instance is read from a declaration of the
 		/// instance or of a wrapper, and a wrapper only from one of the same wrapper.
 		func isRead(by receive: Property) -> Bool {
-			receive.form == .value || spelledType == receive.spelledType
+			isRead(by: receive.read)
+		}
+
+		/// `isRead(by:)` for what a receive of the same `dependency` looks for.
+		func isRead(by read: Read) -> Bool {
+			read.wrapper == nil || read.wrapper == spelledType
+		}
+
+		/// What the property looks for, if it is a receive.
+		var read: Read {
+			Read(dependency: dependency, wrapper: form == .value ? nil : spelledType)
 		}
 
 		/// The type of the wrapper an `isWrapper` property holds.
@@ -103,6 +114,12 @@ struct UnrolledProductionTree {
 			guard onlyIfAvailable else { return spelledType }
 			return spelledType.hasPrefix("any ") ? "(\(spelledType))?" : "\(spelledType)?"
 		}
+	}
+
+	/// What a receive looks for: a dependency, and the wrapper it spells where it does not read the instance.
+	struct Read: Hashable {
+		let dependency: String
+		let wrapper: String?
 	}
 
 	struct Declaration {
@@ -118,11 +135,11 @@ struct UnrolledProductionTree {
 		}
 
 		/// What the type itself reads from above it, by its receives and its renames.
-		func readFromAbove(requiredOnly: Bool) -> Set<String> {
+		func readFromAbove(requiredOnly: Bool) -> Set<Read> {
 			Set(properties.filter { !(requiredOnly && $0.onlyIfAvailable) }.compactMap { property in
 				switch property.source {
-				case .received: property.dependency
-				case let .renamed(renamed): declaresWhatIsRenamed(by: property) ? nil : renamed.dependency
+				case .received: property.read
+				case let .renamed(renamed): declaresWhatIsRenamed(by: property) ? nil : renamed.read
 				case .instantiated, .forwarded: nil
 				}
 			})
@@ -266,20 +283,21 @@ struct UnrolledProductionTree {
 		"""
 	}
 
-	/// What each type reads from above it: what it or a type beneath it receives and nothing between declares. Where
+	/// What each type reads from above it: what it or a type beneath it receives and nothing between provides. Where
 	/// `requiredOnly`, receives only if available are left out.
-	private func dependenciesReadFromAbove(requiredOnly: Bool) -> [String: Set<String>] {
-		var result = [String: Set<String>]()
+	private func readsFromAbove(requiredOnly: Bool) -> [String: Set<Read>] {
+		var result = [String: Set<Read>]()
 		var changed = true
 		while changed {
 			changed = false
 			for declaration in declarations {
-				let beneath = declaration.properties.filter { $0.source == .instantiated }.reduce(into: Set<String>()) { $0.formUnion(result[$1.instanceType, default: []]) }
-				let dependencies = beneath
-					.subtracting(declaration.properties.filter { $0.source != .received }.map(\.dependency))
+				let provided = declaration.properties.filter { $0.source != .received }
+				let beneath = declaration.properties.filter { $0.source == .instantiated }.reduce(into: Set<Read>()) { $0.formUnion(result[$1.instanceType, default: []]) }
+				let reads = beneath
+					.filter { read in !provided.contains { $0.dependency == read.dependency && $0.isRead(by: read) } }
 					.union(declaration.readFromAbove(requiredOnly: requiredOnly))
-				if dependencies != result[declaration.name] {
-					result[declaration.name] = dependencies
+				if reads != result[declaration.name] {
+					result[declaration.name] = reads
 					changed = true
 				}
 			}
@@ -293,29 +311,29 @@ struct UnrolledProductionTree {
 	private func creationOrder(of declaration: Declaration) -> [Property] {
 		let created = declaration.properties.filter { $0.source != .received && $0.source != .forwarded }
 		let builders = Dictionary(uniqueKeysWithValues: created.filter { $0.source == .instantiated && $0.form == .builder }.map { ($0.dependency, $0) })
-		func siblingsRead(by property: Property, following next: (String) -> Property?, from readFromAbove: [String: Set<String>]) -> Set<String> {
+		let siblings = Dictionary(uniqueKeysWithValues: created.map { ($0.dependency, $0) })
+		func siblingsRead(by property: Property, following next: (String) -> Property?, from readFromAbove: [String: Set<Read>]) -> Set<String> {
 			var dependencies = Set<String>()
 			var pending = [property]
 			while let property = pending.popLast() {
-				let read: Set<String> = if case let .renamed(renamed) = property.source {
-					declaration.declaresWhatIsRenamed(by: property) ? [renamed.dependency] : []
+				let reads: Set<Read> = if case let .renamed(renamed) = property.source {
+					declaration.declaresWhatIsRenamed(by: property) ? [renamed.read] : []
 				} else {
 					readFromAbove[property.instanceType, default: []]
 				}
-				for dependency in read where dependencies.insert(dependency).inserted {
-					pending += [next(dependency)].compactMap(\.self)
+				for read in reads where siblings[read.dependency]?.isRead(by: read) == true && dependencies.insert(read.dependency).inserted {
+					pending += [next(read.dependency)].compactMap(\.self)
 				}
 			}
 			return dependencies
 		}
-		let read = dependenciesReadFromAbove(requiredOnly: false)
-		let required = dependenciesReadFromAbove(requiredOnly: true)
-		let siblings = Dictionary(uniqueKeysWithValues: created.map { ($0.dependency, $0) })
+		let read = readsFromAbove(requiredOnly: false)
+		let required = readsFromAbove(requiredOnly: true)
 		var remaining = created.filter { builders[$0.dependency] == nil }
 		var ordered = [Property]()
 		while !remaining.isEmpty {
 			let waiting = Set(remaining.map(\.dependency))
-			func waits(_ property: Property, by readFromAbove: [String: Set<String>]) -> Bool {
+			func waits(_ property: Property, by readFromAbove: [String: Set<Read>]) -> Bool {
 				!siblingsRead(by: property, following: { builders[$0] }, from: readFromAbove)
 					.subtracting([property.dependency]).isDisjoint(with: waiting)
 			}
@@ -430,7 +448,9 @@ struct UnrolledProductionTree {
 
 	// MARK: The walk
 
-	/// A type with a function for each type, which lists what an instance holds and calls every builder in turn.
+	/// A type with a function for each type, which lists what an instance holds and calls every builder in turn, down to
+	/// `depth` calls in a row. Each builder an instance holds is called once, so the walk does not notice a builder that
+	/// returns one instance again and again.
 	private var walkDeclaration: String {
 		let functions = declarations.map { declaration -> String in
 			// Builders last, once the walk has met the instances it hands them.
@@ -505,5 +525,78 @@ struct UnrolledProductionTree {
 		let conditions = values.compactMap(\.condition)
 		let list = zip(forwarded, values).map { forwarded.count > 1 ? "\($0.label): \($1.value)" : $1.value }.joined(separator: ", ")
 		return (conditions.isEmpty ? "true" : conditions.joined(separator: ", "), forwarded.count > 1 ? "(\(list))" : list)
+	}
+}
+
+// MARK: Comparing the generated code with the tree
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension UnrolledProductionTree {
+	/// How an app fares against its tree written out.
+	enum Outcome: Equatable {
+		/// Every place holds what it does in the tree written out, made in the same order.
+		case holdsTheSameInstances
+		/// The tool generates no code for the app.
+		case refused(String)
+		/// The generated code does not compile, or a place holds something else.
+		case differs(String)
+	}
+
+	/// Generates each app’s code and compares what it builds with the app’s tree written out, all of them in one batch, or
+	/// returns `nil` where compile verification is off.
+	/// - Parameters:
+	///   - apps: Each app and the `-swift-version` it compiles in.
+	///   - editingGeneratedCode: An edit of each generated file before anything compiles it, by default none, for the tests
+	///     that show the comparison can fail.
+	static func outcomes(
+		of apps: [(tree: UnrolledProductionTree, swiftLanguageMode: String)],
+		editingGeneratedCode: (String) -> String = { $0 },
+	) async throws -> [Outcome]? {
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		var refusals = [String: Outcome]()
+		var graphs = [DifferentialValueGraph]()
+		for (tree, swiftLanguageMode) in apps {
+			do {
+				let output = try await executeSafeDIToolTest(
+					swiftFileContent: [tree.fixture],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The comparison below compiles the generated code with the fixture.
+					skipCompileVerification: true,
+				)
+				graphs.append(DifferentialValueGraph(
+					name: tree.name,
+					path: DifferentialValuePath(
+						fixtureFiles: ["\(tree.name)Fixture.swift": tree.fixture, "\(tree.name)HandBuilt.swift": tree.handBuiltTree],
+						generatedFiles: (output.generatedFiles ?? [:]).mapValues(editingGeneratedCode),
+						swiftLanguageMode: swiftLanguageMode,
+					),
+					probePairs: [DifferentialValueProbePair(
+						name: tree.name,
+						featureExpression: tree.walk("\(tree.declarations[0].name)()"),
+						knownRightExpression: tree.walk(tree.expectedRoot),
+					)],
+				))
+			} catch {
+				refusals[tree.name] = .refused("\(error)")
+			}
+		}
+		guard let comparisons = try await DifferentialValueOracle.compare(graphs: graphs, filesToDelete: &filesToDelete) else { return nil }
+		let comparisonByName = Dictionary(uniqueKeysWithValues: zip(graphs.map(\.name), comparisons))
+		return try apps.map { tree, _ in
+			if let refusal = refusals[tree.name] {
+				refusal
+			} else {
+				switch try #require(comparisonByName[tree.name]).result {
+				case let .success(result): result.differences.isEmpty ? .holdsTheSameInstances : .differs(result.report)
+				case let .failure(error): .differs("\(error)")
+				}
+			}
+		}
 	}
 }
