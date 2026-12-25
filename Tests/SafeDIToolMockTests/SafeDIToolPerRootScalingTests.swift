@@ -396,6 +396,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingTopGraphsBeforeNames: Unit(of: .world, asserting: .noInteraction),
 		.sharingFillFieldsAsPrefixes: Unit(of: .record, asserting: .flatInRoots),
 		.sizingClosableCycles: Unit(of: .world, asserting: .noInteraction),
+		.findingLoopsEnteredWithSendableWay: Unit(of: .world, asserting: .noInteraction),
 		.givingWorldIDs: Unit(of: .world, asserting: .noInteraction),
 		.standingInForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.makingMockWorldTopGraphBatches: Unit(of: .module, asserting: .flatInRoots),

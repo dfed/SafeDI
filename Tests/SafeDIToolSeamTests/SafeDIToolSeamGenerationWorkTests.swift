@@ -188,6 +188,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Listing the places a library type leaves `nil` runs only where its initializer can't ask for a place that SafeDI 2.4.6
 		// left `nil` without a word, which no seam shape here holds: `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it
 		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
+		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
+		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -235,6 +237,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingLabelsReceivedInCycles,
 			.findingCapturesOfRoot,
 			.findingLazyWrapperPassed,
+			.findingLoopsEnteredWithSendableWay,
 			.findingLoopsOfMock,
 			.findingClosuresOfValues,
 			.findingMembersOfFillersLevels,

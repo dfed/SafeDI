@@ -380,6 +380,28 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsLoopsEnteredWithSendableWayInLineWithLoops_whenEachScreenOfChainIsInLoop() async throws {
+		// Each screen is in a loop with a `Sendable` way around. Every type and every call is read once: 26 steps for
+		// each loop, whatever number of other loops the chain holds.
+		var workByLoopCount = [Int: Int]()
+		for loopCount in [2, 4, 8] {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.sharedDeclarations, Self.screensInLoopsWithTheirLoaders(count: loopCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .findingLoopsEnteredWithSendableWay }.map(\.elementCount).reduce(0, +)
+		}
+		#expect(workByLoopCount == [2: 44, 4: 96, 8: 200])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsWaysToLevelsInLineWithLoops_whenEachScreenOfChainIsInLoop() async throws {
 		// The mock reads the level that a loop closes on along a way from what `mock()` takes. Each loop's reads are answered
 		// once, whatever number of other loops the chain holds: 108 steps for each loop.

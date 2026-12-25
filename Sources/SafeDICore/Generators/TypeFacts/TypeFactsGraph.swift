@@ -3854,6 +3854,9 @@ struct TypeFactsGraph: Sendable {
 	/// A call beneath a fill (`ClosingCalls.isFill`) closes only on a declaration beneath that fill or on a fill: a library
 	/// or a public mock filled here is called again beneath its own fill, not handed the function above it (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
 	///
+	/// The entries of loops with a `@Sendable` function on some way around are marked before the walk
+	/// (`marksOfLoopsEntered(by:)`), which can miss them.
+	///
 	/// Every variant of a group one function serves (`ClosingCalls.oneFunctionGroups`) shares the mark, and the walk runs again while
 	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it.
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
@@ -3862,7 +3865,7 @@ struct TypeFactsGraph: Sendable {
 	static func closingCallSendableMarks(of calls: ClosingCalls, rootVariants: [Int]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
 		// one does, so no caller asks where none does.
-		var marks = [Bool](repeating: false, count: calls.variantCount)
+		var marks = marksOfLoopsEntered(by: calls)
 		// The trees of one world share no declaration (`TypeFactsDeclaration.Key.tree`), so what the walks of one tree tell the
 		// next step or the next round is kept for that tree alone: a library type's marks never follow the library types it is
 		// settled with.
@@ -4122,6 +4125,39 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		return (marks, zip(dropsClosingOfVariantMetAgain, someCallOpensSendableFunction).contains { $0 && $1 })
+	}
+
+	/// Per variant, whether a call from outside a loop enters the loop at it and some way around the loop goes through a
+	/// `@Sendable` function. A closing call inside that function, or inside one that it makes `@Sendable`, then reaches the
+	/// call. A walk that meets the loop on several paths can miss this at every entry but the first, so which entries it
+	/// marks would follow the order of the calls.
+	///
+	/// Loops are of cycle identities, since the call that closes one can be of another variant than the one it closes on. A
+	/// call of a fill is on no loop: what is beneath the fill closes on nothing above it. Every call is read a fixed number of
+	/// times (`GenerationWork.Step.findingLoopsEnteredWithSendableWay`).
+	private static func marksOfLoopsEntered(by calls: ClosingCalls) -> [Bool] {
+		var marks = [Bool](repeating: false, count: calls.variantCount)
+		var callsOutsideFills = [(callerIdentity: Int, calleeIdentity: Int, callee: Int, opensSendableFunction: Bool)]()
+		var calledByIdentity = [Set<Int>](repeating: [], count: calls.identityCount)
+		for variant in 0..<calls.variantCount {
+			let callees = calls.callees(of: variant)
+			let callerIdentity = Int(calls.identityByVariant[variant])
+			for (position, calleeID) in zip(callees.indices, callees) where !calls.isFill[Int(calleeID)] {
+				let calleeIdentity = Int(calls.identityByVariant[Int(calleeID)])
+				calledByIdentity[callerIdentity].insert(calleeIdentity)
+				callsOutsideFills.append((callerIdentity, calleeIdentity, Int(calleeID), calls.opensSendableFunction[position]))
+			}
+		}
+		GenerationWork.record(calls.variantCount + callsOutsideFills.count, by: .findingLoopsEnteredWithSendableWay)
+		let loopByIdentity = ScopeGenerator.stronglyConnectedComponents(of: calledByIdentity)
+		var loopsWithSendableWay = Set<Int>()
+		for call in callsOutsideFills where call.opensSendableFunction && loopByIdentity[call.callerIdentity] == loopByIdentity[call.calleeIdentity] {
+			loopsWithSendableWay.insert(loopByIdentity[call.calleeIdentity])
+		}
+		for call in callsOutsideFills where loopByIdentity[call.callerIdentity] != loopByIdentity[call.calleeIdentity] && loopsWithSendableWay.contains(loopByIdentity[call.calleeIdentity]) {
+			marks[call.callee] = true
+		}
+		return marks
 	}
 
 	/// The variants of each loop of calls, a variant on none alone, and by variant the index of its own.

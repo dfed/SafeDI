@@ -3661,4 +3661,64 @@ extension MockLibraryTypesApplication {
 		describe("Desk.mock", Desk.mock(inkSendableBuilder: { Ink() }), rounds: 2)
 		"""# },
 	)
+
+	/// `Station` and what it builds form a loop with one way through a `Sendable` builder, and the loop holds the open places of
+	/// `Station` and `Gate`. In declared order a walk from `Station` meets `Gate` on several ways before the one `Station` itself builds.
+	static let publicMockEntersLoopWithSendableWayAtLazyValue = Self(
+		modules: [
+			Module(name: "Library", dependencies: [], types: #"""
+			public final class Lamp: Sendable {
+			    public init(title: String) {
+			        self.title = title
+			    }
+			    public let title: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Station: Instantiable, @unchecked Sendable {
+			    public init(lamp: Lamp, crewBuilder: SendableInstantiator<Crew>, dock: LazilyInstantiated<Dock>, gate: LazilyInstantiated<Gate>) {
+			        self.lamp = lamp
+			        self.crewBuilder = crewBuilder
+			        self.dock = dock
+			        self.gate = gate
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let crewBuilder: SendableInstantiator<Crew>
+			    @Instantiated public let dock: LazilyInstantiated<Dock>
+			    @Instantiated public let gate: LazilyInstantiated<Gate>
+			}
+
+			@Instantiable
+			public final class Crew: Instantiable, @unchecked Sendable {
+			    public init(stationBuilder: Instantiator<Station>) {
+			        self.stationBuilder = stationBuilder
+			    }
+			    @Instantiated public let stationBuilder: Instantiator<Station>
+			}
+
+			@Instantiable
+			public final class Dock: Instantiable, @unchecked Sendable {
+			    public init(crewBuilder: Instantiator<Crew>, stationBuilder: Instantiator<Station>) {
+			        self.crewBuilder = crewBuilder
+			        self.stationBuilder = stationBuilder
+			    }
+			    @Instantiated public let crewBuilder: Instantiator<Crew>
+			    @Instantiated public let stationBuilder: Instantiator<Station>
+			}
+
+			@Instantiable
+			public final class Gate: Instantiable, @unchecked Sendable {
+			    public init(lamp: Lamp, stationBuilder: Instantiator<Station>) {
+			        self.lamp = lamp
+			        self.stationBuilder = stationBuilder
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let stationBuilder: Instantiator<Station>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Station.mock", Station.mock(lampBuilder: { Lamp(title: "plain") }, lampSendableBuilder: { Lamp(title: "sendable") }), rounds: 2)
+		"""# },
+	)
 }
