@@ -206,18 +206,18 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// Each type of a loop declares a place beside a builder of the next type and one of a library type that enters the loop again.
-	/// Finding which types every way to a place goes through, for the order each builds these in, takes the same work for each
+	/// Finding which builds every way to a place goes through, for the order each builds these in, takes the same work for each
 	/// further type of the loop.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsTypesOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
+	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		let sizes = [8, 16, 32]
 		for size in sizes {
 			try await work.append(countedWork(of: [Self.loopOfPages(size: size)]))
 		}
-		#expect(work.map { $0[.findingTypesOnEveryWayToPlaces, default: 0] } == [294, 574, 1_134])
-		let steps: Set<GenerationWork.Step> = [.findingTypesOnEveryWayToPlaces, .bindingTypeBodies]
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [294, 574, 1_134])
+		let steps: Set<GenerationWork.Step> = [.findingBuildsOnEveryWayToPlaces, .bindingTypeBodies]
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(steps.contains) == [])
 	}
 

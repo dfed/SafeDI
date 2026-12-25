@@ -3471,8 +3471,8 @@ struct TypeFactsGraph: Sendable {
 	/// entered where its tree reaches a hole, unless a call above every route to it takes the same fill beneath one of its
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
-	/// left. Of the children that hold one, those that reach it only through the parent's type, further around a cycle, start
-	/// first. A fact of the parent's type, so every declaration of it starts its children in one order.
+	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
+	/// further around a cycle, start first. A fact of the parent's type, so every declaration of it starts its children in one order.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
@@ -3528,12 +3528,20 @@ struct TypeFactsGraph: Sendable {
 			let type: Int32
 			let property: Int32
 		}
-		let typesOnEveryWay = TypesOnEveryWayToPlaces(sources: leftPredecessors) { nodes[$0].key.leaf == .hole ? nil : builtTypes[$0] }
+		// Only a cycle leads from a type back to that type, so without one no property is built before the places beside it.
+		let hasCycle = nodes.indices.contains { source in
+			dominators[source] >= 0 && graph.edgeIndices(from: source).contains { edge in
+				isInGraph(edge) ? !isLeft[edge] : isReentered(edge)
+			}
+		}
+		let buildsOnEveryWay = hasCycle ? BuildsOnEveryWayToPlaces(sources: leftPredecessors) { node in
+			nodes[node].key.leaf == .hole ? nil : TypeProperty(type: builtTypes[node], property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
+		} : nil
 		var starts = [TypeProperty: SiblingOrder.Start]()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where isInGraph(edge) && reachesHole[Int(graph.edgeTargets[edge])] && dominators[source] >= 0 {
+			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
-				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleAlongLeftEdges[target] && !typesOnEveryWay.everyWay(from: target, passesTypeOf: source) ? .last : .afterSiblings
+				let start: SiblingOrder.Start = buildsOnEveryWay?.everyWay(from: target, passes: source) == true ? .afterSiblings : .last
 				let key = TypeProperty(type: builtTypes[source], property: nodeProperties[target])
 				starts[key] = max(start, starts[key] ?? start)
 			}
