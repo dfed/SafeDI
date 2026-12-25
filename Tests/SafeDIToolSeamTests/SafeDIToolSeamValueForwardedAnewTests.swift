@@ -603,6 +603,55 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		#expect(addedByMoreTypes == Array(repeating: [5 * addedByOneType, 10 * addedByOneType], count: 3))
 	}
 
+	/// Where a chain of the app's types lies.
+	enum Chain: CaseIterable {
+		case aboveTheDeclarations
+		case beneathTheDeclarations
+	}
+
+	/// The app's type for `Guest` leads through `desks` types that each declare the label to `calls` calls that build `Room`
+	/// again, and every one of those is above every call. A type more in the chain is met by each walk once, so it costs the
+	/// same whatever the counts of the others.
+	@Test(arguments: Chain.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForDeclarationsInWorkThatGrowsWithTheTypesAlikeForAnyCountOfCallsAndDeclarations_whenEachDeclarationIsAboveEachCall(chain: Chain) async throws {
+		// What five and ten more types add, for each count of declarations and of calls.
+		var addedByMoreTypes = [[Int]]()
+		for (desks, calls) in [(1, 5), (1, 10), (1, 20), (5, 5), (10, 5), (20, 5)] {
+			var steps = [Int]()
+			for types in [5, 10, 20] {
+				let (step, isRefused) = try await stepsReadingFillTrees(Self.declarations(ofDesks: desks, aboveCalls: calls, chain: chain, ofTypes: types))
+				#expect(isRefused)
+				steps.append(step)
+			}
+			addedByMoreTypes.append([steps[1] - steps[0], steps[2] - steps[1]])
+		}
+		let addedByOneType = switch chain {
+		case .aboveTheDeclarations: 66
+		case .beneathTheDeclarations: 60
+		}
+		#expect(addedByMoreTypes == Array(repeating: [5 * addedByOneType, 10 * addedByOneType], count: 6))
+	}
+
+	/// `Room` hands its place `guest` the app's `pass`, which it takes to be made at the first read, and `Annex` forwards a
+	/// `pass` that its place `host` isn't handed. `Desk` declares the label above every call, but the type for `Guest` reads it
+	/// from its place, so there is nothing to look for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksForNoDeclaration_whenPlaceIsHandedTheDeferredValueOfTheLabelBesideAPlaceThatIsNot() async throws {
+		var addedByMoreTypes = [[Int]]()
+		for calls in [5, 10, 20] {
+			var steps = [Int]()
+			for types in [5, 10, 20] {
+				let (step, isRefused) = try await stepsReadingFillTrees(Self.handedDeferredValue(aboveCalls: calls, ofTypes: types))
+				#expect(!isRefused)
+				steps.append(step)
+			}
+			addedByMoreTypes.append([steps[1] - steps[0], steps[2] - steps[1]])
+		}
+		#expect(addedByMoreTypes == Array(repeating: [5 * 8, 10 * 8], count: 3))
+	}
+
 	// MARK: Fixtures
 
 	/// The library's loop with the app's type in it, each of the three types with its properties in either order.
@@ -774,6 +823,59 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 		return [module("Feature", library), module("App", app, importing: ["Feature"])]
 	}
 
+	/// A library whose `Door` types build `Room` again, and an app whose type for `Guest` leads to each of `desks` types that
+	/// declare `pass`, each of which leads to all `calls` library types. A chain of `types` types lies on every way, above or
+	/// beneath the declarations.
+	private static func declarations(ofDesks desks: Int, aboveCalls calls: Int, chain: Chain, ofTypes types: Int) -> [ModuleFixture] {
+		let allDesks = (0..<desks).map { "@Instantiated public let desk\($0): Desk\($0)" }
+		let allDoors = (0..<calls).map { "@Instantiated public let door\($0): Door\($0)" }
+		let (guest, desk, endOfChain) = switch chain {
+		case .aboveTheDeclarations:
+			(["@Instantiated public let service0: Service0"], "@Instantiated public let hub: Hub", allDesks)
+		case .beneathTheDeclarations:
+			(allDesks, "@Instantiated public let service0: Service0", ["@Instantiated public let hub: Hub"])
+		}
+		var app = [
+			fill("LiveGuest", of: "Guest", guest + ["@Received public let pass: Pass"]),
+			type("Hub", allDoors),
+			Loop.root,
+		]
+		app += (0..<desks).map { type("Desk\($0)", ["@Instantiated public let pass: Pass", desk]) }
+		app += Self.chain(ofTypes: types, endingIn: endOfChain)
+		var library = Loop.values
+		library.append(type("Room", isSeam: true, ["@Forwarded public let pass: Pass", Loop.Place.lazy.declaration]))
+		library += (0..<calls).map { type("Door\($0)", isSeam: true, ["@Instantiated public let roomBuilder: Instantiator<Room>"]) }
+		return [module("Feature", library), module("App", app, importing: ["Feature"])]
+	}
+
+	/// A library whose `Room` reads `pass` only within a lazy `Frame`, so takes it unmade, and an app whose type for `Guest`
+	/// leads through `Desk`, which declares `pass`, and a chain of `types` types to `calls` library types that build `Room`
+	/// again.
+	private static func handedDeferredValue(aboveCalls calls: Int, ofTypes types: Int) -> [ModuleFixture] {
+		let host = "@Instantiated public let host: SendableLazilyInstantiated<any Host>"
+		var library = Loop.values
+		library.append("public protocol Host: AnyObject, Sendable {}")
+		library.append(type("Frame", ["@Received public let pass: Pass"]))
+		library.append(type("Annex", isSeam: true, ["@Forwarded public let pass: Pass", host]))
+		library.append(type("Room", isSeam: true, ["@Instantiated public let frame: LazilyInstantiated<Frame>", "@Instantiated public let guest: any Guest", "@Instantiated public let annexBuilder: Instantiator<Annex>"]))
+		library += (0..<calls).map { type("Door\($0)", isSeam: true, ["@Instantiated public let roomBuilder: Instantiator<Room>"]) }
+		var app = [
+			fill("LiveGuest", of: "Guest", ["@Received public let pass: Pass", "@Instantiated public let desk: Desk"]),
+			fill("LiveHost", of: "Host", []),
+			type("Desk", ["@Instantiated public let pass: Pass", "@Instantiated public let service0: Service0"]),
+			root(["@Instantiated let pass: Pass", "@Instantiated let roomBuilder: Instantiator<Room>"]),
+		]
+		app += chain(ofTypes: types, endingIn: (0..<calls).map { "@Instantiated public let door\($0): Door\($0)" })
+		return [module("Feature", library), module("App", app, importing: ["Feature"])]
+	}
+
+	/// `Service0`, which builds `Service1`, and so on, the last of which has the declarations `end`.
+	private static func chain(ofTypes types: Int, endingIn end: [String]) -> [String] {
+		(0..<types).map { index in
+			type("Service\(index)", index + 1 < types ? ["@Instantiated public let service\(index + 1): Service\(index + 1)"] : end)
+		}
+	}
+
 	private static let renamedPass = "@Received(fulfilledByDependencyNamed: \"pass\", ofType: Pass.self, erasedToConcreteExistential: true) public let pass: AnyPass"
 
 	private static func module(_ name: String, _ types: [String], importing dependencies: [String] = []) -> ModuleFixture {
@@ -784,6 +886,22 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The steps of `readingFillTrees` that generating `modules` takes, and whether SafeDI refuses them.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsReadingFillTrees(_ modules: [ModuleFixture]) async throws -> (steps: Int, isRefused: Bool) {
+		let work = GenerationWorkTotals()
+		let isRefused: Bool
+		do {
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			isRefused = false
+		} catch is SafeDIToolMultiModuleTestError {
+			isRefused = true
+		}
+		return (work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount }, isRefused)
+	}
 
 	/// Expects `modules` to generate and compile, and their build to construct the values that `probes` describe as the same
 	/// modules do with no type of the library a seam.

@@ -439,11 +439,12 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 			keysPassedOn: enclosingKeys.union(ownKeys),
 			work: &work,
 		)
-		// A place that is handed the value itself hands it to every read of its fill, so only the other places miss one.
+		// A place that is handed the label, as the value itself or as a wrapper of it, answers every read of its fill, and no
+		// error follows there, so only the other places miss one.
 		var labelsMissedByKey = [String: Set<String>]()
 		for fillEdge in ownFills {
 			work += fillEdge.hole.fields.count
-			let labelsHanded = Set(fillEdge.hole.fields.filter { !$0.isDeferredParameter }.map(\.property.label))
+			let labelsHanded = Set(fillEdge.hole.fields.map(\.property.label))
 			labelsMissedByKey[fillEdge.key, default: []].formUnion(forwardedAnew.labels.intersection(receivedLabelsByKey[fillEdge.key] ?? []).subtracting(labelsHanded))
 		}
 		for (key, calls) in callsByKey {
@@ -490,7 +491,7 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 		}
 
 		private let readLabels: Set<String>
-		/// The labels forwarded on each way that every place of the way so far is handed.
+		/// The labels forwarded on each way that every place of the way so far is handed, held while one call is judged.
 		private var labelsHandedByWay = [[SeamSignature.Hole.PathType]: Set<String>]()
 	}
 }
