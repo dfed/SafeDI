@@ -512,8 +512,8 @@ struct TypeBodies: Sendable {
 	/// level that the called module hands on: no closure in place of such a call can be handed a function over the fill
 	/// (`NodeRecords.overrideFillKeys(of:…)`). What a place offers and its fill takes nothing of doesn't matter. A place
 	/// that the mock publishes itself doesn't either where the fill is `@Sendable`. A fill that leads back to the call takes
-	/// what its types read of the call's caller as a parameter, which differs from round to round, so it is no function over
-	/// the place alone. What only calls of public mocks beneath the fill read is no parameter of it.
+	/// what it reads of the call's caller as a parameter, which differs from round to round, so it is no function over the
+	/// place alone. What only public mocks that the fill calls receive is no parameter of it.
 	///
 	/// The work grows with the calls of the bodies and what the fills of the calls take.
 	private mutating func leaveOutClosuresInPlaceOfCallsMissingValues() {
@@ -556,7 +556,7 @@ struct TypeBodies: Sendable {
 						return parameters[field.label] == field.typeDescription
 					case let .row(row):
 						// A builder for a place that the mock publishes is the same in every round.
-						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingInType) || values[Int(level.rows[Int(row)].value)].level != nil
+						return !leadsBackToCall || !level.rows[Int(row)].readers.contains(.receivingButByCalledMock) || values[Int(level.rows[Int(row)].value)].level != nil
 					case .nothing:
 						return true
 					case let .level(use):
@@ -935,9 +935,11 @@ struct TypeBodies: Sendable {
 					body.arguments.append(.bound(label: argument.label.spelledAsArgumentLabel, value: argument.innerLabel.spelledAsIdentifier))
 				} else {
 					let label = argument.label.spelledAsArgumentLabel
-					let read = Int32(body.reads.count)
-					body.arguments.append(labelsPassedUp.contains(argument.innerLabel) ? .levelWithoutScope(label: label, read: read) : .read(label: label, read: read))
-					body.reads.append(self.read(dependencies[position].property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: Int32(position)))
+					var read = read(dependencies[position].property, onlyIfAvailable: onlyIfAvailable, at: body.items.count, for: Int32(position))
+					read.isReceivedByCalledMock = !labelsPassedUp.contains(argument.innerLabel)
+					let index = Int32(body.reads.count)
+					body.arguments.append(read.isReceivedByCalledMock ? .read(label: label, read: index) : .levelWithoutScope(label: label, read: index))
+					body.reads.append(read)
 				}
 			}
 		}
@@ -1690,8 +1692,8 @@ struct TypeBodies: Sendable {
 			let made = bodies[index].reads[read]
 			let readers: TypeBody.Readers = if made.isUnprovided || instantiatesUnbuilt(made, in: bodies[index], forMockGeneration: forMockGeneration) {
 				.declaring
-			} else if forMockGeneration, case .type = bodies[index].kind {
-				[.receiving, .receivingOutsideFills, .receivingInType]
+			} else if forMockGeneration, !made.isReceivedByCalledMock {
+				[.receiving, .receivingOutsideFills, .receivingButByCalledMock]
 			} else {
 				[.receiving, .receivingOutsideFills]
 			}

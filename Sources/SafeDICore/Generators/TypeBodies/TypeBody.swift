@@ -236,6 +236,9 @@ struct TypeBody: Sendable {
 		/// Whether an `actor` library type's initializer takes the value as a closure that isn't `@Sendable`, which captures the
 		/// same.
 		var isInClosureSentToActor = false
+		/// Whether another module's public mock, which the body calls, receives the value itself. A builder the call hands on
+		/// for a place of that mock is no such value.
+		var isReceivedByCalledMock = false
 	}
 
 	/// A call of a type's body, for the item it builds.
@@ -271,8 +274,8 @@ struct TypeBody: Sendable {
 		static let receiving = Readers(rawValue: 1 << 1)
 		/// One that receives the value fills no place of another module's library type, nor is built beneath such a fill.
 		static let receivingOutsideFills = Readers(rawValue: 1 << 2)
-		/// Told in a mock alone: one that receives the value is a type the mock builds itself, not a public mock it calls.
-		static let receivingInType = Readers(rawValue: 1 << 3)
+		/// Told in a mock alone: one takes the value that isn't a public mock the mock calls and that receives it itself.
+		static let receivingButByCalledMock = Readers(rawValue: 1 << 3)
 	}
 
 	/// What the body, or a body it calls, reads and no item of the body answers.

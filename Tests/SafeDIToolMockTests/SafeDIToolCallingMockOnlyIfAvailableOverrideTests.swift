@@ -1679,23 +1679,25 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        shadingSendableBuilder: (@Sendable () -> any Shading)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> House {
-		        let __safeDI_lampBuilder__safeDIBuilder = safeDIOverrides.lampBuilder
-		        @Sendable nonisolated func __safeDI_lampBuilder() -> Lamp {
-		            func __safeDI_shadingBuilder_Lamp_shade() -> any Shading {
-		                func __safeDI_shade() -> Shade {
-		                    let mount = Base.__safeDI_mock(bulb: nil)
-		                    return Shade(mount: mount)
-		                }
-		                let shade: any Shading = __safeDI_shade()
-		                return shade
-		            }
-		            func __safeDI_shadingBuilder_Lamp() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
-		                .init(shade: { _ in __safeDI_shadingBuilder_Lamp_shade() })
-		            }
-		            _ = Lamp.__safeDI_Lamp_mock_1872283860623464.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = __safeDI_lampBuilder__safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shadingBuilder_Lamp_shade() } }) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder_Lamp()) }
+		        @Sendable nonisolated func __safeDI_shadingBuilder() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
+		            .init(shade: { _ in __safeDI_shade() })
 		        }
-		        let lampBuilder = SendableInstantiator<Lamp>(__safeDI_lampBuilder)
+		        @Sendable nonisolated func __safeDI_shade() -> Shade {
+		            let mount: Base = __safeDI_mount()
+		            return Shade(mount: mount)
+		        }
+		        @Sendable nonisolated func __safeDI_mount() -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Base.__safeDI_mock(bulb: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_lampBuilder(safeDIBuilder: ((@escaping () -> any Shading) -> Lamp)?) -> Lamp {
+		            _ = Lamp.__safeDI_Lamp_mock_1872283860623464.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shade() } }) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder()) }
+		        }
+		        let __safeDI_lampBuilder__overrides = safeDIOverrides.lampBuilder
+		        let lampBuilder = SendableInstantiator<Lamp> {
+		            __safeDI_lampBuilder(safeDIBuilder: __safeDI_lampBuilder__overrides)
+		        }
 		        return House(lampBuilder: lampBuilder)
 		    }
 		}
@@ -1806,25 +1808,30 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        shadingSendableBuilder: (@Sendable () -> any Shading)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> House {
-		        let __safeDI_lampBuilder__safeDIBuilder = safeDIOverrides.lampBuilder
-		        @Sendable nonisolated func __safeDI_lampBuilder() -> Lamp {
-		            func __safeDI_shadingBuilder_Lamp_shade() -> any Shading {
-		                func __safeDI_shade() -> Shade {
-		                    let mount = Base.__safeDI_mock(bulb: nil)
-		                    return Shade(mount: mount)
-		                }
-		                let shade: any Shading = __safeDI_shade()
-		                return shade
-		            }
-		            func __safeDI_shadingBuilder_Lamp() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
-		                .init(shade: { _ in __safeDI_shadingBuilder_Lamp_shade() })
-		            }
-		            _ = Lamp.__safeDI_Lamp_mock_1872283860623464.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = __safeDI_lampBuilder__safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shadingBuilder_Lamp_shade() } }) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder_Lamp()) }
+		        @Sendable nonisolated func __safeDI_shadingBuilder() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
+		            .init(shade: { _ in __safeDI_shade() })
 		        }
-		        let lampBuilder = SendableInstantiator<Lamp>(__safeDI_lampBuilder)
-		        _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let base = if let safeDIBuilder = safeDIOverrides.base { safeDIBuilder(nil) } else { Base.__safeDI_mock(bulb: nil) }
+		        @Sendable nonisolated func __safeDI_shade() -> Shade {
+		            let mount: Base = __safeDI_mount()
+		            return Shade(mount: mount)
+		        }
+		        @Sendable nonisolated func __safeDI_mount() -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Base.__safeDI_mock(bulb: nil)
+		        }
+		        @Sendable nonisolated func __safeDI_lampBuilder(safeDIBuilder: ((@escaping () -> any Shading) -> Lamp)?) -> Lamp {
+		            _ = Lamp.__safeDI_Lamp_mock_1872283860623464.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shade() } }) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder()) }
+		        }
+		        let __safeDI_lampBuilder__overrides = safeDIOverrides.lampBuilder
+		        let lampBuilder = SendableInstantiator<Lamp> {
+		            __safeDI_lampBuilder(safeDIBuilder: __safeDI_lampBuilder__overrides)
+		        }
+		        func __safeDI_base(safeDIBuilder: ((Bulb?) -> Base)?) -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(nil) } else { Base.__safeDI_mock(bulb: nil) }
+		        }
+		        let base: Base = __safeDI_base(safeDIBuilder: safeDIOverrides.base)
 		        return House(lampBuilder: lampBuilder, base: base)
 		    }
 		}
@@ -1929,23 +1936,25 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		        shadingSendableBuilder: (@Sendable () -> any Shading)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> House {
-		        let __safeDI_lampBuilder__safeDIBuilder = safeDIOverrides.lampBuilder
-		        @Sendable nonisolated func __safeDI_lampBuilder() -> Lamp {
-		            func __safeDI_shadingBuilder_Lamp_shade(bulb: Bulb?) -> any Shading {
-		                func __safeDI_shade() -> Shade {
-		                    let mount = Base.__safeDI_mock(bulb: bulb)
-		                    return Shade(mount: mount)
-		                }
-		                let shade: any Shading = __safeDI_shade()
-		                return shade
-		            }
-		            func __safeDI_shadingBuilder_Lamp() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
-		                .init(shade: { values in __safeDI_shadingBuilder_Lamp_shade(bulb: values.bulb) })
-		            }
-		            _ = Lamp.__safeDI_Lamp_mock_9A61BE697128B4C1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = __safeDI_lampBuilder__safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shadingBuilder_Lamp_shade(bulb: nil) } }, nil) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder_Lamp(), bulb: nil) }
+		        @Sendable nonisolated func __safeDI_shadingBuilder() -> Lamp.SafeDIMockScope_Shading.__safeDI_Builder<any Shading> {
+		            .init(shade: { values in __safeDI_shade(bulb: values.bulb) })
 		        }
-		        let lampBuilder = SendableInstantiator<Lamp>(__safeDI_lampBuilder)
+		        @Sendable nonisolated func __safeDI_shade(bulb: Bulb?) -> Shade {
+		            let mount: Base = __safeDI_mount(bulb: bulb)
+		            return Shade(mount: mount)
+		        }
+		        @Sendable nonisolated func __safeDI_mount(bulb: Bulb?) -> Base {
+		            _ = Base.__safeDI_Base_mock_5AD2B13C678E0E64.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Base.__safeDI_mock(bulb: bulb)
+		        }
+		        @Sendable nonisolated func __safeDI_lampBuilder(safeDIBuilder: ((@escaping () -> any Shading, Bulb?) -> Lamp)?) -> Lamp {
+		            _ = Lamp.__safeDI_Lamp_mock_9A61BE697128B4C1.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder({ if let shadingSendableBuilder { shadingSendableBuilder() } else { __safeDI_shade(bulb: nil) } }, nil) } else { Lamp.__safeDI_mock(shadingBuilder: shadingSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_shadingBuilder(), bulb: nil) }
+		        }
+		        let __safeDI_lampBuilder__overrides = safeDIOverrides.lampBuilder
+		        let lampBuilder = SendableInstantiator<Lamp> {
+		            __safeDI_lampBuilder(safeDIBuilder: __safeDI_lampBuilder__overrides)
+		        }
 		        return House(lampBuilder: lampBuilder)
 		    }
 		}
