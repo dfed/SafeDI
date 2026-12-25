@@ -29,7 +29,7 @@ import Foundation
 /// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge compares what the
 /// tool refuses with what release 2.4.6 refuses (`GraphFuzzerPlaceOnSeveralWaysOracle`).
 enum GraphFuzzerPlaceOnSeveralWaysDraw {
-	static let randomSeedMask: UInt64 = 0x706C_6163_6557_6179
+	static let randomSeedMask: UInt64 = 0x706C616365576179
 
 	/// How a property holds what it builds.
 	enum Form: CaseIterable, Equatable {
