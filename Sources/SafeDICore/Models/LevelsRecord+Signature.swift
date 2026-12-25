@@ -26,11 +26,20 @@ extension LevelsRecord {
 	///
 	/// Every level's cases carry the property they are for: this module made them, or read them from another file.
 	public init(of signature: SeamSignature) {
+		self.init(builders: signature.builders, scopeEnums: signature.scopeEnums, holes: signature.holes)
+	}
+
+	/// The record of the builders `mock()` takes in `plan`, made as a library's is.
+	public init(of plan: StoredPublicMockPlan) {
+		self.init(builders: plan.builders, scopeEnums: plan.scopeEnums, holes: plan.holes)
+	}
+
+	private init(builders: [SeamSignature.Builder], scopeEnums: [SeamSignature.ScopeEnum], holes: [SeamSignature.Hole]) {
 		var places = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		var moduleNames = [TypeDescription: String]()
 		var takingTypes = [LoopParameter: TypeDescription]()
 		var labelsNotHanded = [String: LabelsNotHanded]()
-		for hole in signature.holes {
+		for hole in holes {
 			places[hole.site] = hole
 			labelsNotHanded[hole.fillCaseKey, default: LabelsNotHanded()].add(hole)
 			for type in hole.typesToOwner where moduleNames[type.type] == nil {
@@ -43,8 +52,8 @@ extension LevelsRecord {
 			}
 		}
 		self.init(
-			builders: signature.builders,
-			levels: signature.scopeEnums.map { scopeEnum in
+			builders: builders,
+			levels: scopeEnums.map { scopeEnum in
 				let type = scopeEnum.key.describedType ?? scopeEnum.key.seamType
 				return Level(
 					key: scopeEnum.key,
@@ -124,6 +133,31 @@ extension SeamSignature {
 	}
 
 	/// What a module info file holds of the signature's builders.
+	public var levelsRecord: LevelsRecord {
+		LevelsRecord(of: self)
+	}
+}
+
+extension StoredPublicMockPlan {
+	/// The plan of `mockedType`'s public mock as its module's file holds it: `levelsRecord` says which places its builders reach.
+	public init(mockedType: TypeDescription, parameters: [Parameter], noTierParameters: [Parameter], tiers: [AccessLevel], guardTypeName: String, levelsRecord: LevelsRecord, receivers: [Receiver], typesDeclaredEscaping: [TypeDescription]) {
+		let (holes, scopeEnums) = levelsRecord.placesHandedToCallers()
+		self.init(
+			mockedType: mockedType,
+			parameters: parameters,
+			noTierParameters: noTierParameters,
+			tiers: tiers,
+			guardTypeName: guardTypeName,
+			holes: holes,
+			builders: levelsRecord.builders,
+			scopeEnums: scopeEnums,
+			caseIndexByHole: [Int](repeating: -1, count: holes.count),
+			receivers: receivers,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+		)
+	}
+
+	/// What a module info file holds of the plan's builders.
 	public var levelsRecord: LevelsRecord {
 		LevelsRecord(of: self)
 	}
