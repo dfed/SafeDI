@@ -1549,12 +1549,7 @@ struct TypeBodies: Sendable {
 					use?.memberOfFillersLevel = memberOfFillersLevel
 					use?.isMadeInClosure = memberOfFillersLevel != nil && isReturnedByClosure
 				}
-				guard !isReturnedByClosure else {
-					if memberOfFillersLevel != nil, !level.keys[0].isSendable {
-						use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
-					}
-					break
-				}
+				guard !isReturnedByClosure else { break }
 				libraries[library]?.read(bodies[index].scope.seamCall?.calledBuilders.scopeEnums ?? [], ofCalledLibrary: key.seamType)
 				let position = Int(made.spot)
 				let kept: [SeamSignature.ScopeEnum.Key]? = if level.keys[level.keys.count - 1].isSendable {
