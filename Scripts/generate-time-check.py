@@ -1613,6 +1613,29 @@ def shape_loop_of_sendable_library_builders(types):
     ]
 
 
+def shape_library_fills_filled_themselves(fills):
+    """Module `Services`: a protocol per fill and `Glow`. One module per library: `Library0`, and `Library1` through
+    `Library<fills>`, each fulfilling the place of the one before it and holding a place of its own for the next; the last
+    one's place, `any Glow` only if available, only `App` fulfills. Module `Shell`: `Caller`, a seam that instantiates
+    `Library0` and so fills every place but the last. Module `App`: the root and the only `Glow`."""
+    sendable = "Instantiable, @unchecked Sendable"
+    services = "import SafeDI\n\npublic protocol Glow: Sendable {}\n\n" + "".join(f"public protocol Service{index}: Sendable {{}}\n" for index in range(fills))
+    modules = [("Services", [], services)]
+    for index in range(fills + 1):
+        place = ("@Instantiated(onlyIfAvailable: true)", "glow", "(any Glow)?") if index == fills else ("@Instantiated", "service", f"any Service{index}")
+        fulfilled = "" if index == 0 else f", fulfillingAdditionalTypes: [(any Service{index - 1}).self]"
+        library = declaration(f"@Instantiable(generateDependencyTree: true{fulfilled})", f"Library{index}", [place], conformances=sendable + ("" if index == 0 else f", Service{index - 1}"))
+        modules.append((f"Library{index}Module", ["Services"], "import SafeDI\nimport Services\n\n" + library))
+    beneath = [name for name, _, _ in modules]
+    caller = declaration("@Instantiable(generateDependencyTree: true)", "Caller", [("@Instantiated", "library", "Library0")], conformances=sendable)
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Glow).self])", "LiveGlow", [], conformances=f"{sendable}, Glow")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "caller", "Caller")], conformances=sendable)
+    return modules + [
+        ("Shell", beneath, "import SafeDI\n" + "".join(f"import {name}\n" for name in beneath) + "\n" + caller),
+        ("App", beneath + ["Shell"], "import SafeDI\nimport Services\nimport Shell\n\n" + app),
+    ]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -2156,6 +2179,9 @@ GROWTH_ROWS = {
     # LSB: a loop of library types behind `Sendable` builders, and a fill that builds the first of them again. A level that
     # held itself once more in each round never let `Theaters` end; a run that does not end fails the row at the time limit.
     "LSB-loop-of-sendable-library-builders": (lambda types: shape_loop_of_sendable_library_builders(types), (8, 16), {}),
+    # LFF: a chain of libraries, each filling the place of the one before it, whose last place only the app's module fills.
+    # `Shell`, the caller that makes every fill, has a level for each: one member, whose type names the next level's.
+    "LFF-library-fills-filled-themselves": (lambda fills: shape_library_fills_filled_themselves(fills), (8, 16), {}, lambda fills: "Shell"),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
     "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # OIA: a seam holding many cycles whose members see a label only if available in two forms, in other orders. The

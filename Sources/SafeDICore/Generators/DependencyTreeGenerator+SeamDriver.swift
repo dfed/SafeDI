@@ -149,7 +149,7 @@ extension DependencyTreeGenerator {
 					storedSignatureBySeam[stored.seamType] = stored
 				}
 				storedSeamRoots = module.seams.compactMap { seam in
-					storedSignatureBySeam[seam.type].map { (type: seam.type, seamRoot: $0.signature.map { ScopeGenerator.SeamRoot(signature: $0, callRoutes: [], routeMembersBySite: [:]) }) }
+					storedSignatureBySeam[seam.type].map { (type: seam.type, seamRoot: $0.signature.map { ScopeGenerator.SeamRoot(signature: $0) }) }
 				}
 			} else {
 				storedSeamRoots = []
@@ -735,8 +735,6 @@ extension DependencyTreeGenerator {
 			let parameters = Self.ownParameters(of: seam, proof: proof)
 			return ScopeGenerator.SeamRoot(
 				signature: SeamSignature(seamType: seam.concreteInstantiable, parameters: parameters, tiers: Self.tiers(of: seam, parameters: parameters)),
-				callRoutes: [],
-				routeMembersBySite: [:],
 			)
 		}
 		// Until a seam's signature is computed, a tree that reaches it calls an initializer taking the seam's own
@@ -1416,7 +1414,7 @@ extension DependencyTreeGenerator {
 		let declarations = typeFacts.declarations(of: rootScopes)
 		return try ModuleBodies(
 			bodies: TypeBodies(of: declarations, boundByRoots: bindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
-			fillJudgeWorld: declarations.fillJudgeWorld.readingLibraryTypes(from: typeDescriptionToFulfillingInstantiableMap),
+			fillJudgeWorld: declarations.fillJudgeWorld,
 			rootDeclarations: declarations.roots,
 			rootScopes: rootScopes,
 		)
@@ -2160,9 +2158,6 @@ extension DependencyTreeGenerator {
 				places: holesAndPlaces.places,
 				caseIndexByHole: holesAndPlaces.caseIndices(of: holes),
 			),
-			callRoutes: shapedBuilders.callRoutes,
-			routeMembersBySite: shapedBuilders.routeMembersBySite,
-			sitePathsInWalkOrder: holesAndPlaces.sitePathsInWalkOrder,
 		)
 	}
 

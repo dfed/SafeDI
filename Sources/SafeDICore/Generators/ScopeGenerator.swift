@@ -634,14 +634,22 @@ actor ScopeGenerator: Sendable {
 		// Each level's form is computed once per hole type: the builder structs ask for the form of a level once for every case
 		// that holds it.
 		var levelFormsByHoleType = [SeamSignature.HoleType: LevelBuilderForms]()
+		// Each level is filed under its hole type once, so a root enum reads the levels of its own hole type alone.
+		var enumsByHoleType = [SeamSignature.HoleType: [SeamSignature.ScopeEnum]]()
+		for scopeEnum in scopeEnums {
+			enumsByHoleType[scopeEnum.key.holeType, default: []].append(scopeEnum)
+		}
+		GenerationWork.record(scopeEnums.count, by: .declaringLevelsOfHoleTypes)
 		let ownEnums = scopeEnums.filter { $0.key.seamType == ownType }
-		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums, ofSeam: nil)
-		let valuesStructs = carrierValues.declarations(fieldsByLevel: SeamCarrierValues.fieldsByLevel(of: ownEnums), typesDeclaredEscaping: typesDeclaredEscaping, indent: standardIndent)
-		return valuesStructs + scopeEnums.filter { $0.rootTypeName == nil && $0.key.seamType == ownType }.map { scopeEnum in
+		let carrierValues = SeamCarrierValues(scopeEnums: ownEnums)
+		let valuesStructs = carrierValues.declarations(typesDeclaredEscaping: typesDeclaredEscaping, indent: standardIndent)
+		return valuesStructs + ownEnums.filter { $0.rootTypeName == nil }.map { scopeEnum in
 			let key = scopeEnum.key
 			// A root enum declares the enums of its family's types other than the seam's own, nested inside it; a case spells the
 			// enum it holds as its kind gives it, a root or a nested enum of either family.
-			let nestedEnums = scopeEnums.filter { $0.key.describedType != nil && $0.key.seamType == key.seamType && $0.key.holeType == key.holeType && $0.key.isSendable == key.isSendable }
+			let enumsOfHoleType = enumsByHoleType[key.holeType] ?? []
+			GenerationWork.record(enumsOfHoleType.count, by: .declaringLevelsOfHoleTypes)
+			let nestedEnums = enumsOfHoleType.filter { $0.key.describedType != nil && $0.key.seamType == ownType && $0.key.isSendable == key.isSendable }
 			var namedTypes = [TypeDescription]()
 			for enumCase in ([scopeEnum] + nestedEnums).flatMap(\.cases) {
 				namedTypes += enumCase.values?.fields.filter { $0.access == .public }.map(\.property.typeDescription) ?? []
@@ -654,7 +662,7 @@ actor ScopeGenerator: Sendable {
 					break
 				}
 			}
-			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: scopeEnums.filter { $0.key.holeType == key.holeType })
+			var levelForms = levelFormsByHoleType[key.holeType] ?? LevelBuilderForms(enumsOfHoleType: enumsOfHoleType)
 			let declaration = scopeEnumDeclaration(of: scopeEnum, nestedEnums: nestedEnums, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues)
 			levelFormsByHoleType[key.holeType] = levelForms
 			guard let marker = unreadTypeComment?.markerLine(namedBy: namedTypes, indent: standardIndent) else { return declaration }
@@ -685,7 +693,10 @@ actor ScopeGenerator: Sendable {
 		let caseIndent = indent + standardIndent
 		var payloadStructs = [String]()
 		for enumCase in scopeEnum.cases {
-			if let values = enumCase.values {
+			if let fields = enumCase.values?.fields, scopeEnum.key.isSendable, let memberValuesTypeName = enumCase.memberValuesTypeName, SeamCarrierValues.takesForwardedValuesInStruct(fields), let run = fields.first.flatMap({ carrierValues.run(ofValuesForwardedTo: $0.declaringType) }) {
+				// One struct holds what a library type is forwarded for the cases of every hole type.
+				payloadStructs.append("\(caseIndent)public typealias \(memberValuesTypeName) = \(run.structType(qualifiedBy: scopeEnum.key.seamType).asSource)")
+			} else if let values = enumCase.values {
 				payloadStructs.append(structDeclaration(named: values.typeName, fields: values.fields, indent: caseIndent, typesDeclaredEscaping: typesDeclaredEscaping, isNonisolated: true))
 			} else if let memberValuesTypeName = enumCase.memberValuesTypeName {
 				// A case that carries no values – every case of a `@Sendable` enum, and a call's case, which holds the called enum
@@ -697,7 +708,7 @@ actor ScopeGenerator: Sendable {
 		// Only the root declares the enums nested in it; a nested enum's cases spell them from the root.
 		if scopeEnum.rootTypeName == nil {
 			for nestedEnum in nestedEnums {
-				body += (body.isEmpty ? "" : "\n\n") + scopeEnumDeclaration(of: nestedEnum, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, indent: caseIndent)
+				body += (body.isEmpty ? "" : "\n\n") + scopeEnumDeclaration(of: nestedEnum, typesDeclaredEscaping: typesDeclaredEscaping, levelForms: &levelForms, declaresLevelsWithoutScope: declaresLevelsWithoutScope, calledRootsTakingValue: calledRootsTakingValue, carrierValues: carrierValues, indent: caseIndent)
 			}
 		}
 		// A root of the plain family with no case of its own, a namespace for the enums its `@Sendable` root's cases hold,
@@ -742,7 +753,7 @@ actor ScopeGenerator: Sendable {
 				// A carrier's member takes the values its level binds before the case's property, in field order: a deferred
 				// parameter's as its memo, which a fill reads the instance of where its tree reads the value.
 				let fields = enumCase.values?.fields ?? []
-				let use = SeamCarrierValues.level(ofEnum: scopeEnum.type).map { carrierValues.use(ofLevel: $0, count: fields.count) }
+				let use = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
 				var parameters = use?.structType(qualifiedBy: nil).map { [$0.asSource] } ?? []
 				parameters += fields[(use?.extras ?? 0..<fields.count)].map { field in
 					(field.memoType ?? field.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource

@@ -40,7 +40,8 @@ struct InventedName {
 		case values
 		/// A level a library type's function reads before the closure that takes it, named for the level and its member.
 		case level
-		/// The struct of a run of values (`SeamCarrierValues`) that a library type's function hands the members of its levels.
+		/// The struct of a run of values (`SeamCarrierValues`) that a library type declares, and the name its function binds one
+		/// under before it hands it to members of its levels.
 		case run
 	}
 

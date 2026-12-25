@@ -676,9 +676,7 @@ struct FillDispatcher: Sendable {
 			}
 			// A seam's enum of a seam the called seam calls carries the deferred parameters that call passed.
 			let carriesDeferredFields = !decidesPerRoute && !calledSeamTypes.contains(key.seamType)
-			// The enum's level among its seam's carriers' levels, found once for the enum, the first time a case carries values.
 			let carrierValues = calledBuilders.carrierValuesBySeam[key.seamType]
-			var carrierLevel: String??
 			var dispatcher = FillDispatcher(
 				key: dispatcherKey,
 				functionName: dispatcherNames[dispatcherKey] ?? "",
@@ -691,12 +689,9 @@ struct FillDispatcher: Sendable {
 				cases: cases.map { dispatcherCase in
 					var dispatcherCase = dispatcherCase
 					dispatcherCase.carriesDeferredFields = carriesDeferredFields
-					// As `calledBuilders.carrierUse(ofEnum:count:)` finds it.
-					let count = dispatcherCase.values?.count ?? 0
-					if count > 0, let carrierValues {
-						let level = carrierLevel ?? SeamCarrierValues.level(ofEnum: scopeEnum.type)
-						carrierLevel = level
-						dispatcherCase.carrierUse = level.map { carrierValues.use(ofLevel: $0, count: count) }
+					// As `calledBuilders.carrierUse(ofEnum:fields:)` finds it.
+					if let fields = dispatcherCase.values, !fields.isEmpty, let carrierValues {
+						dispatcherCase.carrierUse = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
 					}
 					return dispatcherCase
 				},
@@ -832,7 +827,7 @@ struct FillDispatcher: Sendable {
 						// The called seam's levels are bound by calls the caller's seam makes.
 						dispatcherCase.carriesDeferredFields = true
 						dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
-						dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, count: enumCase.values?.fields.count ?? 0)
+						dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, fields: enumCase.values?.fields ?? [])
 						// A place's site path ends at its property.
 						if case let .place(sites) = enumCase.kind {
 							dispatcherCase.returnsWrapperBuilder = sites.first?.path.last?.propertyType.isAnyInstantiator ?? false
