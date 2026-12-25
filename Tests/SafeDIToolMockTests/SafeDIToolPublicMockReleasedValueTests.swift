@@ -27,7 +27,8 @@ import Testing
 /// 2.4.6 built from the same app, for the mock code of 2.4.7. Each app is compiled in Swift 6 mode with its generated code
 /// and a program that goes through what each mock built, and the print is compared with 2.4.6's, which is written in the
 /// test and is the same in both orders of each type's properties. No test reads the generator's own text. Under
-/// `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and every test passes without judging.
+/// `SAFEDI_SKIP_COMPILE_CHECK` nothing is compiled and no test runs.
+@Suite(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"))
 struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -661,6 +662,84 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// No type that receives the value only if available gets it, but one that instantiates it only if available does.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToTypeThatInstantiatesValueOnlyIfAvailable_whenEachReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockTakesValueForBasket(declaring: "@Instantiated(onlyIfAvailable: true)", type: "Tag?", passing: #"safeDIOverrides: .init(leaf_Tag: Tag("T"))"#),
+			order: order,
+			printed: #"""
+			basket: Basket 1
+			  leaf: Tag 2 name=T
+			"""#,
+		)
+	}
+
+	/// No type that receives the value only if available gets it, but one that requires it does.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsParameterToTypeThatReceivesValue_whenEachOtherReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockTakesValueForBasket(declaring: "@Received", type: "Tag", passing: #"leaf_Tag: Tag("T")"#),
+			order: order,
+			printed: #"""
+			basket: Basket 1
+			  leaf: Tag 2 name=T
+			"""#,
+		)
+	}
+
+	/// No type that receives the value only if available gets it, but one that instantiates it does.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsParameterToTypeThatInstantiatesValue_whenEachReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockTakesValueForBasket(declaring: "@Instantiated", type: "Tag", passing: #"leaf_Tag: Tag("T")"#),
+			order: order,
+			printed: #"""
+			basket: Basket 1
+			  leaf: Tag 2 name=T
+			"""#,
+		)
+	}
+
+	/// No type that receives the lazy value only if available gets it, but one that requires it does.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsLazyParameterToTypeThatReceivesValue_whenEachOtherReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockTakesValueForBasket(declaring: "@Received", type: "LazilyInstantiated<Tag>", whileReaderReceives: "LazilyInstantiated<Tag>", passing: #"leaf_Tag: Tag("T")"#),
+			order: order,
+			printed: #"""
+			basket: Basket 1
+			  leaf(): Tag 2 name=T
+			"""#,
+		)
+	}
+
+	/// 2.4.6 offers no such value.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersNoOverrideOfValue_whenEachReceiverOfValueGetsNil(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockOfValueNothingReads(receivedAs: "Tag", fromBuilder: "Instantiator"),
+			order: order,
+			printed: "offers a Tag: false",
+		)
+	}
+
+	/// 2.4.6 offers such a value where it is lazy and the builder of its label is thread-safe, so a test may set it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_offersOverrideOfLazyValue_whenThreadSafeBuilderOfItsLabelHidesItFromEachReceiver(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockOfValueNothingReads(receivedAs: "LazilyInstantiated<Tag>", fromBuilder: "SendableInstantiator"),
+			order: order,
+			printed: "offers a Tag: true",
+		)
+	}
+
 	/// The same where the type that receives the value stands beneath thread-safe builders.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -744,8 +823,6 @@ struct SafeDIToolPublicMockReleasedValueTests: ~Copyable {
 			running: application.program(order: order),
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is printed where compile verification is off.
-		guard let printed else { return }
 		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
 	}
 }

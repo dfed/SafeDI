@@ -133,8 +133,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 			}
 			steps.append(workTotals.recorded.filter { $0.step == .workingOutMockParameters }.map(\.elementCount).reduce(0, +))
 		}
-		#expect(steps[0] > 0)
-		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+		#expect(steps == [118, 182, 310])
 	}
 
 	// MARK: Private
@@ -191,6 +190,7 @@ struct SafeDIToolMockLibraryTypesGrowthTests: ~Copyable {
 	/// Expects each doubling of the chain to add twice what the doubling before it added: exactly, for the functions, and
 	/// to a tenth, for the text, whose numbers get longer.
 	private func expectLinear(_ sizes: [Size], sourceLocation: SourceLocation = #_sourceLocation) {
+		#expect(sizes[0].functionCount < sizes[1].functionCount, "\(sizes)", sourceLocation: sourceLocation)
 		#expect(sizes[2].functionCount - sizes[1].functionCount == 2 * (sizes[1].functionCount - sizes[0].functionCount), "\(sizes)", sourceLocation: sourceLocation)
 		#expect(10 * (sizes[2].characterCount - sizes[1].characterCount) <= 22 * (sizes[1].characterCount - sizes[0].characterCount), "\(sizes)", sourceLocation: sourceLocation)
 	}

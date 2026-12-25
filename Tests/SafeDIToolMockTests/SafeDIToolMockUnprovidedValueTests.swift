@@ -89,7 +89,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: Self.shapeOfLoopWhoseTypeTheMockedTypeBuilds)
 	}
 
-	@Test(arguments: [false, true])
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTypeWithOverrideOutsideSendableBuilderOnly_whenMockedTypeBuildsTypeOfLoopItself(reversed: Bool) async throws {
 		let content = Self.shapeOfLoopWhoseTypeTheMockedTypeBuilds.swiftFileContent(reversed: reversed) + ["public struct Given: Q { public init() {} }"]
@@ -105,8 +105,6 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is described where compile verification is off.
-		guard let description else { return }
 		#expect(description == """
 		probe first round
 		Bool true

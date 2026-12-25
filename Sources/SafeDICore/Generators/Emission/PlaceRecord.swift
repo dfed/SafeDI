@@ -873,11 +873,11 @@ extension ValuePath {
 	static let handedToChildrenByPlacingBody = ValuePath.rootDeclaration(ReservedName.handedToChildrenByPlacingBody)
 
 	/// A call of the member `name` of `value` that hands it `handed`, spelled
-	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …, <label>: <slot>, …)`: the slot's number first where `slot` is
-	/// set, `true` under each label of `flags`, and last the numbers of `slots` under their label, where it is set.
+	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …, <label>: <number>)`: the slot's number first where `slot` is
+	/// set, `true` under each label of `flags`, and last `number` under its label, where it is set.
 	/// It is the two values spliced with the text between them, so it reads what they read, and where neither reads a
 	/// declaration it is the same text wherever its function is called.
-	static func callHanding(_ name: String, of value: ValuePath, slot: Int?, value handed: ValuePath, flags: [String], slots: (label: String, numbers: [Int])? = nil) -> ValuePath {
+	static func callHanding(_ name: String, of value: ValuePath, slot: Int?, value handed: ValuePath, flags: [String], number: (label: String, value: Int)? = nil) -> ValuePath {
 		var opening = ".\(name)("
 		if let slot {
 			opening += "\(slot), "
@@ -886,8 +886,8 @@ extension ValuePath {
 		for flag in flags {
 			closing += ", \(flag.spelledAsArgumentLabel): true"
 		}
-		if let slots {
-			closing += ", \(slots.label.spelledAsArgumentLabel): \(slots.numbers.map(String.init).joined(separator: ", "))"
+		if let number {
+			closing += ", \(number.label.spelledAsArgumentLabel): \(number.value)"
 		}
 		closing += ")"
 		return .spliced([.value(value), .text(opening), .value(handed), .text(closing)])
