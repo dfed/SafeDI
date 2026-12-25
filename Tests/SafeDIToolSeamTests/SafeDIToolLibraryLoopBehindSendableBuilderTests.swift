@@ -1,0 +1,233 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// The library type `Ship` builds a `Cabin`, which holds the library type `Deck` of another module behind a `Sendable` builder.
+/// A `Sailor` fills the place of that `Deck` and holds the next `Cabin`. The `Flag` of a `Cabin` is built only if available, and
+/// only the app has a type for it. A `@Sendable` function can’t read what the app builds, so SafeDI 2.4.6 gave the first `Cabin`
+/// its `Flag` and every later one `nil`.
+struct SafeDIToolLibraryLoopBehindSendableBuilderTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test(arguments: LoopForm.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceNilFromSecondRoundOn_whenLoopComesBackBehindSendableBuilder(form: LoopForm, reversed: Bool) async throws {
+		try await expectFlagInFirstCabinAlone(form: form, reversed: reversed)
+	}
+
+	/// The `Flag` belongs to the `Mast` of a `Cabin`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceNilFromSecondRoundOn_whenTypeBeneathLoopDeclaresThePlace(reversed: Bool) async throws {
+		try await expectFlagInFirstCabinAlone(form: .value, flagIsBeneathMast: true, reversed: reversed)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesPlaceThatIsNil_whenLoopComesBackBehindSendableBuilder() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(form: .sendableLazy).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Ships"]?.generatedFiles["Ships.swift"] == generatedFileHeader + """
+		#if canImport(Plans)
+		import Plans
+		#endif
+
+		extension Ship {
+		    nonisolated public enum SafeDIScope_FlagOptional {
+		        nonisolated public struct cabin_Values {}
+
+		        nonisolated public enum Cabin_Scope {
+		            nonisolated public struct flag_Values {
+		                public let deckBuilder: SendableInstantiator<Deck>
+		            }
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let flag: (flag_Values) -> __safeDI_Built
+
+		                public init(flag: @escaping (flag_Values) -> __safeDI_Built) {
+		                    self.flag = flag
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let cabin: (cabin_Values) -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(cabin: @escaping (cabin_Values) -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.cabin = cabin
+		            }
+		        }
+		    }
+
+		    // SafeDI counts `Flag` as `public`: no module it reads declares it narrower. If `Flag` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_flagOptionalBuilder: SafeDIScope_FlagOptional.__safeDI_Builder<(any Flag)?>) {
+		        @inline(never) @Sendable nonisolated func __safeDI_deckBuilder(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Deck {
+		            _ = Deck.__safeDI_Deck_41E8E4B0021D2114.self // If this line does not compile, compile the code SafeDI generates for module Plans into Plans: under Bazel, add Plans’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Deck(__safeDI_crewSendableBuilder: __safeDI_crewSendableBuilder(up: up))
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_crewSendableBuilder(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Deck.__safeDI_CrewSendableCarrier<any Crew> {
+		            .init(crew: { __safeDI_crew(up: up) })
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_crew(up: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Sailor {
+		            let cabin = SendableLazilyInstantiated<Cabin> {
+		                __safeDI_cabin_(up: up(), up_above: up)
+		            }
+		            return Sailor(cabin: cabin)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_cabin_(up: SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>, up_above: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Cabin {
+		            let deckBuilder = SendableInstantiator<Deck> {
+		                __safeDI_deckBuilder(up: up_above)
+		            }
+		            let flag: (any Flag)? = up.flag(SafeDIScope_FlagOptional.Cabin_Scope.flag_Values(deckBuilder: deckBuilder))
+		            return Cabin(deckBuilder: deckBuilder, flag: flag)
+		        }
+		        @inline(never) func __safeDI_cabin(up: SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>, up_above: @escaping @Sendable () -> SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<(any Flag)?>) -> Cabin {
+		            let deckBuilder = SendableInstantiator<Deck> {
+		                __safeDI_deckBuilder(up: up_above)
+		            }
+		            let flag: (any Flag)? = up.flag(SafeDIScope_FlagOptional.Cabin_Scope.flag_Values(deckBuilder: deckBuilder))
+		            return Cabin(deckBuilder: deckBuilder, flag: flag)
+		        }
+		        let cabin: Cabin = __safeDI_cabin(up: __safeDI_flagOptionalBuilder.cabin(SafeDIScope_FlagOptional.cabin_Values()), up_above: { {
+		                @Sendable nonisolated func __safeDI_noScope_Ship_SafeDIScope_FlagOptional_Cabin_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Ship.SafeDIScope_FlagOptional.Cabin_Scope.__safeDI_Builder<__safeDI_Built> {
+		                    .init(flag: { _ in __safeDI_builder() })
+		                }
+		                // `Cabin`’s tree gets `nil` for each `Flag` that the caller of `Ship` builds, as no builder for it can be handed on to here.
+		                return __safeDI_noScope_Ship_SafeDIScope_FlagOptional_Cabin_Scope({ nil })
+		            }() })
+		        self.init(cabin: cabin)
+		    }
+		}
+
+		extension Ship {
+		    public enum __safeDI_Ship_9E379C027C777338 {}
+		}
+		""")
+	}
+
+	/// SafeDI 2.4.6 generated code that doesn’t compile for this app.
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenPlaceOfLoopBehindSendableBuilderIsRequired(reversed: Bool) async {
+		let modules = Self.app(form: .value, flagIsRequired: true).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Ships", diagnostics: { fixtures in
+			"""
+			\(fixtures["Ships"]!["Ships.swift"]):\(reversed ? 10 : 11):2: error: SafeDI cannot hand every `Cabin` in `Ship`’s dependency tree what the caller of `Ship` builds for `flag: any Flag`: the tree builds `Cabin` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Flag` in module `Ships` or a module it lists among its SafeDI dependencies, so `Ship`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	// MARK: Apps
+
+	/// How `Deck` holds its `Crew`, and a `Sailor` its `Cabin`.
+	enum LoopForm: String, CaseIterable, CustomTestStringConvertible {
+		case value
+		case lazy
+		/// The place is one of `Deck`’s `Sendable` builder, and the next `Cabin` is made in a `@Sendable` function.
+		case sendableLazy
+
+		var testDescription: String {
+			rawValue
+		}
+
+		func spelling(of type: String) -> String {
+			switch self {
+			case .value: type
+			case .lazy: "LazilyInstantiated<\(type)>"
+			case .sendableLazy: "SendableLazilyInstantiated<\(type)>"
+			}
+		}
+
+		var opening: String {
+			switch self {
+			case .value: ""
+			case .lazy, .sendableLazy: ".instance"
+			}
+		}
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectFlagInFirstCabinAlone(form: LoopForm, flagIsBeneathMast: Bool = false, reversed: Bool) async throws {
+		let app = Self.app(form: form, flagIsBeneathMast: flagIsBeneathMast)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		let cabins = (0...3).reduce(into: ["Root().ship.cabin"]) { cabins, _ in
+			cabins.append("(\(cabins[cabins.count - 1]).deckBuilder.instantiate().crew\(form.opening) as! Sailor).cabin\(form.opening)")
+		}.dropLast()
+		let flags = cabins.map { "\($0)\(flagIsBeneathMast ? ".mast" : "").flag != nil" }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[true, false, false, false]", splitProbe: "[\(flags.joined(separator: ", "))]", filesToDelete: &files)
+	}
+
+	private static func app(form: LoopForm, flagIsRequired: Bool = false, flagIsBeneathMast: Bool = false) -> LibraryOwnTreeApp {
+		let flag = flagIsRequired ? "@Instantiated public let flag: any Flag" : "@Instantiated(onlyIfAvailable: true) public let flag: (any Flag)?"
+		let text = """
+		// module: Plans package: Port
+		public protocol Crew: Sendable {}
+		public protocol Flag: Sendable {}
+		\(type("Deck", "(generateDependencyTree: true)", ["@Instantiated public let crew: \(form.spelling(of: "any Crew"))"]))
+		// module: Ships package: Port
+		import Plans
+		\(type("Sailor", "(fulfillingAdditionalTypes: [(any Crew).self])", conformances: ", Crew", ["@Instantiated public let cabin: \(form.spelling(of: "Cabin"))"]))
+		\(type("Cabin", "", ["@Instantiated public let deckBuilder: SendableInstantiator<Deck>", flagIsBeneathMast ? "@Instantiated public let mast: Mast" : flag]))
+		\(flagIsBeneathMast ? type("Mast", "", [flag]) : "")
+		\(type("Ship", "(generateDependencyTree: true)", ["@Instantiated public let cabin: Cabin"]))
+		// module: App package: Port
+		import Plans
+		import Ships
+		\(type("Pennant", "(fulfillingAdditionalTypes: [(any Flag).self])", conformances: ", Flag", []))
+		\(type("Root", "(isRoot: true)", ["@Instantiated public let ship: Ship"]))
+		"""
+		return LibraryOwnTreeApp(name: "loop-behind-sendable-builder-\(form.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	private static func type(_ name: String, _ arguments: String = "", conformances: String = "", _ declarations: [String]) -> String {
+		let properties = declarations.map { $0.components(separatedBy: " let ")[1].components(separatedBy: ": ") }
+		return """
+		@Instantiable\(arguments)
+		public final class \(name): Instantiable\(conformances), @unchecked Sendable {
+			public init(\(properties.map { "\($0[0]): \($0[1])" }.joined(separator: ", "))) { \(properties.map { "self.\($0[0]) = \($0[0])" }.joined(separator: "; ")) }
+		\(declarations.map { "\t\($0)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+}

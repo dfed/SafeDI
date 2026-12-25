@@ -85,7 +85,7 @@ struct TypeBodies: Sendable {
 	/// It visits each answer of the module's calls once, and what each hands on once more for each of the two walks.
 	private mutating func handNothingForOptionalLevels() {
 		func isOptionalLevel(_ row: RowOfBody) -> Bool {
-			values[Int(bodies[row.body].rows[row.row].value)].level?.isOfLibraryPlacesBuiltOnlyIfAvailable == true
+			values[Int(bodies[row.body].rows[row.row].value)].level?.isOfPlacesBuiltOnlyIfAvailable == true
 		}
 		/// The row of the body `index` that `answer` takes a level from, and whether it takes one at all.
 		func source(of answer: TypeBody.Answer, in index: Int) -> (row: RowOfBody?, exists: Bool) {
@@ -177,7 +177,7 @@ struct TypeBodies: Sendable {
 			}
 			guard case .libraryCall = bodies[index].kind else { continue }
 			for item in bodies[index].items {
-				if case let .place(use) = item.kind, !isHanded(.level(use), in: index), let level = values[Int(bodies[index].levelUses[Int(use)].level)].level, level.isOfLibraryPlacesBuiltOnlyIfAvailable {
+				if case let .place(use) = item.kind, !isHanded(.level(use), in: index), let level = values[Int(bodies[index].levelUses[Int(use)].level)].level, level.isOfPlacesBuiltOnlyIfAvailable {
 					bodies[index].levelUses[Int(use)].levelMadeAround = level
 					bodies[index].levelUses[Int(use)].answer = .nothing
 				}
@@ -328,7 +328,7 @@ struct TypeBodies: Sendable {
 			reasons[holeType] = .holdsValueOfAnEarlierRound
 		}
 		for row in root.rows {
-			if let level = values[Int(row.value)].level, !level.isOfLibraryPlacesBuiltOnlyIfAvailable {
+			if let level = values[Int(row.value)].level, !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) {
 				reasons[level.keys[level.keys.count - 1].holeType] = .insideSendableFunction
 			}
 		}
@@ -453,6 +453,11 @@ struct TypeBodies: Sendable {
 	/// The hole types of the levels that a type of a library's tree could hand on to its own next round only with values of the
 	/// round before (`handNoLevelOfAnEarlierRound()`), for places that something has to build, by the library.
 	private var levelsHoldingValuesOfAnEarlierRound = [TypeDescription: Set<SeamSignature.HoleType>]()
+
+	/// The closures through which a level of a called library's `Sendable` family makes a plain level that it holds. Where nothing
+	/// can hand a library's own root such a closure, SafeDI 2.4.6 generated code that doesn't compile, so a place in the level is
+	/// reported even if it is built only if available: no app loses its `nil`.
+	private var levelsHeldBySendableLevels = Set<TypeBody.Level>()
 
 	/// Which declarations lead to an open place of a library's own tree; `nil` where no root is a library's.
 	private var waysToPlaces: WaysToPlaces?
@@ -1620,6 +1625,11 @@ struct TypeBodies: Sendable {
 					}
 					use?.isMadeInClosure = level.isReturnedByClosure
 				}
+				if use == nil, !bodies[index].isRoot, let library = bodies[index].library, item.property.propertyType.isSendable, !level.isReturnedByClosure, level.forwarded.isEmpty, !level.keys[level.keys.count - 1].isSendable {
+					// The type hands on the plain level it is handed, which its `@Sendable` function can't capture, so the function
+					// calls a closure that returns the level.
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
+				}
 			case .libraryCall, .placeBuilder:
 				break
 			case let .level(key):
@@ -1664,7 +1674,11 @@ struct TypeBodies: Sendable {
 				if !held.isEmpty {
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [key] + held), of: library), member: (scopeEnum, position), spot: made.spot)
 				} else if !level.keys[level.keys.count - 1].isSendable {
-					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys, isReturnedByClosure: true), of: library), spot: made.spot, callsClosure: true)
+					let returned = TypeBody.Level(keys: level.keys, isReturnedByClosure: true)
+					use = TypeBody.LevelUse(level: self.index(ofLevel: returned, of: library), spot: made.spot, callsClosure: true)
+					if bodies[body].formsLevel {
+						levelsHeldBySendableLevels.insert(returned)
+					}
 				}
 			}
 			if var use {

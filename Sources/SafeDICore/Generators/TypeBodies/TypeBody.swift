@@ -68,12 +68,10 @@ struct TypeBody: Sendable {
 		/// it is forwarded many values (`SeamCarrierValues.run(ofValuesForwardedTo:)`).
 		var forwarded = [TypeDescription]()
 
-		/// Whether the places in the level are those that a library's own initializer takes, built only if available. Such a
-		/// place may hold nothing in a later round of a loop. A place of a fill's level may not: what the fill builds would
-		/// lose a value it declares.
-		var isOfLibraryPlacesBuiltOnlyIfAvailable: Bool {
-			let key = keys[keys.count - 1]
-			return key.describedType == nil && key.holeType.builtType.isOptional
+		/// Whether the places in the level are built only if available. Such a place may hold nothing in a later round of a loop,
+		/// as in SafeDI 2.4.6.
+		var isOfPlacesBuiltOnlyIfAvailable: Bool {
+			keys[keys.count - 1].holeType.builtType.isOptional
 		}
 	}
 
