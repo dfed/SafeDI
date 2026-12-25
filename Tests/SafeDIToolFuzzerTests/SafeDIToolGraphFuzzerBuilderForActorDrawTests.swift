@@ -132,19 +132,6 @@ struct SafeDIToolGraphFuzzerBuilderForActorDrawTests {
 	private static let judgedSeedFloor = 30
 	/// Seeds of the floor whose graph the tool refuses today.
 	private static let refusedSeeds: [UInt64] = []
-	/// Seeds of the floor that fail today, and how: a function of a loop that builds the actor gets the builder as a plain
-	/// parameter, which Swift 6 does not let it send into the actor's initializer. 2.4.6 builds each of these graphs.
-	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = Dictionary(uniqueKeysWithValues: [
-		("14:13: error: sending 'serviceBuilder'", [8] as [UInt64]),
-		("14:25: error: sending 'serviceBuilder'", [5, 13, 16, 20, 58] as [UInt64]),
-		("15:20: error: sending 'loader'", [59] as [UInt64]),
-		("17:13: error: sending 'serviceBuilder'", [11, 26] as [UInt64]),
-		("17:25: error: sending 'serviceBuilder'", [3, 4, 31, 36, 52] as [UInt64]),
-		("18:20: error: sending 'loader'", [2, 7, 14, 33, 46, 51] as [UInt64]),
-		("20:13: error: sending 'serviceBuilder'", [35, 39] as [UInt64]),
-		("20:25: error: sending 'serviceBuilder'", [10, 41, 44, 47, 48, 49, 57] as [UInt64]),
-		("21:20: error: sending 'loader'", [9] as [UInt64]),
-	].flatMap { start, seeds in
-		seeds.map { ($0, .generatedCodeDoesNotCompile(causeLine: "App: App.swift:\(start) risks causing data races [#SendingRisksDataRace]")) }
-	})
+	/// Seeds of the floor that fail today, and how.
+	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 }
