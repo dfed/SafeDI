@@ -284,6 +284,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.layingOutRootBodyNested,
 			.layingOutTypeKeyViews,
 			.listingFilledFamiliesOfCalls,
+			.listingHiddenValuesOfPlaces,
 			.makingBuildersOfFilledFamilies,
 			.makingFilledCallPlaceRecord,
 			.makingMockWorldTopGraphBatches,
@@ -537,6 +538,18 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.callInsideFillBesideReenteringFill(count: count), under: .moduleInfo))
 		}
 		#expect(steps == [18, 34, 66, 130])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_listsHiddenValuesOncePerPlace_whenHiddenLabelsAndPlacesCallPassesUpGrow() async throws {
+		// Listed debt: each of the N places stores its own list of the N labels it cannot read, as in 2.4.6, so this grows
+		// with N².
+		var steps = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await steps.append(Self.work(in: .listingHiddenValuesOfPlaces, ofModules: Self.callInsideFillBesideReenteringFill(count: count), under: .moduleInfo))
+		}
+		#expect(steps == [168, 464, 1_440, 4_928])
 	}
 
 	@Test(arguments: [true, false])
