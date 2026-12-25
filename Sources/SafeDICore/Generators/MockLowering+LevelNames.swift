@@ -233,9 +233,14 @@ extension MockLowering {
 		var rootReceivesBoundAgain = [Property]()
 		for dependency in instantiable.dependencies where dependency.source.isReceived {
 			guard let names = signature.renamesByLabelAndType[dependency.property.label],
-			      let name = names[dependency.property.typeDescription] ?? names[dependency.property.asUnwrappedProperty.typeDescription],
-			      !rootLevelBindingNames.contains(dependency.property.label)
+			      let name = names[dependency.property.typeDescription] ?? names[dependency.property.asUnwrappedProperty.typeDescription]
 			else { continue }
+			guard !rootLevelBindingNames.contains(dependency.property.label) else {
+				// The override may be of the property itself, where an alias beneath names it, though the mocked type receives its
+				// optional form.
+				rootRenames[dependency.property.label, default: [:]].merge([dependency.property.typeDescription: name]) { named, _ in named }
+				continue
+			}
 			rootReceiverBindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.asSource) = \(name)")
 			rootReceivesBoundAgain.append(dependency.property)
 			rootRenames[dependency.property.label]?[dependency.property.typeDescription] = nil
