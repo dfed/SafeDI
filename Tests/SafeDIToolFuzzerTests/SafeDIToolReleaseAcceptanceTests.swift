@@ -351,7 +351,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 				572, 619, 649, 658, 951, 1_235, 1_316, 2_804, 2_830, 2_831, 2_859,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: createdAtAnotherTimeReason, seeds: [
-				216, 1_052, 1_057, 1_078, 1_196, 1_206, 1_403, 1_411, 2_429, 2_877,
+				216, 1_052, 1_057, 1_078, 1_196, 1_206, 1_309, 1_403, 1_411, 2_429, 2_877, 3_049,
 			]),
 			openDefects(.crossModuleAbove, .valuesDiffer, reason: onlyIfAvailableAnsweredOtherwiseReason, seeds: [
 				398, 406, 407, 414, 415, 417, 434, 438, 454, 471, 472, 482, 483, 486, 488, 492, 497, 499, 502, 505, 511,
