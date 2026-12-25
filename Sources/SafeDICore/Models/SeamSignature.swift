@@ -1027,6 +1027,11 @@ public struct SeamSignature: Sendable {
 		/// its keys (`fillCaseKey`, `fillKey`), spelled once when the fields they are made of are set: a module that calls
 		/// seams asks the keys of every fill of every call in every world, and spelling them each time grew with the length of
 		/// each site's path.
+		/// Tells two copies of one hole, which hold everything alike, from two holes, for as long as either lives.
+		var identity: ObjectIdentifier {
+			ObjectIdentifier(storage)
+		}
+
 		private final class Storage: Sendable {
 			convenience init(_ fields: Fields) {
 				let fillCaseKey = "\(fields.scopeSeamType.asSource) \(fields.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? fields.scopeTypeName) \(fields.enumPlace?.caseName ?? "")"

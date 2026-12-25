@@ -307,7 +307,7 @@ extension SeamSiteWalk {
 				switch step.kind {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenByFill[fill] ?? DependencyTreeGenerator.FillReentryHidings(), fillHole: filledHole, declaredLabels: declaredBeneath))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenByFill[fill] ?? DependencyTreeGenerator.FillReentryHidings(), fillHole: filledHole, declaredLabels: declaredBeneath, fill: fill))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 					}

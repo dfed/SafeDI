@@ -497,7 +497,7 @@ struct SeamSiteWalk {
 		var uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 		let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
 		/// What the copies of the site's place inside the fills on its route leave uncarried, which the hole holds after its
-		/// own (`SeamBuilderParameters.unreadableInsideFills`): of a label no scope from the fill's root down reads, nor the
+		/// own (`DependencyTreeGenerator.UnreadableInsideFills`): of a label no scope from the fill's root down reads, nor the
 		/// filled hole carries.
 		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 		/// What the cycles of the seam's tree hand the site's owner when they build it again
@@ -777,7 +777,7 @@ struct SeamSiteWalk {
 			placesInTreeByChild[child] = found
 			return found
 		}
-		// `SeamBuilderParameters.unreadableInsideFills`: of each fill around a place, outermost first, the declarations the
+		// `DependencyTreeGenerator.UnreadableInsideFills`: of each fill around a place, outermost first, the declarations the
 		// copies inside it leave uncarried of a label nothing on the way reads, nor `placeFields`, by label in order.
 		func copiesInsideFills(_ contexts: [FillContext], placeFields: [SeamSignature.Hole.Field]) -> [SeamSignature.Hole.UncarriedDeclaration] {
 			var copies = [SeamSignature.Hole.UncarriedDeclaration]()
