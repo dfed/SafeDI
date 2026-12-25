@@ -7296,7 +7296,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: label)
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label.instance })
+		                __safeDI_readerBuilder(label: label)
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -7317,7 +7317,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        @Sendable nonisolated func __safeDI_label() -> Label {
 		            Label()
 		        }
-		        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
+		        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>) -> Reader {
 		            Reader(label: label.instance)
 		        }
 		        let outerBuilder = SendableInstantiator<Outer> {
@@ -7328,7 +7328,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label })
+		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -7582,7 +7582,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: label)
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label.instance })
+		                __safeDI_readerBuilder(label: label)
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
@@ -7592,7 +7592,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            }
 		\(plainDeclaredFirst ? plainBuilder + lazyBuilder : lazyBuilder + plainBuilder)            return Inner(outerBuilder: outerBuilder, \(plainDeclaredFirst ? "plainBuilder: plainBuilder, lazyBuilder: lazyBuilder" : "lazyBuilder: lazyBuilder, plainBuilder: plainBuilder"))
 		        }
-		\(plainDeclaredFirst ? plainFunction + lazyFunction + labelFunction : lazyFunction + plainFunction + labelFunction)        @Sendable nonisolated func __safeDI_readerBuilder(label: LazilyInstantiated<Label>) -> Reader {
+		\(plainDeclaredFirst ? plainFunction + lazyFunction + labelFunction : lazyFunction + plainFunction + labelFunction)        @Sendable nonisolated func __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label>) -> Reader {
 		            Reader(label: label.instance)
 		        }
 		        let outerBuilder = SendableInstantiator<Outer> {
@@ -7603,7 +7603,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		                __safeDI_innerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(label: LazilyInstantiated<Label> { label })
+		                __safeDI_readerBuilder(label: SendableLazilyInstantiated<Label> { label })
 		            }
 		            return Outer(innerBuilder: innerBuilder, readerBuilder: readerBuilder)
 		        }
