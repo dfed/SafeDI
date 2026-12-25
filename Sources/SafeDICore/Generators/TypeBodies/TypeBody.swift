@@ -254,6 +254,8 @@ struct TypeBody: Sendable {
 		var handsSendableClosure = false
 		/// Whether the call is on a way around a loop, some way around which goes through a `Sendable` builder.
 		var isInLoopWithSendableWay = false
+		/// Whether the call is on a way around a loop, so that what the caller is handed is what the loop was entered with.
+		var isInLoop = false
 		/// What answers each row of the body called, by the row's index, and in which form.
 		var answers = [Answer]()
 		var forms = [ReadForm]()

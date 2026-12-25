@@ -597,4 +597,68 @@ extension MockLibraryTypesApplication {
 		print("preview:", names(studio.previewBuilder.instantiate().loader))
 		"""# },
 	)
+
+	/// As `publishedPlaceInPlainLoopBesideThreadSafeBuilder`, with a type between the mocked type and the loop, so that what
+	/// the place of the loop's type is handed beneath that type is a value of the type's own.
+	static let publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Studio: Instantiable {
+			    public init(desk: Desk) { self.desk = desk }
+			    @Instantiated public let desk: Desk
+			}
+
+			@Instantiable
+			public final class Desk: Instantiable {
+			    public init(previewBuilder: SendableInstantiator<Page>, loader: Loader) {
+			        self.previewBuilder = previewBuilder
+			        self.loader = loader
+			    }
+			    @Instantiated public let previewBuilder: SendableInstantiator<Page>
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(loader: Loader) { self.loader = loader }
+			    @Instantiated public let loader: Loader
+			}
+
+			@Instantiable
+			public final class Loader: Instantiable {
+			    public init(nextBuilder: Instantiator<Page>, badge: Badge?) {
+			        self.nextBuilder = nextBuilder
+			        self.badge = badge
+			    }
+			    @Instantiated public let nextBuilder: Instantiator<Page>
+			    @Instantiated(onlyIfAvailable: true) public let badge: Badge?
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ loader: Loader) -> String {
+		    var names = [String]()
+		    var loader = loader
+		    for _ in 0..<4 {
+		        names.append(loader.badge?.name ?? "nil")
+		        loader = loader.nextBuilder.instantiate().loader
+		    }
+		    return names.joined(separator: " ")
+		}
+		func show(_ title: String, _ studio: Studio) {
+		    print("\(title), loader:", names(studio.desk.loader))
+		    print("\(title), preview:", names(studio.desk.previewBuilder.instantiate().loader))
+		}
+		show("plain", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }))
+		show("thread-safe", Studio.mock(badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		show("both", Studio.mock(badgeOptionalBuilder: { Badge(name: "plain") }, badgeOptionalSendableBuilder: { Badge(name: "thread-safe") }))
+		"""# },
+	)
+
 }

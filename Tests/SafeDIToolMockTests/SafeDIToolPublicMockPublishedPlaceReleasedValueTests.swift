@@ -731,6 +731,25 @@ struct SafeDIToolPublicMockPublishedPlaceReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A type between the mocked type and the loop changes nothing, though the place of the loop’s type is handed a value of
+	/// that type where it declares its thread-safe builder first.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsBuilderHandedInAloneInEveryRound_whenTypeBeneathMockedTypeHoldsLoopBesideThreadSafeBuilder(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectPrint(
+			of: .publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder,
+			order: order,
+			printed: """
+			plain, loader: plain plain plain plain
+			plain, preview: nil nil nil nil
+			thread-safe, loader: nil nil nil nil
+			thread-safe, preview: thread-safe thread-safe thread-safe thread-safe
+			both, loader: plain plain plain plain
+			both, preview: thread-safe thread-safe thread-safe thread-safe
+			""",
+		)
+	}
+
 	/// What stands beneath the loop’s thread-safe builder reads the thread-safe builder of the place, whichever property the
 	/// mocked type declares first.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
