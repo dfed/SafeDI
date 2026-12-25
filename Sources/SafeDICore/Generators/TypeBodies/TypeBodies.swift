@@ -192,7 +192,8 @@ struct TypeBodies: Sendable {
 	/// other can't be built (`levelsHoldingValuesOfAnEarlierRound`).
 	///
 	/// Whether two values are one is judged by their labels alone, so a level is never handed on that shouldn't be. It visits
-	/// each read that hands such a level on once, and there each label of the values that the level holds.
+	/// each read that hands such a level on once, and there each label that the body reading it binds, or that the level holds,
+	/// whichever are fewer.
 	private mutating func handNoLevelOfAnEarlierRound() {
 		struct HandedOnLevel {
 			let body: Int
