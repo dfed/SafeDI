@@ -34,7 +34,7 @@ enum SeamTierOmissionsFromPlaces {
 	///   - isReadableFile: Whether the run can read a file a declaration records.
 	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
 	static func omissions(ofTreeIn world: TypeFactsGraph, root seam: Instantiable, parameters: [SeamSignature.Parameter], isReadableFile: (String) -> Bool, isOwnFile: (String) -> Bool) -> [ScopeGenerator.SeamTierOmission] {
-		let drafts = SeamPlacesDrafts(world: world, targets: .callsOmittingParameters)
+		let drafts = SeamPlacesDrafts(world: world, tree: world.tree(ofRoot: 0), targets: .callsOmittingParameters)
 		guard !drafts.levels.isEmpty else { return [] }
 		var levels = TierOmissionLevels(world: world, assembly: drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: true), workStep: .judgingSeamTierOmissionsFromPlaces)
 

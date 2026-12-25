@@ -248,8 +248,9 @@ extension DependencyTreeGenerator {
 		}
 		/// Drafts the cases of `child`, a call made for `property` by `type` or that is `type`'s own build where it fills a
 		/// place, for each builder it fills with a type whose tree leads to a place, in the order the call takes its builders.
-		/// `fields` is what a plain case carries.
-		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
+		/// `fields` is what a plain case carries, and `fieldsOfOwnLevel` what `child` is forwarded where the level is its own: a
+		/// `@Sendable` case carries it on into a fill built in the function that binds it, which no case above does.
+		func draftFillCases(of child: Node, property: Property, type: TypeDescription, fields: () -> [SeamSignature.Hole.Field]?, fieldsOfOwnLevel: [SeamSignature.Hole.Field], plainCases: inout [DraftCase], sendableCases: inout [DraftCase]) {
 			let plainFills = placeHolding.plainFillCasesByType[type, default: []]
 			let sendableOwnFills = placeHolding.sendableOwnFillCasesByType[type, default: []]
 			let sendableBeneathFills = placeHolding.sendableBeneathFillCasesByType[type, default: []]
@@ -264,7 +265,13 @@ extension DependencyTreeGenerator {
 					handedUpKeyByFillOfProperty[FillOfProperty(type: type, property: property, innerKey: filledKey)] = handedUpKeys
 				}
 				// The level of a fulfiller that is filled itself carries what that library is forwarded.
-				fieldsForwardedByFilledKey[filledKey] = handedUpKeys.sendable == nil || leadsOnThroughOwnLevel(fulfiller) ? nil : fieldsForwarded(toCall: fulfiller)
+				let fieldsOfFulfiller = handedUpKeys.sendable == nil || leadsOnThroughOwnLevel(fulfiller) ? [] : fieldsForwarded(toCall: fulfiller) ?? []
+				// A fill in a `@Sendable` function of its own reads nothing bound outside that function.
+				let isInSendableFunctionOfItsOwn = child.buildsInSendableFunction(ofFill: fill) || fulfiller.buildsInSendableFunction
+				let labelsOfFulfiller = Set(fieldsOfFulfiller.map(\.property.label))
+				let fieldsHandedOn = isInSendableFunctionOfItsOwn ? [] : fieldsOfOwnLevel.filter { !labelsOfFulfiller.contains($0.property.label) }
+				let carried = fieldsHandedOn + fieldsOfFulfiller
+				fieldsForwardedByFilledKey[filledKey] = carried.isEmpty ? nil : carried
 			}
 			// A builder whose fills differ in whether a place inside them carries the inner scope has a case for each, the one
 			// that carries it first: the inner scope is bound in the fill, outside a builder function of the fulfiller's own that
@@ -299,7 +306,7 @@ extension DependencyTreeGenerator {
 					let property = fulfilling.property
 					var plainFillCases = [DraftCase]()
 					var sendableFillCases = [DraftCase]()
-					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { nil }, plainCases: &plainFillCases, sendableCases: &sendableFillCases)
+					draftFillCases(of: fulfilling.call, property: property, type: type, fields: { fieldsForwarded(toCall: fulfilling.call) }, fieldsOfOwnLevel: fieldsForwarded(toCall: fulfilling.call) ?? [], plainCases: &plainFillCases, sendableCases: &sendableFillCases)
 					if !placeHolding.plainFillCasesByType[type, default: []].isEmpty, let innerKey = innerKey(handedUpBy: fulfilling.call, isSendable: false) {
 						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: nil))
 					}
@@ -405,7 +412,7 @@ extension DependencyTreeGenerator {
 				}
 				// A call's cases for the builders it fills, after the call's own.
 				if !plainFills.isEmpty || !sendableOwnFills.isEmpty || !sendableBeneathFills.isEmpty {
-					draftFillCases(of: child, property: property, type: type, fields: { Array(declarations[..<boundPosition()]) }, plainCases: &plainCases, sendableCases: &sendableCases)
+					draftFillCases(of: child, property: property, type: type, fields: { Array(declarations[..<boundPosition()]) }, fieldsOfOwnLevel: [], plainCases: &plainCases, sendableCases: &sendableCases)
 				}
 			}
 			if !plainCases.isEmpty {
@@ -892,7 +899,11 @@ extension DependencyTreeGenerator {
 	static func cycleParametersOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [LevelCycleParameter]] {
 		var parametersByType = [TypeDescription: [LevelCycleParameter]]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			for child in generator.children where child.holeSite == nil && !child.closesPropertyCycle {
 				// A fill whose code is generated builds a type whose levels are as any other's.
 				guard child.fillHole == nil else {
@@ -926,7 +937,11 @@ extension DependencyTreeGenerator {
 	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			for child in generator.children where child.holeSite == nil && !child.closesPropertyCycle {
 				// A fill whose code is generated builds a type whose levels are as any other's.
 				guard child.fillHole == nil else {
@@ -1333,16 +1348,19 @@ extension DependencyTreeGenerator {
 	private static func forwardedFields(ofCalledSeam calledSeam: Instantiable, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> [SeamSignature.Hole.Field] {
 		let forwarded = calledSeam.dependencies.filter { $0.source == .forwarded }
 		GenerationWork.record(forwarded.count, by: .declaringLevelsOfHoleTypes)
-		return forwarded.map { dependency in
-			let access = proof.access(ofParameterTyped: dependency.property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, calledSeam.moduleName]))
-			return SeamSignature.Hole.Field(
-				property: dependency.property,
-				access: min(access.level, seamTypeAccess),
-				accessCause: access.cause,
-				declaringType: calledSeam.concreteInstantiable,
-				declarationLocation: dependency.declarationLocation,
-			)
-		}
+		return forwarded.map { forwardedField($0, ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof) }
+	}
+
+	/// `dependency`, which `calledSeam` is forwarded, as a field of a payload struct of `seam`.
+	static func forwardedField(_ dependency: Dependency, ofCalledSeam calledSeam: Instantiable, seam: Instantiable, seamTypeAccess: AccessLevel, proof: TypeAccessProof) -> SeamSignature.Hole.Field {
+		let access = proof.access(ofParameterTyped: dependency.property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, calledSeam.moduleName]))
+		return SeamSignature.Hole.Field(
+			property: dependency.property,
+			access: min(access.level, seamTypeAccess),
+			accessCause: access.cause,
+			declaringType: calledSeam.concreteInstantiable,
+			declarationLocation: dependency.declarationLocation,
+		)
 	}
 
 	/// A payload the seam's tree binds: the path of the property it binds it just before building, and the case whose payload
@@ -1455,7 +1473,11 @@ extension DependencyTreeGenerator {
 	static func emittingFillsByKey<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> [String: Node] {
 		var candidatesByKey = [String: Node]()
 		var generatorsToVisit = [root]
+		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let generator = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(generator)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			guard generator.containsBuildSite || generator.passesUpBuilder || generator.holdsCallReenteringEnclosingFill else { continue }
 			if let key = generator.fillKey, generator.fillEmitsCode {
 				candidatesByKey[key] = generator
@@ -1477,7 +1499,10 @@ extension DependencyTreeGenerator {
 	/// Whether the tree of `generator` holds a call that passes one of `fillsByKey` by name.
 	private static func holdsCallReentering<Node: SeamShapingNode>(_ fillsByKey: [String: Node], in generator: Node) -> Bool {
 		var generatorsToVisit = [generator]
+		var generatorsMet = Set<ObjectIdentifier>()
 		while let visited = generatorsToVisit.popLast() {
+			guard generatorsMet.insert(ObjectIdentifier(visited)).inserted else { continue }
+			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			guard reenteredFills(by: visited, in: fillsByKey).isEmpty else { return true }
 			generatorsToVisit += visited.children.filter(\.holdsCallReenteringEnclosingFill)
 		}

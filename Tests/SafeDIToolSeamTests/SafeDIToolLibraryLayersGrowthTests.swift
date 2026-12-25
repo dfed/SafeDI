@@ -54,7 +54,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
-		withKnownIssue("Where layers lead back to the first, a library’s walk enters a type once for each set of the loop’s types that it’s building above, until the list of places is written once per type (piece 3’s landing 4b).") {
+		withKnownIssue("Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields take above it, and a further layer adds forms.") {
 			#expect(stepsThatGrowFaster == [])
 		} when: {
 			library == .leadingBackToTheFirstLayer
@@ -84,11 +84,29 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0]))
 	}
 
+	/// Each layer builds both types of the next, so the ways to the last layer double with each layer. The last layer holds
+	/// the only places, so nothing on the way to them is told apart by a place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenEachLayerBuildsBothTypesOfTheNext() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for layers in [8, 12, 16, 20] {
+			try await work.append(countedWork(of: [moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)]))
+		}
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			let growth = zip(counts.dropFirst(), counts).map { $0 - $1 }
+			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
+		}
+		#expect(stepsThatGrowFaster == [])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
-		// Each screen builds every screen, so the library lists the one place once for each set of screens that is being built
-		// above it. The app reads what the place holds on each of those ways, which it once made again for each way.
+		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
+		// screen. The library lists it once, with one way more that ends at it. The app asks for the ways of the place four times,
+		// and makes that one way each time, which tells of every screen but one that its declaration isn’t carried.
 		var work = [Int]()
 		var listedPlaces = [Int]()
 		for screens in 4...6 {
@@ -116,10 +134,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			listedPlaces.append(signature.holes.count)
 			work.append(workOfApp)
 		}
-		#expect(listedPlaces == [4, 8, 16])
-		// The run asks for the ways of the place four times, however many there are, and makes each but the first, with at most
-		// one declaration for each screen.
-		#expect(work == zip(4...6, listedPlaces).map { screens, places in 4 * screens * (places - 1) })
+		#expect(listedPlaces == [1, 1, 1])
+		#expect(work == [16, 20, 24])
 	}
 
 	@Test
@@ -248,6 +264,26 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 			swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Service", isFinalClass: true, declarations: [])] + libraries + screens,
 		)
 	}
+}
+
+/// A library type over `layers` layers of two types, each of which builds both types of the next layer and each of the last
+/// a place that only an app fills.
+private func moduleWhoseLayersBuildBothTypesOfTheNext(layers: Int) -> ModuleFixture {
+	let bothOfLayer = { (layer: Int) in (0..<2).map { "@Instantiated let screen\(layer)x\($0): Screen\(layer)x\($0)" } }
+	let screens = (0..<layers).flatMap { layer in
+		(0..<2).map { position in
+			seamFixtureType(
+				named: "Screen\(layer)x\(position)",
+				isFinalClass: true,
+				declarations: layer + 1 < layers ? bothOfLayer(layer + 1) : ["@Instantiated(onlyIfAvailable: true) let place: (any Place)?"],
+			)
+		}
+	}
+	return ModuleFixture(
+		name: "Lib",
+		packageName: "Shop",
+		swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: bothOfLayer(0))] + screens,
+	)
 }
 
 extension Int {

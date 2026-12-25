@@ -2012,11 +2012,13 @@ extension DependencyTreeGenerator {
 			}
 
 			static func == (lhs: LabelDeclaration, rhs: LabelDeclaration) -> Bool {
-				lhs.storage.identity == rhs.storage.identity
+				lhs.storage === rhs.storage || lhs.storage.identity == rhs.storage.identity
 			}
 
+			/// The property alone, whose hash is made once: a memo hashes the declarations of many labels for each tree it asks
+			/// for, and nearly no two declarations of one property differ in the rest.
 			func hash(into hasher: inout Hasher) {
-				hasher.combine(storage.identity)
+				hasher.combine(storage.identity.property)
 			}
 		}
 

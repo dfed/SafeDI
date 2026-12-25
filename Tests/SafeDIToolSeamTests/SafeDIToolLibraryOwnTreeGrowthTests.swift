@@ -97,14 +97,17 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
 	}
 
-	/// Library types that stand on the same chain, which holds a place, each add the same work.
+	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
+	/// (`DependencyTreeGenerator.settledTogether`), so each size is a whole number of groups on the one task that settles them.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let counts = [50, 200, 400]
+		let counts = [64, 128, 256]
 		for count in counts {
-			try await work.append(countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)]))
+			try await work.append(SeamSignatureObservation.$width.withValue(1) {
+				try await countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)])
+			})
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
@@ -152,8 +155,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for count in libraryCounts {
 			try await work.append(countedWork(of: Self.libraryFillingPlacesOfOtherLibraries(count: count)))
 		}
-		#expect(work[0][.findingPropertiesFillsBind, default: 0] > 0)
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts) == [])
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
+		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
+		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels } == [])
 	}
 
 	/// A loop of library types, each of which builds the next behind a `SendableInstantiator`, and a type that fills a place

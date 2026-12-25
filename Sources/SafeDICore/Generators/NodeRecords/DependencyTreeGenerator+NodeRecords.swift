@@ -95,12 +95,6 @@ extension DependencyTreeGenerator {
 		return world.cycleFunctionParameters(in: cycleFacts)
 	}
 
-	/// The walk of the world a seam's own root builds, rooted at `constructionScope`, its records' facts made in `recordFacts`:
-	/// the one site that walks a seam's own root, which its signature pass reads, so a seam's root is walked once per pass.
-	static func seamOwnRootWalk(rootedAt constructionScope: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsWalk {
-		TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
-	}
-
 	/// The plan of `rootInfo`'s code: its node records' layout where nothing forces its tree, and its tree's places
 	/// otherwise. No tree is built beside the records to compare with them: the values of the generated code against the
 	/// last release, and the compile checks, stand in for that comparison. A forced root whose world node records accept is
@@ -134,7 +128,8 @@ extension DependencyTreeGenerator {
 		var report = NodeRecordsReport(root: seam.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treeForcers: [])
 		// The work of reading the drafts is no run's, so the tests that count a run's work count none of it.
 		report.placesDraftDifferences = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
+			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
+			let drafts = SeamPlacesDrafts(world: world, tree: world.tree(ofRoot: 0))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			return [drafts.namingReport()] + assembly.caseReport(of: drafts)
 		}
