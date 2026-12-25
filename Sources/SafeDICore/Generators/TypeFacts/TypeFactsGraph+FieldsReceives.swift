@@ -256,54 +256,6 @@ extension TypeFactsGraph {
 			requiredRows.columns(inRow: node).forEach(insert)
 			onlyIfAvailableRows.columns(inRow: node).forEach(insert)
 		}
-		// What only the calls of other modules' public mocks receive, and what they pass, folded as `onlyIfAvailableRows`
-		// folds every receive only if available: the receives of the calls, and those of every other receiver, apart.
-		let publicMockCallRows: PublicMockCallReceiveRows?
-		if holdsPublicMockCall {
-			let passedByCalls = ReadsFromAbove(
-				graph: graph,
-				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
-				hidden: onlyIfAvailableHidden,
-				followsEdge: followsEdge,
-			).rows
-			let receivedOnlyIfAvailableByCalls = ReadsFromAbove(
-				graph: graph,
-				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownReceivedOnlyIfAvailableByCall[node].forEach(insert) },
-				hidden: onlyIfAvailableHidden,
-				followsEdge: followsEdge,
-			).rows
-			let handedOnInLoops = receivesOfCallsHandedOnInLoops(of: graph, received: receivedOnlyIfAvailableByCalls, hidden: onlyIfAvailableHidden, followsEdge: followsEdge)
-			publicMockCallRows = PublicMockCallReceiveRows(
-				receivedOnlyIfAvailableByCalls: receivedOnlyIfAvailableByCalls,
-				receivedOnlyIfAvailableByOthers: ReadsFromAbove(
-					graph: graph,
-					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
-						for property in ownOnlyIfAvailable[node] where !ownReceivedOnlyIfAvailableByCall[node].contains(property) {
-							insert(property)
-						}
-						handedOnInLoops[node]?.forEach(insert)
-					},
-					hidden: onlyIfAvailableHidden,
-					followsEdge: followsEdge,
-				).rows,
-				required: requiredRows,
-				passedByCalls: passedByCalls,
-				// Of a type that one route builds inside a `@Sendable` function and another outside every one, only the first
-				// counts: each function that the type opens itself, with all that its calls pass, and no value it binds above.
-				passedInsideSendableFunctions: ReadsFromAbove(
-					graph: graph,
-					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
-						for edge in graph.edgeIndices(from: node) where followsEdge(edge) && sendableFunctions.opensByEdge[edge].isSendable && !sendableFunctions.isCallEdge(edge, from: node, in: graph) {
-							passedByCalls.columns(inRow: Int(graph.edgeTargets[edge])).filter { !onlyIfAvailableHidden.contains($0, inRow: node) }.forEach(insert)
-						}
-					},
-					hidden: onlyIfAvailableHidden,
-					followsEdge: followsEdge,
-				).rows,
-			)
-		} else {
-			publicMockCallRows = nil
-		}
 		// What a seam's caller is asked for counts the receives inside the fills its tree's seam calls pass
 		// (`ScopeGenerator.requiredReceivedProperties`), so a second fold follows every edge. A world without fills
 		// shares the first.
@@ -368,6 +320,64 @@ extension TypeFactsGraph {
 				hiddenAtEdge: hiddenFromCaller,
 			).rows
 			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
+		}
+		// What only the calls of other modules' public mocks receive, and what they pass, folded as `onlyIfAvailableRows`
+		// folds every receive only if available: the receives of the calls, and those of every other receiver, apart. What
+		// they pass inside a `@Sendable` function counts the calls inside fills too: the mock's code would capture what it
+		// hands them there.
+		let publicMockCallRows: PublicMockCallReceiveRows?
+		if holdsPublicMockCall {
+			let passedByCalls = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
+				hidden: onlyIfAvailableHidden,
+				followsEdge: followsEdge,
+			).rows
+			let passedByCallsIncludingFills = fillRows.map { fillRows in
+				ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
+					hidden: onlyIfAvailableHidden,
+					hiddenAtEdge: fillRows.hiddenFromCaller,
+				).rows
+			} ?? passedByCalls
+			let receivedOnlyIfAvailableByCalls = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownReceivedOnlyIfAvailableByCall[node].forEach(insert) },
+				hidden: onlyIfAvailableHidden,
+				followsEdge: followsEdge,
+			).rows
+			let handedOnInLoops = receivesOfCallsHandedOnInLoops(of: graph, received: receivedOnlyIfAvailableByCalls, hidden: onlyIfAvailableHidden, followsEdge: followsEdge)
+			publicMockCallRows = PublicMockCallReceiveRows(
+				receivedOnlyIfAvailableByCalls: receivedOnlyIfAvailableByCalls,
+				receivedOnlyIfAvailableByOthers: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						for property in ownOnlyIfAvailable[node] where !ownReceivedOnlyIfAvailableByCall[node].contains(property) {
+							insert(property)
+						}
+						handedOnInLoops[node]?.forEach(insert)
+					},
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+				required: requiredRows,
+				passedByCalls: passedByCalls,
+				// Of a type that one route builds inside a `@Sendable` function and another outside every one, only the first
+				// counts: each function that the type opens itself, with all that its calls pass, and no value it binds above.
+				passedInsideSendableFunctions: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						for edge in graph.edgeIndices(from: node) where sendableFunctions.opensByEdge[edge].isSendable && !sendableFunctions.isCallEdge(edge, from: node, in: graph) {
+							passedByCallsIncludingFills.columns(inRow: Int(graph.edgeTargets[edge])).filter { !onlyIfAvailableHidden.contains($0, inRow: node) }.forEach(insert)
+						}
+					},
+					hidden: onlyIfAvailableHidden,
+					hiddenAtEdge: fillRows?.hiddenFromCaller,
+				).rows,
+			)
+		} else {
+			publicMockCallRows = nil
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			// Most nodes read nothing only if available, and gather no set of what they require.

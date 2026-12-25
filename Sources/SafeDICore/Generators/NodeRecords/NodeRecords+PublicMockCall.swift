@@ -138,8 +138,9 @@ extension NodeRecords {
 	/// if available of the property the fill builds reads nothing above it (`FillFacts.labelsReceived`): the walk and the
 	/// records both pass it `nil`, since that property is still being built. So does a receive only if available of a label
 	/// a field of the fill holds in another form (`FillFacts.labelsHiddenByFieldsOfOtherForms`), which hides the caller's
-	/// declaration from the fill's tree. Every other
-	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
+	/// declaration from the fill's tree. So does a label the mock takes no override of because a call reads it inside a
+	/// `@Sendable` function (`MockRootNames.labelsPassedNilByPublicMockCalls`), where nothing above the fill declares it. Every
+	/// other call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsMockFilledCalls else { return .publicMockCallFills }
 		// A fill whose tree builds the called type of an enclosing call again reads the labels of that call's places, which the
@@ -156,7 +157,7 @@ extension NodeRecords {
 		// call on every route, so it makes them all.
 		for variant in filledCalls.variants(of: declaration, in: world) {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
-			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).isSubset(of: fill.outerDeclarations.map(\.label)) })
+			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).subtracting(world.rootLevelNames.labelsPassedNilByPublicMockCalls).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
 			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 				return .publicMockCallFills
