@@ -239,6 +239,32 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(costs[0].work[.answeringReadsFromAbove, default: 0] > 0)
 	}
 
+	/// Each vault builds a lamp only if available, which nothing builds, reads one past it, and builds the next vault, so each
+	/// function is asked whether its callers hand both alike. They don’t where `Screen`’s mock also takes a lamp for `Need`,
+	/// which only the outermost call shows, so the answer goes down the chain.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeCannotBuildTheValueReadPastIt(takesLamp: Bool) async throws {
+		var steps = [Int]()
+		for vaultCount in [20, 40, 80] {
+			let vaults = 100..<100 + vaultCount
+			let types = [
+				Self.type("Need", ["@Received lamp: Lamp"]),
+				Self.type("Alarm", ["@Received(onlyIfAvailable:true) lamp: Int?"]),
+				Self.type("Peek", ["@Received(onlyIfAvailable:true) lamp: Lamp?"]),
+				Self.type("Screen", ["@Instantiated vault: Vault100"] + (takesLamp ? ["@Instantiated need: Need", "@Instantiated alarm: Alarm"] : []), hasMock: true),
+			] + vaults.map { vault in
+				Self.type("Vault\(vault)", [
+					"@Instantiated(onlyIfAvailable:true) lamp: Lamp?",
+					"@Instantiated peek: Peek",
+				] + (vault + 1 < vaults.upperBound ? ["@Instantiated next: Vault\(vault + 1)"] : []))
+			}
+			try await steps.append(cost(ofFiles: ["Screen.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
