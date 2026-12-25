@@ -45,8 +45,6 @@ protocol TypeCodeForm {
 	/// What the closure that takes the place of the call is handed for `builder`, given `fill`, the call of the function of
 	/// its one fill.
 	func handedToClosureInPlaceOfCall(_ fill: String, for builder: TypeBody.BuilderArgument, ofBody body: Int, forwardsValue: Bool) -> String
-	/// Whether a test overrides what `call` builds, as a condition the caller’s function evaluates, or `nil` where none can.
-	func isOverridden(at call: TypeCodeCall) -> String?
 	/// The names that begin as each function's name does and that what stands around the functions declares or spells: no
 	/// function, which is named for a property's label, takes one.
 	var namesAroundFunctions: Set<String> { get }
@@ -82,10 +80,6 @@ extension TypeCodeForm {
 
 	func handedToClosureInPlaceOfCall(_ fill: String, for _: TypeBody.BuilderArgument, ofBody _: Int, forwardsValue _: Bool) -> String {
 		"{ \(fill) }"
-	}
-
-	func isOverridden(at _: TypeCodeCall) -> String? {
-		nil
 	}
 }
 

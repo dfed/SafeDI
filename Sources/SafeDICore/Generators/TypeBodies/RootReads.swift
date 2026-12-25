@@ -255,12 +255,42 @@ struct RootReads {
 		}
 	}
 
+	/// Whether what `answer` finds in the function `caller` reaches a `@Sendable` function past a type that instantiates it
+	/// only if available, where nothing builds it: unless it is an override that no type beneath the mock reads under a rename
+	/// (`TypeBody.overridesReadUnderRename`), as in 2.4.6. SafeDI doesn’t know whether the override is `Sendable`, and
+	/// elsewhere a mock compiles without the capture.
+	private func isHandedPastUnprovided(_ value: TypeBody.ReadValue, answeredBy answer: TypeBody.Answer, in caller: Int) -> Bool {
+		let body = bodies[functions[caller].body]
+		return body.origin(of: answer) != .overrideOfOnlyIfAvailable || body.overridesReadUnderRename.contains(value.property)
+	}
+
+	/// The values that a type beneath the root receives only if available and the root’s override gives. 2.4.6 hands such an
+	/// override to no `@Sendable` function that builds a type declaring the value, only one that nothing but declarations ask
+	/// for. The work grows with what the root’s own calls hand.
+	private mutating func overridesReceivedBeneathRoot() -> Set<Property> {
+		let root = bodies[functions[0].body]
+		var received = Set<Property>()
+		for call in root.calls {
+			rowSteps += call.answers.count
+			for (row, answer) in call.answers.enumerated() where root.origin(of: answer) == .overrideOfOnlyIfAvailable {
+				let held = bodies[Int(call.body)].rows[row]
+				let value = values[Int(held.value)]
+				guard held.readers.contains(.receiving), !value.passesUnprovided else { continue }
+				received.insert(Property(label: value.property.label, typeDescription: value.property.typeDescription.lazilyInstantiatedInstanceType ?? value.property.typeDescription).asUnwrappedProperty)
+			}
+		}
+		return received
+	}
+
 	/// Joins, for each row, the forms its calls' values are in.
 	private mutating func answerRows(handsUnprovidedValues: Bool, unprovidedValuesHanded: UnprovidedValuesHanded) {
+		let overridesReceived = handsUnprovidedValues ? overridesReceivedBeneathRoot() : []
 		settle { reads, caller, call, row, called in
 			let held = reads.bodies[Int(call.body)].rows[row]
 			let value = reads.values[Int(held.value)]
-			guard handsUnprovidedValues || !value.isUnprovidedInSendableFunction || unprovidedValuesHanded.contains(value.property, atRow: row, ofBody: Int(call.body)) else { return false }
+			guard handsUnprovidedValues && !overridesReceived.contains(value.property) || !value.isUnprovidedInSendableFunction || unprovidedValuesHanded.contains(value.property, atRow: row, ofBody: Int(call.body))
+				|| value.passesUnprovided && reads.isHandedPastUnprovided(value, answeredBy: call.answers[row], in: caller)
+			else { return false }
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
 			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }

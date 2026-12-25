@@ -821,7 +821,7 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		        func __safeDI_feed(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
 		            let footer: any CardProtocol = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.footer))
-		            return if __safeDI_entered.isLeftOut { Feed(header: header, footer: footer) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
 		        }
 		        func __safeDI_header(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
 		            let detail = Instantiator<Detail> {
@@ -833,7 +833,7 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		            let feedBuilder = Instantiator<Feed> {
 		                __safeDI_feed(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
 		        }
 		        let feed: Feed = __safeDI_feed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.feed))
 		        return App(feed: feed)
@@ -924,19 +924,19 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		        func __safeDI_feed(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
 		            let footer: any CardProtocol = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.footer))
-		            return if __safeDI_entered.isLeftOut { Feed(header: header, footer: footer) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
 		        }
 		        func __safeDI_header(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
 		            let detail = Instantiator<Detail> {
 		                __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.detail))
 		            }
-		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
 		        }
 		        func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let feedBuilder = Instantiator<Feed> {
 		                __safeDI_feed(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
 		        }
 		        let feed: Feed = __safeDI_feed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.feed))
 		        return App(feed: feed)
@@ -1034,12 +1034,12 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		            let feedBuilder = SendableInstantiator<Feed> {
 		                __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_feedBuilder(__safeDI_entered: __safeDI_SendableEntered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let header: Card = __safeDI_header_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
 		            let footer: any CardProtocol = __safeDI_header_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.footer))
-		            return if __safeDI_entered.isLeftOut { Feed(header: header, footer: footer) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
 		        }
 		        @Sendable nonisolated func __safeDI_header_(__safeDI_entered: __safeDI_SendableEntered<Card.SafeDIMockConfiguration>) -> Card {
 		            let detail = Instantiator<Detail> {
@@ -1051,7 +1051,7 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		            let feedBuilder = SendableInstantiator<Feed> {
 		                __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
 		        }
 		        func __safeDI_feed(__safeDI_entered: __safeDI_SendableEntered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
@@ -1148,30 +1148,30 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		            let detail = Instantiator<Detail> {
 		                __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.detail))
 		            }
-		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
 		        }
 		        func __safeDI_detail(__safeDI_entered: __safeDI_SendableEntered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let feedBuilder = SendableInstantiator<Feed> {
 		                __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_feedBuilder(__safeDI_entered: __safeDI_SendableEntered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let header: Card = __safeDI_header_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
 		            let footer: any CardProtocol = __safeDI_header_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.footer))
-		            return if __safeDI_entered.isLeftOut { Feed(header: header, footer: footer) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
 		        }
 		        @Sendable nonisolated func __safeDI_header_(__safeDI_entered: __safeDI_SendableEntered<Card.SafeDIMockConfiguration>) -> Card {
 		            let detail = Instantiator<Detail> {
 		                __safeDI_detail_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.detail))
 		            }
-		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
 		        }
 		        @Sendable nonisolated func __safeDI_detail_(__safeDI_entered: __safeDI_SendableEntered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let feedBuilder = SendableInstantiator<Feed> {
 		                __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(3, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
 		        }
 		        func __safeDI_feed(__safeDI_entered: __safeDI_SendableEntered<Feed.SafeDIMockConfiguration>) -> Feed {
 		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))

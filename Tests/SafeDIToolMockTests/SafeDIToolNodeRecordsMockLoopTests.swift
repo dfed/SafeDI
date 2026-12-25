@@ -10880,7 +10880,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let t3Builder = Instantiator<T3> {
 		                __safeDI_t3Builder(t1Builder: t1Builder, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, T3.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { T0(t3Builder: t3Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder) } else { T0(t3Builder: t3Builder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder) } else { T0(t3Builder: t3Builder) }
 		        }
 		        func __safeDI_t1Builder(t3Builder: Instantiator<T3>, safeDIBuilder: ((Instantiator<T3>) -> T1)?) -> T1 {
 		            if let safeDIBuilder { safeDIBuilder(t3Builder) } else { T1(t3Builder: t3Builder) }
@@ -11443,7 +11443,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let t3Builder = Instantiator<T3> {
 		                __safeDI_t3Builder(t1Builder: t1Builder, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, T3.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { T0(t3Builder: t3Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder) } else { T0(t3Builder: t3Builder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder) } else { T0(t3Builder: t3Builder) }
 		        }
 		        func __safeDI_t7Builder(t8Builder: Instantiator<T8>, __safeDI_entered: __safeDI_Entered<T7.SafeDIMockConfiguration>) -> T7 {
 		            let t9Builder = Instantiator<T9> {
@@ -11655,13 +11655,13 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let t3Builder = Instantiator<T3> {
 		                __safeDI_t3Builder(t1Builder: t1Builder, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, T3.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { T0(t3Builder: t3Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder) } else { T0(t3Builder: t3Builder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder) } else { T0(t3Builder: t3Builder) }
 		        }
 		        func __safeDI_t7Builder(t8Builder: Instantiator<T8>, __safeDI_entered: __safeDI_Entered<T7.SafeDIMockConfiguration>) -> T7 {
 		            let t9Builder = Instantiator<T9> {
 		                __safeDI_t9Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.t9Builder))
 		            }
-		            return if __safeDI_entered.isLeftOut { T7(t8Builder: t8Builder, t9Builder: t9Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t8Builder, t9Builder) } else { T7(t8Builder: t8Builder, t9Builder: t9Builder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t8Builder, t9Builder) } else { T7(t8Builder: t8Builder, t9Builder: t9Builder) }
 		        }
 		        func __safeDI_t9Builder(__safeDI_entered: __safeDI_Entered<T9.SafeDIMockConfiguration>) -> T9 {
 		            func __safeDI_make_t7Builder_() -> Instantiator<T7> {
@@ -11676,7 +11676,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            }
 		            let t7Builder = __safeDI_make_t7Builder_()
 		            let t8Builder = __safeDI_make_t8Builder_()
-		            return if __safeDI_entered.isLeftOut { T9(t7Builder: t7Builder, t8Builder: t8Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder, t8Builder) } else { T9(t7Builder: t7Builder, t8Builder: t8Builder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder, t8Builder) } else { T9(t7Builder: t7Builder, t8Builder: t8Builder) }
 		        }
 		        func __safeDI_t8Builder(t7Builder: Instantiator<T7>, __safeDI_entered: __safeDI_Entered<T8.SafeDIMockConfiguration>) -> T8 {
 		            if __safeDI_entered.isLeftOut { T8(t7Builder: t7Builder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t7Builder, __safeDI_entered.configuration.stamp) } else { T8(t7Builder: t7Builder, stamp: __safeDI_entered.configuration.stamp) }
@@ -12164,7 +12164,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let hubBuilder = SendableInstantiator<Hub> {
 		                __safeDI_hubBuilder(card: card, badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_hubBuilder__overrides))
 		            }
-		            return if __safeDI_entered.isLeftOut { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_hubBuilder(card: SendableLazilyInstantiated<Card?>, badgeBuilder: SendableInstantiator<Badge>, __safeDI_entered: __safeDI_SendableEntered<Hub.SafeDIMockConfiguration>) -> Hub {
 		            let panelBuilder = SendableInstantiator<Panel> {
@@ -12173,14 +12173,14 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let cardBuilder = SendableInstantiator<Card> {
 		                __safeDI_cardBuilder(card: $0, badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Card.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, cardBuilder, card.instance) } else { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, cardBuilder, card.instance) } else { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) }
 		        }
 		        @Sendable nonisolated func __safeDI_cardBuilder(card: SendableLazilyInstantiated<Card>, badgeBuilder: SendableInstantiator<Badge>, __safeDI_entered: __safeDI_SendableEntered<Card.SafeDIMockConfiguration>) -> Card {
 		            let __safeDI_anyPanelBuilder__overrides = __safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.anyPanelBuilder
 		            let anyPanelBuilder = SendableErasedInstantiator<(), AnyPanel> {
 		                AnyPanel(__safeDI_panelBuilder(badgeBuilder: badgeBuilder, card: SendableLazilyInstantiated<Card?> { card.instance }, __safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_anyPanelBuilder__overrides)))
 		            }
-		            return if __safeDI_entered.isLeftOut { Card(card: card, anyPanelBuilder: anyPanelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(card, anyPanelBuilder) } else { Card(card: card, anyPanelBuilder: anyPanelBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(card, anyPanelBuilder) } else { Card(card: card, anyPanelBuilder: anyPanelBuilder) }
 		        }
 		        @Sendable nonisolated func __safeDI_badgeBuilder(panelBuilder: SendableInstantiator<Panel>?, safeDIBuilder: ((SendableInstantiator<Panel>?) -> Badge)?) -> Badge {
 		            if let safeDIBuilder { safeDIBuilder(panelBuilder) } else { Badge(panelBuilder: panelBuilder) }
@@ -12437,7 +12437,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let hubBuilder = Instantiator<Hub> {
 		                __safeDI_hubBuilder(card: card, badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.hubBuilder))
 		            }
-		            return if __safeDI_entered.isLeftOut { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(hubBuilder, badgeBuilder) } else { Panel(hubBuilder: hubBuilder, badgeBuilder: badgeBuilder) }
 		        }
 		        func __safeDI_hubBuilder(card: LazilyInstantiated<Card?>, badgeBuilder: Instantiator<Badge>, __safeDI_entered: __safeDI_Entered<Hub.SafeDIMockConfiguration>) -> Hub {
 		            let panelBuilder = Instantiator<Panel> {
@@ -12446,13 +12446,13 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		            let cardBuilder = Instantiator<Card> {
 		                __safeDI_cardBuilder(card: $0, badgeBuilder: badgeBuilder, __safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Card.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }
-		            return if __safeDI_entered.isLeftOut { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, cardBuilder, card.instance) } else { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, cardBuilder, card.instance) } else { Hub(panelBuilder: panelBuilder, cardBuilder: cardBuilder, card: card.instance) }
 		        }
 		        func __safeDI_cardBuilder(card: LazilyInstantiated<Card>, badgeBuilder: Instantiator<Badge>, __safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
 		            let anyPanelBuilder = ErasedInstantiator<(), AnyPanel> {
 		                AnyPanel(__safeDI_panelBuilder(badgeBuilder: badgeBuilder, card: LazilyInstantiated<Card?> { card.instance }, __safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.anyPanelBuilder)))
 		            }
-		            return if __safeDI_entered.isLeftOut { Card(card: card, anyPanelBuilder: anyPanelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(card, anyPanelBuilder) } else { Card(card: card, anyPanelBuilder: anyPanelBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(card, anyPanelBuilder) } else { Card(card: card, anyPanelBuilder: anyPanelBuilder) }
 		        }
 		        func __safeDI_badgeBuilder(panelBuilder: Instantiator<Panel>?, safeDIBuilder: ((Instantiator<Panel>?) -> Badge)?) -> Badge {
 		            if let safeDIBuilder { safeDIBuilder(panelBuilder) } else { Badge(panelBuilder: panelBuilder) }

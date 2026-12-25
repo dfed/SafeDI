@@ -718,9 +718,10 @@ extension DependencyTreeGenerator {
 	/// What only the calls of other modules' public mocks in `promoted`'s tree pass, which its promotion binds
 	/// (`PromotedMockRoot.surfacedByPublicMockCalls`), that `mock()` takes no override of because a call built inside a
 	/// `@Sendable` function passes it, by `world`'s rows at its root: every call passes `nil` for it, as the mock's code
-	/// leaves it out (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so no function captures it.
+	/// leaves it out (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so no function captures it. Empty for a public
+	/// mock, which takes each as a parameter and passes it on.
 	private static func passedByPublicMockCallsLeftOut(of promoted: PromotedMockRoot, in world: TypeFactsGraph) -> Set<Property> {
-		guard !promoted.surfacedByPublicMockCalls.isEmpty, let rows = world.rootReceives.publicMockCallRows else { return [] }
+		guard promoted.instantiable.generateMock != .public, !promoted.surfacedByPublicMockCalls.isEmpty, let rows = world.rootReceives.publicMockCallRows else { return [] }
 		return ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut(
 			receivedOnlyByPublicMockCalls: [],
 			passedByPublicMockCalls: promoted.surfacedByPublicMockCalls,

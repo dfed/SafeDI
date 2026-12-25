@@ -4890,14 +4890,14 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(screen: screen, tag: tag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
 		        }
 		        func __safeDI_screen(tag: LazilyInstantiated<Tag>?, __safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
 		            let reader: Reader = __safeDI_reader(tag: tag, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.reader))
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Detail.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Screen(reader: reader, detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
 		        }
 		        func __safeDI_tag(safeDIBuilder: (() -> Tag)?) -> Tag {
 		            if let safeDIBuilder { safeDIBuilder() } else { Tag() }
@@ -5061,7 +5061,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let detailBuilder = Instantiator<Detail> {
 		                __safeDI_detailBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Detail.SafeDIMockConfiguration()))
 		            }
-		            return if __safeDI_entered.isLeftOut { Screen(reader: reader, detailBuilder: detailBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(reader, detailBuilder) } else { Screen(reader: reader, detailBuilder: detailBuilder) }
 		        }
 		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let tag = LazilyInstantiated<Tag> {
@@ -5070,7 +5070,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screen))
 		            }
-		            return if __safeDI_entered.isLeftOut { Detail(screen: screen, tag: tag) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen, tag) } else { Detail(screen: screen, tag: tag) }
 		        }
 		        func __safeDI_tag(safeDIBuilder: (() -> Tag)?) -> Tag {
 		            if let safeDIBuilder { safeDIBuilder() } else { Tag() }
