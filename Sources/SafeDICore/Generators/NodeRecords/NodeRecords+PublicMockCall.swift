@@ -159,7 +159,7 @@ extension NodeRecords {
 			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
 			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.subtracting(fill.facts.labelsHiddenByFieldsOfOtherForms).subtracting(fill.facts.labelsPassedTheirOwnName).subtracting(labelsOfEnclosingCallsPlaces).subtracting(world.rootLevelNames.labelsPassedNilByPublicMockCalls).isSubset(of: fill.outerDeclarations.map(\.label)) })
 			else { return .publicMockCallFills }
-			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
+			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, sharesCallsWithOtherBodies: fill.facts.labelsReceived.isDisjoint(with: world.rootLevelNames.labelsPassedNilByPublicMockCalls)) {
 				return .publicMockCallFills
 			}
 		}
@@ -194,7 +194,10 @@ extension NodeRecords {
 	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
 	/// no override (`insideFillClaim(of:in:filledCalls:)`). A place of a public mock built inline in the tree is bound from a
 	/// builder `mock()` takes, which no record reads yet. Every other fill is left to the walk.
-	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts) -> Bool {
+	///
+	/// One record writes a leaf call of a public mock that a body outside the fill makes too, and reads no override for
+	/// either. Where `sharesCallsWithOtherBodies` is `false`, the walk writes such a call.
+	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordFillFacts, sharesCallsWithOtherBodies: Bool) -> Bool {
 		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))
@@ -237,7 +240,7 @@ extension NodeRecords {
 				|| world.isOnCycle(node)
 				|| world.construction(of: node) == .fill
 				|| world.construction(of: node) == .publicMockCall && FillInnerScopes.reentersEnclosingCall(node, in: world)
-				|| world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
+				|| sharesCallsWithOtherBodies && world.construction(of: node) == .publicMockCall && isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		}
 	}
 

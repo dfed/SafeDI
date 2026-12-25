@@ -1124,16 +1124,6 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
 		),
 		Shape(
-			title: "receiver beside the type, built in a `Sendable` builder",
-			types: """
-			Root!: side:Side vault:SI<Vault>
-			Side: q:?Q?
-			Vault: q
-			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
-		),
-		Shape(
 			title: "mocked type that renames the value",
 			types: """
 			Root!: renamed:?Q?=q/Q? vault:Vault
@@ -1275,6 +1265,16 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			""",
 			valuesInDeclaredOrder: ["nil", "nil"],
 			valuesInReversedOrder: ["nil", "nil"],
+		),
+		Shape(
+			title: "receiver beside the type, built in a `Sendable` builder",
+			types: """
+			Root!: side:Side vault:SI<Vault>
+			Side: q:?Q?
+			Vault: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "loop beside the builder, and a type that two calls build",
