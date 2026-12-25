@@ -63,6 +63,18 @@ extension MockLowering {
 }
 
 extension MockLowering.RootSignature {
+	/// What the mocked type instantiates only if available, nothing builds and no override of `mock()` sets, among the
+	/// `nodes` of the root's level: its construction is passed `nil`, whatever a type beneath it requires under the label.
+	func propertiesWithoutOverride(amongUnavailable nodes: [MockLowering.LevelNode]) -> Set<Property> {
+		let overridden = Set(onlyIfAvailableOverrides.map(\.receivedProperty))
+		return Set(nodes.compactMap { node in
+			switch node {
+			case let .property(property, isUnavailableDependency): isUnavailableDependency && !overridden.contains(property) ? property : nil
+			case .alias, .other: nil
+			}
+		})
+	}
+
 	/// The signature with the overrides of what `instantiable` itself instantiates and nothing can build bound under their
 	/// own names. A name apart keeps such a binding from a function nested beneath another declaration of its label, which
 	/// hides it there; a function written from the bodies takes the value as a parameter where it declares the label itself.
