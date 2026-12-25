@@ -446,6 +446,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.rootLevelReceives`): each declaration of the world, and each such receive. Where no node of a
 		/// label holds one, nothing is folded.
 		case foldingReceivesBeneathOwnLabel
+		/// The nodes and edges read to find what the functions of a loop hand on to the calls of other modules' public mocks
+		/// (`TypeFactsGraph.receivesOfCallsHandedOnInLoops(of:received:hidden:followsEdge:)`): every one of a mock world that
+		/// holds such a call, and a loop's own again for each value its calls receive and it declares.
+		case findingReceivesHandedOnInLoops
 		/// Folding the mock worlds' columns once per module (`MockWorldsSharedColumns`), where the module builds the mock
 		/// worlds' graph (`MockWorldsGraph`): each declaration of the shared graph, once. The shared graph's declarations
 		/// decide it, never the worlds that reach them.

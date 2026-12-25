@@ -1137,6 +1137,51 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A closure set in place of a called public mock is used, though what fills that mock’s place has a place of its own that the
+	/// calling public mock publishes.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_usesClosureInPlaceOfCall_whenSendableFillHoldsPlaceTheMockPublishes(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOfCallTakesPlaceTheMockPublishes,
+			order: order,
+			printed: #"""
+			Player.mock: song in the test’s cover
+			Player.mock, engine set: the test’s store
+			"""#,
+		)
+	}
+
+	/// The builder a test sets for a value that only a called public mock reads arrives where the loop comes to the call past the
+	/// type that declares it, and that type’s own arrives beneath it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToCalledPublicMock_whenLoopReachesCallWithoutTypeThatDeclaresValue(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .loopHandsValueNobodyProvidesToCallOfPublicMock,
+			order: order,
+			printed: #"""
+			Page.mock: nil, own, nil, own
+			Page.mock, mixer set: set, own, set, own
+			"""#,
+		)
+	}
+
+	/// `mock()` takes the `@Sendable` builder of a place that a type filling the called public mock comes back to in a
+	/// `@Sendable` function, also where a public mock of the module passes that place up. 2.4.6's code for this app compiles
+	/// in Swift 5 mode alone.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesSendableBuilder_whenFillCallsPublicMockAgainAndPublicMockOfModulePassesPlaceUp(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .sendableFillCallsPublicMockAgainBesidePublicMockThatPassesUpItsPlace,
+			order: order,
+			printed: #"""
+			Loader.mock: the test’s cover, the test’s cover, the test’s cover
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

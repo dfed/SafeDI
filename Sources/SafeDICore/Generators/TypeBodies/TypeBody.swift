@@ -124,6 +124,15 @@ struct TypeBody: Sendable {
 		var isSentToActor = false
 		var answer = Answer.nothing
 
+		/// Whether the body reads the level from above, from one of its rows.
+		var isReadFromAbove: Bool {
+			if case .row = answer {
+				true
+			} else {
+				false
+			}
+		}
+
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {

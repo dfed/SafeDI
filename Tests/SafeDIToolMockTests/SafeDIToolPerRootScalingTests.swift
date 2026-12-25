@@ -335,6 +335,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockRootPinColumns: Unit(of: .module, asserting: .flatInRoots),
 		.foldingReceivesBeneathOwnLabel: Unit(of: .world, asserting: .noInteraction),
+		.findingReceivesHandedOnInLoops: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockWorldColumns: Unit(of: .module, asserting: .flatInRoots),
 		.findingMockRootPins: Unit(of: .world, asserting: .noInteraction),
 		.claimingNamesBeneathHomes: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
