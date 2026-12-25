@@ -108,13 +108,16 @@ enum FillFindingsFromFacts {
 			}
 		}
 
-		/// These findings of one mock root's fills, named alike: a mock root's error stands alone. As they are where the mocks'
-		/// calls fill no place (`placeWays` is `nil`).
-		func namingShortestWays(readFrom placeWays: SeamPlaceWays?) -> Recorded {
-			guard let placeWays else { return self }
-			var closedWays = DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays(placeWays: placeWays)
+		/// These findings of one mock root's fills, named alike: a mock root's error stands alone, though `closedWays` holds
+		/// what the module's other mock roots found. As they are where the mocks' calls fill no place (`closedWays` is `nil`).
+		func namingShortestWays(readFrom closedWays: inout DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays?) -> Recorded {
+			guard var ways = closedWays else { return self }
+			// Moved out and back, so that what it holds isn't copied.
+			closedWays = nil
+			defer { closedWays = ways }
+			ways.countSearchesAnew()
 			return Recorded(
-				findings: findings.sorted { $0.precedesInSourceOrder($1) }.map { $0.namingShortestWay(readFrom: &closedWays) },
+				findings: findings.sorted { $0.precedesInSourceOrder($1) }.map { $0.namingShortestWay(readFrom: &ways) },
 				seamTreeReceives: seamTreeReceives,
 			)
 		}

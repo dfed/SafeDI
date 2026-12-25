@@ -531,7 +531,7 @@ struct SeamSiteWalk {
 			let fillContexts: [FillContext]
 		}
 		var presentingCalls = [PresentingCall]()
-		var reentryMemo = SeamCycleReentryMemo()
+		var reentryMemo = givenWalk.ways?.reentryMemo ?? SeamCycleReentryMemo()
 		// The places in the tree of each child of a scope on a route (`UncarriedDeclaration.placesInTree`), as the tree's walk
 		// lists them (`SeamBuilderParameters.places(inTreeOf:building:declaredAt:seamType:)`): a scope's own place or the
 		// places its call passes up, then its children's, the last edge first. The walk enters the scopes in build order, so

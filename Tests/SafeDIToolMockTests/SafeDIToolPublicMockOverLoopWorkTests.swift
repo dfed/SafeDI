@@ -113,10 +113,10 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsStepsToReenteringCallsOncePerBuild_whenLoopGrows() async throws {
 		// The edges of each build of a member, told apart by the members above it, are read once, however many walks pass the
-		// build: read again at each visit, they counted once per walk that passes it. Two readers have a table of their own: the
-		// search for the ways that bring a place other declarations, and the places it leaves.
+		// build: read again at each visit, they counted once per walk that passes it. The
+		// search for the ways that bring a place other declarations and the reader of the places share one table.
 		let work = try await work(of: .findingSeamReentrySteps, memberCounts: [4, 6], receivesMark: true)
-		#expect(work == [4: 122, 6: 362])
+		#expect(work == [4: 61, 6: 181])
 	}
 
 	@Test

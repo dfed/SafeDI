@@ -249,12 +249,14 @@ extension DependencyTreeGenerator {
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
 		// The answers for the loops the module's public mocks hold, each made once (`LoopReentryPlan`).
 		var loopReentries = LoopReentryAnswers()
+		// The ways the errors of the module's mock roots name, each found once.
+		var closedWays = mockScopes.placeWays.map(DependencyTreeGeneratorError.FillFinding.ClosedWays.init)
 		// Where the bodies of the module's types build its mocks, its roots are named from facts worked out once for all of
 		// them, and no world is made for any of them; the rest of this phase then has no root left to name.
 		let rootsFromFacts = NodeRecordsObservation.writesMocksFromTypeBodies ? try await mockRootsFromParameterFacts(
 			promotedMockRoots,
 			flatParameterMockDefaults: flatParameterMockDefaults,
-			placeWays: mockScopes.placeWays,
+			closedWays: &closedWays,
 			publicMockContext: publicMockContext,
 			recordFacts: &moduleRecordFacts,
 			worldAnswersFold: &worldAnswersFold,
@@ -445,7 +447,7 @@ extension DependencyTreeGenerator {
 					if refusal == .treeCheck {
 						let world = worldBuiltWhole ?? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts)
 						if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
-							try Self.validateFills(of: [.facts(recorded.namingShortestWays(readFrom: mockScopes.placeWays))], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
+							try Self.validateFills(of: [.facts(recorded.namingShortestWays(readFrom: &closedWays))], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
 						}
 					}
 					// A root whose world holds an erased instantiator that does not forward the properties of the type it builds
@@ -1408,7 +1410,8 @@ extension DependencyTreeGenerator {
 		// Build mock scope mapping — like production but includes all types and
 		// promotes received dependencies as instantiated children. A type another module generates a public mock for,
 		// whose tree this module cannot build, is a leaf that calls that mock, so the map is built again with those.
-		var typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: [:])
+		var declarationsOnOtherWays: SeamPlaceWays.DeclarationsOnOtherWays?
+		var typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: [:], declarationsOnOtherWays: &declarationsOnOtherWays)
 		// Every type built inline, the types whose public mocks the trees call among them, with this module's fills.
 		let inlineTypeDescriptionToScopeMap = typeDescriptionToScopeMap
 		var publicMockCalls = try await publicMockCalls(in: typeDescriptionToScopeMap, foreignPublicMockPlans: &foreignPublicMockPlans)
@@ -1422,7 +1425,7 @@ extension DependencyTreeGenerator {
 		// (`ScopeGenerator.seamMockBuilders`).
 		var placeWays: SeamPlaceWays?
 		if !publicMockCalls.isEmpty {
-			typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls)
+			typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, declarationsOnOtherWays: &declarationsOnOtherWays)
 			let fills = holesFilled(byCallsOf: publicMockCalls, in: typeDescriptionToScopeMap)
 			// A fill whose tree instantiates a type no declaration fulfills, spelled as no hole can be, is production's error
 			// where a mock's tree reaches the call, in a build that compiles the generated mocks: the mocks are under the
@@ -1438,7 +1441,8 @@ extension DependencyTreeGenerator {
 					publicMockCalls[calledType]?.filledPlaceFieldRuns = PublicMockCall.FilledPlaceFieldRuns(of: holes, interningIn: internerSpace)
 				}
 				placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, publicMockCalls: publicMockCalls)
-				typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, placeWays: placeWays)
+				declarationsOnOtherWays = placeWays?.declarationsOnOtherWays()
+				typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, declarationsOnOtherWays: &declarationsOnOtherWays)
 			}
 		}
 
@@ -1491,7 +1495,7 @@ extension DependencyTreeGenerator {
 			}
 
 		let publicMockTypeDescriptionToScopeMap = generatesPublicMock
-			? createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, placeWays: placeWays, buildsHoles: true)
+			? createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, declarationsOnOtherWays: &declarationsOnOtherWays, buildsHoles: true)
 			: nil
 		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(typeDescriptionToScopeMap.values)))
 		let frozenPublicMockScopeMap = publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(map.values))) }
@@ -1883,11 +1887,11 @@ extension DependencyTreeGenerator {
 	/// no type's tree receives a dependency the type left out.
 	/// - Parameter publicMockCalls: The types whose public mock, which another module generated, the map's mock trees
 	///   call, each a leaf scope (see `Scope.publicMockCall`).
-	///   - placeWays: The ways to the places the calls fill, or `nil` where they fill none: a public mock lists each place
+	///   - declarationsOnOtherWays: The ways to the places the calls fill, or `nil` where they fill none: a public mock lists each place
 	///     once, so each fill is told what stands above its place on the other ways.
 	///   - buildsHoles: Whether an `@Instantiated` property no declaration fulfills is a hole (`Scope.PropertyToGenerate.hole`),
 	///     a site a public mock's builder builds, rather than left out for `mock()` to take as a parameter.
-	private func createMockTypeDescriptionToScopeMapping(publicMockCalls: [TypeDescription: PublicMockCall], placeWays: SeamPlaceWays? = nil, buildsHoles: Bool = false) -> [TypeDescription: Scope] {
+	private func createMockTypeDescriptionToScopeMapping(publicMockCalls: [TypeDescription: PublicMockCall], declarationsOnOtherWays: inout SeamPlaceWays.DeclarationsOnOtherWays?, buildsHoles: Bool = false) -> [TypeDescription: Scope] {
 		var dependenciesBuiltForOtherDependencies = [TypeDescription: Set<Dependency>]()
 		var typeDescriptionToScopeMap: [TypeDescription: Scope]
 		var foundDependencyToBuild: Bool
@@ -1895,7 +1899,7 @@ extension DependencyTreeGenerator {
 			typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(
 				dependenciesBuiltForOtherDependencies: dependenciesBuiltForOtherDependencies,
 				publicMockCalls: publicMockCalls,
-				placeWays: placeWays,
+				declarationsOnOtherWays: &declarationsOnOtherWays,
 				buildsHoles: buildsHoles,
 			)
 			var receivedPropertiesCache = ReceivedPropertiesCache()
@@ -1924,7 +1928,7 @@ extension DependencyTreeGenerator {
 	private func createMockTypeDescriptionToScopeMapping(
 		dependenciesBuiltForOtherDependencies: [TypeDescription: Set<Dependency>],
 		publicMockCalls: [TypeDescription: PublicMockCall],
-		placeWays: SeamPlaceWays?,
+		declarationsOnOtherWays: inout SeamPlaceWays.DeclarationsOnOtherWays?,
 		buildsHoles: Bool,
 	) -> [TypeDescription: Scope] {
 		// Create scopes for all types. Process non-mockOnly types first so they
@@ -2051,7 +2055,6 @@ extension DependencyTreeGenerator {
 		}
 
 		// Populate propertiesToGenerate on each scope.
-		var declarationsOnOtherWays = placeWays?.declarationsOnOtherWays()
 		for scope in Set(typeDescriptionToScopeMap.values) {
 			for dependency in scope.instantiable.dependencies {
 				switch dependency.source {

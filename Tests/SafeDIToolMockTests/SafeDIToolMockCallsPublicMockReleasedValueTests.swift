@@ -1261,6 +1261,32 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The first `Dune` and the first `Drift` read the plain builder, and the `Drift` of each later `Zinc` the `@Sendable` one.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsPlainBuilderToFirstRoundAlone_whenLaterRoundOfMockedTypeReadsPlaceToo(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .laterRoundOfMockedTypeReadsPlaceToo,
+			order: order,
+			printed: #"""
+			TODO
+			"""#,
+		)
+	}
+
+	/// `Top.mock` takes only a plain builder, which its `Drift` and the first `Dune` read.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_takesPlainBuilderAlone_whenMockedTypeOutsideLoopReadsPlaceBesideIt(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockedTypeOutsideLoopReadsPlaceBesideIt,
+			order: order,
+			printed: #"""
+			TODO
+			"""#,
+		)
+	}
+
 	/// `Home.mock` takes a plain builder and a `Sendable` one for the place of `engraving`: the first shelf reads the plain one,
 	/// and the shelves a `Sendable` builder makes read the other.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

@@ -57,9 +57,15 @@ struct SeamPlaceWays {
 			}
 		}
 		self.viewInstantiableByType = viewInstantiableByType
-		for (type, call) in publicMockCalls ?? [:] {
-			stepsForReceiversByPublicMock[type] = stepsForReceivers(ofPublicMockOf: type, scopeEnums: call.calledBuilders.scopeEnums)
-		}
+		scopeEnumsByPublicMock = publicMockCalls?.mapValues(\.calledBuilders.scopeEnums) ?? [:]
+	}
+
+	/// Finds what the public mock of `type` builds for the types that receive it (`stepsForReceivers(ofPublicMockOf:scopeEnums:)`),
+	/// which every way in that mock's tree reads, the first time a way there is asked for: a module whose fills close no
+	/// cycle asks for none. Nothing for a library, or for a type whose public mock the module doesn't call.
+	mutating func findStepsForReceivers(ofPublicMockOf type: TypeDescription) {
+		guard stepsForReceiversByPublicMock[type] == nil, let scopeEnums = scopeEnumsByPublicMock[type] else { return }
+		stepsForReceiversByPublicMock[type] = stepsForReceivers(ofPublicMockOf: type, scopeEnums: scopeEnums)
 	}
 
 	/// The ways from `library` through the types of its tree, for an error that names some of its places. Work: each type
@@ -129,7 +135,7 @@ struct SeamPlaceWays {
 		let isOnlyWay: Bool
 		/// The declarations on some way that a cycle closing here repeats: of one label and type, each by another owner, the
 		/// one `declaredPath` leads through first and then the nearest, at most `mostClosedOnDeclarations`.
-		let closedOnDeclarations: [SeamSignature.Hole.DeclaredProperty]
+		let closedOnDeclarations: [ClosedOnDeclaration]
 		/// How many more owners make the same declaration, without those that only the place's own loop leads to: 0 where the
 		/// library has no more than `mostClosedOnDeclarations`.
 		let moreDeclarationsCount: Int
@@ -137,6 +143,20 @@ struct SeamPlaceWays {
 		/// How many declarations an error names one by one. Asking about an owner can take a walk of the library’s types, so an
 		/// error that named every owner would take work in proportion to the owners times the types.
 		static let mostClosedOnDeclarations = 20
+	}
+
+	/// A declaration that a cycle repeats.
+	struct ClosedOnDeclaration {
+		let declared: SeamSignature.Hole.DeclaredProperty
+		/// The type that receives the property, where a public mock builds it at its root for that type and no declaration
+		/// instantiates it.
+		let receiver: Receiver?
+	}
+
+	/// A type that receives a property, and where it declares it.
+	struct Receiver {
+		let type: TypeDescription
+		let declarationLocation: Dependency.DeclarationLocation?
 	}
 
 	/// How many of a module's fills that close a cycle an error names the shortest way for. Finding it walks the library's
@@ -156,8 +176,8 @@ struct SeamPlaceWays {
 		let listedWay = ways.steps(along: hole.declaredSitePath)
 		let isListedWayEnough = !isSearched && listedWay?.contains { $0.identity == identity } == true
 		guard let way = (isListedWayEnough ? nil : steps(to: hole, through: identity)) ?? listedWay else { return nil }
-		let closedOn = way.filter { $0.identity == identity }.map(\.declared)
-		let others: (declarations: [SeamSignature.Hole.DeclaredProperty], moreCount: Int) = isSearched ? declarations(leadingTo: hole, among: ways.steps(building: identity), building: identity, besides: closedOn) : ([], 0)
+		let closedOn = way.filter { $0.identity == identity }.map(\.closedOn)
+		let others: (declarations: [ClosedOnDeclaration], moreCount: Int) = isSearched ? declarations(leadingTo: hole, among: ways.steps(building: identity), building: identity, besides: closedOn.map(\.declared)) : ([], 0)
 		return ClosedWay(
 			declaredPath: way.map(\.declared),
 			isOnlyWay: ways.isOnlyWay(way),
@@ -187,6 +207,7 @@ struct SeamPlaceWays {
 	/// Such a declaration leads to the place, whose fill leads to it: only a fill whose type is on a cycle with the place's
 	/// owner is looked at, and in its tree only what is on that cycle. So a module without such a fill does no more than find
 	/// the cycles of the types its fills lead to, each type once. A place that many libraries pass up is looked at once.
+	/// One value serves every map of scopes a module builds, since none of its answers depends on the scopes.
 	struct DeclarationsOnOtherWays {
 		init(ways: SeamPlaceWays) {
 			self.ways = ways
@@ -220,7 +241,7 @@ struct SeamPlaceWays {
 			let aboveOnFirstWay: Set<ScopeGenerator.BuiltDeclaration>
 		}
 
-		private let ways: SeamPlaceWays
+		private var ways: SeamPlaceWays
 		private var declarationsByFilledPlace = [FilledPlace: [ScopeGenerator.BuiltDeclaration]]()
 		/// The strongly connected component of each type a fill looked at so far leads to, in the graph of what each instantiates.
 		private var componentByType = [TypeDescription: Int]()
@@ -238,6 +259,7 @@ struct SeamPlaceWays {
 			var asked = Set<ScopeGenerator.BuiltDeclaration>()
 			var pending = [type]
 			while let builder = pending.popLast() {
+				ways.findStepsForReceivers(ofPublicMockOf: builder)
 				let steps = ways.steps(from: Stop(type: builder, seamType: builder), inTreeOf: builder)
 				GenerationWork.record(steps.count, by: .findingPlaceWays)
 				for step in steps {
@@ -262,6 +284,7 @@ struct SeamPlaceWays {
 		/// however many of its places are filled, and only a place that way doesn't lead to has the library searched for it.
 		private mutating func leads(_ declaration: ScopeGenerator.BuiltDeclaration, to hole: SeamSignature.Hole) -> Bool {
 			let library = hole.scopeSeamType
+			ways.findStepsForReceivers(ofPublicMockOf: library)
 			if declarationsBuiltByLibrary[library] == nil {
 				declarationsBuiltByLibrary[library] = ways.declarationsBuilt(by: library)
 			}
@@ -376,6 +399,12 @@ struct SeamPlaceWays {
 		/// Whether the property is a place of the library whose tree the way is in, which that library's caller fills: no way
 		/// of the library leads on through it.
 		let isPlace: Bool
+		/// The type a public mock builds the property for (`ClosedOnDeclaration.receiver`).
+		let receiver: Receiver?
+
+		var closedOn: ClosedOnDeclaration {
+			ClosedOnDeclaration(declared: declared, receiver: receiver)
+		}
 
 		var place: Place {
 			Place(owner: owner, property: property)
@@ -408,8 +437,10 @@ struct SeamPlaceWays {
 	}
 
 	/// The properties each public mock builds at its root for the types of its tree that receive them, where they lead to a
-	/// place: no declaration of the mocked type instantiates them.
+	/// place: no declaration of the mocked type instantiates them (`findStepsForReceivers(ofPublicMockOf:)`).
 	private var stepsForReceiversByPublicMock = [TypeDescription: [Step]]()
+	/// The enums of each public mock the module's mocks call.
+	private let scopeEnumsByPublicMock: [TypeDescription: [SeamSignature.ScopeEnum]]
 
 	/// The properties the public mock of `type` builds at its root for the types of its tree that receive them, by the cases
 	/// of its root enums among `scopeEnums` that no property the mocked type instantiates has. A mock without such a case
@@ -437,8 +468,8 @@ struct SeamPlaceWays {
 			var built = steps(from: stop, inTreeOf: type).filter { !$0.isPlace }.compactMap(\.stop)
 			for dependency in dependencies {
 				guard let property = Self.propertyReceived(by: dependency)?.asUnwrappedProperty else { continue }
-				// The mocked type's own declaration is where it says what its mock builds; another receiver's says it of that type.
-				let step = step(building: property, asInstantiatedType: dependency.asInstantiatedType, declaredAt: stop == root ? dependency.declarationLocation : nil, from: root, inTreeOf: type)
+				let receiver = Receiver(type: stop.type, declarationLocation: dependency.declarationLocation)
+				let step = step(building: property, asInstantiatedType: dependency.asInstantiatedType, declaredAt: nil, for: receiver, from: root, inTreeOf: type)
 				guard let next = step.stop else { continue }
 				// What the mock builds for a receiver can lead to no place itself and receive what does.
 				built.append(next)
@@ -482,7 +513,7 @@ struct SeamPlaceWays {
 	}
 
 	/// The step from `stop` to `property`, in the tree of `library` (`steps(from:inTreeOf:)`).
-	private func step(building property: Property, asInstantiatedType instantiatedType: TypeDescription, declaredAt declarationLocation: Dependency.DeclarationLocation?, from stop: Stop, inTreeOf library: TypeDescription?) -> Step {
+	private func step(building property: Property, asInstantiatedType instantiatedType: TypeDescription, declaredAt declarationLocation: Dependency.DeclarationLocation?, for receiver: Receiver? = nil, from stop: Stop, inTreeOf library: TypeDescription?) -> Step {
 		let place = Place(owner: stop, property: property)
 		let isPlace = library.flatMap { holesByPlaceByLibrary[$0]?[place] } != nil
 		let builderOfFulfilling = if !isPlace, let library, holesByPlaceByLibrary[stop.seamType]?[place] != nil {
@@ -500,6 +531,7 @@ struct SeamPlaceWays {
 			stop: built,
 			identity: ScopeGenerator.BuiltDeclaration(property: property, concreteType: built?.type ?? instantiatedType).identity,
 			isPlace: isPlace,
+			receiver: receiver,
 		)
 	}
 
@@ -551,7 +583,7 @@ struct SeamPlaceWays {
 		among steps: [Step],
 		building declaration: ScopeGenerator.BuiltDeclaration,
 		besides known: [SeamSignature.Hole.DeclaredProperty],
-	) -> (declarations: [SeamSignature.Hole.DeclaredProperty], moreCount: Int) {
+	) -> (declarations: [ClosedOnDeclaration], moreCount: Int) {
 		let start = Stop(type: hole.scopeSeamType, seamType: hole.scopeSeamType)
 		let place = Place(hole)
 		let isPlace = { (step: Step) in step.place == place }
@@ -559,7 +591,7 @@ struct SeamPlaceWays {
 		var ownersByBuilt = [Stop: OwnersAbove]()
 		var searchCount = 0
 		var noted = Set(known)
-		var declarations = [SeamSignature.Hole.DeclaredProperty]()
+		var declarations = [ClosedOnDeclaration]()
 		var left = Set<SeamSignature.Hole.DeclaredProperty>()
 		for step in steps {
 			guard let built = step.stop, toDeclaration.reaches(step.owner), !noted.contains(step.declared) else { continue }
@@ -581,7 +613,7 @@ struct SeamPlaceWays {
 			}
 			if isOnWay {
 				noted.insert(step.declared)
-				declarations.append(step.declared)
+				declarations.append(step.closedOn)
 			}
 		}
 		return (declarations, left.subtracting(noted).count)

@@ -908,7 +908,7 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["App.swift"]):9:5: error: SafeDI cannot fill the builder for `Mixer`’s `keeper: any Keeping` (`keeper` of `keeper_KeepingBuilder`) in `Vault`’s dependency tree: `Keeper`, which fills it, instantiates `shelfBuilder: Instantiator<Shelf>`, which `Vault`’s tree is building where it builds `keeper` (Vault -> shelfBuilder -> Shelf -> vaultBuilder -> Vault -> mixerBuilder -> Mixer -> keeper -> Keeper -> shelfBuilder, and other ways to the same place). Code generated outside module `Library` cannot refer to the function `Vault`’s initializer builds `Shelf` with, and building it again would hand it other values than `Vault`’s tree holds. Instantiate `Vault` where `Keeper` builds `Shelf` (`@Instantiated let vaultBuilder: Instantiator<Vault>`), so the cycle re-enters through the initializer SafeDI generates for `Vault`, or declare an @Instantiable type that fulfills `Keeper` in module `Library` or a module it lists among its SafeDI dependencies.
-			note: `Vault` instantiates `shelfBuilder: Instantiator<Shelf>` here.
+			\(fixtures["Library"]!["Library.swift"]):28:5: note: `Vault`’s mock builds `shelfBuilder: Instantiator<Shelf>` for `Guide`, which receives it here.
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
@@ -948,6 +948,101 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 			stepsFound.append(work.recorded.filter { $0.step == .findingPlaceWays }.reduce(0) { $0 + $1.elementCount })
 		}
 		#expect(stepsFound == [117, 129, 141])
+	}
+
+	/// Each `Panel` receives the `Shelf` that its mock then builds, which leads to the place and to a chain of types. No fill
+	/// closes a cycle, so nothing walks the mocks' trees: walked for each mock, the count grew with the mocks times the types.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksNoTreeOfCalledMock_whenNoFillClosesCycle() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let panels = (0..<count).map { Self.publicMockType(named: "Panel\($0)", declarations: ["@Received public let shelfBuilder: Instantiator<Shelf>"]) }
+			let links = (0..<count).map { index in
+				seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: index + 1 < count ? ["@Instantiated public let link\(index + 1): Link\(index + 1)"] : [])
+			}
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping", "@Instantiated public let link0: Link0"]),
+				] + panels + links,
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let pen: Pen"]),
+					seamFixtureType(named: "Pen", isFinalClass: true, declarations: []),
+					Self.mockedRoot(declarations: (0..<count).map { "@Instantiated public let panel\($0): Panel\($0)" }),
+				],
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: false))
+		}
+		// What `Keeper` instantiates, read to find that it closes no cycle.
+		#expect(stepsFound == [-1])
+	}
+
+	/// Each `Root` reports the cycle that `Keeper` closes in the tree of `Vault`, whose way is searched for once.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_searchesForWayOnce_whenSeveralMocksReportTheSameCycle() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+				],
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+				] + (0..<count).map { Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]).replacingOccurrences(of: "struct Root", with: "struct Root\($0)") },
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: true))
+		}
+		#expect(stepsFound == [-1])
+	}
+
+	/// `Desk`’s hand-written mock takes none of its lamps, and building one shows that the lamp before it is received, so the
+	/// mocks' scopes are built once more for each. `Keeper` closes a cycle through `Vault`’s own initializer, which is accepted.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksAtOtherWaysOnce_whenScopesAreBuiltSeveralTimes() async throws {
+		var stepsFound = [Int]()
+		for count in [2, 4, 8] {
+			let lamps = (0..<count).map { index in
+				seamFixtureType(named: "Lamp\(index)", isFinalClass: true, declarations: index > 0 ? ["@Received public let lamp\(index - 1): Lamp\(index - 1)"] : [])
+			}
+			let desk = """
+			@Instantiable
+			public final class Desk: Instantiable {
+			    public init(drawer: Drawer\((0..<count).map { ", lamp\($0): Lamp\($0)" }.joined())) {
+			        self.drawer = drawer
+			\((0..<count).map { "        self.lamp\($0) = lamp\($0)" }.joined(separator: "\n"))
+			    }
+			    @Instantiated public let drawer: Drawer
+			\((0..<count).map { "    @Instantiated public let lamp\($0): Lamp\($0)" }.joined(separator: "\n"))
+
+			    public static func mock(drawer: Drawer) -> Desk {
+			        fatalError("\(count) lamps")
+			    }
+			}
+			"""
+			let modules = Self.modules(
+				feature: [
+					"public protocol Keeping {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let shelfBuilder: Instantiator<Shelf>"]),
+					seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated public let keeper: any Keeping"]),
+				],
+				middle: ["public enum Unused {}"],
+				app: lamps + [
+					desk,
+					seamFixtureType(named: "Drawer", isFinalClass: true, declarations: ["@Received public let lamp\(count - 1): Lamp\(count - 1)"]),
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let vaultBuilder: Instantiator<Vault>"]),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault", "@Instantiated public let desk: Desk"]),
+				],
+			)
+			try await stepsFound.append(placeWaysFound(in: modules, throwsError: false))
+		}
+		#expect(stepsFound == [-1])
 	}
 
 	/// `Vault`’s public mock takes a plain and a `@Sendable` builder for `keeper`, which both lead to the place by its shortest
@@ -3772,6 +3867,23 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		seamFixtureType(named: name, declarations: declarations, conformances: conformances)
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n")
 			.replacingOccurrences(of: "    public init(", with: "    package init(")
+	}
+
+	/// The properties that the walks of the called mocks' ways read in a run of `modules`, which fails where `throwsError`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func placeWaysFound(in modules: [ModuleFixture], throwsError: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws -> Int {
+		let work = GenerationWorkCount(of: [.findingPlaceWays])
+		var files = [URL]()
+		defer { filesToDelete += files }
+		do {
+			try await GenerationWork.$observer.withValue(work.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			#expect(!throwsError, sourceLocation: sourceLocation)
+		} catch let error as SafeDIToolMultiModuleTestError {
+			#expect(throwsError, "\(error)", sourceLocation: sourceLocation)
+		}
+		return work.elementCount
 	}
 
 	/// `Root`, which generates an internal mock, with `declarations`.

@@ -1772,7 +1772,7 @@ extension DependencyTreeGenerator {
 						way: SeamPlaceWays.ClosedWay(
 							declaredPath: hole.declaredSitePath,
 							isOnlyWay: true,
-							closedOnDeclarations: declarationsBeneath.flatMap { hole.declaredSitePath.dropLast($0 + 1).last }.map { [$0] } ?? [],
+							closedOnDeclarations: declarationsBeneath.flatMap { hole.declaredSitePath.dropLast($0 + 1).last }.map { [SeamPlaceWays.ClosedOnDeclaration(declared: $0, receiver: nil)] } ?? [],
 							moreDeclarationsCount: 0,
 						),
 						closesOnOwnerOfHole: declarationsBeneath == 0,
@@ -2268,30 +2268,50 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		/// The ways that the module's errors name for the cycles its fills close, each found once for all the roots that fill
 		/// the place, and searched for the first `SeamPlaceWays.mostSearchedClosedWays` alone, each with the place it leads to.
+		/// Where each root's error stands alone, that many are searched for each (`countSearchesAnew()`), so what a root's
+		/// error tells doesn't follow the roots named before it, though each way is still found once.
 		struct ClosedWays {
 			init(placeWays: SeamPlaceWays) {
 				self.placeWays = placeWays
 			}
 
 			mutating func way(to hole: SeamSignature.Hole, closedBy closer: Closer) -> (hole: SeamSignature.Hole, way: SeamPlaceWays.ClosedWay)? {
-				if let known = wayByCloser[closer] {
+				let isSearched = searchedClosers.contains(closer) || searchedClosers.count < SeamPlaceWays.mostSearchedClosedWays
+				if isSearched {
+					searchedClosers.insert(closer)
+				}
+				let request = Request(closer: closer, isSearched: isSearched)
+				if let known = wayByRequest[request] {
 					return known
 				} else {
 					let library = hole.scopeSeamType
+					placeWays.findStepsForReceivers(ofPublicMockOf: library)
 					let ways = waysByLibrary[library] ?? placeWays.ways(from: library)
 					waysByLibrary[library] = ways
-					let found = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: ways, isSearched: wayByCloser.count < SeamPlaceWays.mostSearchedClosedWays).map { way in
+					let found = placeWays.closedWay(to: hole, through: closer.closedOnDeclaration, among: ways, isSearched: isSearched).map { way in
 						(placeWays.place(way.declaredPath, leadsTo: hole), way)
 					}
 					// A cycle without a way is remembered too, and not searched again for the next root.
-					wayByCloser.updateValue(found, forKey: closer)
+					wayByRequest.updateValue(found, forKey: request)
 					return found
 				}
 			}
 
-			private let placeWays: SeamPlaceWays
+			/// Counts the closers searched for from none again, for the next root whose error stands alone.
+			mutating func countSearchesAnew() {
+				searchedClosers.removeAll(keepingCapacity: true)
+			}
+
+			/// A closer, and whether its way is searched for or the one the library's file tells.
+			private struct Request: Hashable {
+				let closer: Closer
+				let isSearched: Bool
+			}
+
+			private var placeWays: SeamPlaceWays
 			private var waysByLibrary = [TypeDescription: SeamPlaceWays.LibraryWays]()
-			private var wayByCloser = [Closer: (hole: SeamSignature.Hole, way: SeamPlaceWays.ClosedWay)?]()
+			private var searchedClosers = Set<Closer>()
+			private var wayByRequest = [Request: (hole: SeamSignature.Hole, way: SeamPlaceWays.ClosedWay)?]()
 		}
 
 		/// The kind's name, which orders findings that tie on every location, and which tests count findings by.
@@ -2799,7 +2819,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				}
 				return [
 					SourceDiagnostic(severity: .error, location: declarationLocation, message: "SafeDI cannot fill \(builder) in \(seamName)’s dependency tree: \(closer) instantiates `\(closingProperty.asSource)`, which \(seamName)’s tree is building where it builds `\(hole.property.label)` (\(chain.joined(separator: " -> "))\(way.isOnlyWay ? "" : ", and other ways to the same place")). Code generated outside \(module(seamModule)) cannot refer to the function \(seamName)’s initializer builds `\(closingProperty.typeDescription.asInstantiatedType.asSource)` with, and building it again would hand it other values than \(seamName)’s tree holds. \(SeamAccessExplanation.joined(remedies))"),
-				] + way.closedOnDeclarations.enumerated().map { index, declared in
+				] + way.closedOnDeclarations.enumerated().map { index, closedOn in
 					// The last note stands for the declarations that have none.
 					let more = switch index + 1 == way.closedOnDeclarations.count ? way.moreDeclarationsCount : 0 {
 					case 0:
@@ -2809,7 +2829,13 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 					case let count:
 						", and \(count) more places instantiate it"
 					}
-					return SourceDiagnostic(severity: .note, location: declared.declarationLocation, message: "`\(declared.declaringType?.asSource ?? "")` instantiates `\(declared.property.asSource)` here\(more).")
+					let declaringType = "`\(closedOn.declared.declaringType?.asSource ?? "")`"
+					let property = "`\(closedOn.declared.property.asSource)`"
+					return if let receiver = closedOn.receiver {
+						SourceDiagnostic(severity: .note, location: receiver.declarationLocation, message: "\(declaringType)’s mock builds \(property) for `\(receiver.type.asSource)`, which receives it here\(more).")
+					} else {
+						SourceDiagnostic(severity: .note, location: closedOn.declared.declarationLocation, message: "\(declaringType) instantiates \(property) here\(more).")
+					}
 				}
 			case let .fieldFormsDifferBetweenPlaces(label, fields, seamModule):
 				let forms = fields.map { "`\($0.property.asSource)` (`\($0.declaringType.asSource)`)" }

@@ -351,7 +351,7 @@ extension SeamSignature.Hole.UncarriedDeclaration: BinarySchemaMember {
 				BinaryLayoutField("placesInTree", \.sharedPlacesInTree),
 				BinaryLayoutField("holdsPlaceFilledElsewhere", \.holdsPlaceFilledElsewhere),
 			],
-			unwrittenProperties: [],
+			unwrittenProperties: ["isReadFromRecord"],
 		)
 	}
 
@@ -1181,7 +1181,7 @@ extension SeamSignature.ScopeEnum: BinarySchemaMember {
 				BinaryLayoutField("cases", \.cases),
 				BinaryLayoutField("takesValuesPositionally", \.takesValuesPositionally),
 			],
-			unwrittenProperties: [],
+			unwrittenProperties: ["labelsWithheld"],
 		)
 	}
 

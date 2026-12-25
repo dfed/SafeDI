@@ -1580,9 +1580,6 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		""" + "\n"])
 	}
 
-	/// Before, the calling mock took its own `filter: (() -> Filter)?` override for the instance its tree requires and
-	/// passed the call `nil`; now it promotes the wrapper, as the inline mock does, so the override is
-	/// `(@Sendable () -> Filter)?` and the call is handed the wrapper whose instance the tree reads.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesNoOverrideAndPassesCallNil_whenCallInFillOfCallInSendableFunctionReceivesValueOnlyIfAvailable() async throws {
@@ -1953,6 +1950,9 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		"""])
 	}
 
+	/// Before, the calling mock took its own `filter: (() -> Filter)?` override for the instance its tree requires and
+	/// passed the call `nil`; now it promotes the wrapper, as the inline mock does, so the override is
+	/// `(@Sendable () -> Filter)?` and the call is handed the wrapper whose instance the tree reads.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_promotesWrapperAndPassesItToCall_whenCalledMockReceivesSendableWrapperOnlyIfAvailableAndTreeRequiresItsInstance() async throws {
