@@ -475,7 +475,11 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
 		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
+		// Which rows the initializers of actors take is found once per module.
+		.findingRowsTakenByActors: Unit(of: .record, asserting: .flatInRoots),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
+		// Each line a root writes is written once.
+		.writingFunctionLines: Unit(of: .productionRoot, asserting: .boundedByOutput),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		// The module declaration IDs no freeze gives (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root and its own
 		// slots, so what one world adds, never what another world's root adds.
