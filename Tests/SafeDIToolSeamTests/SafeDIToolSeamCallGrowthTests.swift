@@ -362,13 +362,13 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		withKnownIssue("A library’s `.safedi` file publishes a place once for each way there, and the app judges its fill at each, until the file publishes a place once.") {
+		withKnownIssue("A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the app reads all of it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
 			#expect(stepsThatGrowFaster == [])
 		}
 	}
 
-	/// The library's `.safedi` file publishes a place once for each way there, and the app may work for each it reads, but
-	/// never for a way once more for another: four times the ways are at most four times the work.
+	/// The app may work for each way to a library's places, but never for a way once more for another: four times the ways are
+	/// at most four times the work.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheWays_whenManyWaysLeadToTheLibrarysPlaces() async throws {

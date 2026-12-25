@@ -50,7 +50,7 @@ struct InnerScopeReaders: Sendable {
 			for innerKey in innerKeys {
 				_ = enumIndex(of: innerKey)
 			}
-			labelsPlacesRead.formUnion(Self.labels(of: place.fields))
+			labelsPlacesRead.formUnion(Self.labels(of: place.fieldsOfEveryWay))
 		}
 		// Each inner enum's cases once: the labels a case's own payload holds, and the enums it holds or carries.
 		var cases = [(enumIndex: Int, labels: Set<String>, leadsTo: [Int])]()
@@ -118,8 +118,8 @@ struct InnerScopeReaders: Sendable {
 	func labelsSomeInnerRouteLacks(of place: SeamSignature.Hole) -> Set<String> {
 		guard !enumIndices.isEmpty, let enumPlace = place.enumPlace else { return [] }
 		let innerIndices = enumPlace.route.compactMap { $0.innerScope.flatMap { enumIndices[$0.innerKey] } }
-		GenerationWork.record(innerIndices.count * place.fields.count, by: .readingInnerRoutes)
-		let labels = Self.labels(of: place.fields).filter { label in
+		GenerationWork.record(innerIndices.count * place.fieldsOfEveryWay.count, by: .readingInnerRoutes)
+		let labels = Self.labels(of: place.fieldsOfEveryWay).filter { label in
 			let holders = innerIndices.filter { labelsSomeRouteHolds[$0].contains(label) }
 			return !holders.isEmpty && holders.allSatisfy { labelsSomeRouteLacks[$0].contains(label) }
 		}

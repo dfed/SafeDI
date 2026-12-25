@@ -50,7 +50,8 @@ extension TypeFactsGraph {
 			madeDispatchers: callDispatchers(ofCall: call),
 		)
 		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
-		for (fill, _, _) in callFills.fills {
+		// A place's first fill stands for every way to it.
+		for (fill, _, _) in callFills.fills where declarationsByKey[fill.key] == nil {
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 			var seenLabels = Set<String>()
@@ -165,7 +166,7 @@ extension TypeFactsGraph {
 			}
 		}
 		/// A property of the path of the seam whose place a fill fills, with the type built as it: the stack a fill's tree
-		/// starts with (`SeamSignature.Hole.fillPropertyStack`), a declaration of which closes a cycle on that path.
+		/// starts with (`SeamSignature.Hole.declarationsAboveFill`), a declaration of which closes a cycle on that path.
 		struct PathEntry: Hashable {
 			let property: Property
 			let concreteType: TypeDescription
@@ -173,7 +174,7 @@ extension TypeFactsGraph {
 		var pathEntriesByFillKey = [String: Set<PathEntry>]()
 		func recordPath(of fill: ReentryFillEdge) {
 			guard pathEntriesByFillKey[fill.key] == nil else { return }
-			pathEntriesByFillKey[fill.key] = Set(zip(fill.hole.fillPropertyStack, fill.hole.fillConcreteTypeStack).map { PathEntry(property: $0.asValidatedForDependencyCycles, concreteType: $1) })
+			pathEntriesByFillKey[fill.key] = Set(fill.hole.declarationsAboveFill.map { PathEntry(property: $0.property.asValidatedForDependencyCycles, concreteType: $0.concreteType) })
 		}
 		func closesCycleOnFillPath(_ declaration: DeclarationID, insideFillWithKey fillKey: Int) -> Bool {
 			guard let entries = pathEntriesByFillKey[fillKeys[fillKey]], !entries.isEmpty, let property = property(of: declaration) else { return false }
@@ -611,12 +612,12 @@ extension TypeFactsGraph {
 				for fillEdge in reenteringEdges(of: state) {
 					reachesReenteringCall = true
 					var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-					for uncarried in fillEdge.hole.uncarriedDeclarations {
+					for uncarried in fillEdge.hole.uncarriedDeclarationsOfEveryWay {
 						hidden.calledCopyDeclarations[uncarried.property.label, default: []].append(uncarried)
 					}
 					if let property = property(of: declaration) {
 						let calledType = scope(of: declaration).instantiable.concreteInstantiable
-						for field in pathHole.fields where !field.isSeamParameter {
+						for field in pathHole.fieldsOfEveryWay where !field.isSeamParameter {
 							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole), callProperty: property, calledSeam: calledType))
 						}
 					}
