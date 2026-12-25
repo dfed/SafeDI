@@ -322,6 +322,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.namingMockRootsLeftOutOfRows,
 			.namingValuesBindings,
 			.orderingCycleParameters,
+			.orderingHiddenValuesOfOwnPlaces,
 			.orderingPromotedChildren,
 			.placingHolesOnSeveralPaths,
 			.placingRoutesToHolesOnSeveralPaths,
@@ -593,7 +594,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		for count in [4, 8, 16, 32] {
 			try await steps.append(Self.work(in: .presentingPassedUpPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(steps == [20, 36, 68, 132])
+		#expect(steps == [10, 18, 34, 66])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	func generate_ordersWhatFillsHideInProportionToThePlaces_whenHiddenLabelsAndPlacesOfFillDouble() async throws {
+		// The N places of `Outer`’s fill share one sorted list of the N labels hidden from them; a list for each place would
+		// make it grow with N².
+		var ordered = [Int]()
+		for count in [4, 8, 16, 32] {
+			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
+		}
+		#expect(ordered == [10, 18, 34, 66])
 	}
 
 	@Test(arguments: [false, true])

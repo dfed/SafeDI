@@ -261,7 +261,9 @@ extension DependencyTreeGenerator {
 			))
 			waysBySite.append([way])
 		}
-		defer { GenerationWork.record(workInsideFills, by: .presentingPassedUpPlaces) }
+		GenerationWork.record(workInsideFills, by: .presentingPassedUpPlaces)
+		var workInOrder = 0
+		defer { GenerationWork.record(workInOrder, by: .orderingHiddenValuesOfOwnPlaces) }
 		// The calls that pass places up, in the order the tree's walk meets them, and what they present: the places passed up,
 		// and what they add to the own sites they present back.
 		let calls: [CallPassingUpPlaces]
@@ -299,8 +301,8 @@ extension DependencyTreeGenerator {
 					scopeTypeName: scopeTypeName,
 					way: way,
 					additions: additions,
-					reenteringCallDeclarations: callDeclarationsInOrder.declarations(of: additions.reenteringCallDeclarations.following(way.insideFills.reenteringCallDeclarations), work: &workInsideFills),
-					reenteringPlaceFields: placeFieldsInOrder.declarations(of: additions.reenteringPlaceFields.following(way.insideFills.reenteringPlaceFields), work: &workInsideFills),
+					reenteringCallDeclarations: callDeclarationsInOrder.declarations(of: additions.reenteringCallDeclarations.following(way.insideFills.reenteringCallDeclarations), work: &workInOrder),
+					reenteringPlaceFields: placeFieldsInOrder.declarations(of: additions.reenteringPlaceFields.following(way.insideFills.reenteringPlaceFields), work: &workInOrder),
 					seamTypeAccess: seamTypeAccess,
 					proof: proof,
 				), labelsTold: way.labelsToldAnew)

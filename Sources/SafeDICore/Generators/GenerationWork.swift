@@ -311,8 +311,12 @@ public struct GenerationWork: Sendable {
 		/// what its own list holds of the kind and what the path to the call declares. A type that declares N calls is on the
 		/// path to each of them, so its calls read N² declarations. For a call beneath a filled library, also the declarations
 		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`). And what the
-		/// fills around each of the seam's own places hide from it, gathered for each place, as in 2.4.6.
+		/// fills around the seam's own places hide from them, gathered once for all places told of the same fills and labels.
 		case presentingPassedUpPlaces
+		/// Putting in source order what the calls inside fills hide from the seam's own places
+		/// (`DependencyTreeGenerator.ReenteringsInOrder`): each declaration of each list that is sorted. Places told of the same
+		/// lists share one sorted list; a place told of others sorts its own, which it stores.
+		case orderingHiddenValuesOfOwnPlaces
 		/// Keeping, until all calls of a seam are presented, what a fill of each place cannot read
 		/// (`DependencyTreeGenerator.SiteAdditions`): each declaration kept, and each list of a call that the places the call
 		/// passes up share. A place keeps the first of each label, so this grows with the places times the hidden values, as in
