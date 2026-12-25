@@ -409,7 +409,7 @@ struct TypeFactsGraph: Sendable {
 			let frontiers = walk.frontiers
 			// A mock root's world, whose root is its first node: the mock root's pins, made once for the root's level and the
 			// outcomes' pinned sources.
-			let mockRootPins = forMockGeneration && seeds == nil
+			let mockRootPinsOfEveryLabel = forMockGeneration && seeds == nil
 				? TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill, requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] })
 				: nil
 
@@ -423,7 +423,7 @@ struct TypeFactsGraph: Sendable {
 			// What each edge opens and which nodes are built inside a `@Sendable` function, which the receives' folds read
 			// (what the calls of public mocks pass inside one) before the edges' facts are made.
 			let sendableFunctions = TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: fillHoles)
-			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPins, makesFillsAtEveryCall: false, nodeProperties: nodeProperties, builtTypes: builtTypes, buildsInsideSendableFunction: sendableFunctions.buildsInsideSendableFunction, ids: &ids, recordFacts: &recordFactsByRecord)
+			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPinsOfEveryLabel, makesFillsAtEveryCall: false, nodeProperties: nodeProperties, builtTypes: builtTypes, buildsInsideSendableFunction: sendableFunctions.buildsInsideSendableFunction, ids: &ids, recordFacts: &recordFactsByRecord)
 			// The texts of the declarations' forms of each record whose facts the world reads, which the answers read.
 			var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
 			for (index, node) in nodes.enumerated() where node.key.leaf == .none && walk.frontiers[index] == nil {
@@ -439,6 +439,7 @@ struct TypeFactsGraph: Sendable {
 			let onlyIfAvailableUnwrappedIncludingRequired = receiveColumns.onlyIfAvailableUnwrappedIncludingRequired
 			let receives = receiveColumns.receives
 			let rootLevelReceives = receiveColumns.rootLevelReceives
+			let mockRootPins = receiveColumns.mockRootPins
 			let ownEscapingTypeColumn = receiveColumns.ownEscapingTypeColumn
 			let ownEscapingTypeOffsets = receiveColumns.ownEscapingTypeOffsets
 			let frontierTypesBeneath = receiveColumns.frontierTypesBeneath

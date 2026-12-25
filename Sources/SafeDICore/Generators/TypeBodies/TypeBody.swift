@@ -31,6 +31,28 @@ struct TypeBody: Sendable {
 		let property: Property
 		/// Whether a declaration of the optional type gives the value too: a read only if available, or of an optional.
 		let acceptsOptional: Bool
+		/// Whether a type built in a `@Sendable` function reads it for a dependency that nothing in the module provides. An
+		/// app gives such a type `nil`, and a mock gives it an override only in some mocks (`MockUnprovidedValues`).
+		var isUnprovidedInSendableFunction = false
+		/// Whether only an override that a mock offers for what is received only if available gives the value. A type
+		/// instantiates it, and nothing in the module provides it, so no declaration above is that value. Or a type in a loop
+		/// needs the label from above in another form, so an app has no value to give what it builds, but an override that a
+		/// test sets reaches its reader in every round.
+		var isGivenOnlyByOverride = false
+		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. It declares no
+		/// value then, so what a mock takes, makes or offers for the types beneath the mocked type reaches the read past it, as in
+		/// 2.4.6. What a type is forwarded, or declares itself, doesn’t, as in an app, but for what it instantiates and `mock()`
+		/// takes under a name apart from the label.
+		var passesUnprovided = false
+		/// Whether, for such a read, a type further out instantiates the value itself, where nothing in the module builds it
+		/// either, so that what `mock()` takes for it comes before an override.
+		var passesTaken = false
+		/// Whether a type instantiates the value and nothing in the module builds it, so `mock()` takes it. The instance of a
+		/// lazy wrapper that another type declares under the label is another value.
+		var isTakenForItself = false
+		/// Whether a type reads the value under a rename and receives it under its own label too, each only if available. A mock
+		/// may hand it to the receive and not to the rename (`TypeBodies.answersWithoutValue()`).
+		var isRenamedBesideReceive = false
 		/// Whether the value is a lazy wrapper a fill reads beside its instance, on its way out of the levels of a library's
 		/// call: the wrapper a library made that gives the instance there gives the wrapper too, so that both are one.
 		var isBesideInstance = false
@@ -220,8 +242,9 @@ struct TypeBody: Sendable {
 		enum Kind: Sendable {
 			/// Built by the body of the given index, by the call of the given index.
 			case built(body: Int32, call: Int32, isErased: Bool)
-			/// Another property under a new name, by the read of the given index.
-			case alias(of: Property, read: Int32, isErased: Bool, reference: String)
+			/// Another property under a new name, by the read of the given index, or, in a mock, what nothing in the module
+			/// can build, read of the mock's overrides, with no declaration that renames it (`reference`).
+			case alias(of: Property, read: Int32, isErased: Bool, reference: String?)
 			/// `nil`: a type only if available whose own tree cannot be built here.
 			case unavailable
 			/// An open place of a library's own tree, by the given index among the body's uses of levels.
@@ -237,6 +260,8 @@ struct TypeBody: Sendable {
 		let loop: Int32
 		/// The position of the next member of the item's loop, or -1 where it is the last or in none.
 		var nextInLoop: Int32 = -1
+		/// Where the item comes from: a mock root also makes values for types beneath its own.
+		var origin = ValueOrigin.declaredByType
 	}
 
 	/// What a read finds where it is made.
@@ -275,10 +300,12 @@ struct TypeBody: Sendable {
 	struct Read: Sendable {
 		/// The item the read is made for, or the number of items where the type's own initializer reads.
 		let spot: Int32
-		let value: Int32
+		var value: Int32
 		/// How the read spells the value (`TypeBodies.spellings`).
 		let spelling: Int32
 		let isRequired: Bool
+		/// Whether the type instantiates the value only if available, and nothing in the module provides it.
+		let isUnprovided: Bool
 		/// The dependency of the type the read is made for, by its position in the type's declaration.
 		let dependency: Int32
 		var answer = Answer.nothing
@@ -313,6 +340,16 @@ struct TypeBody: Sendable {
 		var isInPlace = false
 	}
 
+	/// How the types that a body builds, itself or through the bodies it calls, read a row's value.
+	struct Readers: OptionSet, Sendable {
+		let rawValue: UInt8
+
+		/// One instantiates the value, and nothing in the module provides it.
+		static let declaring = Readers(rawValue: 1 << 0)
+		/// One receives the value.
+		static let receiving = Readers(rawValue: 1 << 1)
+	}
+
 	/// What the body, or a body it calls, reads and no item of the body answers.
 	struct Row: Sendable {
 		let value: Int32
@@ -320,6 +357,7 @@ struct TypeBody: Sendable {
 		/// (`TypeBodies.spellings`).
 		var spelling: Int32
 		var isRequired: Bool
+		var readers: Readers
 		/// Whether a `@Sendable` function or closure in or beneath the body captures the value.
 		var isCaptured = false
 		/// Whether a closure that an `actor`’s initializer takes captures the value, in or beneath the body. Nothing outside the
@@ -328,6 +366,8 @@ struct TypeBody: Sendable {
 		/// Whether the value is a level that goes to the initializer of an `actor`, the body's own or one beneath it, and that
 		/// every caller can give away (`TypeBodies.markLevelsSentToActors()`).
 		var isSentToActor = false
+		/// Whether only types beneath the body's read the value here, where the body's own type reads it through another row.
+		var isReadOnlyBeneath = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -336,17 +376,60 @@ struct TypeBody: Sendable {
 		let row: Int32
 	}
 
-	/// What the generated initializer of a library’s own type binds before the type’s tree. A root of an app binds nothing.
+	/// What a root binds before its items: the values a mock root or a library's initializer takes, which answer reads as a
+	/// type's forwarded properties do, and the names it binds a value or an item under where that is not its label. A root of
+	/// an app binds none.
 	struct RootBindings: Sendable {
-		/// What the initializer takes, which answers reads as a type’s forwarded properties do.
 		var values = [Property]()
-		/// What reads each of `values` that the initializer takes as a closure and calls: its parameter’s name and a call.
+		/// Where each of `values` comes from, by its position.
+		var origins = [ValueOrigin]()
+		var namesApart = [Property: String]()
+		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
+		/// hands on an override that stands in front of a value its type is forwarded.
+		var namesHandedOn = [Property: String]()
+		/// What reads each of `values` that a library's initializer takes as a closure and calls: its parameter's name and a call.
 		/// A rename of the library type's that keeps its label is bound to the label itself.
 		var callsByValue = [Property: String]()
 		/// The library whose own tree the root is, whose initializer takes what the root reads from above.
 		var library: Library?
+		/// By the position in `values` of an override without the value it stands in front of: the names of its binding and of
+		/// the member of `mock()`'s overrides it is read from.
+		var overridesAlone = [Int: OverrideAlone]()
+		/// The place of each child of the root among its children, empty where the declarations' own order holds. A mock passes
+		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
+		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
+		var placesOfChildren = [Property: ChildPlace]()
 	}
 
+	/// An override that a mock offers in front of a value its type is forwarded, for the reads that the forwarded value isn’t
+	/// for: of a type that declares the label itself, which nothing in the module provides.
+	struct OverrideAlone: Sendable {
+		let name: String
+		let memberName: String
+	}
+
+	/// Where a root builds one of its children.
+	struct ChildPlace: Sendable {
+		let position: Int
+		/// The loop of builders the child is a member of, or -1.
+		let loop: Int32
+	}
+
+	/// What a mock adds to how a type is built: the function that constructs it, the type its own function returns, and
+	/// what the configuration of its type holds.
+	struct MockConstruction: Sendable {
+		/// Whether the type is built with its hand-written mock method in place of its initializer.
+		var usesHandWrittenMock = false
+		/// Whether the type's configuration overrides how it is built, rather than a closure alone.
+		var hasConfiguration = false
+		/// The arguments of the construction that are fields of the configuration, each with its position among the arguments.
+		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
+		/// The type the property asks for, where the type has no configuration and is built as another type: the closure that
+		/// overrides it returns that type, so its own function does too.
+		var builtAs: TypeDescription?
+		/// Whether the type is wrapped in the eraser of `builtAs` where it is constructed.
+		var isErasedToBuiltAs = false
+	}
 	/// A library type whose own tree a root builds, as its signature describes it.
 	struct Library: Sendable {
 		init(of seamRoot: ScopeGenerator.SeamRoot, type: TypeDescription, positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], labelsOfMemos: Set<String>) {
@@ -719,7 +802,7 @@ struct TypeBody: Sendable {
 		let declarationLocation: Dependency.DeclarationLocation?
 	}
 
-	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type, boundByRoot: RootBindings = RootBindings(), leadsToPlaceOf library: TypeDescription? = nil) {
+	init(scope: ConstructionScope, isSendable: Bool, isRoot: Bool, kind: Kind = .type, mockConstruction: MockConstruction = MockConstruction(), boundByRoot: RootBindings = RootBindings(), leadsToPlaceOf library: TypeDescription? = nil) {
 		self.scope = scope
 		self.isSendable = isSendable
 		self.isRoot = isRoot
@@ -729,29 +812,20 @@ struct TypeBody: Sendable {
 		positionByBuilder = boundByRoot.library?.positionByBuilder ?? [:]
 		callsByForwarded = boundByRoot.callsByValue
 		namingType = scope.instantiable.concreteInstantiable
+		self.mockConstruction = mockConstruction
+		namesApart = boundByRoot.namesApart
+		namesHandedOn = boundByRoot.namesHandedOn
+		overridesAlone = boundByRoot.overridesAlone
+		originsOfValuesOfRoot = boundByRoot.origins
+		placesOfChildren = boundByRoot.placesOfChildren
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
-			if isRoot {
-				Self.dependencies(declaring: boundByRoot.values, among: dependencies)
-			} else {
-				dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
-			}
+			isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
 		case .level, .placeBuilder:
 			[]
 		}
 		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
-	}
-
-	/// The dependency among `dependencies` that declares each of `values`, by its position, or -1 for a value that a library’s
-	/// initializer takes and its type declares nowhere.
-	private static func dependencies(declaring values: [Property], among dependencies: [Dependency]) -> [Int32] {
-		guard !values.isEmpty else { return [] }
-		var positionByProperty = [Property: Int32]()
-		for (position, dependency) in dependencies.enumerated() where !dependency.source.isReceived {
-			positionByProperty[dependency.property] = Int32(position)
-		}
-		return values.map { positionByProperty[$0] ?? -1 }
 	}
 
 	/// The type's scope, or, for a level of a library, that of the call which reaches the most levels among those that share
@@ -792,12 +866,26 @@ struct TypeBody: Sendable {
 	var isDeclaredOncePerModule = false
 	let isSendable: Bool
 	let isRoot: Bool
-	/// What the type is forwarded, in the order it declares it.
+	/// What a mock adds to how the type is built; nothing for a production root's types.
+	let mockConstruction: MockConstruction
+	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
 	let forwarded: [Property]
-	/// The dependency each of `forwarded` is, by its position in the type's declaration.
+	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
 	let forwardedDependencies: [Int32]
 	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).
 	private let callsByForwarded: [Property: String]
+	/// Where each of `forwarded` comes from, for a mock root (`RootBindings.origins`); empty for every other body.
+	let originsOfValuesOfRoot: [ValueOrigin]
+	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
+	let placesOfChildren: [Property: ChildPlace]
+	/// The names a root binds properties under in place of their labels (`RootBindings`).
+	private let namesApart: [Property: String]
+	private let namesHandedOn: [Property: String]
+	/// By the position in `forwarded` (`RootBindings.overridesAlone`).
+	let overridesAlone: [Int: OverrideAlone]
+	/// The values of a mock root's overrides that a type beneath reads under a rename
+	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
+	var overridesReadUnderRename = Set<Property>()
 	var items = [Item]()
 	/// The type's own reads: an alias's, then its initializer's.
 	var reads = [Read]()
@@ -813,6 +901,8 @@ struct TypeBody: Sendable {
 	var isInLoopOfCalls = false
 	/// The names the body binds or is forwarded, which hide the same names around its function.
 	var ownNames = Set<String>()
+	/// Whether the type declares a dependency that nothing in the module provides, which a mock may hold an override for.
+	var declaresUnprovidedValue = false
 	/// The uses of each row by a call, in the calls' order and each in the order the called function takes its rows: those of row `i` from `rowUseStarts[i]` on.
 	var rowUses = [RowUse]()
 	var rowUseStarts = [Int32]()
@@ -833,8 +923,8 @@ struct TypeBody: Sendable {
 	enum ConstructionArgument: Sendable {
 		/// Read where the type is constructed, by the read's index.
 		case read(label: String, read: Int32)
-		/// A property the body binds or is forwarded, spelled already.
-		case spelled(String)
+		/// A property the body binds or is forwarded, its value spelled already.
+		case bound(label: String, value: String)
 	}
 
 	/// Whether a `@Sendable` function or closure stands between `call` and where `answer`, one of its answers, is bound.
@@ -878,15 +968,47 @@ struct TypeBody: Sendable {
 	/// Whether a constant of the type is constructed in place: the type binds nothing and is forwarded nothing.
 	var constructsConstantsInPlace: Bool {
 		switch kind {
-		case .type: items.isEmpty && forwarded.isEmpty && !isRoot
+		case .type: items.isEmpty && forwarded.isEmpty && !isRoot && mockConstruction.fieldArguments.isEmpty
 		// The call's function says first which generated code the call needs (`SeamCall.callGuard`).
 		case .libraryCall, .level, .placeBuilder: false
 		}
 	}
 
-	/// What reads `property`, one of `forwarded`.
-	func name(ofForwarded property: Property) -> String {
-		callsByForwarded[property] ?? property.label
+	/// Whether the type is built with its hand-written mock method in place of its initializer.
+	var usesHandWrittenMock: Bool {
+		mockConstruction.usesHandWrittenMock
+	}
+
+	/// What the function that builds the type returns.
+	var returnedType: TypeDescription {
+		mockConstruction.builtAs ?? (usesHandWrittenMock ? scope.instantiable.mockCallReturnType : nil) ?? scope.instantiable.concreteInstantiable
+	}
+
+	/// The function that constructs the type: its hand-written mock method or its initializer.
+	var constructionFunction: Initializer? {
+		usesHandWrittenMock ? scope.instantiable.mockInitializer : scope.instantiable.initializer
+	}
+
+	/// The name the body binds `property` under.
+	func name(of property: Property) -> String {
+		namesApart[property] ?? property.label
+	}
+
+	/// The name what the body builds reads `property` under.
+	func nameHandedOn(of property: Property) -> String {
+		namesHandedOn[property] ?? name(of: property)
+	}
+
+	/// What reads the value `forwarded` holds at `position`: in the body's own code or, where `isHandedOn`, in that of a type
+	/// the body builds.
+	func name(ofForwarded position: Int, isHandedOn: Bool = false) -> String {
+		let property = forwarded[position]
+		return overridesAlone[position]?.name ?? (isHandedOn ? namesHandedOn[property] : nil) ?? callsByForwarded[property] ?? name(of: property)
+	}
+
+	/// The name the body binds the value `forwarded` holds at `position` under.
+	func boundName(ofForwarded position: Int) -> String {
+		overridesAlone[position]?.name ?? name(of: forwarded[position])
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {

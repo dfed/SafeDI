@@ -136,7 +136,7 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_filter(safeDIOverrides: AppFilter.SafeDIMockConfiguration) -> any FilterProtocol {
+		        func __safeDI_filter(safeDIOverrides: AppFilter.SafeDIMockConfiguration) -> AppFilter {
 		            let ruleSet = if let safeDIBuilder = safeDIOverrides.ruleSet { safeDIBuilder() } else { RuleSet() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(ruleSet) } else { AppFilter(ruleSet: ruleSet) }
 		        }
@@ -268,7 +268,7 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let filter = if let safeDIBuilder = safeDIOverrides.filter { safeDIBuilder() } else { AnyFilter(AppFilter()) }
+		        let filter: AnyFilter = if let safeDIBuilder = safeDIOverrides.filter { safeDIBuilder() } else { AnyFilter(AppFilter()) }
 		        return Root(filter: filter)
 		    }
 		}
@@ -354,10 +354,12 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_filterBuilder() -> AnyFilter {
-		            if let safeDIBuilder = safeDIOverrides.filterBuilder { safeDIBuilder() } else { AnyFilter(AppFilter()) }
+		        func __safeDI_filterBuilder(safeDIBuilder: (() -> AnyFilter)?) -> AnyFilter {
+		            if let safeDIBuilder { safeDIBuilder() } else { AnyFilter(AppFilter()) }
 		        }
-		        let filterBuilder = ErasedInstantiator<(), AnyFilter>(__safeDI_filterBuilder)
+		        let filterBuilder = ErasedInstantiator<(), AnyFilter> {
+		            __safeDI_filterBuilder(safeDIBuilder: safeDIOverrides.filterBuilder)
+		        }
 		        return Root(filterBuilder: filterBuilder)
 		    }
 		}
@@ -434,10 +436,12 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_filterBuilder() -> any FilterProtocol {
-		            if let safeDIBuilder = safeDIOverrides.filterBuilder { safeDIBuilder() } else { AppFilter() }
+		        func __safeDI_filterBuilder(safeDIBuilder: (() -> any FilterProtocol)?) -> any FilterProtocol {
+		            if let safeDIBuilder { safeDIBuilder() } else { AppFilter() }
 		        }
-		        let filterBuilder = ErasedInstantiator<(), any FilterProtocol>(__safeDI_filterBuilder)
+		        let filterBuilder = ErasedInstantiator<(), any FilterProtocol> {
+		            __safeDI_filterBuilder(safeDIBuilder: safeDIOverrides.filterBuilder)
+		        }
 		        return Root(filterBuilder: filterBuilder)
 		    }
 		}
@@ -523,10 +527,12 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_filter() -> AnyFilter {
-		            if let safeDIBuilder = safeDIOverrides.filter { safeDIBuilder() } else { AnyFilter(AppFilter()) }
+		        func __safeDI_filter(safeDIBuilder: (() -> AnyFilter)?) -> AnyFilter {
+		            if let safeDIBuilder { safeDIBuilder() } else { AnyFilter(AppFilter()) }
 		        }
-		        let filter = LazilyInstantiated<AnyFilter>(__safeDI_filter)
+		        let filter = LazilyInstantiated<AnyFilter> {
+		            __safeDI_filter(safeDIBuilder: safeDIOverrides.filter)
+		        }
 		        return Root(filter: filter)
 		    }
 		}
@@ -603,10 +609,12 @@ struct SafeDIToolMockFulfilledByTypeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_filter() -> any FilterProtocol {
-		            if let safeDIBuilder = safeDIOverrides.filter { safeDIBuilder() } else { AppFilter() }
+		        func __safeDI_filter(safeDIBuilder: (() -> any FilterProtocol)?) -> any FilterProtocol {
+		            if let safeDIBuilder { safeDIBuilder() } else { AppFilter() }
 		        }
-		        let filter = LazilyInstantiated<any FilterProtocol>(__safeDI_filter)
+		        let filter = LazilyInstantiated<any FilterProtocol> {
+		            __safeDI_filter(safeDIBuilder: safeDIOverrides.filter)
+		        }
 		        return Root(filter: filter)
 		    }
 		}

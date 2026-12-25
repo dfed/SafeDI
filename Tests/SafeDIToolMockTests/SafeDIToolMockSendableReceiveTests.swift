@@ -85,11 +85,11 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsUnavailableDependencyNil_whenSharedTypeIsBuiltInsideSendableFunction() async throws {
+	mutating func mock_handsUnavailableDependencysOverride_whenSharedTypeIsBuiltInsideSendableFunction() async throws {
 		// `T5` is built by every mock, so its records are shared, and `Root`’s mock builds it both outside and inside the
-		// `@Sendable` function of `v3`: inside, its `v3: Q?`, which nothing fulfills, is `nil`.
+		// `@Sendable` function of `v3`: both read the override of its `v3: Q?`, which nothing fulfills.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-			"public protocol Q {}",
+			"public protocol Q: Sendable {}",
 			Self.type("T4", attributes: "(generateMock: true)", "@Instantiated let v3: Instantiator<T5>"),
 			Self.type("T5", attributes: "(generateMock: true)", "@Instantiated(onlyIfAvailable: true) let v3: Q?"),
 			Self.type("Root", attributes: "(generateMock: true)", "@Instantiated let v1: T4", "@Instantiated let v3: SendableInstantiator<T3>"),
@@ -136,28 +136,30 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let v3_Q: Q? = safeDIOverrides.v3_Q
-		        func __safeDI_v3(safeDIOverrides: ((Q?) -> T5)?) -> T5 {
+		        func __safeDI_v3(safeDIBuilder: ((Q?) -> T5)?) -> T5 {
 		            let v3: Q? = v3_Q
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(v3) } else { T5(v3: v3) }
+		            return if let safeDIBuilder { safeDIBuilder(v3) } else { T5(v3: v3) }
 		        }
 		        func __safeDI_v1(safeDIOverrides: T4.SafeDIMockConfiguration) -> T4 {
 		            let v3 = Instantiator<T5> {
-		                __safeDI_v3(safeDIOverrides: safeDIOverrides.v3)
+		                __safeDI_v3(safeDIBuilder: safeDIOverrides.v3)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3) } else { T4(v3: v3) }
 		        }
 		        let v1: T4 = __safeDI_v1(safeDIOverrides: safeDIOverrides.v1)
+		        @Sendable nonisolated func __safeDI_v2(safeDIBuilder: ((Q?) -> T5)?) -> T5 {
+		            let v3: Q? = v3_Q
+		            return if let safeDIBuilder { safeDIBuilder(v3) } else { T5(v3: v3) }
+		        }
+		        @Sendable nonisolated func __safeDI_v3_(v3: T4?, safeDIOverrides: T3.SafeDIMockConfiguration) -> T3 {
+		            let v2 = LazilyInstantiated<T5> {
+		                __safeDI_v2(safeDIBuilder: safeDIOverrides.v2)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3, v2) } else { T3(v3: v3, v2: v2) }
+		        }
 		        let __safeDI_v3__overrides = safeDIOverrides.v3
-		        @Sendable nonisolated func __safeDI_v2() -> T5 {
-		            let v3: Q? = nil
-		            return if let safeDIBuilder = __safeDI_v3__overrides.v2 { safeDIBuilder(v3) } else { T5(v3: v3) }
-		        }
-		        @Sendable nonisolated func __safeDI_v3_(v3: T4?) -> T3 {
-		            let v2 = LazilyInstantiated<T5>(__safeDI_v2)
-		            return if let safeDIBuilder = __safeDI_v3__overrides.safeDIBuilder { safeDIBuilder(v3, v2) } else { T3(v3: v3, v2: v2) }
-		        }
 		        let v3 = SendableInstantiator<T3> {
-		            __safeDI_v3_(v3: $0)
+		            __safeDI_v3_(v3: $0, safeDIOverrides: __safeDI_v3__overrides)
 		        }
 		        return Root(v1: v1, v3: v3)
 		    }
@@ -167,12 +169,12 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_bindsEachUnavailableDependencyNil_whenSharedTypeBuiltInsideSendableFunctionHasTwo() async throws {
-		// As above with a second unavailable dependency, `v4: R?`, beside `v3: Q?` on `T5`: the question about the second
-		// reads the answer the first found for `T5`, and both are `nil` inside the `@Sendable` function.
+	mutating func mock_handsEachUnavailableDependencysOverride_whenSharedTypeBuiltInsideSendableFunctionHasTwo() async throws {
+		// As above with a second unavailable dependency, `v4: R?`, beside `v3: Q?` on `T5`: both are read
+		// inside the `@Sendable` function as outside it.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
-			"public protocol Q {}",
-			"public protocol R {}",
+			"public protocol Q: Sendable {}",
+			"public protocol R: Sendable {}",
 			Self.type("T4", attributes: "(generateMock: true)", "@Instantiated let v3: Instantiator<T5>"),
 			Self.type("T5", attributes: "(generateMock: true)", "@Instantiated(onlyIfAvailable: true) let v3: Q?", "@Instantiated(onlyIfAvailable: true) let v4: R?"),
 			Self.type("Root", attributes: "(generateMock: true)", "@Instantiated let v1: T4", "@Instantiated let v3: SendableInstantiator<T3>"),
@@ -223,29 +225,32 @@ struct SafeDIToolMockSendableReceiveTests: ~Copyable {
 		    ) -> Root {
 		        let v3_Q: Q? = safeDIOverrides.v3_Q
 		        let v4: R? = safeDIOverrides.v4
-		        func __safeDI_v3(safeDIOverrides: ((Q?, R?) -> T5)?) -> T5 {
+		        func __safeDI_v3(v4_above: R?, safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
 		            let v3: Q? = v3_Q
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
+		            let v4: R? = v4_above
+		            return if let safeDIBuilder { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
 		        }
 		        func __safeDI_v1(safeDIOverrides: T4.SafeDIMockConfiguration) -> T4 {
 		            let v3 = Instantiator<T5> {
-		                __safeDI_v3(safeDIOverrides: safeDIOverrides.v3)
+		                __safeDI_v3(v4_above: v4, safeDIBuilder: safeDIOverrides.v3)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3) } else { T4(v3: v3) }
 		        }
 		        let v1: T4 = __safeDI_v1(safeDIOverrides: safeDIOverrides.v1)
+		        @Sendable nonisolated func __safeDI_v2(v4_above: R?, safeDIBuilder: ((Q?, R?) -> T5)?) -> T5 {
+		            let v3: Q? = v3_Q
+		            let v4: R? = v4_above
+		            return if let safeDIBuilder { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
+		        }
+		        @Sendable nonisolated func __safeDI_v3_(v3: T4?, safeDIOverrides: T3.SafeDIMockConfiguration) -> T3 {
+		            let v2 = LazilyInstantiated<T5> {
+		                __safeDI_v2(v4_above: v4, safeDIBuilder: safeDIOverrides.v2)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v3, v2) } else { T3(v3: v3, v2: v2) }
+		        }
 		        let __safeDI_v3__overrides = safeDIOverrides.v3
-		        @Sendable nonisolated func __safeDI_v2() -> T5 {
-		            let v3: Q? = nil
-		            let v4: R? = nil
-		            return if let safeDIBuilder = __safeDI_v3__overrides.v2 { safeDIBuilder(v3, v4) } else { T5(v3: v3, v4: v4) }
-		        }
-		        @Sendable nonisolated func __safeDI_v3_(v3: T4?) -> T3 {
-		            let v2 = LazilyInstantiated<T5>(__safeDI_v2)
-		            return if let safeDIBuilder = __safeDI_v3__overrides.safeDIBuilder { safeDIBuilder(v3, v2) } else { T3(v3: v3, v2: v2) }
-		        }
 		        let v3 = SendableInstantiator<T3> {
-		            __safeDI_v3_(v3: $0)
+		            __safeDI_v3_(v3: $0, safeDIOverrides: __safeDI_v3__overrides)
 		        }
 		        return Root(v1: v1, v3: v3)
 		    }

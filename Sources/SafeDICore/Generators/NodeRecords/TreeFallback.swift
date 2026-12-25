@@ -38,6 +38,9 @@ enum TreeFallback: Hashable, Sendable {
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
 	/// A mock root built from its tree after its records refused it, with their refusal (`UnbuiltMockRootLowering.refusal`).
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
+	/// A mock whose code needs a value that neither `mock()`'s parameters nor its overrides hold: the value, and the type
+	/// that needs it (`MockTypeBodies`).
+	case mockValueMissing(value: String, type: String)
 	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
 	case drawnGraphTree
 
@@ -58,6 +61,8 @@ enum TreeFallback: Hashable, Sendable {
 			"public mock holes declined"
 		case .mockBuiltAfterRecordsRefused:
 			"mock built after records refused"
+		case .mockValueMissing:
+			"mock value missing"
 		case .drawnGraphTree:
 			"drawn graph tree"
 		}
@@ -83,6 +88,8 @@ enum TreeFallback: Hashable, Sendable {
 			decline.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
+		case let .mockValueMissing(value, type):
+			"`\(value)` for `\(type)`"
 		}
 	}
 }

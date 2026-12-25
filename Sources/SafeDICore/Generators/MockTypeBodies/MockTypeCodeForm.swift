@@ -1,0 +1,261 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// A mock root's form of its types' functions: each takes the configuration that overrides how its type is built, or the
+/// one closure that does, and constructs the type with it where it is given.
+///
+/// Beside what `RootReads` has it capture, a function captures nothing of the mock's but the value with no place entered.
+struct MockTypeCodeForm: TypeCodeForm {
+	init(of types: MockTypeBodies) {
+		self.types = types
+	}
+
+	/// The values with no place entered, which `mock()` declares, and the types of the places entered, which it spells. No
+	/// other name that begins so stands around the functions: a mock that reads a parameter into a local of such a name,
+	/// which only a `@Sendable` autoclosure needs, is not written from the bodies.
+	let namesAroundFunctions = Set([MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].flatMap { [$0.noneEnteredName, $0.enteredTypeName] })
+
+	private let types: MockTypeBodies
+
+	private var bodies: [TypeBody] {
+		types.module.bodies
+	}
+
+	func parameters(ofBody index: Int) -> [Property] {
+		let body = bodies[index]
+		let instantiable = body.scope.instantiable
+		if types.places.takesPlaces[index] {
+			return [Property(label: ReservedName.mockEnteredPlacesParameterName, typeDescription: .simple(name: types.places.form(ofBody: index).enteredTypeName, generics: [NodeRecords.mockConfigurationType(of: instantiable)]))]
+		} else if body.mockConstruction.hasConfiguration {
+			return [Property(label: ReservedName.mockOverridesParameterName, typeDescription: NodeRecords.mockConfigurationType(of: instantiable))]
+		} else {
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: overrideType(ofBody: index)))]
+		}
+	}
+
+	/// The type of the closure that the function of the body of the index `index` takes in place of a configuration.
+	///
+	/// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
+	/// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells `@Sendable` and
+	/// a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
+	private func overrideType(ofBody index: Int) -> String {
+		let body = bodies[index]
+		let closure = MockLowering.BuilderParameters(of: body.scope.instantiable, usesMockInitializer: body.usesHandWrittenMock)
+			.closureType(returning: (body.mockConstruction.builtAs ?? body.scope.instantiable.concreteInstantiable).asSource)
+		return "(\(closure))?"
+	}
+
+	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {
+		let called = Int(bodies[call.caller].calls[Int(call.call)].body)
+		guard types.places.takesPlaces[called] else {
+			let isHandedSendableClosure = !bodies[called].mockConstruction.hasConfiguration && storesFieldsAsClosures(call.caller)
+			// Swift 6.2 reports “type of expression is ambiguous without a type annotation” for `… ? nil : …` around a
+			// `@Sendable` closure that a parameter without `@Sendable` takes, unless the `nil` has the parameter’s type.
+			let override = override(at: call, spellingNil: isHandedSendableClosure ? "(nil as \(overrideType(ofBody: called)))" : nil)
+			return [TypeConstruction.Argument(label: bodies[called].mockConstruction.hasConfiguration ? ReservedName.mockOverridesParameterName : ReservedName.configurationBuilderPropertyName, value: override)]
+		}
+		let override = override(at: call)
+		let entered = types.places.calls[call.caller][Int(call.call)]
+		let held = types.places.takesPlaces[call.caller] ? ReservedName.mockEnteredPlacesParameterName : types.places.form(ofBody: called).noneEnteredName
+		let places = held + (entered.isCut && types.places.mayBeLeftOut[called] ? ".\(ReservedName.mockEnteredLeavingOutMemberName)" : "")
+		let value = if entered.slot >= 0, types.places.readsFieldBeforeNearest {
+			"\(places).\(ReservedName.mockEnteringFieldFirstFunctionName)(\(entered.slot), \(override)\(entered.isCut ? ", \(ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel): true" : "")\(Self.argument(ReservedName.mockEnteringSharingWalkKeyArgumentLabel, types.places.slotsSharingKey[Int(entered.slot)]))\(withoutOverrides(at: call))\(Self.argument(ReservedName.mockEnteringBuiltAlikeArgumentLabel, types.places.slotsBuiltAlike[Int(entered.slot)])))"
+		} else if entered.slot >= 0 {
+			"\(places).\(ReservedName.mockEnteringFunctionName)(\(entered.slot), \(override)\(entered.readsNearestOfType ? ", \(ReservedName.mockEnteringNearestOfTypeArgumentLabel): true" : ""))"
+		} else if entered.entersNearestOfType {
+			"\(places).\(ReservedName.mockEnteringNearestFunctionName)(\(override))"
+		} else {
+			"\(places).\(ReservedName.mockPassingFunctionName)(\(override))"
+		}
+		return [TypeConstruction.Argument(label: ReservedName.mockEnteredPlacesParameterName, value: value)]
+	}
+
+	/// The configuration with no overrides that a call hands beside its own, where it may repeat one above it that no override
+	/// reaches.
+	private func withoutOverrides(at call: TypeCodeCall) -> String {
+		let entered = types.places.calls[call.caller][Int(call.call)]
+		guard types.places.leavesRepeatsOut, !entered.isCut, !types.places.slotsSharingKey[Int(entered.slot)].isEmpty else { return "" }
+		return ", \(ReservedName.mockEnteringWithoutOverridesArgumentLabel): \(noOverrides(at: call))"
+	}
+
+	private static func argument(_ label: String, _ slots: [Int]) -> String {
+		slots.isEmpty ? "" : ", \(label): \(slots.map(String.init).joined(separator: ", "))"
+	}
+
+	func lines(before call: TypeCodeCall) -> [String] {
+		guard readsOverrideFromLocal(at: call) else { return [] }
+		return ["let \(localName(of: call)) = \(member(at: call))"]
+	}
+
+	/// Where the type may be left out, the function constructs it so before it reads a field into a local: reading the field
+	/// would make a configuration, and evaluate its defaults, that nothing reads.
+	func returning(_ construction: TypeConstruction, fromFunctionOfBody index: Int) -> (linesBefore: [String], value: String) {
+		let mockConstruction = bodies[index].mockConstruction
+		let override = ReservedName.configurationBuilderPropertyName
+		// The closure is a parameter.
+		guard mockConstruction.hasConfiguration else { return ([], Self.spelled(construction, replacedBy: "let \(override)")) }
+		let configuration = configuration(readBy: index)
+		let fieldsReadFromLocals = fieldsReadFromLocals(index)
+		let labelsReadFromLocals = Set(fieldsReadFromLocals.map(\.label))
+		let locals = fieldsReadFromLocals.map { "let \(Self.localName(ofField: $0)) = \(configuration).\($0.label.spelledAsMemberReference)" }
+		let configured = Self.adding(mockConstruction.fieldArguments, to: construction, omitting: []) { field in
+			labelsReadFromLocals.contains(field.label) ? "\(Self.localName(ofField: field))()" : self.field(field, of: configuration, readBy: index)
+		}
+		let overridden = Self.spelled(configured, replacedBy: "let \(override) = \(configuration).\(override)")
+		guard types.places.readsNoConfiguration[index] || types.places.mayBeLeftOut[index] else { return (locals, overridden) }
+		let instantiable = bodies[index].scope.instantiable
+		let readAfresh = NodeRecords.mockFieldArgumentsReadAfresh(of: instantiable, usesHandWrittenMock: mockConstruction.usesHandWrittenMock, among: mockConstruction.fieldArguments)
+		let leftOut = Self.adding(readAfresh, to: construction, omitting: mockConstruction.fieldArguments) { field in
+			self.field(field, of: "\(NodeRecords.mockConfigurationType(of: instantiable).asSource)()", readBy: index)
+		}.expression.spelled
+		let isLeftOut = "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName)"
+		return if types.places.readsNoConfiguration[index] {
+			([], leftOut)
+		} else if locals.isEmpty {
+			([], "if \(isLeftOut) { \(leftOut) } else \(overridden)")
+		} else {
+			(["guard !\(isLeftOut) else { return \(leftOut) }"] + locals, overridden)
+		}
+	}
+
+	/// Only a type without a configuration is constructed in place: a closure alone overrides it, which the caller reads
+	/// there.
+	func spelled(_ construction: TypeConstruction, ofBody _: Int, inPlaceAt call: TypeCodeCall) -> String {
+		guard !types.places.calls[call.caller][Int(call.call)].isCut else { return construction.expression.spelled }
+		return Self.spelled(construction, replacedBy: "let \(ReservedName.configurationBuilderPropertyName) = \(override(at: call))")
+	}
+
+	// MARK: What overrides a type
+
+	/// The configuration the body of the index `index` reads its members from: `mock()`'s overrides, or what its function takes.
+	private func configuration(readBy index: Int) -> String {
+		types.places.takesPlaces[index] ? "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredConfigurationMemberName)" : ReservedName.mockOverridesParameterName
+	}
+
+	/// The member of the caller's configuration for what `call` builds. Where the caller is left out, reading its configuration
+	/// would make one, and evaluate its defaults, that no construction reads: a call that reads the member itself, rather than
+	/// hand a place that makes it when read, then reads no override instead.
+	///
+	/// `typedNil` spells an override that is none where the call needs it to name its type.
+	private func member(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
+		let member = "\(configuration(readBy: call.caller)).\(name(ofItemBuiltAt: call))"
+		guard types.places.mayBeLeftOut[call.caller], !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)] || readsOverrideFromLocal(at: call) else { return member }
+		return "\(ReservedName.mockEnteredPlacesParameterName).\(ReservedName.mockEnteredIsLeftOutMemberName) ? \(typedNil ?? noOverrides(at: call)) : \(member)"
+	}
+
+	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
+	private func override(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
+		if types.places.calls[call.caller][Int(call.call)].isCut {
+			noOverrides(at: call)
+		} else {
+			readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call, spellingNil: typedNil)
+		}
+	}
+
+	private func noOverrides(at call: TypeCodeCall) -> String {
+		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
+		return called.mockConstruction.hasConfiguration ? "\(NodeRecords.mockConfigurationType(of: called.scope.instantiable).asSource)()" : "nil"
+	}
+
+	/// Whether a `@Sendable` function reads the override, or a builder that is sent to an actor. Neither can capture `mock()`'s
+	/// overrides or a configuration that is not `Sendable`: the caller's function reads the override before.
+	private func readsOverrideFromLocal(at call: TypeCodeCall) -> Bool {
+		let caller = bodies[call.caller]
+		let called = caller.calls[Int(call.call)]
+		let isSentToActor = caller.sendsArgumentsToActor && !caller.items[Int(called.spot)].property.propertyType.isConstant
+		guard called.isInSendableFunction || isSentToActor, !types.places.calls[call.caller][Int(call.call)].isCut else { return false }
+		return caller.isRoot || types.places.takesPlaces[call.caller] || !storesFieldsAsClosures(call.caller)
+	}
+
+	private func storesFieldsAsClosures(_ index: Int) -> Bool {
+		types.sendableConfigurationTypeNames.contains(bodies[index].scope.instantiable.concreteInstantiable.asSource)
+	}
+
+	private func name(ofItemBuiltAt call: TypeCodeCall) -> String {
+		let caller = bodies[call.caller]
+		return caller.name(of: caller.items[Int(caller.calls[Int(call.call)].spot)].property)
+	}
+
+	private func localName(of call: TypeCodeCall) -> String {
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name(ofItemBuiltAt: call)))\(Self.overridesLocalSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overridesLocalSuffix = "__overrides"
+
+	/// A local that holds overrides is declared before a call, and the calls after it may call a function of its name. The
+	/// local of a field (`localName(ofField:)`) follows every call of its function, so it hides no function from one.
+	func mayNameLocal(_ name: String) -> Bool {
+		[Self.overridesLocalSuffix, Self.overrideAloneSuffix].contains { name.spelledWithoutBackticks.hasSuffix($0) }
+	}
+
+	/// The local that holds the override offered as `name`, which `mock()` declares apart from the value the override stands in
+	/// front of (`TypeBody.OverrideAlone`).
+	static func localName(ofOverrideAlone name: String) -> String {
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: name))\(overrideAloneSuffix)".spelledAsJoinedIdentifier
+	}
+
+	private static let overrideAloneSuffix = "__override"
+
+	// MARK: Constructions
+
+	/// `construction`, unless the closure `binding` binds is given, which is handed every argument.
+	private static func spelled(_ construction: TypeConstruction, replacedBy binding: String) -> String {
+		"if \(binding) { \(ReservedName.configurationBuilderPropertyName)(\(construction.arguments.map(\.value).joined(separator: ", "))) } else { \(construction.expression.spelled) }"
+	}
+
+	/// The value of the field `argument` of `configuration`, which the construction of the body of the index `index` takes.
+	private func field(_ argument: Initializer.Argument, of configuration: String, readBy index: Int) -> String {
+		"\(configuration).\(argument.label.spelledAsMemberReference)\(NodeRecords.mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures(index)) ? "()" : "")"
+	}
+
+	/// The fields the construction of the body of the index `index` takes as a `@Sendable` `@autoclosure`, which captures what
+	/// it reads: the function binds each field's closure first where what holds it is not `Sendable`.
+	private func fieldsReadFromLocals(_ index: Int) -> [Initializer.Argument] {
+		let isHeldInSendable = storesFieldsAsClosures(index) && (!types.places.takesPlaces[index] || types.places.takesSendablePlaces[index])
+		guard !isHeldInSendable, !types.places.readsNoConfiguration[index] else { return [] }
+		return bodies[index].mockConstruction.fieldArguments.map(\.argument).filter { MockLowering.isSendableAutoclosure($0.typeDescription) }
+	}
+
+	private static func localName(ofField argument: Initializer.Argument) -> String {
+		"\(ScopeGenerator.functionName(toBuildPropertyNamed: argument.label))__default".spelledAsJoinedIdentifier
+	}
+
+	/// `construction` with each of `fields`, as `value` spells it, at its position among the arguments the type takes, of which
+	/// those of `omitted` that are none of `fields` are left out.
+	private static func adding(_ fields: [(position: Int, argument: Initializer.Argument)], to construction: TypeConstruction, omitting omitted: [(position: Int, argument: Initializer.Argument)], value: (Initializer.Argument) -> String) -> TypeConstruction {
+		var fieldsByPosition = [Int: TypeConstruction.Argument?]()
+		for (position, _) in omitted {
+			fieldsByPosition[position] = .some(nil)
+		}
+		for (position, argument) in fields {
+			fieldsByPosition[position] = TypeConstruction.Argument(label: argument.label.spelledAsArgumentLabel, value: value(argument))
+		}
+		var arguments = [TypeConstruction.Argument]()
+		var others = construction.arguments[...]
+		for position in 0..<(construction.arguments.count + fieldsByPosition.count) {
+			if let field = fieldsByPosition[position] {
+				arguments += [field].compactMap(\.self)
+			} else if let other = others.popFirst() {
+				arguments.append(other)
+			}
+		}
+		return TypeConstruction(target: construction.target, arguments: arguments, erasedType: construction.erasedType)
+	}
+}

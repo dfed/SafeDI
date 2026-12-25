@@ -133,11 +133,11 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_screenBuilder(onTap: @escaping OnTap) -> Screen {
-		            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
+		        func __safeDI_screenBuilder(onTap: @escaping OnTap, safeDIBuilder: ((@escaping OnTap) -> Screen)?) -> Screen {
+		            if let safeDIBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(onTap: $0)
+		            __safeDI_screenBuilder(onTap: $0, safeDIBuilder: safeDIOverrides.screenBuilder)
 		        }
 		        return Root(screenBuilder: screenBuilder)
 		    }
@@ -329,12 +329,12 @@ struct SafeDIToolMockEscapingTypealiasParameterTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_parentBuilder(count: Int, onTap: @escaping OnTap, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
+		        func __safeDI_parentBuilder(onTap: @escaping OnTap, count: Int, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
 		            let screen = if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onTap, count, screen) } else { Parent(onTap: onTap, count: count, screen: screen) }
 		        }
 		        let parentBuilder = Instantiator<Parent> {
-		            __safeDI_parentBuilder(count: $0.count, onTap: $0.onTap, safeDIOverrides: safeDIOverrides.parentBuilder)
+		            __safeDI_parentBuilder(onTap: $0.onTap, count: $0.count, safeDIOverrides: safeDIOverrides.parentBuilder)
 		        }
 		        return Root(parentBuilder: parentBuilder)
 		    }

@@ -106,12 +106,14 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> CachedItem {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_player(__safeDI_entered: __safeDI_Entered<Player.SafeDIMockConfiguration>) -> Player {
-			            let cachedItemBuilder = Instantiator<CachedItem> { __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, CachedItem.SafeDIMockConfiguration())) }
+			            let cachedItemBuilder = Instantiator<CachedItem> {
+			                __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, CachedItem.SafeDIMockConfiguration()))
+			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cachedItemBuilder) } else { Player(cachedItemBuilder: cachedItemBuilder) }
 			        }
 			        func __safeDI_cachedItemBuilder(name: String, __safeDI_entered: __safeDI_Entered<CachedItem.SafeDIMockConfiguration>) -> CachedItem {
 			            let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.player))
-			            return CachedItem(player: player, name: name)
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(player, name) } else { CachedItem(player: player, name: name) }
 			        }
 			        let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.player))
 			        return CachedItem(player: player, name: name)
@@ -188,14 +190,18 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    ) -> Player {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_cachedItemBuilder(name: String, __safeDI_entered: __safeDI_Entered<CachedItem.SafeDIMockConfiguration>) -> CachedItem {
-			            let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.player))
+			            let player: Player = __safeDI_player(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.player))
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(player, name) } else { CachedItem(player: player, name: name) }
 			        }
 			        func __safeDI_player(__safeDI_entered: __safeDI_Entered<Player.SafeDIMockConfiguration>) -> Player {
-			            let cachedItemBuilder = Instantiator<CachedItem> { __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(0, CachedItem.SafeDIMockConfiguration())) }
+			            let cachedItemBuilder = Instantiator<CachedItem> {
+			                __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, CachedItem.SafeDIMockConfiguration()))
+			            }
 			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cachedItemBuilder) } else { Player(cachedItemBuilder: cachedItemBuilder) }
 			        }
-			        let cachedItemBuilder = Instantiator<CachedItem> { __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cachedItemBuilder)) }
+			        let cachedItemBuilder = Instantiator<CachedItem> {
+			            __safeDI_cachedItemBuilder(name: $0, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.cachedItemBuilder))
+			        }
 			        return Player(cachedItemBuilder: cachedItemBuilder)
 			    }
 			}
@@ -3997,21 +4003,21 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_aBuilder(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides)
-			            }
-			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
-			        }
-			        func __safeDI_b(aBuilder: Instantiator<A>, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+			        func __safeDI_b(aBuilder: Instantiator<A>?, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
 			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			            let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
 			        }
-			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder)
+			        func __safeDI_aBuilder(aBuilder: Instantiator<A>?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
+			        func __safeDI_make_aBuilder() -> Instantiator<A>? {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder(), safeDIOverrides: safeDIOverrides.aBuilder)
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
 			        return Screen(aBuilder: aBuilder)
 			    }
 			}
@@ -4185,21 +4191,21 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_aBuilder(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides)
-			            }
-			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
-			        }
-			        func __safeDI_b(aBuilder: Instantiator<A>, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+			        func __safeDI_b(aBuilder: Instantiator<A>?, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
 			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
 			            let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
 			        }
-			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder)
+			        func __safeDI_aBuilder(aBuilder: Instantiator<A>?, safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
+			        func __safeDI_make_aBuilder() -> Instantiator<A> {
+			            Instantiator<A> {
+			                __safeDI_aBuilder(aBuilder: __safeDI_make_aBuilder(), safeDIOverrides: safeDIOverrides.aBuilder)
+			            }
+			        }
+			        let aBuilder = __safeDI_make_aBuilder()
 			        return Screen(aBuilder: aBuilder)
 			    }
 			}

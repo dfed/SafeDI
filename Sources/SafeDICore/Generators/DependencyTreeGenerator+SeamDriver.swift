@@ -1610,7 +1610,7 @@ extension DependencyTreeGenerator {
 	/// - Parameter bindings: What each root's initializer binds before its tree, in the roots' order.
 	private func moduleBodies(of roots: [Scope], boundBy bindings: [TypeBody.RootBindings], in scopeMap: [TypeDescription: Scope], typeFacts: inout TypeFactsModuleSet) throws -> ModuleBodies {
 		let rootScopes = frozen(roots, in: scopeMap)
-		let declarations = typeFacts.declarations(of: rootScopes)
+		let declarations = typeFacts.declarations(of: rootScopes, forMockGeneration: false)
 		return try ModuleBodies(
 			bodies: TypeBodies(of: declarations, boundByRoots: bindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
 			fillJudgeWorld: declarations.fillJudgeWorld,

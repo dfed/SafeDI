@@ -89,7 +89,6 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -141,10 +140,12 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        func __safeDI_session(safeDIBuilder: (() -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
-		        let session = LazilyInstantiated<Session>(__safeDI_session)
+		        let session = LazilyInstantiated<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+		        }
 		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(session) } else { Reader(session: session) }
 		        let badge = if let safeDIBuilder = safeDIOverrides.badge { safeDIBuilder(session.instance) } else { Badge(session: session.instance) }
 		        return Root(session: session, reader: reader, badge: badge)
@@ -152,7 +153,6 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(output.mockFiles == walkOutput.mockFiles)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -207,39 +207,36 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> BadgeCycleHost {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_badge(safeDIOverrides: (() -> Badge)?) -> Badge {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Badge() }
-		        }
-		        func __safeDI_pageBuilder(badge: LazilyInstantiated<Badge>, __safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
-		            let sectionBuilder = Instantiator<Section> { __safeDI_sectionBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.sectionBuilder)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(sectionBuilder) } else { Page(sectionBuilder: sectionBuilder) }
-		        }
-		        func __safeDI_sectionBuilder(badge: LazilyInstantiated<Badge>, __safeDI_entered: __safeDI_Entered<Section.SafeDIMockConfiguration>) -> Section {
-		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(0, Page.SafeDIMockConfiguration()))
-		            }
-		            let anyScreenBuilder = ErasedInstantiator<(), AnyScreen> { __safeDI_anyScreenBuilder(__safeDI_entered: __safeDI_entered.entering(2, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge.instance, pageBuilder, anyScreenBuilder) } else { Section(badge: badge.instance, pageBuilder: pageBuilder, anyScreenBuilder: anyScreenBuilder) }
-		        }
-		        func __safeDI_anyScreenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> AnyScreen {
-		            let badge = LazilyInstantiated<Badge> {
-		                __safeDI_badge(safeDIOverrides: __safeDI_entered.configuration.badge)
-		            }
-		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pageBuilder))
-		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyScreen(safeDIBuilder(badge, pageBuilder)) } else { AnyScreen(Screen(badge: badge, pageBuilder: pageBuilder)) }
-		        }
 		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
 		            let badge = LazilyInstantiated<Badge> {
-		                __safeDI_badge(safeDIOverrides: __safeDI_entered.configuration.badge)
+		                __safeDI_badge(safeDIBuilder: __safeDI_entered.configuration.badge)
 		            }
 		            let pageBuilder = Instantiator<Page> {
 		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.pageBuilder))
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge, pageBuilder) } else { Screen(badge: badge, pageBuilder: pageBuilder) }
 		        }
-		        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.screenBuilder)) }
+		        func __safeDI_pageBuilder(badge: LazilyInstantiated<Badge>, __safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
+		            let sectionBuilder = Instantiator<Section> {
+		                __safeDI_sectionBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.sectionBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(sectionBuilder) } else { Page(sectionBuilder: sectionBuilder) }
+		        }
+		        func __safeDI_sectionBuilder(badge: LazilyInstantiated<Badge>, __safeDI_entered: __safeDI_Entered<Section.SafeDIMockConfiguration>) -> Section {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_pageBuilder(badge: badge, __safeDI_entered: __safeDI_entered.entering(0, Page.SafeDIMockConfiguration()))
+		            }
+		            let anyScreenBuilder = ErasedInstantiator<(), AnyScreen> {
+		                AnyScreen(__safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(2, Screen.SafeDIMockConfiguration(), nearestOfType: true)))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(badge.instance, pageBuilder, anyScreenBuilder) } else { Section(badge: badge.instance, pageBuilder: pageBuilder, anyScreenBuilder: anyScreenBuilder) }
+		        }
+		        func __safeDI_badge(safeDIBuilder: (() -> Badge)?) -> Badge {
+		            if let safeDIBuilder { safeDIBuilder() } else { Badge() }
+		        }
+		        let screenBuilder = Instantiator<Screen> {
+		            __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.screenBuilder))
+		        }
 		        return BadgeCycleHost(screenBuilder: screenBuilder)
 		    }
 		}
@@ -364,7 +361,6 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(joiningTermsInReverse: joinsTermsInReverse, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -411,16 +407,17 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_session() -> Session {
-		            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder(analytics) } else { Session(analytics: analytics) }
+		        func __safeDI_session(safeDIBuilder: ((Analytics?) -> Session)?) -> Session {
+		            if let safeDIBuilder { safeDIBuilder(analytics) } else { Session(analytics: analytics) }
 		        }
-		        let session = LazilyInstantiated<Session>(__safeDI_session)
+		        let session = LazilyInstantiated<Session> {
+		            __safeDI_session(safeDIBuilder: safeDIOverrides.session)
+		        }
 		        return Root(analytics: analytics, session: session)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(output.mockFiles == walkOutput.mockFiles)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -516,16 +513,18 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_filter() -> AnyFilter {
-		            if let safeDIBuilder = safeDIOverrides.filter { safeDIBuilder() } else { AnyFilter(AppFilter()) }
+		        func __safeDI_filter(safeDIBuilder: (() -> AnyFilter)?) -> AnyFilter {
+		            if let safeDIBuilder { safeDIBuilder() } else { AnyFilter(AppFilter()) }
 		        }
-		        let filter = LazilyInstantiated<AnyFilter>(__safeDI_filter)
-		        func __safeDI_rules(safeDIOverrides: RuleFilter.SafeDIMockConfiguration) -> AnyFilter {
+		        let filter = LazilyInstantiated<AnyFilter> {
+		            __safeDI_filter(safeDIBuilder: safeDIOverrides.filter)
+		        }
+		        func __safeDI_rules(safeDIOverrides: RuleFilter.SafeDIMockConfiguration) -> RuleFilter {
 		            let ruleSet = if let safeDIBuilder = safeDIOverrides.ruleSet { safeDIBuilder() } else { RuleSet() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { AnyFilter(safeDIBuilder(ruleSet)) } else { AnyFilter(RuleFilter(ruleSet: ruleSet)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(ruleSet) } else { RuleFilter(ruleSet: ruleSet) }
 		        }
 		        let rules = LazilyInstantiated<AnyFilter> {
-		            __safeDI_rules(safeDIOverrides: safeDIOverrides.rules)
+		            AnyFilter(__safeDI_rules(safeDIOverrides: safeDIOverrides.rules))
 		        }
 		        return Root(filter: filter, rules: rules)
 		    }
@@ -572,7 +571,6 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -619,18 +617,18 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { X() }
-		        func __safeDI_holder() -> Holder {
+		        func __safeDI_holder(safeDIBuilder: ((X, X) -> Holder)?) -> Holder {
 		            let y: X = x // Declared as Holder.y
-		            return if let safeDIBuilder = safeDIOverrides.holder { safeDIBuilder(x, y) } else { Holder(x: x, y: y) }
+		            return if let safeDIBuilder { safeDIBuilder(x, y) } else { Holder(x: x, y: y) }
 		        }
-		        let holder = LazilyInstantiated<Holder>(__safeDI_holder)
+		        let holder = LazilyInstantiated<Holder> {
+		            __safeDI_holder(safeDIBuilder: safeDIOverrides.holder)
+		        }
 		        return Root(x: x, holder: holder)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		// The two runs place their fixtures apart, so the walk's text names its own path at the rename.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == walkOutput.mockFiles["Root+SafeDIMock.swift"]?.replacingOccurrences(of: walkOutput.fixtures["Holder.swift"], with: output.fixtures["Holder.swift"]))
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -682,7 +680,6 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -734,29 +731,27 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_leaf() -> Leaf {
-		            if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_leaf(safeDIBuilder: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder { safeDIBuilder() } else { Leaf() }
 		        }
-		        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		        func __safeDI_reader() -> Reader {
+		        let leaf = LazilyInstantiated<Leaf> {
+		            __safeDI_leaf(safeDIBuilder: safeDIOverrides.leaf)
+		        }
+		        func __safeDI_reader(safeDIBuilder: ((Leaf, Leaf) -> Reader)?) -> Reader {
 		            let named: Leaf = leaf.instance // Declared as Reader.named
-		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(leaf.instance, named) } else { Reader(leaf: leaf.instance, named: named) }
+		            return if let safeDIBuilder { safeDIBuilder(leaf.instance, named) } else { Reader(leaf: leaf.instance, named: named) }
 		        }
-		        let reader: Reader = __safeDI_reader()
-		        func __safeDI_keeper() -> Keeper {
+		        let reader: Reader = __safeDI_reader(safeDIBuilder: safeDIOverrides.reader)
+		        func __safeDI_keeper(safeDIBuilder: ((LazilyInstantiated<Leaf>) -> Keeper)?) -> Keeper {
 		            let lazyLeaf: LazilyInstantiated<Leaf> = leaf // Declared as Keeper.lazyLeaf
-		            return if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(lazyLeaf) } else { Keeper(lazyLeaf: lazyLeaf) }
+		            return if let safeDIBuilder { safeDIBuilder(lazyLeaf) } else { Keeper(lazyLeaf: lazyLeaf) }
 		        }
-		        let keeper: Keeper = __safeDI_keeper()
+		        let keeper: Keeper = __safeDI_keeper(safeDIBuilder: safeDIOverrides.keeper)
 		        return Root(leaf: leaf, reader: reader, keeper: keeper)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		// The two runs place their fixtures apart, so the walk's text names its own paths at the renames.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == walkOutput.mockFiles["Root+SafeDIMock.swift"]?
-			.replacingOccurrences(of: walkOutput.fixtures["Reader.swift"], with: output.fixtures["Reader.swift"])
-			.replacingOccurrences(of: walkOutput.fixtures["Keeper.swift"], with: output.fixtures["Keeper.swift"]))
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 

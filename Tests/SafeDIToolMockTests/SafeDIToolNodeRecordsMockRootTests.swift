@@ -169,7 +169,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -215,10 +214,12 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let value_Value: Value? = safeDIOverrides.value_Value
-			        func __safeDI_holderBuilder() -> Holder {
-			            if let safeDIBuilder = safeDIOverrides.holderBuilder { safeDIBuilder(value) } else { Holder(value: value) }
+			        func __safeDI_holderBuilder(safeDIBuilder: ((Token) -> Holder)?) -> Holder {
+			            if let safeDIBuilder { safeDIBuilder(value) } else { Holder(value: value) }
 			        }
-			        let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
+			        let holderBuilder = Instantiator<Holder> {
+			            __safeDI_holderBuilder(safeDIBuilder: safeDIOverrides.holderBuilder)
+			        }
 			        let valueAlias: Value? = value_Value // Declared as Screen.valueAlias
 			        return Screen(holderBuilder: holderBuilder, valueAlias: valueAlias)
 			    }
@@ -226,7 +227,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			#endif
 			"""
 		}
-		#expect(walkOutput.mockFiles["Screen+SafeDIMock.swift"] == expectedMock(of: walkOutput))
 		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == expectedMock(of: output), "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
@@ -328,16 +328,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let x: T? = x_T
-		        func __safeDI_child() -> Child {
-		            let x: T = x_T
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(x) } else { Child(x: x) }
-		        }
-		        let child: Child = __safeDI_child()
-		        func __safeDI_other() -> Other {
-		            let x: U = x_U
-		            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(x) } else { Other(x: x) }
-		        }
-		        let other: Other = __safeDI_other()
+		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(x_T) } else { Child(x: x_T) }
+		        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(x_U) } else { Other(x: x_U) }
 		        return Screen(x: nil, child: child, other: other)
 		    }
 		}
@@ -738,11 +730,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
-		        func __safeDI_childBuilder(name: String) -> Child {
-		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder(name, shared) } else { Child(name: name, shared: shared) }
+		        func __safeDI_childBuilder(name: String, safeDIBuilder: ((String, Shared) -> Child)?) -> Child {
+		            if let safeDIBuilder { safeDIBuilder(name, shared) } else { Child(name: name, shared: shared) }
 		        }
 		        let childBuilder = Instantiator<Child> {
-		            __safeDI_childBuilder(name: $0)
+		            __safeDI_childBuilder(name: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		        }
 		        func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
@@ -802,7 +794,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -854,23 +845,24 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
-		        func __safeDI_childBuilder(name: String) -> Child {
-		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder(name, shared) } else { Child(name: name, shared: shared) }
+		        func __safeDI_childBuilder(name: String, safeDIBuilder: ((String, Shared) -> Child)?) -> Child {
+		            if let safeDIBuilder { safeDIBuilder(name, shared) } else { Child(name: name, shared: shared) }
 		        }
 		        let childBuilder = Instantiator<Child> {
-		            __safeDI_childBuilder(name: $0)
+		            __safeDI_childBuilder(name: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		        }
-		        func __safeDI_plainBuilder() -> Plain {
-		            if let safeDIBuilder = safeDIOverrides.plainBuilder { safeDIBuilder() } else { Plain() }
+		        func __safeDI_plainBuilder(safeDIBuilder: (() -> Plain)?) -> Plain {
+		            if let safeDIBuilder { safeDIBuilder() } else { Plain() }
 		        }
-		        let plainBuilder = Instantiator<Plain>(__safeDI_plainBuilder)
+		        let plainBuilder = Instantiator<Plain> {
+		            __safeDI_plainBuilder(safeDIBuilder: safeDIOverrides.plainBuilder)
+		        }
 		        return Root(shared: shared, childBuilder: childBuilder, plainBuilder: plainBuilder)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 		// A function that only the root's body calls, and that hands its overrides to no child, captures `mock()`'s own.
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -947,12 +939,12 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childBuilder(name: String, safeDIOverrides: ((String) -> Child)?) -> Child {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name) } else { Child(name: name) }
+		        func __safeDI_childBuilder(name: String, safeDIBuilder: ((String) -> Child)?) -> Child {
+		            if let safeDIBuilder { safeDIBuilder(name) } else { Child(name: name) }
 		        }
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
 		            let childBuilder = Instantiator<Child> {
-		                __safeDI_childBuilder(name: $0, safeDIOverrides: safeDIOverrides.childBuilder)
+		                __safeDI_childBuilder(name: $0, safeDIBuilder: safeDIOverrides.childBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Panel(childBuilder: childBuilder) }
 		        }
@@ -1311,11 +1303,13 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Panel.mock(leaf: leaf) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        func __safeDI_plainBuilder() -> Plain {
-		            if let safeDIBuilder = safeDIOverrides.plainBuilder { safeDIBuilder() } else { Plain.mock() }
+		        func __safeDI_plainBuilder(safeDIBuilder: (() -> Plain)?) -> Plain {
+		            if let safeDIBuilder { safeDIBuilder() } else { Plain.mock() }
 		        }
-		        let plainBuilder = Instantiator<Plain>(__safeDI_plainBuilder)
-		        func __safeDI_service(safeDIOverrides: DefaultService.SafeDIMockConfiguration) -> Service {
+		        let plainBuilder = Instantiator<Plain> {
+		            __safeDI_plainBuilder(safeDIBuilder: safeDIOverrides.plainBuilder)
+		        }
+		        func __safeDI_service(safeDIOverrides: DefaultService.SafeDIMockConfiguration) -> DefaultService {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { DefaultService(leaf: leaf) }
 		        }
@@ -1546,7 +1540,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 
-	@Test(arguments: [
+	@Test(.mocksFromNodeRecords, arguments: [
 		// A node receives a parameter of `mock()` named apart from a node of its label, and binds it again under its label.
 		"""
 		public protocol Draft {}
@@ -1684,14 +1678,9 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        user_Draft: Draft,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_page(safeDIOverrides: ((Draft) -> Page)?) -> Page {
-		            let user: Draft = user_Draft
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user) } else { Page(user: user) }
-		        }
 		        func __safeDI_editor(safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
-		            let user: Draft = user_Draft
-		            let page: Page = __safeDI_page(safeDIOverrides: safeDIOverrides.page)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user, page) } else { Editor(user: user, page: page) }
+		            let page = if let safeDIBuilder = safeDIOverrides.page { safeDIBuilder(user_Draft) } else { Page(user: user_Draft) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Draft, page) } else { Editor(user: user_Draft, page: page) }
 		        }
 		        let editor: Editor = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
@@ -1782,30 +1771,24 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        clock_Ticker: Ticker,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_dial(safeDIOverrides: ((Ticker) -> Dial)?) -> Dial {
-		            let clock: Ticker = clock_Ticker
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { Dial(clock: clock) }
+		        func __safeDI_dial(safeDIBuilder: ((Ticker) -> Dial)?) -> Dial {
+		            if let safeDIBuilder { safeDIBuilder(clock_Ticker) } else { Dial(clock: clock_Ticker) }
 		        }
-		        @Sendable nonisolated func __safeDI_handBuilder(safeDIOverrides: (@Sendable (Ticker) -> Hand)?) -> Hand {
-		            let clock: Ticker = clock_Ticker
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { Hand(clock: clock) }
+		        @Sendable nonisolated func __safeDI_handBuilder(safeDIBuilder: ((Ticker) -> Hand)?) -> Hand {
+		            if let safeDIBuilder { safeDIBuilder(clock_Ticker) } else { Hand(clock: clock_Ticker) }
 		        }
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
 		            let dial = LazilyInstantiated<Dial> {
-		                __safeDI_dial(safeDIOverrides: safeDIOverrides.dial)
+		                __safeDI_dial(safeDIBuilder: safeDIOverrides.dial)
 		            }
-		            let __safeDI_handBuilder__safeDIBuilder = safeDIOverrides.handBuilder
+		            let __safeDI_handBuilder__overrides = safeDIOverrides.handBuilder
 		            let handBuilder = SendableInstantiator<Hand> {
-		                __safeDI_handBuilder(safeDIOverrides: __safeDI_handBuilder__safeDIBuilder)
+		                __safeDI_handBuilder(safeDIBuilder: __safeDI_handBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(clock_Ticker, dial, handBuilder) } else { Panel(clock: clock_Ticker, dial: dial, handBuilder: handBuilder) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
-		        func __safeDI_face() -> Face {
-		            let clock: Clock = clock_Clock
-		            return if let safeDIBuilder = safeDIOverrides.face { safeDIBuilder(clock) } else { Face(clock: clock) }
-		        }
-		        let face: Face = __safeDI_face()
+		        let face = if let safeDIBuilder = safeDIOverrides.face { safeDIBuilder(clock_Clock) } else { Face(clock: clock_Clock) }
 		        return Root(clock: clock_Clock, panel: panel, face: face)
 		    }
 		}
@@ -1876,19 +1859,19 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    ) -> Root {
 		        let session_lazilyInstantiated = LazilyInstantiated<Session> { session }
 		        let token_sendableLazilyInstantiated = SendableLazilyInstantiated<Token> { token }
-		        func __safeDI_dial(safeDIOverrides: ((LazilyInstantiated<Session>) -> Dial)?) -> Dial {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session_lazilyInstantiated) } else { Dial(session: session_lazilyInstantiated) }
+		        func __safeDI_dial(safeDIBuilder: ((LazilyInstantiated<Session>) -> Dial)?) -> Dial {
+		            if let safeDIBuilder { safeDIBuilder(session_lazilyInstantiated) } else { Dial(session: session_lazilyInstantiated) }
 		        }
-		        @Sendable nonisolated func __safeDI_handBuilder(safeDIOverrides: (@Sendable (SendableLazilyInstantiated<Token>) -> Hand)?) -> Hand {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token_sendableLazilyInstantiated) } else { Hand(token: token_sendableLazilyInstantiated) }
+		        @Sendable nonisolated func __safeDI_handBuilder(safeDIBuilder: ((SendableLazilyInstantiated<Token>) -> Hand)?) -> Hand {
+		            if let safeDIBuilder { safeDIBuilder(token_sendableLazilyInstantiated) } else { Hand(token: token_sendableLazilyInstantiated) }
 		        }
 		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
 		            let dial = LazilyInstantiated<Dial> {
-		                __safeDI_dial(safeDIOverrides: safeDIOverrides.dial)
+		                __safeDI_dial(safeDIBuilder: safeDIOverrides.dial)
 		            }
-		            let __safeDI_handBuilder__safeDIBuilder = safeDIOverrides.handBuilder
+		            let __safeDI_handBuilder__overrides = safeDIOverrides.handBuilder
 		            let handBuilder = SendableInstantiator<Hand> {
-		                __safeDI_handBuilder(safeDIOverrides: __safeDI_handBuilder__safeDIBuilder)
+		                __safeDI_handBuilder(safeDIBuilder: __safeDI_handBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_lazilyInstantiated, dial, handBuilder) } else { Garage(session: session_lazilyInstantiated, dial: dial, handBuilder: handBuilder) }
 		        }
@@ -1939,7 +1922,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		#expect(reports.filter { $0.isMockRoot && $0.root == root }.map(\.isLaidOutFromNodeRecords) == [true])
 		// The node binds the wrapper the root names apart again under its label and reads its instance, as the walk writes it.
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
@@ -1983,7 +1965,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -2018,19 +1999,17 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_leaf__safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder
-		        let __safeDI_leaf__leaf_tag = safeDIOverrides.leaf.tag
-		        func __safeDI_leaf() -> Leaf {
-		            return if let safeDIBuilder = __safeDI_leaf__safeDIBuilder { safeDIBuilder(__safeDI_leaf__leaf_tag()) } else { Leaf(tag: __safeDI_leaf__leaf_tag()) }
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let __safeDI_tag__default = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_tag__default()) } else { Leaf(tag: __safeDI_tag__default()) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        return Root(leaf: leaf)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 		// The parent's body reads the node's builder and field into locals before its function, as the walk writes it.
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -2113,12 +2092,13 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let __safeDI_tag__default = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_tag__default()) } else { Leaf(tag: __safeDI_tag__default()) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Panel(leaf: leaf) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -2213,19 +2193,18 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
-		            return if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
+		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		            guard !__safeDI_entered.isLeftOut else { return Leaf() }
+		            let __safeDI_tag__default = __safeDI_entered.configuration.tag
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_tag__default()) } else { Leaf(tag: __safeDI_tag__default()) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.leaf), __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
-		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf), __safeDI_leaf__tag: (__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf).tag)
-		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            return if __safeDI_entered.isLeftOut { Panel(leaf: leaf, panelBuilder: panelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, panelBuilder) } else { Panel(leaf: leaf, panelBuilder: panelBuilder) }
-		        }
+		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.leaf))
 		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf), __safeDI_leaf__tag: __safeDI_entered.configuration.leaf.tag)
-		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, panelBuilder) } else { Panel(leaf: leaf, panelBuilder: panelBuilder) }
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf))
+		            let panelBuilder = Instantiator<Panel> {
+		                __safeDI_panel(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if __safeDI_entered.isLeftOut { Panel(leaf: leaf, panelBuilder: panelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, panelBuilder) } else { Panel(leaf: leaf, panelBuilder: panelBuilder) }
 		        }
 		        let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.panel))
 		        return Root(leaf: leaf, panel: panel)
@@ -2300,11 +2279,13 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
-		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
-		            if let safeDIBuilder = __safeDI_leafBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_leafBuilder__overrides.tag()) } else { Leaf(tag: __safeDI_leafBuilder__overrides.tag()) }
+		        @Sendable nonisolated func __safeDI_leafBuilder(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.tag()) } else { Leaf(tag: safeDIOverrides.tag()) }
 		        }
-		        let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+		        let __safeDI_leafBuilder__overrides = safeDIOverrides.leafBuilder
+		        let leafBuilder = SendableInstantiator<Leaf> {
+		            __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__overrides)
+		        }
 		        return Root(leafBuilder: leafBuilder)
 		    }
 		}
@@ -2396,17 +2377,17 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_leafBuilder__tag: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).configuration.tag) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_leaf__tag()) } else { Leaf(leafBuilder: leafBuilder, tag: __safeDI_leaf__tag()) }
+		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>) -> Leaf {
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leaf(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            guard !__safeDI_entered.isLeftOut else { return Leaf(leafBuilder: leafBuilder) }
+		            let __safeDI_tag__default = __safeDI_entered.configuration.tag
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_tag__default()) } else { Leaf(leafBuilder: leafBuilder, tag: __safeDI_tag__default()) }
 		        }
-		        func __safeDI_leafBuilder(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leafBuilder__tag: @escaping @Sendable () -> String) -> Leaf {
-		            let leafBuilder = Instantiator<Leaf> { __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_leafBuilder__tag: __safeDI_entered.leavingOut.entering(0, Leaf.SafeDIMockConfiguration(), nearestOfType: true).configuration.tag) }
-		            return if __safeDI_entered.isLeftOut { Leaf(leafBuilder: leafBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leafBuilder, __safeDI_leafBuilder__tag()) } else { Leaf(leafBuilder: leafBuilder, tag: __safeDI_leafBuilder__tag()) }
-		        }
-		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.leaf), __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.leaf))
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.leaf), __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.leaf))
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Panel(leaf: leaf) }
 		        }
 		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
@@ -2418,7 +2399,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(arguments: [
+	@Test(.mocksFromNodeRecords, arguments: [
 		(attribute: "@Instantiated", wrapper: "Instantiator<Leaf>"),
 		(attribute: #"@Instantiated(fulfilledByType: "Leaf")"#, wrapper: "ErasedInstantiator<(), Leaf>"),
 		(attribute: "@Instantiated", wrapper: "LazilyInstantiated<Leaf>"),
@@ -2457,7 +2438,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_findsNodesReadingExtractionsLocalsInWorkLinearInChain_whenSendableAutoclosureNodeBuildsChain() async throws {
 		// `Leaf` starts the extraction and builds a chain of configured constants, each of which reads its locals: the pass
@@ -2591,18 +2572,15 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_leaf__leaf_detail_safeDIBuilder = safeDIOverrides.leaf.detail.safeDIBuilder
-		        let __safeDI_leaf__leaf_detail_count = safeDIOverrides.leaf.detail.count
-		        let __safeDI_leaf__safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder
-		        let __safeDI_leaf__leaf_tag = safeDIOverrides.leaf.tag
-		        func __safeDI_detail() -> Detail {
-		            return if let safeDIBuilder = __safeDI_leaf__leaf_detail_safeDIBuilder { safeDIBuilder(__safeDI_leaf__leaf_detail_count) } else { Detail(count: __safeDI_leaf__leaf_detail_count) }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count) } else { Detail(count: safeDIOverrides.count) }
 		        }
-		        func __safeDI_leaf() -> Leaf {
-		            let detail: Detail = __safeDI_detail()
-		            return if let safeDIBuilder = __safeDI_leaf__safeDIBuilder { safeDIBuilder(detail, __safeDI_leaf__leaf_tag()) } else { Leaf(detail: detail, tag: __safeDI_leaf__leaf_tag()) }
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            let __safeDI_tag__default = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detail, __safeDI_tag__default()) } else { Leaf(detail: detail, tag: __safeDI_tag__default()) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf()
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        return Root(leaf: leaf)
 		    }
 		}
@@ -2680,16 +2658,17 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_detailBuilder(safeDIOverrides: (() -> Detail)?) -> Detail {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Detail() }
+		        func __safeDI_detailBuilder(safeDIBuilder: (() -> Detail)?) -> Detail {
+		            if let safeDIBuilder { safeDIBuilder() } else { Detail() }
 		        }
-		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		                __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detailBuilder, __safeDI_leaf__tag()) } else { Leaf(detailBuilder: detailBuilder, tag: __safeDI_leaf__tag()) }
+		            let __safeDI_tag__default = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detailBuilder, __safeDI_tag__default()) } else { Leaf(detailBuilder: detailBuilder, tag: __safeDI_tag__default()) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        return Root(leaf: leaf)
 		    }
 		}
@@ -2795,11 +2774,12 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
 		            let logger: any Logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { FakeLogger.mock() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(logger, __safeDI_leaf__tag()) } else { Leaf(logger: logger, tag: __safeDI_leaf__tag()) }
+		            let __safeDI_tag__default = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(logger, __safeDI_tag__default()) } else { Leaf(logger: logger, tag: __safeDI_tag__default()) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
 		            let logger: any Logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { FakeLogger.mock() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(logger) } else { Panel(logger: logger) }
@@ -2895,20 +2875,22 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration, __safeDI_panel__title: @escaping @Sendable () -> String) -> Panel {
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
 		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		                __safeDI_detailBuilder(safeDIBuilder: safeDIOverrides.detailBuilder)
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detailBuilder, __safeDI_panel__title()) } else { Panel(detailBuilder: detailBuilder, title: __safeDI_panel__title()) }
+		            let __safeDI_title__default = safeDIOverrides.title
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detailBuilder, __safeDI_title__default()) } else { Panel(detailBuilder: detailBuilder, title: __safeDI_title__default()) }
 		        }
-		        func __safeDI_detailBuilder(safeDIOverrides: (() -> Detail)?) -> Detail {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Detail() }
+		        func __safeDI_detailBuilder(safeDIBuilder: (() -> Detail)?) -> Detail {
+		            if let safeDIBuilder { safeDIBuilder() } else { Detail() }
 		        }
-		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
-		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel, __safeDI_panel__title: safeDIOverrides.panel.title)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel, __safeDI_leaf__tag()) } else { Leaf(panel: panel, tag: __safeDI_leaf__tag()) }
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		            let __safeDI_tag__default = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel, __safeDI_tag__default()) } else { Leaf(panel: panel, tag: __safeDI_tag__default()) }
 		        }
-		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        return Root(leaf: leaf)
 		    }
 		}
@@ -2992,14 +2974,20 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			    ) -> Root {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-			            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration())) }
-			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller), __safeDI_poller__interval: (__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).interval)
+			            let panelBuilder = Instantiator<Panel> {
+			                __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration()))
+			            }
+			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.poller))
 			            return if __safeDI_entered.isLeftOut { Panel(panelBuilder: panelBuilder, poller: poller) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(panelBuilder, poller) } else { Panel(panelBuilder: panelBuilder, poller: poller) }
 			        }
-			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>, __safeDI_poller__interval: @escaping @Sendable () -> Int) -> Poller {
-			            return if __safeDI_entered.isLeftOut { Poller() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_poller__interval()) } else { Poller(interval: __safeDI_poller__interval()) }
+			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>) -> Poller {
+			            guard !__safeDI_entered.isLeftOut else { return Poller() }
+			            let __safeDI_interval__default = __safeDI_entered.configuration.interval
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_interval__default()) } else { Poller(interval: __safeDI_interval__default()) }
 			        }
-			        let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder)) }
+			        let panelBuilder = Instantiator<Panel> {
+			            __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.panelBuilder))
+			        }
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(panelBuilder) } else { Leaf(panelBuilder: panelBuilder) }
 			        return Root(leaf: leaf)
 			    }
@@ -3084,20 +3072,30 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			    ) -> Root {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_cycleBuilder(__safeDI_entered: __safeDI_Entered<Cycle.SafeDIMockConfiguration>) -> Cycle {
-			            let cycleBuilder = Instantiator<Cycle> { __safeDI_cycleBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Cycle.SafeDIMockConfiguration())) }
-			            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Panel.SafeDIMockConfiguration() : __safeDI_entered.configuration.panelBuilder)) }
+			            let cycleBuilder = Instantiator<Cycle> {
+			                __safeDI_cycleBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Cycle.SafeDIMockConfiguration()))
+			            }
+			            let panelBuilder = Instantiator<Panel> {
+			                __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.panelBuilder))
+			            }
 			            return if __safeDI_entered.isLeftOut { Cycle(cycleBuilder: cycleBuilder, panelBuilder: panelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cycleBuilder, panelBuilder) } else { Cycle(cycleBuilder: cycleBuilder, panelBuilder: panelBuilder) }
 			        }
 			        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
-			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller), __safeDI_poller__interval: (__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller).interval)
+			            let poller: Poller = __safeDI_poller(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.poller))
 			            return if __safeDI_entered.isLeftOut { Panel(poller: poller) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(poller) } else { Panel(poller: poller) }
 			        }
-			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>, __safeDI_poller__interval: @escaping @Sendable () -> Int) -> Poller {
-			            return if __safeDI_entered.isLeftOut { Poller() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_poller__interval()) } else { Poller(interval: __safeDI_poller__interval()) }
+			        func __safeDI_poller(__safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>) -> Poller {
+			            guard !__safeDI_entered.isLeftOut else { return Poller() }
+			            let __safeDI_interval__default = __safeDI_entered.configuration.interval
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_interval__default()) } else { Poller(interval: __safeDI_interval__default()) }
 			        }
 			        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-			            let cycleBuilder = Instantiator<Cycle> { __safeDI_cycleBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cycleBuilder)) }
-			            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.panelBuilder)) }
+			            let cycleBuilder = Instantiator<Cycle> {
+			                __safeDI_cycleBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.cycleBuilder))
+			            }
+			            let panelBuilder = Instantiator<Panel> {
+			                __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.panelBuilder))
+			            }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cycleBuilder, panelBuilder) } else { Leaf(cycleBuilder: cycleBuilder, panelBuilder: panelBuilder) }
 			        }
 			        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -3130,7 +3128,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutTheWalksStatements_whenMockBindsWrapperBesideItsNodesAndRootReadsItsInstance() async throws {
 		// `Home` receives the wrapper, so the mock binds it once before its nodes and passes it to `Home` by name, and
@@ -3250,31 +3248,28 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
-		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(shared) } else { AnyService(Concrete(shared: shared)) }
-		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> AnyService {
+		        let service: AnyService = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(shared) } else { AnyService(Concrete(shared: shared)) }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(shared) } else { Leaf(shared: shared) }
-		            let innerService = if let safeDIBuilder = safeDIOverrides.innerService { safeDIBuilder(shared) } else { AnyService(Concrete(shared: shared)) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { AnyService(safeDIBuilder(leaf, innerService)) } else { AnyService(Holder(leaf: leaf, innerService: innerService)) }
+		            let innerService: AnyService = if let safeDIBuilder = safeDIOverrides.innerService { safeDIBuilder(shared) } else { AnyService(Concrete(shared: shared)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, innerService) } else { Holder(leaf: leaf, innerService: innerService) }
 		        }
-		        let holder: AnyService = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
-		        func __safeDI_serviceBuilder(name: String) -> AnyService {
-		            if let safeDIBuilder = safeDIOverrides.serviceBuilder { safeDIBuilder(name, shared) } else { AnyService(Named(name: name, shared: shared)) }
+		        let holder = AnyService(__safeDI_holder(safeDIOverrides: safeDIOverrides.holder))
+		        func __safeDI_serviceBuilder(name: String, safeDIBuilder: ((String, Shared) -> AnyService)?) -> AnyService {
+		            if let safeDIBuilder { safeDIBuilder(name, shared) } else { AnyService(Named(name: name, shared: shared)) }
 		        }
 		        let serviceBuilder = ErasedInstantiator<String, AnyService> {
-		            __safeDI_serviceBuilder(name: $0)
-		        }
-		        func __safeDI_holderBuilder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> AnyService {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(shared) } else { Leaf(shared: shared) }
-		            let innerService = if let safeDIBuilder = safeDIOverrides.innerService { safeDIBuilder(shared) } else { AnyService(Concrete(shared: shared)) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { AnyService(safeDIBuilder(leaf, innerService)) } else { AnyService(Holder(leaf: leaf, innerService: innerService)) }
+		            __safeDI_serviceBuilder(name: $0, safeDIBuilder: safeDIOverrides.serviceBuilder)
 		        }
 		        let holderBuilder = ErasedInstantiator<(), AnyService> {
-		            __safeDI_holderBuilder(safeDIOverrides: safeDIOverrides.holderBuilder)
+		            AnyService(__safeDI_holder(safeDIOverrides: safeDIOverrides.holderBuilder))
 		        }
-		        func __safeDI_plainBuilder() -> any Service {
-		            if let safeDIBuilder = safeDIOverrides.plainBuilder { safeDIBuilder(shared) } else { Concrete(shared: shared) }
+		        func __safeDI_plainBuilder(safeDIBuilder: ((Shared) -> any Service)?) -> any Service {
+		            if let safeDIBuilder { safeDIBuilder(shared) } else { Concrete(shared: shared) }
 		        }
-		        let plainBuilder = ErasedInstantiator<(), any Service>(__safeDI_plainBuilder)
+		        let plainBuilder = ErasedInstantiator<(), any Service> {
+		            __safeDI_plainBuilder(safeDIBuilder: safeDIOverrides.plainBuilder)
+		        }
 		        return Root(shared: shared, service: service, holder: holder, serviceBuilder: serviceBuilder, holderBuilder: holderBuilder, plainBuilder: plainBuilder)
 		    }
 		}
@@ -3515,7 +3510,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -3554,18 +3548,17 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_screenBuilder(onTap: @escaping OnTap) -> Screen {
-		            if let safeDIBuilder = safeDIOverrides.screenBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
+		        func __safeDI_screenBuilder(onTap: @escaping OnTap, safeDIBuilder: ((@escaping OnTap) -> Screen)?) -> Screen {
+		            if let safeDIBuilder { safeDIBuilder(onTap) } else { Screen(onTap: onTap) }
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(onTap: $0)
+		            __safeDI_screenBuilder(onTap: $0, safeDIBuilder: safeDIOverrides.screenBuilder)
 		        }
 		        return Root(screenBuilder: screenBuilder)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
@@ -3645,10 +3638,11 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let missing: Missing? = safeDIOverrides.missing
-		        func __safeDI_child(safeDIOverrides: ((Missing?) -> Child)?) -> Child {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(missing) } else { Child(missing: missing) }
+		        func __safeDI_child(missing_above: Missing?, safeDIBuilder: ((Missing?) -> Child)?) -> Child {
+		            let missing: Missing? = missing_above
+		            return if let safeDIBuilder { safeDIBuilder(missing) } else { Child(missing: missing) }
 		        }
-		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(missing_above: missing, safeDIBuilder: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -3757,16 +3751,16 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    ) -> Root {
 		        let missing_Absent: Absent? = safeDIOverrides.missing_Absent
 		        let missing_Missing: Missing? = safeDIOverrides.missing_Missing
-		        func __safeDI_child(safeDIOverrides: ((Missing?) -> Child)?) -> Child {
+		        func __safeDI_child(safeDIBuilder: ((Missing?) -> Child)?) -> Child {
 		            let missing: Missing? = missing_Missing
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(missing) } else { Child(missing: missing) }
+		            return if let safeDIBuilder { safeDIBuilder(missing) } else { Child(missing: missing) }
 		        }
-		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
-		        func __safeDI_other(safeDIOverrides: ((Absent?) -> OtherChild)?) -> OtherChild {
+		        let child: Child = __safeDI_child(safeDIBuilder: safeDIOverrides.child)
+		        func __safeDI_other(safeDIBuilder: ((Absent?) -> OtherChild)?) -> OtherChild {
 		            let missing: Absent? = missing_Absent
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(missing) } else { OtherChild(missing: missing) }
+		            return if let safeDIBuilder { safeDIBuilder(missing) } else { OtherChild(missing: missing) }
 		        }
-		        let other: OtherChild = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+		        let other: OtherChild = __safeDI_other(safeDIBuilder: safeDIOverrides.other)
 		        return Root(child: child, other: other)
 		    }
 		}
@@ -3825,7 +3819,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -3888,37 +3881,33 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_token_LazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token_LazilyInstantiated__Token { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token>(__safeDI_token_LazilyInstantiated__Token)
-		        func __safeDI_panel() -> Panel {
-		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token) } else { Panel(token: token) }
+		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token> {
+		            __safeDI_token(safeDIBuilder: safeDIOverrides.token_LazilyInstantiated__Token)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        let __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder = safeDIOverrides.token_SendableLazilyInstantiated__Token
-		        @Sendable nonisolated func __safeDI_token_SendableLazilyInstantiated__Token() -> Token {
-		            if let safeDIBuilder = __safeDI_token_SendableLazilyInstantiated__Token__safeDIBuilder { safeDIBuilder() } else { Token() }
+		        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(token_LazilyInstantiated__Token) } else { Panel(token: token_LazilyInstantiated__Token) }
+		        @Sendable nonisolated func __safeDI_token_(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token>(__safeDI_token_SendableLazilyInstantiated__Token)
-		        func __safeDI_gauge() -> Gauge {
-		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		            return if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token) } else { Gauge(token: token) }
+		        let __safeDI_token_SendableLazilyInstantiated__Token__overrides = safeDIOverrides.token_SendableLazilyInstantiated__Token
+		        let token_SendableLazilyInstantiated__Token = SendableLazilyInstantiated<Token> {
+		            __safeDI_token_(safeDIBuilder: __safeDI_token_SendableLazilyInstantiated__Token__overrides)
 		        }
-		        let gauge: Gauge = __safeDI_gauge()
-		        let __safeDI_workerBuilder__safeDIBuilder = safeDIOverrides.workerBuilder
-		        @Sendable nonisolated func __safeDI_workerBuilder() -> Worker {
-		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		            return if let safeDIBuilder = __safeDI_workerBuilder__safeDIBuilder { safeDIBuilder(token.instance) } else { Worker(token: token.instance) }
+		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_SendableLazilyInstantiated__Token) } else { Gauge(token: token_SendableLazilyInstantiated__Token) }
+		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Token) -> Worker)?) -> Worker {
+		            if let safeDIBuilder { safeDIBuilder(token_SendableLazilyInstantiated__Token.instance) } else { Worker(token: token_SendableLazilyInstantiated__Token.instance) }
 		        }
-		        let workerBuilder = SendableInstantiator<Worker>(__safeDI_workerBuilder)
+		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
+		        let workerBuilder = SendableInstantiator<Worker> {
+		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
+		        }
 		        return Screen(panel: panel, gauge: gauge, workerBuilder: workerBuilder)
 		    }
 		}
 		#endif
 		"""
-		#expect(walkOutput.mockFiles["Screen+SafeDIMock.swift"] == expectedMock)
 		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == expectedMock, "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
@@ -3965,7 +3954,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -4017,26 +4005,25 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        value: Value,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_value_LazilyInstantiated__Value() -> Value {
-		            if let safeDIBuilder = safeDIOverrides.value_LazilyInstantiated__Value { safeDIBuilder() } else { Value() }
+		        func __safeDI_value(safeDIBuilder: (() -> Value)?) -> Value {
+		            if let safeDIBuilder { safeDIBuilder() } else { Value() }
 		        }
-		        let value_LazilyInstantiated__Value = LazilyInstantiated<Value>(__safeDI_value_LazilyInstantiated__Value)
-		        let __safeDI_workerBuilder__safeDIBuilder = safeDIOverrides.workerBuilder
-		        @Sendable nonisolated func __safeDI_workerBuilder() -> Worker {
-		            if let safeDIBuilder = __safeDI_workerBuilder__safeDIBuilder { safeDIBuilder(value) } else { Worker(value: value) }
+		        let value_LazilyInstantiated__Value = LazilyInstantiated<Value> {
+		            __safeDI_value(safeDIBuilder: safeDIOverrides.value_LazilyInstantiated__Value)
 		        }
-		        let workerBuilder = SendableInstantiator<Worker>(__safeDI_workerBuilder)
-		        func __safeDI_panel() -> Panel {
-		            let value: LazilyInstantiated<Value> = value_LazilyInstantiated__Value
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(value) } else { Panel(value: value) }
+		        @Sendable nonisolated func __safeDI_workerBuilder(safeDIBuilder: ((Value) -> Worker)?) -> Worker {
+		            if let safeDIBuilder { safeDIBuilder(value) } else { Worker(value: value) }
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
+		        let workerBuilder = SendableInstantiator<Worker> {
+		            __safeDI_workerBuilder(safeDIBuilder: __safeDI_workerBuilder__overrides)
+		        }
+		        let panel = if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(value_LazilyInstantiated__Value) } else { Panel(value: value_LazilyInstantiated__Value) }
 		        return Root(value: value, panel: panel, workerBuilder: workerBuilder)
 		    }
 		}
 		#endif
 		"""
-		#expect(walkOutput.mockFiles["Root+SafeDIMock.swift"] == expectedMock)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == expectedMock, "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
@@ -4145,19 +4132,21 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_token() -> Token {
-		            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
+		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
 		        }
-		        let token = LazilyInstantiated<Token>(__safeDI_token)
-		        @Sendable nonisolated func __safeDI_workerBuilder(token: Token, safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
-		            let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token) } else { Gauge(token: token) }
+		        let token = LazilyInstantiated<Token> {
+		            __safeDI_token(safeDIBuilder: safeDIOverrides.token)
+		        }
+		        @Sendable nonisolated func __safeDI_workerBuilder(token: Token, token_above: Token?, safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
+		            let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder(token_above) } else { Gauge(token: token_above) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, gauge) } else { Worker(token: token, gauge: gauge) }
 		        }
 		        func __safeDI_panelBuilder(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
 		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
 		            let workerBuilder = SendableInstantiator<Worker> {
-		                __safeDI_workerBuilder(token: token, safeDIOverrides: __safeDI_workerBuilder__overrides)
+		                __safeDI_workerBuilder(token: token, token_above: token, safeDIOverrides: __safeDI_workerBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, workerBuilder) } else { Panel(token: token, workerBuilder: workerBuilder) }
 		        }
@@ -4256,18 +4245,15 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_anyLeaf__anyLeaf_detail_safeDIBuilder = safeDIOverrides.anyLeaf.detail.safeDIBuilder
-		        let __safeDI_anyLeaf__anyLeaf_detail_count = safeDIOverrides.anyLeaf.detail.count
-		        let __safeDI_anyLeaf__safeDIBuilder = safeDIOverrides.anyLeaf.safeDIBuilder
-		        let __safeDI_anyLeaf__anyLeaf_tag = safeDIOverrides.anyLeaf.tag
-		        func __safeDI_detail() -> Detail {
-		            return if let safeDIBuilder = __safeDI_anyLeaf__anyLeaf_detail_safeDIBuilder { safeDIBuilder(__safeDI_anyLeaf__anyLeaf_detail_count) } else { Detail(count: __safeDI_anyLeaf__anyLeaf_detail_count) }
+		        func __safeDI_detail(safeDIOverrides: Detail.SafeDIMockConfiguration) -> Detail {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.count) } else { Detail(count: safeDIOverrides.count) }
 		        }
-		        func __safeDI_anyLeaf() -> AnyLeaf {
-		            let detail: Detail = __safeDI_detail()
-		            return if let safeDIBuilder = __safeDI_anyLeaf__safeDIBuilder { AnyLeaf(safeDIBuilder(detail, __safeDI_anyLeaf__anyLeaf_tag())) } else { AnyLeaf(Leaf(detail: detail, tag: __safeDI_anyLeaf__anyLeaf_tag())) }
+		        func __safeDI_anyLeaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            let __safeDI_tag__default = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detail, __safeDI_tag__default()) } else { Leaf(detail: detail, tag: __safeDI_tag__default()) }
 		        }
-		        let anyLeaf: AnyLeaf = __safeDI_anyLeaf()
+		        let anyLeaf = AnyLeaf(__safeDI_anyLeaf(safeDIOverrides: safeDIOverrides.anyLeaf))
 		        return Root(anyLeaf: anyLeaf)
 		    }
 		}

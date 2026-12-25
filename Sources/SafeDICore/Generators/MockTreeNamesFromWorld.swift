@@ -1418,7 +1418,7 @@ extension MockTreeNamesFromWorld {
 	///   (`MockRootPromotionPlan.surfacedByPublicMockCalls`): an internal mock binds an override of each, named apart from its
 	///   own. `nil` for the comparison with the tree (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), which has no
 	///   plan: the world's `PublicMockCallReceiveRows` at the root's row answer it then.
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], loopsOfChildren: [Int32]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
 		var rowElementsRead = 0
@@ -1448,6 +1448,14 @@ extension MockTreeNamesFromWorld {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		// What only the root's calls of other modules' public mocks receive, and pass, as the generator folds them.
+		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: Int(declaration)) ?? []
+		// An alias received only if available reads the optional form that the mocked type forwards, so promotion binds nothing
+		// for the property it names. The mock still offers an override of it, unless only such calls receive it.
+		let propertiesReceivedOnlyByCalls = forwardedProperties.isEmpty ? [] : Set(receivedOnlyByCalls.map { world.propertyTable[Int($0)] })
+		func isReadAsForwardedOptional(_ property: Property) -> Bool {
+			forwardedProperties.contains(property.asOptionalProperty) && !propertiesReceivedOnlyByCalls.contains(property)
+		}
 		// What the fills read only through calls of other modules' public mocks that each omit it is read by nothing: the calls
 		// pass `nil` (`FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath:in:)`).
 		let labelsOmittedInFills = leavesOutReceivesBoundNowhere && !readByFills.isEmpty && receives.publicMockCallRows != nil ? FillFacts.labelsOmittedByEveryPublicMockCall(atOrBeneath: declaration, in: world) : []
@@ -1457,7 +1465,7 @@ extension MockTreeNamesFromWorld {
 				receivedProperties.insert(bound[index])
 			} else {
 				receivedProperties.insert(property)
-				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
+				if leavesOutReceivesBoundNowhere, !readByFills.contains(property) || labelsOmittedInFills.contains(property.label), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty), !isReadAsForwardedOptional(property) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}
@@ -1471,14 +1479,14 @@ extension MockTreeNamesFromWorld {
 		var listed = Set<Property>()
 		let childrenInBuildOrder = world.edgeFacts(from: Int(declaration))
 			.sorted { $0.buildPosition < $1.buildPosition }
-			.compactMap { world.property(of: $0.child) }
-			.filter { listed.insert($0).inserted }
-		// What only the root's calls of other modules' public mocks receive, and pass, as the generator folds them.
-		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: Int(declaration)) ?? []
+			.compactMap { edge in world.property(of: edge.child).map { (property: $0, loop: edge.loop) } }
+			.filter { listed.insert($0.property).inserted }
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: Int(declaration), receivedOnlyByCalls: receivedOnlyByCalls) ?? []
 		// Of those, the labels a call built inside a `@Sendable` function passes: the mock binds no override of them and its
 		// calls pass `nil` (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
-		let passedInsideSendableFunctions = receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: Int(declaration), passedByCalls: passedByCalls) ?? []
+		let passedInsideSendableFunctions = receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: Int(declaration)) { property in
+			surfacedByPublicMockCalls?.contains(world.propertyTable[Int(property)]) ?? passedByCalls.contains(property)
+		} ?? []
 		rowElementsRead += receivedOnlyByCalls.count + passedByCalls.count + passedInsideSendableFunctions.count
 		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		let inputs = MockRootParameterInputs(
@@ -1492,7 +1500,7 @@ extension MockTreeNamesFromWorld {
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInsideSendableFunctions.map { world.propertyTable[Int($0)].label }),
 			mockBuilders: nil,
 		)
-		return (inputs, childrenInBuildOrder)
+		return (inputs, childrenInBuildOrder.map(\.property), childrenInBuildOrder.map(\.loop))
 	}
 
 	/// What the fills of `world`'s calls read from above `node` that the subtree of no other edge reads: each property

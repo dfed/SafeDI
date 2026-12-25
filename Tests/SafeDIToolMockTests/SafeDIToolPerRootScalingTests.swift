@@ -109,12 +109,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
 		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
-			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
 			"givingWorldIDs": 9, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 9, // world values hashed per world, until the content split
 			"holdingWorldFacts": 9, // variants, outcomes and answers held per world, until they are made once per module
-			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
-			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
 		// The module's fold of what mock roots' worlds answer clears every root's capture question here, so no root's world
 		// is built whole or scanned for a capture.
@@ -480,6 +477,14 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
+		// The functions that mocks share, the places of their loops and their configurations are the module's.
+		.findingHomesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		// Each mock whose module's loops build a type as two types reads the functions it writes.
+		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
+		.recordingConfigurationsOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		// Each mock reads what its own `mock()` takes.
+		.readingForwardedValuesOfOverrides: Unit(of: .world, asserting: .boundedByOutput),
 		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
 		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),

@@ -28,6 +28,43 @@ extension TypeFactsGraph {
 		let dependency: Dependency
 	}
 
+	/// `pins` of only the labels the mock of the root binds in several forms: a label bound in one form hands every
+	/// receive of it that one declaration, so nothing is passed `nil` for it, as promotion decides
+	/// (`DependencyTreeGenerator.receivesPassedNil(inMockTreeOf:rows:)`). What binds a label is a receive that reaches the
+	/// root or a child it builds, before a pin takes it away, and what the root declares itself. A receive a type beneath
+	/// declares anew, as a rename that keeps its label does, reaches no root.
+	///
+	/// Its work is one pass over the rows of the root and of its children.
+	static func pinningLabelsBoundInSeveralForms(
+		_ pins: TypeFactsMockRootPins,
+		of graph: OrderedGraph<TypeFactsDeclaration>,
+		receives: TypeFactsReceives,
+		onlyIfAvailable: BitRows,
+		properties: [Property],
+	) -> TypeFactsMockRootPins {
+		guard pins.pinsAnyReceive else { return pins }
+		var formsByLabel = [String: Set<Property>]()
+		func bind(_ property: Property) {
+			if pins.isPinnable(property.label) {
+				formsByLabel[property.label, default: []].insert(property.asUnwrappedProperty)
+			}
+		}
+		for node in [0] + graph.edges(from: 0).map(Int.init) {
+			for row in [receives.required, onlyIfAvailable] {
+				for property in row.columns(inRow: node) {
+					bind(properties[Int(property)])
+				}
+			}
+			if let property = graph.nodes[node].property {
+				bind(property)
+			}
+		}
+		for dependency in graph.nodes[0].scope.instantiable.dependencies where !dependency.source.isReceived {
+			bind(dependency.property)
+		}
+		return pins.pinning(labels: Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key)))
+	}
+
 	/// What the root of a mock root's world and each of its children receive from above, with the mock root's pins
 	/// applied (`TypeFactsMockRootPins`): a receive only if available the mock passes `nil` because a required receive
 	/// pins its label's declaration receives nothing, as `ScopeGenerator` counts it (`receivesPassedNil`), so it orders no

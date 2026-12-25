@@ -180,6 +180,23 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generateMock_growsWithTheLoop_whenEachMemberRequiresLabelInAnotherFormThanItsReaders() async throws {
+		let work = try await work(ofSizes: [10, 20, 40]) { size in
+			[
+				"@Instantiable(generateMock: true)\n" + seamFixtureType(named: "Root", isFinalClass: true, declarations: ["@Instantiated let member0Builder: Instantiator<Member0>"]).drop { $0 != "\n" }.dropFirst(),
+				seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+			] + (0..<size).map { member in
+				seamFixtureType(named: "Member\(member)", isFinalClass: true, declarations: ["@Received let token: Instantiator<Token>", "@Instantiated let reader: Reader", "@Instantiated let member\((member + 1) % size)Builder: Instantiator<Member\((member + 1) % size)>"])
+			}
+		}
+		let steps = [10, 20, 40].map { work[$0][.answeringReadsFromAbove] }
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLabels_whenLoopOfTwoBuildersReadsTwiceAsManyLabels() async throws {
 		try await expectLinearWork(inSizes: (60, 120, 240)) { labelCount in
 			[

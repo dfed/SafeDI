@@ -210,7 +210,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// from that fold.
 	}
 
-	@Test(arguments: [2, 4, 8], [4, 16])
+	@Test(.mocksFromNodeRecords, arguments: [2, 4, 8], [4, 16])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_findsPinThroughColumnsPerAddedMockRoot_whenRequiredReceiveTwoLevelsIntoSharedChainPinsReceiveAbove(rootCount: Int, chainLength: Int) async throws {
 		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, pinsReceiveTwoLevelsAbove: true)

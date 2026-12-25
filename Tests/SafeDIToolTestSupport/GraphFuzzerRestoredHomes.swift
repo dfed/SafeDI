@@ -26,6 +26,10 @@ import SafeDICore
 /// `review-expectation-diffs` skill's `restoreHomes` makes. Two runs whose mocks build alike, but whose homes one module
 /// places in other files, or gains or loses where a mock needs one, project to the same text, while a value built
 /// otherwise inside a home stays a difference. A file the claims do not fit is returned as it is.
+///
+/// A `mock()` written from its types' bodies records no claims: a function its module's mocks share is the function the
+/// `mock()` would declare itself, but for what it reads from around it, so its homes are written out from the text alone
+/// (`writingOutHomes(of:declared:)`).
 enum GraphFuzzerRestoredHomes {
 	/// `files`, each with its homes put back, from `claimsByType`, the claims of each mocked type's `mock()` by the type's
 	/// spelling. A home is read from the file that declares it, whichever file of `files` that is.
@@ -33,7 +37,9 @@ enum GraphFuzzerRestoredHomes {
 		let declared = declaredHomes(in: files.keys.sorted().compactMap { files[$0] })
 		var restored = [String: String]()
 		for (name, text) in files {
-			restored[name] = passingOverridesInPlace(restoring(text, claimsByType: claimsByType, declared: declared))
+			let withClaimedHomes = restoring(text, claimsByType: claimsByType, declared: declared)
+			let recordsClaims = ExpectationRecording.homeClaims(of: text, among: claimsByType)?.contains { $0.skip != true } ?? false
+			restored[name] = passingOverridesInPlace(recordsClaims ? withClaimedHomes : writingOutHomes(of: withClaimedHomes, declared: declared))
 		}
 		return restored
 	}
@@ -509,6 +515,255 @@ enum GraphFuzzerRestoredHomes {
 		return (prefix + inlined, order, calls, homes)
 	}
 
+	/// `text`, a file whose `mock()`s record no claims, without the homes it declares, and with each home a `mock()` reaches
+	/// declared in that `mock()` as a local function, named `__safeDI_` and the last field its first call reads, whose
+	/// calls call it. The homes' own local functions stand beside it. `text` itself where a `mock()` calls a home `declared`
+	/// does not hold, or two functions of one name differ.
+	private static func writingOutHomes(of text: String, declared: [HomeKey: [String]]) -> String {
+		var fits = true
+		let written = transformingMockBodies(of: text) { body in
+			do {
+				return try writingOutHomes(calledIn: body, declared: declared)
+			} catch {
+				fits = false
+				throw error
+			}
+		}
+		guard fits else { return text }
+		var kept = [String]()
+		var isInsideHome = false
+		for line in written.components(separatedBy: "\n") {
+			isInsideHome = isInsideHome || matches(homeHeader, line)
+			if !isInsideHome {
+				kept.append(line)
+			}
+			if line == "    }" {
+				isInsideHome = false
+			}
+		}
+		return withoutEmptiedHomeBlocks(kept.joined(separator: "\n"))
+	}
+
+	private static func writingOutHomes(calledIn body: [String], declared: [HomeKey: [String]]) throws -> [String] {
+		var functions = [String: [String]]()
+		var written = [String]()
+		var nameByHome = [HomeKey: String]()
+		for item in try bodyItems(of: body) {
+			if let name = item.functionName {
+				functions[name] = item.lines
+			}
+		}
+
+		func declare(_ name: String, _ lines: [String]) throws {
+			guard let sideBySide = functions[name] else {
+				functions[name] = lines
+				written += lines
+				return
+			}
+			guard sideBySide == lines else { throw ClaimsDoNotFit.unexpected }
+		}
+
+		func callingLocalFunctions(_ text: String) throws -> String {
+			let nsText = text as NSString
+			var output = ""
+			var position = 0
+			for match in sharedHomeCall.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+				let key = HomeKey(type: nsText.substring(with: match.range(at: 1)), home: nsText.substring(with: match.range(at: 2)))
+				let rest = nsText.substring(from: match.range.location + match.range.length)
+				output += nsText.substring(with: NSRange(location: position, length: match.range.location - position))
+				output += try localName(of: key, calledWith: rest) + "("
+				position = match.range.location + match.range.length
+			}
+			return output + nsText.substring(from: position)
+		}
+
+		func localName(of key: HomeKey, calledWith arguments: String) throws -> String {
+			try nameByHome[key] ?? declareLocalFunction(of: key, calledWith: arguments)
+		}
+
+		func declareLocalFunction(of key: HomeKey, calledWith arguments: String) throws -> String {
+			guard let declaration = declared[key], let parameters = secondGroup(of: homeHeader, in: declaration[0]), let type = declaration[0].components(separatedBy: " -> ").last else { throw ClaimsDoNotFit.unexpected }
+			let field = firstGroup(of: configurationField, in: arguments.prefix { $0 != "\n" }.description) ?? key.type.components(separatedBy: ".").joined()
+			let name = "__safeDI_" + field
+			nameByHome[key] = name
+			var own = [String]()
+			for item in try bodyItems(of: try callingLocalFunctions(declaration[1..<(declaration.count - 1)].joined(separator: "\n")).components(separatedBy: "\n")) {
+				if let functionName = item.functionName {
+					try declare(functionName, item.lines)
+				} else {
+					own += item.lines.map { $0.isEmpty ? $0 : "    " + $0 }
+				}
+			}
+			try declare(name, ["        func \(name)(\(parameters)) -> \(type)"] + own + ["        }"])
+			return name
+		}
+
+		let withCalls = try callingLocalFunctions(body.joined(separator: "\n")).components(separatedBy: "\n")
+		return written + withCalls
+	}
+
+	/// `text`, a mock file with its homes put back, with each `mock()`'s local functions in one form whichever of them its
+	/// module's mocks share: a function reading from around it each value every call of it hands under the value's own name,
+	/// where no caller declares that name again, and the functions declared before the statements, in the order the
+	/// `mock()` first calls them, each named by its place in that order. A shared function takes such a value as a
+	/// parameter, where a local function reads what the `mock()` holds; a local function builds nothing where it is
+	/// declared; and what each function builds, and with what, stays compared.
+	static func declaringFunctionsAsFirstCalled(_ text: String) -> String {
+		transformingMockBodies(of: text) { body in
+			let items = try bodyItems(of: body)
+			var functions = [String: [String]]()
+			for item in items {
+				if let name = item.functionName {
+					guard functions.updateValue(item.lines, forKey: name) == nil else { throw ClaimsDoNotFit.unexpected }
+				}
+			}
+			let statements = items.filter { $0.functionName == nil }.flatMap(\.lines)
+			let handed = try readingValuesFromAround(functions: functions, statements: statements)
+			var order = [String]()
+			func visit(_ text: String) {
+				let nsText = text as NSString
+				for match in localName.matches(in: text, range: NSRange(location: 0, length: nsText.length)) {
+					let name = nsText.substring(with: match.range(at: 1))
+					guard let lines = handed.functions[name], !order.contains(name) else { continue }
+					order.append(name)
+					visit(lines.dropFirst().joined(separator: "\n"))
+				}
+			}
+			visit(handed.statements.joined(separator: "\n"))
+			order += handed.functions.keys.filter { !order.contains($0) }.sorted()
+			let renamed = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($0.element, "__safeDI_\($0.offset)") })
+			return renaming((order.flatMap { handed.functions[$0] ?? [] } + handed.statements).joined(separator: "\n"), by: renamed).components(separatedBy: "\n")
+		}
+	}
+
+	/// `text` with the places each `mock()` enters by number numbered in the order the `mock()` names them. A module numbers
+	/// the places of its mocks' loops once, for all of its mocks in the order of their names, so a renaming of types gives a
+	/// place another number, and only which calls name the same place says what a mock builds. A call names the place it
+	/// enters first and those that share something with it after, in the order of their numbers, so each such list is
+	/// sorted again.
+	static func numberingPlacesAsFirstEntered(_ text: String) -> String {
+		transformingMockBodies(of: text) { body in
+			let code = body.joined(separator: "\n")
+			var numbers = [String: Int]()
+			for match in placeEntered.matches(in: code, range: NSRange(location: 0, length: (code as NSString).length)) {
+				let place = (code as NSString).substring(with: match.range(at: 2))
+				numbers[place] = numbers[place] ?? numbers.count
+			}
+			func numbered(_ pattern: NSRegularExpression, in text: String) -> String {
+				var output = text
+				for match in pattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).reversed() {
+					let places = (text as NSString).substring(with: match.range(at: 2)).components(separatedBy: ", ")
+					let known = places.compactMap { numbers[$0] }.sorted().map(String.init)
+					let list = (known + places.filter { numbers[$0] == nil }.map { "unentered \($0)" }).joined(separator: ", ")
+					output = (output as NSString).replacingCharacters(in: match.range(at: 2), with: list)
+				}
+				return output
+			}
+			return numbered(placesNamedBesideEntered, in: numbered(placeEntered, in: code)).components(separatedBy: "\n")
+		}
+	}
+
+	/// `text` with each `mock()`'s places as a module of other mocks would write them too: numbered as the `mock()` enters
+	/// them (`numberingPlacesAsFirstEntered(_:)`), and without `nearestOfType: true`, which a place is entered with in every
+	/// mock of the module once any of its mocks builds the place's type through a second dependency in a loop.
+	static func readingPlacesAsOneMocks(_ text: String) -> String {
+		numberingPlacesAsFirstEntered(text).replacingOccurrences(of: ", nearestOfType: true", with: "")
+	}
+
+	/// A parameter of a local function: the function's name and the value's.
+	private struct Parameter: Hashable {
+		let function: String
+		let value: String
+	}
+
+	/// `functions` and the `statements` of one `mock()`, without each parameter that every call hands under its own name
+	/// (`mark: mark`), where no function that calls declares that name itself, so that it can only be the `mock()`'s.
+	private static func readingValuesFromAround(functions: [String: [String]], statements: [String]) throws -> (functions: [String: [String]], statements: [String]) {
+		var parametersByFunction = [String: [String]]()
+		for (name, lines) in functions {
+			parametersByFunction[name] = topLevelParts(of: secondGroup(of: localFunctionParameters, in: lines[0]) ?? "")
+		}
+		// Each text that calls: `nil` for the statements, else a function's body.
+		let callers: [(name: String?, lines: [String])] = [(nil, statements)] + functions.map { ($0.key, Array($0.value.dropFirst())) }
+		var readFromAround = Set(parametersByFunction.flatMap { name, parameters in parameters.map { Parameter(function: name, value: valueName(of: $0)) } })
+			.filter { $0.value != "safeDIOverrides" }
+		var callersByParameter = [Parameter: [String?]]()
+		for (caller, lines) in callers {
+			let text = lines.joined(separator: "\n")
+			for name in functions.keys {
+				for arguments in argumentsOfCalls(of: name, in: text) {
+					for parameter in parametersByFunction[name] ?? [] {
+						let value = valueName(of: parameter)
+						let key = Parameter(function: name, value: value)
+						// A name declared deeper than the `mock()`'s own statements is a closure's.
+						let isDeclaredByCaller = lines.contains { ($0.contains("let \(value) = ") || $0.contains("let \(value): ")) && (caller != nil || $0.hasPrefix("         ")) }
+						if arguments.contains("\(value): \(value)"), !isDeclaredByCaller {
+							callersByParameter[key, default: []].append(caller)
+						} else {
+							readFromAround.remove(key)
+						}
+					}
+				}
+			}
+		}
+		// A caller that takes the value as a parameter it keeps hands its own.
+		var changed = true
+		while changed {
+			let kept = readFromAround.filter { parameter in
+				guard let callers = callersByParameter[parameter] else { return false }
+				return callers.allSatisfy { caller in
+					guard let caller, parametersByFunction[caller]?.contains(where: { valueName(of: $0) == parameter.value }) == true else { return true }
+					return readFromAround.contains(Parameter(function: caller, value: parameter.value))
+				}
+			}
+			changed = kept.count != readFromAround.count
+			readFromAround = kept
+		}
+		func withoutArguments(_ lines: [String]) -> [String] {
+			var text = lines.joined(separator: "\n")
+			for parameter in readFromAround.sorted(by: { ($0.function, $0.value) < ($1.function, $1.value) }) {
+				let value = NSRegularExpression.escapedPattern(for: parameter.value)
+				let argument = expression("((?<![\\w.])\(NSRegularExpression.escapedPattern(for: parameter.function))\\((?:[^()\n]|\\([^()\n]*\\))*?)(?<![\\w.])\(value): \(value)(?:, |(?=\\)))")
+				text = argument.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length), withTemplate: "$1").replacingOccurrences(of: ", )", with: ")")
+			}
+			return text.components(separatedBy: "\n")
+		}
+		var written = [String: [String]]()
+		for (name, lines) in functions {
+			let header = lines[0] as NSString
+			guard let match = localFunctionParameters.firstMatch(in: lines[0], range: NSRange(location: 0, length: header.length)) else { throw ClaimsDoNotFit.unexpected }
+			let kept = (parametersByFunction[name] ?? []).filter { !readFromAround.contains(Parameter(function: name, value: valueName(of: $0))) }
+			written[name] = [header.replacingCharacters(in: match.range(at: 2), with: kept.joined(separator: ", "))] + withoutArguments(Array(lines.dropFirst()))
+		}
+		return (written, withoutArguments(statements))
+	}
+
+	/// The name a parameter as a function declares it (`mark: S1_Mark`) gives its value.
+	private static func valueName(of parameter: String) -> String {
+		parameter.prefix { $0 != ":" }.description
+	}
+
+	/// The arguments of each call of `name` in `text`.
+	private static func argumentsOfCalls(of name: String, in text: String) -> [[String]] {
+		let nsText = text as NSString
+		return callOf(name).matches(in: text, range: NSRange(location: 0, length: nsText.length)).map { call in
+			var depth = 1
+			let start = call.range.location + call.range.length
+			var end = start
+			while end < nsText.length {
+				let character = nsText.character(at: end)
+				if character == 40 {
+					depth += 1
+				} else if character == 41 {
+					depth -= 1
+				}
+				guard depth > 0 else { break }
+				end += 1
+			}
+			return topLevelParts(of: nsText.substring(with: NSRange(location: start, length: end - start)))
+		}
+	}
+
 	private struct BodyItem {
 		let functionName: String?
 		let lines: [String]
@@ -641,6 +896,10 @@ enum GraphFuzzerRestoredHomes {
 		try! NSRegularExpression(pattern: pattern, options: options)
 	}
 
+	/// The place a call enters by its number, `.entering(3, …`.
+	private static let placeEntered = expression("(\\.entering(?:FieldFirst)?\\()([0-9]+)(?=[,)])")
+	/// The places a call names beside the one it enters, `sharingWalkKeyWith: 2, 5`.
+	private static let placesNamedBesideEntered = expression("((?:sharingWalkKeyWith|builtAlikeIn): )([0-9]+(?:, [0-9]+)*)")
 	private static let homeHeader = expression(#"^    (?:\S+ )*static func (__safeDI_mockBuilder\w*)\((.*)\) -> \S+ \{$"#)
 	private static let extensionHeader = expression(#"^(?:\S+ )*extension (\S+) \{$"#)
 	private static let homeCall = expression(#"(?<![\w.])([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\("#)
@@ -649,6 +908,7 @@ enum GraphFuzzerRestoredHomes {
 	private static let overridesLocal = expression(#"^ {8}let (__safeDI_\w+) = (safeDIOverrides(?:\.\w+)+)$"#)
 	private static let overridesArgument = expression(#"^safeDIOverrides: (safeDIOverrides(?:\.\w+)+)$"#)
 	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
+	private static let sharedHomeCall = expression(#"(?<![\w.])((?:[A-Z]\w*\.)*[A-Z]\w*)\.(__safeDI_mockBuilder\w*)\("#)
 	private static let ownHomeCall = expression(#"^        return ([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\(((?:\w+: \w+, )*)safeDIOverrides: \.init\((.*)\)\)$"#)
 	private static let forwardedField = expression(#"^(\w+): safeDIOverrides\.\1$"#)
 	private static let unconfiguredBuild = expression(#"^        (?:return )?if let safeDIBuilder = safeDIOverrides\.safeDIBuilder \{ safeDIBuilder\(.*\) \} else \{ (.*) \}$"#)
@@ -656,6 +916,7 @@ enum GraphFuzzerRestoredHomes {
 	private static let capturedArgument = expression(#"(\w+): \1, "#)
 	private static let localName = expression(#"(?<![\w.])(__safeDI_\w+)(\()?"#)
 	private static let localFunction = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\(.*\) -> .+ \{$"#)
+	private static let localFunctionParameters = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\((.*)\) -> .+ \{$"#)
 	private static let mockMember = expression(#"^(?:(?:public|package|internal|fileprivate|private|nonisolated|@\w+) )*static func "#)
 	private static let mockName = expression(#"\bstatic func mock\b"#)
 	private static let emptiedHomeBlock = expression(#"\n\n#if DEBUG\n(.*?)\n#endif(?=\n|$)"#, options: .dotMatchesLineSeparators)

@@ -238,22 +238,26 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 		        func __safeDI_zoneBuilder(__safeDI_entered: __safeDI_Entered<Zone.SafeDIMockConfiguration>) -> Zone {
 		            let mark = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
-		            let zoneBuilder = Instantiator<Zone> { __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Zone.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
-		            let spinBuilder = Instantiator<Spin> { __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Spin.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            let zoneBuilder = Instantiator<Zone> {
+		                __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Zone.SafeDIMockConfiguration(), ownFieldLeftOut: true))
+		            }
+		            let spinBuilder = Instantiator<Spin> {
+		                __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Spin.SafeDIMockConfiguration(), ownFieldLeftOut: true))
+		            }
 		            return if __safeDI_entered.isLeftOut { Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(mark, zoneBuilder, spinBuilder) } else { Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder) }
 		        }
 		        func __safeDI_spinBuilder(__safeDI_entered: __safeDI_Entered<Spin.SafeDIMockConfiguration>) -> Spin {
-		            let anyZoneBuilder = ErasedInstantiator<(), AnyZone> { __safeDI_anyZoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.isLeftOut ? Zone.SafeDIMockConfiguration() : __safeDI_entered.configuration.anyZoneBuilder)) }
+		            let anyZoneBuilder = ErasedInstantiator<(), AnyZone> {
+		                AnyZone(__safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, __safeDI_entered.configuration.anyZoneBuilder)))
+		            }
 		            return if __safeDI_entered.isLeftOut { Spin(anyZoneBuilder: anyZoneBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyZoneBuilder) } else { Spin(anyZoneBuilder: anyZoneBuilder) }
 		        }
-		        func __safeDI_anyZoneBuilder(__safeDI_entered: __safeDI_Entered<Zone.SafeDIMockConfiguration>) -> AnyZone {
-		            let mark = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
-		            let zoneBuilder = Instantiator<Zone> { __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Zone.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
-		            let spinBuilder = Instantiator<Spin> { __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(1, Spin.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
-		            return if __safeDI_entered.isLeftOut { AnyZone(Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder)) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyZone(safeDIBuilder(mark, zoneBuilder, spinBuilder)) } else { AnyZone(Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder)) }
+		        let zoneBuilder = Instantiator<Zone> {
+		            __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.zoneBuilder))
 		        }
-		        let zoneBuilder = Instantiator<Zone> { __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, safeDIOverrides.zoneBuilder)) }
-		        let spinBuilder = Instantiator<Spin> { __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, safeDIOverrides.spinBuilder)) }
+		        let spinBuilder = Instantiator<Spin> {
+		            __safeDI_spinBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, safeDIOverrides.spinBuilder))
+		        }
 		        return Zone(mark: mark, zoneBuilder: zoneBuilder, spinBuilder: spinBuilder)
 		    }
 		}
@@ -423,24 +427,24 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		    ) -> Root {
 		        let value: Value? = safeDIOverrides.value
 		        let value_sendableLazilyInstantiated = value.map { instance in SendableLazilyInstantiated<Value> { instance } }
-		        let __safeDI_readerBuilder__safeDIBuilder = safeDIOverrides.readerBuilder
-		        @Sendable nonisolated func __safeDI_readerBuilder(value: SendableLazilyInstantiated<Value>?, safeDIOverrides: (@Sendable (SendableLazilyInstantiated<Value>?) -> Reader)?) -> Reader {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(value) } else { Reader(value: value) }
+		        @Sendable nonisolated func __safeDI_readerBuilder(value: SendableLazilyInstantiated<Value>?, safeDIBuilder: ((SendableLazilyInstantiated<Value>?) -> Reader)?) -> Reader {
+		            if let safeDIBuilder { safeDIBuilder(value) } else { Reader(value: value) }
 		        }
+		        let __safeDI_readerBuilder__overrides = safeDIOverrides.readerBuilder
 		        let readerBuilder = SendableInstantiator<Reader> {
-		            __safeDI_readerBuilder(value: value_sendableLazilyInstantiated, safeDIOverrides: __safeDI_readerBuilder__safeDIBuilder)
+		            __safeDI_readerBuilder(value: value_sendableLazilyInstantiated, safeDIBuilder: __safeDI_readerBuilder__overrides)
 		        }
-		        @Sendable nonisolated func __safeDI_value(safeDIOverrides: (@Sendable () -> Value)?) -> Value {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { DefaultValue() }
+		        @Sendable nonisolated func __safeDI_value(safeDIBuilder: (() -> Value)?) -> Value {
+		            if let safeDIBuilder { safeDIBuilder() } else { DefaultValue() }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-		            let __safeDI_value__safeDIBuilder = safeDIOverrides.value
+		            let __safeDI_value__overrides = safeDIOverrides.value
 		            let value = SendableLazilyInstantiated<Value> {
-		                __safeDI_value(safeDIOverrides: __safeDI_value__safeDIBuilder)
+		                __safeDI_value(safeDIBuilder: __safeDI_value__overrides)
 		            }
-		            let __safeDI_readerBuilder__safeDIBuilder = safeDIOverrides.readerBuilder
+		            let __safeDI_readerBuilder__overrides = safeDIOverrides.readerBuilder
 		            let readerBuilder = SendableInstantiator<Reader> {
-		                __safeDI_readerBuilder(value: value, safeDIOverrides: __safeDI_readerBuilder__safeDIBuilder)
+		                __safeDI_readerBuilder(value: value, safeDIBuilder: __safeDI_readerBuilder__overrides)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value, readerBuilder) } else { Holder(value: value, readerBuilder: readerBuilder) }
 		        }
@@ -551,22 +555,22 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		        }
 		        func __safeDI_innerBuilder(value: LazilyInstantiated<Value>?, safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
 		            let readerBuilder = Instantiator<Reader> {
-		                __safeDI_readerBuilder(value: value, safeDIOverrides: safeDIOverrides.readerBuilder)
+		                __safeDI_readerBuilder(value: value, safeDIBuilder: safeDIOverrides.readerBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(readerBuilder) } else { Inner(readerBuilder: readerBuilder) }
 		        }
-		        func __safeDI_readerBuilder(value: LazilyInstantiated<Value>?, safeDIOverrides: ((LazilyInstantiated<Value>?) -> Reader)?) -> Reader {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(value) } else { Reader(value: value) }
+		        func __safeDI_readerBuilder(value: LazilyInstantiated<Value>?, safeDIBuilder: ((LazilyInstantiated<Value>?) -> Reader)?) -> Reader {
+		            if let safeDIBuilder { safeDIBuilder(value) } else { Reader(value: value) }
 		        }
 		        let middleBuilder = Instantiator<Middle> {
 		            __safeDI_middleBuilder(value: value_lazilyInstantiated, safeDIOverrides: safeDIOverrides.middleBuilder)
 		        }
-		        func __safeDI_value(safeDIOverrides: (() -> Value)?) -> Value {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { DefaultValue() }
+		        func __safeDI_value(safeDIBuilder: (() -> Value)?) -> Value {
+		            if let safeDIBuilder { safeDIBuilder() } else { DefaultValue() }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 		            let value = LazilyInstantiated<Value> {
-		                __safeDI_value(safeDIOverrides: safeDIOverrides.value)
+		                __safeDI_value(safeDIBuilder: safeDIOverrides.value)
 		            }
 		            let middleBuilder = Instantiator<Middle> {
 		                __safeDI_middleBuilder(value: value, safeDIOverrides: safeDIOverrides.middleBuilder)

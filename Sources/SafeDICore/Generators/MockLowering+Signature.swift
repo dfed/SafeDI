@@ -68,7 +68,7 @@ extension MockLowering {
 		let sharedValueDocumentation: [String]
 		/// The overrides of what the tree receives only if available that nothing in it provides, each a field of the
 		/// overrides and a binding of `mock()`, in the mock's order (`precedesInMockOrder`), named apart after the parameters.
-		let onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
+		var onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
 		/// The name a receive of each label and type is handed where a flat received parameter or an override of it is named
 		/// apart from its label, as the emitter's `renamedFlatParameterAndOverrideMap`.
 		let renamesByLabelAndType: [String: [TypeDescription: String]]
@@ -80,7 +80,7 @@ extension MockLowering {
 		// The wrappers an internal mock binds around the instances it is passed of the
 		// `LazilyInstantiated` values its tree receives and cannot build, each name, value and type, optional where the
 		// instance is, in property order.
-		let lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
+		var lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
 		/// The name each receive of such a wrapper, by label and type, is passed by, never bound again under its label.
 		let lazilyInstantiatedBindingNamesByLabelAndType: [String: [TypeDescription: String]]
 		// The labels the builder functions of the root's tree declare, which a root alias named apart

@@ -1895,22 +1895,24 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(nil) } else { Store(cache: nil) }
-		        func __safeDI_cache(safeDIOverrides: ((Store?) -> Cache)?) -> Cache {
+		        func __safeDI_cache(safeDIBuilder: ((Store?) -> Cache)?) -> Cache {
 		            let storeIfAny: Store? = store // Declared as Cache.storeIfAny
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
+		            return if let safeDIBuilder { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
 		        }
-		        let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
-		        let __safeDI_sessionBuilder__overrides = safeDIOverrides.sessionBuilder
-		        @Sendable nonisolated func __safeDI_cache_(safeDIOverrides: ((Store?) -> Cache)?) -> Cache {
+		        let cache: Cache = __safeDI_cache(safeDIBuilder: safeDIOverrides.cache)
+		        @Sendable nonisolated func __safeDI_cache_(safeDIBuilder: ((Store?) -> Cache)?) -> Cache {
 		            let storeIfAny: Store? = nil // Declared as Cache.storeIfAny
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
+		            return if let safeDIBuilder { safeDIBuilder(storeIfAny) } else { Cache(storeIfAny: storeIfAny) }
 		        }
-		        @Sendable nonisolated func __safeDI_sessionBuilder() -> Session {
-		            let cache: Cache = __safeDI_cache_(safeDIOverrides: __safeDI_sessionBuilder__overrides.cache)
-		            let store = if let safeDIBuilder = __safeDI_sessionBuilder__overrides.store { safeDIBuilder(cache) } else { Store(cache: cache) }
-		            return if let safeDIBuilder = __safeDI_sessionBuilder__overrides.safeDIBuilder { safeDIBuilder(store, cache) } else { Session(store: store, cache: cache) }
+		        @Sendable nonisolated func __safeDI_sessionBuilder(safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
+		            let cache: Cache = __safeDI_cache_(safeDIBuilder: safeDIOverrides.cache)
+		            let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder(cache) } else { Store(cache: cache) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(store, cache) } else { Session(store: store, cache: cache) }
 		        }
-		        let sessionBuilder = SendableInstantiator<Session>(__safeDI_sessionBuilder)
+		        let __safeDI_sessionBuilder__overrides = safeDIOverrides.sessionBuilder
+		        let sessionBuilder = SendableInstantiator<Session> {
+		            __safeDI_sessionBuilder(safeDIOverrides: __safeDI_sessionBuilder__overrides)
+		        }
 		        return Root(cache: cache, sessionBuilder: sessionBuilder, store: store)
 		    }
 		}

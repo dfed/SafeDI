@@ -667,12 +667,18 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let passes: Bool
 	/// Whether some call enters a place left out, or from one entered so.
 	let leavesOut: Bool
+	/// Whether some call hands a configuration without overrides beside its own field (`MockTypePlaces.leavesRepeatsOut`).
+	var leavesRepeatsOut = false
 	/// Whether the calls read their own field before the nearest of their type (`MockEnteredSlots.readsFieldBeforeNearest`).
 	let readsFieldBeforeNearest: Bool
 	/// Whether some call hands the other slots of its walk key (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
 	let sharesWalkKeys: Bool
+	/// Whether some call names the slots that build its type as it does (`MockTypePlaces.slotsBuiltAlike`).
+	var tellsConstructionsApart = false
 	/// How many slots the calls enter: a call names its slot by its position among them.
 	let slotCount: Int
+	/// The forms the module declares the functions in.
+	var forms: Set<MockEnteredPlacesDeclarationForm> = [.plain]
 }
 
 /// A configuration a new place of a mock's cycle may read (`MockEnteredSlots`): a concrete type, built the one way.

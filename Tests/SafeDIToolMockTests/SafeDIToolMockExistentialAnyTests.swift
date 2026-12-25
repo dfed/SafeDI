@@ -276,11 +276,11 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_serviceBuilder(name: String) -> any Service {
-			            if let safeDIBuilder = safeDIOverrides.serviceBuilder { safeDIBuilder(name) } else { DefaultService(name: name) }
+			        func __safeDI_serviceBuilder(name: String, safeDIBuilder: ((String) -> any Service)?) -> any Service {
+			            if let safeDIBuilder { safeDIBuilder(name) } else { DefaultService(name: name) }
 			        }
 			        let serviceBuilder = ErasedInstantiator<String, any Service> {
-			            __safeDI_serviceBuilder(name: $0)
+			            __safeDI_serviceBuilder(name: $0, safeDIBuilder: safeDIOverrides.serviceBuilder)
 			        }
 			        return Root(serviceBuilder: serviceBuilder)
 			    }
@@ -364,10 +364,12 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_service() -> any Service {
-			            if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { DefaultService() }
+			        func __safeDI_service(safeDIBuilder: (() -> any Service)?) -> any Service {
+			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
-			        let service = LazilyInstantiated<any Service>(__safeDI_service)
+			        let service = LazilyInstantiated<any Service> {
+			            __safeDI_service(safeDIBuilder: safeDIOverrides.service)
+			        }
 			        return Root(service: service)
 			    }
 			}
@@ -656,10 +658,12 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        func __safeDI_shared() -> any Service {
-			            if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { DefaultService() }
+			        func __safeDI_shared(safeDIBuilder: (() -> any Service)?) -> any Service {
+			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
-			        let shared = LazilyInstantiated<any Service>(__safeDI_shared)
+			        let shared = LazilyInstantiated<any Service> {
+			            __safeDI_shared(safeDIBuilder: safeDIOverrides.shared)
+			        }
 			        let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(shared) } else { GrandChild(shared: shared) }
 			        return Lone(shared: shared, grand: grand)
 			    }
@@ -1309,10 +1313,12 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        func __safeDI_shared() -> \(spellings.mockedType) {
-			            if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { DefaultService() }
+			        func __safeDI_shared(safeDIBuilder: (() -> \(spellings.mockedType))?) -> \(spellings.mockedType) {
+			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
-			        let shared = LazilyInstantiated<\(spellings.mockedType)>(__safeDI_shared)
+			        let shared = LazilyInstantiated<\(spellings.mockedType)> {
+			            __safeDI_shared(safeDIBuilder: safeDIOverrides.shared)
+			        }
 			        let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(shared) } else { GrandChild(shared: shared) }
 			        return Lone(shared: shared.instance, grand: grand)
 			    }
@@ -1375,11 +1381,13 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        let __safeDI_shared__safeDIBuilder = safeDIOverrides.shared
-			        @Sendable nonisolated func __safeDI_shared() -> \(spellings.mockedType) {
-			            if let safeDIBuilder = __safeDI_shared__safeDIBuilder { safeDIBuilder() } else { DefaultService() }
+			        @Sendable nonisolated func __safeDI_shared(safeDIBuilder: (() -> \(spellings.mockedType))?) -> \(spellings.mockedType) {
+			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
-			        let shared = SendableLazilyInstantiated<\(spellings.mockedType)>(__safeDI_shared)
+			        let __safeDI_shared__overrides = safeDIOverrides.shared
+			        let shared = SendableLazilyInstantiated<\(spellings.mockedType)> {
+			            __safeDI_shared(safeDIBuilder: __safeDI_shared__overrides)
+			        }
 			        let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(shared) } else { GrandChild(shared: shared) }
 			        return Lone(shared: shared.instance, grand: grand)
 			    }
@@ -1993,10 +2001,12 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        func __safeDI_shared() -> any Service {
-			            if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { DefaultService() }
+			        func __safeDI_shared(safeDIBuilder: (() -> any Service)?) -> any Service {
+			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
-			        let shared = LazilyInstantiated<any Service>(__safeDI_shared)
+			        let shared = LazilyInstantiated<any Service> {
+			            __safeDI_shared(safeDIBuilder: safeDIOverrides.shared)
+			        }
 			        let other: LazilyInstantiated<any Service> = shared // Declared as Lone.other
 			        let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(shared) } else { GrandChild(shared: shared) }
 			        return Lone(other: other, grand: grand)
@@ -2070,11 +2080,13 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        let __safeDI_shared__safeDIBuilder = safeDIOverrides.shared
-			        @Sendable nonisolated func __safeDI_shared() -> any Service {
-			            if let safeDIBuilder = __safeDI_shared__safeDIBuilder { safeDIBuilder() } else { DefaultService() }
+			        @Sendable nonisolated func __safeDI_shared(safeDIBuilder: (() -> any Service)?) -> any Service {
+			            if let safeDIBuilder { safeDIBuilder() } else { DefaultService() }
 			        }
-			        let shared = SendableLazilyInstantiated<any Service>(__safeDI_shared)
+			        let __safeDI_shared__overrides = safeDIOverrides.shared
+			        let shared = SendableLazilyInstantiated<any Service> {
+			            __safeDI_shared(safeDIBuilder: __safeDI_shared__overrides)
+			        }
 			        let other: SendableLazilyInstantiated<any Service> = shared // Declared as Lone.other
 			        let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(shared) } else { GrandChild(shared: shared) }
 			        return Lone(other: other, grand: grand)
@@ -2866,16 +2878,16 @@ struct SafeDIToolMockExistentialAnyTests: ~Copyable {
 			        shared: any Service,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Lone {
-			        func __safeDI_first() -> First {
+			        func __safeDI_first(safeDIBuilder: ((any Service) -> First)?) -> First {
 			            let other: any Service = shared // Declared as First.other
-			            return if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(other) } else { First(other: other) }
+			            return if let safeDIBuilder { safeDIBuilder(other) } else { First(other: other) }
 			        }
-			        let first: First = __safeDI_first()
-			        func __safeDI_second() -> Second {
+			        let first: First = __safeDI_first(safeDIBuilder: safeDIOverrides.first)
+			        func __safeDI_second(safeDIBuilder: ((any Service) -> Second)?) -> Second {
 			            let other: any Service = shared // Declared as Second.other
-			            return if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(other) } else { Second(other: other) }
+			            return if let safeDIBuilder { safeDIBuilder(other) } else { Second(other: other) }
 			        }
-			        let second: Second = __safeDI_second()
+			        let second: Second = __safeDI_second(safeDIBuilder: safeDIOverrides.second)
 			        return Lone(first: first, second: second)
 			    }
 			}

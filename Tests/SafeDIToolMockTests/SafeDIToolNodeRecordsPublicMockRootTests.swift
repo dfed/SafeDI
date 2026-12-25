@@ -7488,7 +7488,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Link {
-	    static func __safeDI_init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int?, safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?) -> Link {
+	    static func __safeDI_init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int?, safeDIBuilder: ((SendableInstantiator<Node>, Tag, Int) -> Link)?) -> Link {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(nodeBuilder, tag, timeout) } else { Link(nodeBuilder: nodeBuilder, tag: tag, timeout: timeout) }
 	    }
@@ -7527,7 +7527,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Node {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> Node)?) -> Node {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> Node)?) -> Node {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { Node(link: link) }
 	    }
 	}
@@ -7659,7 +7659,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Tag {
-	    static func __safeDI_init(marker: String?, safeDIBuilder: (@Sendable (String) -> Tag)?) -> Tag {
+	    static func __safeDI_init(marker: String?, safeDIBuilder: ((String) -> Tag)?) -> Tag {
 	        let marker = marker ?? ("default")
 	        return if let safeDIBuilder { safeDIBuilder(marker) } else { Tag(marker: marker) }
 	    }
@@ -7705,7 +7705,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Link {
-	    static func __safeDI_init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int?, safeDIBuilder: (@Sendable (SendableInstantiator<Node>, Tag, Int) -> Link)?) -> Link {
+	    static func __safeDI_init(nodeBuilder: SendableInstantiator<Node>, tag: Tag, timeout: Int?, safeDIBuilder: ((SendableInstantiator<Node>, Tag, Int) -> Link)?) -> Link {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(nodeBuilder, tag, timeout) } else { Link(nodeBuilder: nodeBuilder, tag: tag, timeout: timeout) }
 	    }
@@ -7744,7 +7744,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Node {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> Node)?) -> Node {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> Node)?) -> Node {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { Node(link: link) }
 	    }
 	}
@@ -7875,7 +7875,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Tag {
-	    static func __safeDI_init(marker: String?, safeDIBuilder: (@Sendable (String) -> Tag)?) -> Tag {
+	    static func __safeDI_init(marker: String?, safeDIBuilder: ((String) -> Tag)?) -> Tag {
 	        let marker = marker ?? ("default")
 	        return if let safeDIBuilder { safeDIBuilder(marker) } else { Tag(marker: marker) }
 	    }
@@ -7914,7 +7914,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Screen {
-	    static func __safeDI_init(tag: Tag, safeDIBuilder: (@Sendable (Tag) -> Screen)?) -> Screen {
+	    static func __safeDI_init(tag: Tag, safeDIBuilder: ((Tag) -> Screen)?) -> Screen {
 	        if let safeDIBuilder { safeDIBuilder(tag) } else { Screen(tag: tag) }
 	    }
 	}
@@ -7952,7 +7952,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Child {
-	    static func __safeDI_init(screenBuilder: Instantiator<Screen>, safeDIBuilder: (@Sendable (Instantiator<Screen>) -> Child)?) -> Child {
+	    static func __safeDI_init(screenBuilder: Instantiator<Screen>, safeDIBuilder: ((Instantiator<Screen>) -> Child)?) -> Child {
 	        if let safeDIBuilder { safeDIBuilder(screenBuilder) } else { Child(screenBuilder: screenBuilder) }
 	    }
 	}
@@ -8101,7 +8101,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Link {
-	    static func __safeDI_init(timeout: Int?, safeDIBuilder: (@Sendable (Int) -> Link)?) -> Link {
+	    static func __safeDI_init(timeout: Int?, safeDIBuilder: ((Int) -> Link)?) -> Link {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(timeout) } else { Link(timeout: timeout) }
 	    }
@@ -8140,7 +8140,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension B {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> B)?) -> B {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> B)?) -> B {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { B(link: link) }
 	    }
 	}
@@ -8178,7 +8178,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension D {
-	    static func __safeDI_init(cBuilder: Instantiator<C>, b: B, safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)?) -> D {
+	    static func __safeDI_init(cBuilder: Instantiator<C>, b: B, safeDIBuilder: ((Instantiator<C>, B) -> D)?) -> D {
 	        if let safeDIBuilder { safeDIBuilder(cBuilder, b) } else { D(cBuilder: cBuilder, b: b) }
 	    }
 	}
@@ -8216,7 +8216,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension C {
-	    static func __safeDI_init(dBuilder: Instantiator<D>, safeDIBuilder: (@Sendable (Instantiator<D>) -> C)?) -> C {
+	    static func __safeDI_init(dBuilder: Instantiator<D>, safeDIBuilder: ((Instantiator<D>) -> C)?) -> C {
 	        if let safeDIBuilder { safeDIBuilder(dBuilder) } else { C(dBuilder: dBuilder) }
 	    }
 	}
@@ -8292,7 +8292,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension M {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> M)?) -> M {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> M)?) -> M {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { M(link: link) }
 	    }
 	}
@@ -8330,7 +8330,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension A {
-	    static func __safeDI_init(m: M, safeDIBuilder: (@Sendable (M) -> A)?) -> A {
+	    static func __safeDI_init(m: M, safeDIBuilder: ((M) -> A)?) -> A {
 	        if let safeDIBuilder { safeDIBuilder(m) } else { A(m: m) }
 	    }
 	}
@@ -8550,7 +8550,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Link {
-	    static func __safeDI_init(timeout: Int?, safeDIBuilder: (@Sendable (Int) -> Link)?) -> Link {
+	    static func __safeDI_init(timeout: Int?, safeDIBuilder: ((Int) -> Link)?) -> Link {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(timeout) } else { Link(timeout: timeout) }
 	    }
@@ -8589,7 +8589,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension B {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> B)?) -> B {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> B)?) -> B {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { B(link: link) }
 	    }
 	}
@@ -8627,7 +8627,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension D {
-	    static func __safeDI_init(cBuilder: Instantiator<C>, b: B, safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)?) -> D {
+	    static func __safeDI_init(cBuilder: Instantiator<C>, b: B, safeDIBuilder: ((Instantiator<C>, B) -> D)?) -> D {
 	        if let safeDIBuilder { safeDIBuilder(cBuilder, b) } else { D(cBuilder: cBuilder, b: b) }
 	    }
 	}
@@ -8665,7 +8665,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension C {
-	    static func __safeDI_init(dBuilder: Instantiator<D>, safeDIBuilder: (@Sendable (Instantiator<D>) -> C)?) -> C {
+	    static func __safeDI_init(dBuilder: Instantiator<D>, safeDIBuilder: ((Instantiator<D>) -> C)?) -> C {
 	        if let safeDIBuilder { safeDIBuilder(dBuilder) } else { C(dBuilder: dBuilder) }
 	    }
 	}
@@ -8741,7 +8741,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension M {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> M)?) -> M {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> M)?) -> M {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { M(link: link) }
 	    }
 	}
@@ -8779,7 +8779,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension A {
-	    static func __safeDI_init(m: M, safeDIBuilder: (@Sendable (M) -> A)?) -> A {
+	    static func __safeDI_init(m: M, safeDIBuilder: ((M) -> A)?) -> A {
 	        if let safeDIBuilder { safeDIBuilder(m) } else { A(m: m) }
 	    }
 	}
@@ -8949,7 +8949,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension X {
-	    static func __safeDI_init(timeout: Int?, safeDIBuilder: (@Sendable (Int) -> X)?) -> X {
+	    static func __safeDI_init(timeout: Int?, safeDIBuilder: ((Int) -> X)?) -> X {
 	        let timeout = timeout ?? (1)
 	        return if let safeDIBuilder { safeDIBuilder(timeout) } else { X(timeout: timeout) }
 	    }
@@ -8995,7 +8995,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension T4 {
-	    static func __safeDI_init(t4: X, timeout: Int?, safeDIBuilder: (@Sendable (X, Int) -> T4)?) -> T4 {
+	    static func __safeDI_init(t4: X, timeout: Int?, safeDIBuilder: ((X, Int) -> T4)?) -> T4 {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(t4, timeout) } else { T4(t4: t4, timeout: timeout) }
 	    }
@@ -9034,7 +9034,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension T2 {
-	    static func __safeDI_init(t4: SendableInstantiator<T4>, safeDIBuilder: (@Sendable (SendableInstantiator<T4>) -> T2)?) -> T2 {
+	    static func __safeDI_init(t4: SendableInstantiator<T4>, safeDIBuilder: ((SendableInstantiator<T4>) -> T2)?) -> T2 {
 	        if let safeDIBuilder { safeDIBuilder(t4) } else { T2(t4: t4) }
 	    }
 	}
@@ -9196,7 +9196,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension T4 {
-	    static func __safeDI_init(timeout: Int?, safeDIBuilder: (@Sendable (Int) -> T4)?) -> T4 {
+	    static func __safeDI_init(timeout: Int?, safeDIBuilder: ((Int) -> T4)?) -> T4 {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(timeout) } else { T4(timeout: timeout) }
 	    }
@@ -9235,7 +9235,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension T2 {
-	    static func __safeDI_init(t4Builder: SendableInstantiator<T4>, safeDIBuilder: (@Sendable (SendableInstantiator<T4>) -> T2)?) -> T2 {
+	    static func __safeDI_init(t4Builder: SendableInstantiator<T4>, safeDIBuilder: ((SendableInstantiator<T4>) -> T2)?) -> T2 {
 	        if let safeDIBuilder { safeDIBuilder(t4Builder) } else { T2(t4Builder: t4Builder) }
 	    }
 	}
@@ -9394,7 +9394,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension T2 {
-	    static func __safeDI_init(t4Builder: SendableInstantiator<T4>, safeDIBuilder: (@Sendable (SendableInstantiator<T4>) -> T2)?) -> T2 {
+	    static func __safeDI_init(t4Builder: SendableInstantiator<T4>, safeDIBuilder: ((SendableInstantiator<T4>) -> T2)?) -> T2 {
 	        if let safeDIBuilder { safeDIBuilder(t4Builder) } else { T2(t4Builder: t4Builder) }
 	    }
 	}
@@ -9571,7 +9571,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Link {
-	    static func __safeDI_init(timeout: Int?, safeDIBuilder: (@Sendable (Int) -> Link)?) -> Link {
+	    static func __safeDI_init(timeout: Int?, safeDIBuilder: ((Int) -> Link)?) -> Link {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(timeout) } else { Link(timeout: timeout) }
 	    }
@@ -9610,7 +9610,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension B {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> B)?) -> B {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> B)?) -> B {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { B(link: link) }
 	    }
 	}
@@ -9648,7 +9648,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension D {
-	    static func __safeDI_init(cBuilder: Instantiator<C>, b: B, safeDIBuilder: (@Sendable (Instantiator<C>, B) -> D)?) -> D {
+	    static func __safeDI_init(cBuilder: Instantiator<C>, b: B, safeDIBuilder: ((Instantiator<C>, B) -> D)?) -> D {
 	        if let safeDIBuilder { safeDIBuilder(cBuilder, b) } else { D(cBuilder: cBuilder, b: b) }
 	    }
 	}
@@ -9686,7 +9686,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension C {
-	    static func __safeDI_init(dBuilder: Instantiator<D>, safeDIBuilder: (@Sendable (Instantiator<D>) -> C)?) -> C {
+	    static func __safeDI_init(dBuilder: Instantiator<D>, safeDIBuilder: ((Instantiator<D>) -> C)?) -> C {
 	        if let safeDIBuilder { safeDIBuilder(dBuilder) } else { C(dBuilder: dBuilder) }
 	    }
 	}
@@ -9730,7 +9730,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension X {
-	    static func __safeDI_init(c: C, link: Link, safeDIBuilder: (@Sendable (C, Link) -> X)?) -> X {
+	    static func __safeDI_init(c: C, link: Link, safeDIBuilder: ((C, Link) -> X)?) -> X {
 	        if let safeDIBuilder { safeDIBuilder(c, link) } else { X(c: c, link: link) }
 	    }
 	}
@@ -9768,7 +9768,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension A {
-	    static func __safeDI_init(x: X, safeDIBuilder: (@Sendable (X) -> A)?) -> A {
+	    static func __safeDI_init(x: X, safeDIBuilder: ((X) -> A)?) -> A {
 	        if let safeDIBuilder { safeDIBuilder(x) } else { A(x: x) }
 	    }
 	}
@@ -9897,7 +9897,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Sheet {
-	    static func __safeDI_init(badgeBuilder: SendableInstantiator<Badge>, safeDIBuilder: (@Sendable (SendableInstantiator<Badge>) -> Sheet)?) -> Sheet {
+	    static func __safeDI_init(badgeBuilder: SendableInstantiator<Badge>, safeDIBuilder: ((SendableInstantiator<Badge>) -> Sheet)?) -> Sheet {
 	        if let safeDIBuilder { safeDIBuilder(badgeBuilder) } else { Sheet(badgeBuilder: badgeBuilder) }
 	    }
 	}
@@ -10067,7 +10067,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Tag {
-	    static func __safeDI_init(marker: String?, safeDIBuilder: (@Sendable (String) -> Tag)?) -> Tag {
+	    static func __safeDI_init(marker: String?, safeDIBuilder: ((String) -> Tag)?) -> Tag {
 	        let marker = marker ?? ("default")
 	        return if let safeDIBuilder { safeDIBuilder(marker) } else { Tag(marker: marker) }
 	    }
@@ -10113,7 +10113,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Link {
-	    static func __safeDI_init(tag: Tag, timeout: Int?, safeDIBuilder: (@Sendable (Tag, Int) -> Link)?) -> Link {
+	    static func __safeDI_init(tag: Tag, timeout: Int?, safeDIBuilder: ((Tag, Int) -> Link)?) -> Link {
 	        let timeout = timeout ?? (30)
 	        return if let safeDIBuilder { safeDIBuilder(tag, timeout) } else { Link(tag: tag, timeout: timeout) }
 	    }
@@ -10152,7 +10152,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	}
 
 	extension Screen {
-	    static func __safeDI_init(link: Link, safeDIBuilder: (@Sendable (Link) -> Screen)?) -> Screen {
+	    static func __safeDI_init(link: Link, safeDIBuilder: ((Link) -> Screen)?) -> Screen {
 	        if let safeDIBuilder { safeDIBuilder(link) } else { Screen(link: link) }
 	    }
 	}

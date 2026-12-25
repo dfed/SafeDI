@@ -192,11 +192,12 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		        let absent: Absent? = safeDIOverrides.absent
 		        let missing: Missing? = safeDIOverrides.missing
 		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
-		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            let child: Child = __safeDI_child(missing_above: missing, safeDIOverrides: safeDIOverrides.child)
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(child, leaf) } else { Mid(child: child, leaf: leaf) }
 		        }
-		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		        func __safeDI_child(missing_above: Missing?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let missing: Missing? = missing_above
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(missing, absent, leaf) } else { Child(missing: missing, absent: absent, leaf: leaf) }
 		        }
@@ -307,13 +308,14 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		    ) -> Root {
 		        let absent: Absent? = safeDIOverrides.absent
 		        let missing: Missing? = safeDIOverrides.missing
-		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		        func __safeDI_child(missing_above: Missing?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let missing: Missing? = missing_above
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(missing, absent, leaf) } else { Child(missing: missing, absent: absent, leaf: leaf) }
 		        }
-		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(missing_above: missing, safeDIOverrides: safeDIOverrides.child)
 		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
-		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            let child: Child = __safeDI_child(missing_above: missing, safeDIOverrides: safeDIOverrides.child)
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(child, leaf) } else { Mid(child: child, leaf: leaf) }
 		        }
@@ -506,11 +508,12 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let missing: Missing? = safeDIOverrides.missing
-		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		        func __safeDI_child(missing_above: Missing?, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let missing: Missing? = missing_above
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(missing, leaf) } else { Child(missing: missing, leaf: leaf) }
 		        }
-		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(missing_above: missing, safeDIOverrides: safeDIOverrides.child)
 		        return Root(missing: missing, child: child)
 		    }
 		}
@@ -541,7 +544,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNilAsTheWalkWritesIt_whenOnlySendableFunctionBuildsTypeThatDeclaresUnavailableDependency() async throws {
 		// `mock()` takes no override of a property declared only inside a `@Sendable` function, so the record is

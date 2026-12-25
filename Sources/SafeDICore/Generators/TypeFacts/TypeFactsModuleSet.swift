@@ -26,10 +26,10 @@
 /// called only from this file: `SourceRuleTests`' `typeFactsRootedInitializer` fails on a call anywhere else, but in the
 /// files it lists as pending, each with the lane that moves it onto the set.
 struct TypeFactsModuleSet {
-	/// Every declaration `roots`, the production roots of a module that holds no library type, reach, built once for all of
-	/// them.
-	mutating func declarations(of roots: [ConstructionScope]) -> TypeFactsModuleDeclarations {
-		TypeFactsModuleDeclarations(roots: roots, recordFacts: &recordFacts)
+	/// Every declaration `roots`, the production roots of a module that holds no library type or, where `forMockGeneration`,
+	/// its mock roots, reach, built once for all of them.
+	mutating func declarations(of roots: [ConstructionScope], forMockGeneration: Bool) -> TypeFactsModuleDeclarations {
+		TypeFactsModuleDeclarations(roots: roots, forMockGeneration: forMockGeneration, recordFacts: &recordFacts)
 	}
 
 	/// The world `scope` roots, built now and held by no one here: only the tier omission check, of a module with seams, asks

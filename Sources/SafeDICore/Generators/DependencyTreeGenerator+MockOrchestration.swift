@@ -482,8 +482,6 @@ extension DependencyTreeGenerator {
 		// decides whether one root can be generated belongs in `promoteMockRoot`, which that method and the loop above
 		// share.
 
-		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: capturesOfMockRoots.flatMap(\.captures))
-
 		// Compute the global cycle edges across all mock-reachable types. Per-tree
 		// cycle detection (`isPropertyCycle`) breaks at a different edge depending
 		// on which root is being walked — fine for breaking infinite tree descent
@@ -579,6 +577,29 @@ extension DependencyTreeGenerator {
 		let mockDeclarationLocations = mockDeclarationLocationsOfTypesWithHandWrittenMocks()
 
 		let foreignPublicMocks = seams.foreignPublicMocks
+		// Whether a type is declared in the module's own files (`EmittingModule.isOwnFile`), where an extension of this
+		// run's may declare its home; a run that names no emitting module reads every file as its own.
+		let isOwnFile = emittingModule?.isOwnFile
+		let isDeclaredInModule: (Instantiable) -> Bool = { instantiable in
+			guard let isOwnFile else { return true }
+			return instantiable.sourceFilePath.map(isOwnFile) ?? false
+		}
+		// The bodies of the types the module's mocks build, made once for all of them, in type order, which numbers the places
+		// their loops enter whatever order the roots were promoted in; where the module holds something they
+		// do not build, its roots are laid out from their node records.
+		let typeBodies = publicMockContext == nil && NodeRecordsObservation.writesMocksFromTypeBodies ? try MockTypeBodies(
+			of: unbuiltMockRoots
+				.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
+				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable },
+			cycleEdges: cycleEdges,
+			handWrittenMockDefaultParameters: handWrittenMockDefaultParameters,
+			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
+			declaredTypeNames: declaredTypeNames,
+			isDeclaredInModule: isDeclaredInModule,
+		) : nil
+		// Mocks written from the bodies report what a production root's bodies do (`RootCaptures`).
+		let captures = foldsCaptures ? typeBodies.map { RootCaptures.captures(ofEveryRootOf: $0.module) } ?? capturesOfMockRoots.flatMap(\.captures) : []
+		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: captures)
 		let mockContext = ScopeGenerator.MockContext(
 			mockConditionalCompilation: mockConditionalCompilation,
 			flatParameterMockDefaults: flatParameterMockDefaults,
@@ -591,6 +612,7 @@ extension DependencyTreeGenerator {
 			publicMockCallParts: mockWorldsGraphs?.callParts ?? MockWorldsCallParts(),
 			moduleRecordFacts: frozenModuleRecordFacts,
 			loopReentries: loopReentries,
+			typeBodies: typeBodies,
 		)
 		// Each root left unbuilt is laid out from its node records with no tree; where they refuse it, its tree is built after
 		// all, in type order, and it is lowered with the others. Its promotion passed, and the build's own checks do not
@@ -604,14 +626,7 @@ extension DependencyTreeGenerator {
 		// The mock worlds' pre-pass, before any root is lowered, where a test turns sharing on and the module has two mock
 		// roots or more: each root left unbuilt is named once here, and its lowering reads those names; a root that keeps
 		// its tree is named here where its world names it, and its lowering reads its tree's names.
-		// Whether a type is declared in the module's own files (`EmittingModule.isOwnFile`), where an extension of this
-		// run's may declare its home; a run that names no emitting module reads every file as its own.
-		let isOwnFile = emittingModule?.isOwnFile
-		let isDeclaredInModule: (Instantiable) -> Bool = { instantiable in
-			guard let isOwnFile else { return true }
-			return instantiable.sourceFilePath.map(isOwnFile) ?? false
-		}
-		var sharing = await Self.mockWorldsSharing(
+		var sharing = mockContext.typeBodies != nil ? nil : await Self.mockWorldsSharing(
 			graphs: mockWorldsGraphs,
 			unbuiltMockRoots: unbuiltMockRoots.filter { $0.instantiable.generateMock != .public }.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
@@ -714,7 +729,7 @@ extension DependencyTreeGenerator {
 					let (instantiable, unbuilt) = instantiableAndUnbuilt
 					// A public mock is in no pre-pass: it is named from its world built whole, which lays it out.
 					let sharing = instantiable.generateMock == .public ? nil : sharing
-					let names = unbuilt.isNamed ? sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) : nil
+					let names = unbuilt.isNamed && context.typeBodies == nil ? sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) : nil
 					// The root's own world, which only this task holds from here and drops when it returns.
 					let index = handedOutWorlds == nil ? nil : sharing?.worldIndex(ofMockedType: instantiable.concreteInstantiable)
 					let handedOut: MockWorldsSharedGraph.World? = if let handedOutWorlds, let index {
@@ -851,9 +866,10 @@ extension DependencyTreeGenerator {
 		let selfHostedTypes = unbuiltMockRoots.map(\.instantiable.concreteInstantiable).sorted { first, second in
 			Dependency.DeclarationLocation.precedesInSourceOrder(typeDescriptionToFulfillingInstantiableMap[first]?.declarationLocation, typeDescriptionToFulfillingInstantiableMap[second]?.declarationLocation)
 		}
-		let homeTextsByHost = homes.map { $0.declarationsByHost(callers: homeCallers, selfHostedTypes: selfHostedTypes) } ?? [:]
+		let homesOfTypeBodies = try mockContext.typeBodies?.homeDeclarationsByHost(callers: homeCallers, selfHostedTypes: selfHostedTypes)
+		let homeTextsByHost = homesOfTypeBodies?.texts ?? homes.map { $0.declarationsByHost(callers: homeCallers, selfHostedTypes: selfHostedTypes) } ?? [:]
 		// What a host's file imports for the homes it writes, read from the pre-pass before its state is released.
-		var importsOfHostedRowsByHost = [TypeDescription: Set<FulfillerImports.Fulfiller>]()
+		var importsOfHostedRowsByHost = homesOfTypeBodies?.fulfillers ?? [:]
 		if let sharing, let homes {
 			for (host, homeTexts) in homeTextsByHost {
 				importsOfHostedRowsByHost[host] = sharing.importsOfHostedRows(homeTexts.map(\.rows), homes: homes)
@@ -1030,20 +1046,25 @@ extension DependencyTreeGenerator {
 		mockWorldsActorScan = nil
 		cleanLoweringOracle = nil
 		topGraphNaming = nil
-		// The plain form of the types the roots laid out from node records enter the places of their cycles with is declared
-		// once for the module, at file scope in the module's mock configuration file, which no rename of a type or a file
+		// The types the roots enter the places of their cycles with are declared once for the module in each form a root uses
+		// (a root laid out from node records declares any but the plain one itself), at file scope in the module's mock configuration file, which no rename of a type or a file
 		// moves, whether or not a root kept its tree: each member a root's calls use, with a bit word for every 64 slots the
 		// most of any root enters.
 		let enteredPlacesUses = loweredRoots.compactMap(\.lowered.lowered.moduleEnteredPlacesUse)
-		let enteredPlacesDeclaration = enteredPlacesUses.isEmpty ? nil : MockEnteredSlot.mockEnteredPlacesDeclaration(
-			form: .plain,
-			entersNearest: enteredPlacesUses.contains(where: \.entersNearest),
-			passes: enteredPlacesUses.contains(where: \.passes),
-			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
-			readsFieldBeforeNearest: enteredPlacesUses.contains(where: \.readsFieldBeforeNearest),
-			sharesWalkKeys: enteredPlacesUses.contains(where: \.sharesWalkKeys),
-			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
-		).dropLast().joined(separator: "\n")
+		let enteredPlacesDeclarations = [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].compactMap { form -> String? in
+			let uses = enteredPlacesUses.filter { $0.forms.contains(form) }
+			return uses.isEmpty ? nil : MockEnteredSlot.mockEnteredPlacesDeclaration(
+				form: form,
+				entersNearest: uses.contains(where: \.entersNearest),
+				passes: uses.contains(where: \.passes),
+				leavesOut: uses.contains(where: \.leavesOut),
+				leavesRepeatsOut: uses.contains(where: \.leavesRepeatsOut),
+				readsFieldBeforeNearest: uses.contains(where: \.readsFieldBeforeNearest),
+				sharesWalkKeys: uses.contains(where: \.sharesWalkKeys),
+				tellsConstructionsApart: uses.contains(where: \.tellsConstructionsApart),
+				slotCount: uses.map(\.slotCount).max() ?? 0,
+			).dropLast().joined(separator: "\n")
+		}
 		if let claimsObserver = MockHomeClaimsObservation.observer {
 			var claimsByType = [TypeDescription: MockHomeClaims]()
 			for root in laidOutUnbuiltMockRoots {
@@ -1055,7 +1076,7 @@ extension DependencyTreeGenerator {
 		laidOutUnbuiltMockRoots = []
 		let (rootedConfigurationCodes, mockConfigurationCode, mockConfigurationFulfillers) = MockLowering.configurationCode(
 			of: loweredRoots.map(\.lowered),
-			moduleDeclarations: enteredPlacesDeclaration.map { [$0] } ?? [],
+			moduleDeclarations: enteredPlacesDeclarations,
 			mockConditionalCompilation: mockConditionalCompilation,
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,

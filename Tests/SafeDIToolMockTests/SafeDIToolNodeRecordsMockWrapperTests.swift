@@ -231,19 +231,10 @@ struct SafeDIToolNodeRecordsMockWrapperTests: ~Copyable {
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        let analytics_EventTracker: EventTracker = analytics // Declared as Screen.analytics
-		        func __safeDI_header() -> Header {
-		            let analytics: EventTracker = analytics_EventTracker
-		            return if let safeDIBuilder = safeDIOverrides.header { safeDIBuilder(analytics) } else { Header(analytics: analytics) }
-		        }
-		        let header: Header = __safeDI_header()
-		        func __safeDI_detail(safeDIOverrides: ((EventTracker) -> Detail)?) -> Detail {
-		            let analytics: EventTracker = analytics_EventTracker
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Detail(analytics: analytics) }
-		        }
+		        let header = if let safeDIBuilder = safeDIOverrides.header { safeDIBuilder(analytics_EventTracker) } else { Header(analytics: analytics_EventTracker) }
 		        func __safeDI_footerBuilder(safeDIOverrides: Footer.SafeDIMockConfiguration) -> Footer {
-		            let analytics: EventTracker = analytics_EventTracker
-		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, detail) } else { Footer(analytics: analytics, detail: detail) }
+		            let detail = if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(analytics_EventTracker) } else { Detail(analytics: analytics_EventTracker) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics_EventTracker, detail) } else { Footer(analytics: analytics_EventTracker, detail: detail) }
 		        }
 		        let footerBuilder = Instantiator<Footer> {
 		            __safeDI_footerBuilder(safeDIOverrides: safeDIOverrides.footerBuilder)

@@ -882,7 +882,7 @@ public actor DependencyTreeGenerator {
 				for constructionScope in constructionScopes {
 					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				}
-				let declarations = typeFacts.declarations(of: constructionScopes)
+				let declarations = typeFacts.declarations(of: constructionScopes, forMockGeneration: false)
 				let bodies = try TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
 				if readsSuppliesOnly {
 					receivedValueSupplies = ReceivedValues(in: bodies, around: unfulfilledReceiveLocations).supplies()
@@ -940,7 +940,7 @@ public actor DependencyTreeGenerator {
 	) async throws -> [RootScopeInfo] {
 		// Made once for all the roots, which only name those they call.
 		let functionsDeclaredOnce = try Dictionary(
-			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
+			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
 			uniquingKeysWith: { first, _ in first },
 		)
 		var jobs = [RootWritingJob]()
@@ -985,7 +985,7 @@ public actor DependencyTreeGenerator {
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 			throw mismatch
 		} else {
-			let rootCode = RootCode(of: reads, in: bodies)
+			let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
 			let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
@@ -1009,7 +1009,7 @@ public actor DependencyTreeGenerator {
 				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
 				rootScope: RootScopeInfo.kept(scope),
 				ownSeamRoot: root.ownSeamRoot,
-				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
+				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
 				unpassableCycleLabels: [],
 				dotGraph: job.dotGraph,
