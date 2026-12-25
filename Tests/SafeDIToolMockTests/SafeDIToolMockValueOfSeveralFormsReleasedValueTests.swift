@@ -810,6 +810,42 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Row` in the panel needs the label as a builder, so an app gives `Panel`, which receives a `Mark` only if available,
+	/// `nil`. A public mock takes a `Mark` for `Badge`, beside the panel or in it, and hands it to no `Panel`, as published SafeDI
+	/// 2.4.6. The mocked type builds the panel, or `Hall` beneath it does.
+	@Test(arguments: [false, true], [(isBadgeInPanel: false, isPanelInHall: false), (true, false), (false, true), (true, true)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOptionalReadNoValuePublicMockTakes_whenTypeBeneathItsReaderNeedsLabelAsBuilder(reversesProperties: Bool, form: (isBadgeInPanel: Bool, isPanelInHall: Bool)) async throws {
+		let badge = [("@Instantiated", "badge", "Badge")]
+		let panel = [("@Instantiated", "panel", "Panel")]
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: (form.isPanelInHall ? [("@Instantiated", "hall", "Hall")] : panel) + (form.isBadgeInPanel ? [] : badge)),
+				FixtureType("Hall", properties: panel),
+				FixtureType("Panel", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+					("@Instantiated", "row", "Row"),
+				] + (form.isBadgeInPanel ? badge : [])),
+				FixtureType("Row", properties: [
+					("@Received", "mark", "SendableInstantiator<Mark>"),
+				]),
+				FixtureType("Badge", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			areSendable: true,
+			reversesProperties: reversesProperties,
+			running: """
+			let mark = Mark()
+			let screen = Screen.mock(mark_Mark: mark)
+			let panel = screen.\(form.isPanelInHall ? "hall." : "")panel
+			print(panel.mark == nil, \(form.isBadgeInPanel ? "panel" : "screen").badge.mark === mark)
+			""",
+			printed: "true true",
+		)
+	}
+
 	/// The same, but `Alarm` stands beside the folder, which then needs nothing in another form and gets the `Mark`.
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

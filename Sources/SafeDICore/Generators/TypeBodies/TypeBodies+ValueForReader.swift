@@ -57,6 +57,11 @@ extension TypeBody {
 		originsOfValuesOfRoot.contains(where: \.isOverride)
 	}
 
+	/// Whether the body is a public mock's root. What a caller passes to it stands for what an app has above the mocked type.
+	var isPublicMock: Bool {
+		isRoot && scope.instantiable.generateMock == .public
+	}
+
 	/// Where the value `forwarded` holds at `position` comes from.
 	func origin(ofForwarded position: Int32) -> ValueOrigin {
 		isRoot ? originsOfValuesOfRoot[Int(position)] : .declaredByType
@@ -89,12 +94,13 @@ extension TypeBodies {
 	/// A read past a type that instantiates the value only if available, where nothing builds it, finds an override of `mock()`
 	/// and what the mock makes. An argument of `mock()` stays above that type, as in an app, where the type’s own `nil` hides it.
 	///
-	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone. A type
+	/// A value that only an override gives (`TypeBody.ReadValue.isGivenOnlyByOverride`) finds the overrides alone, and nothing
+	/// in a public mock: what its caller passes stands for what an app has above the mocked type, and is no override. A type
 	/// between the root and the one that hands the value on declares no value of the label that gives it: that one needs the
 	/// label from above in another form, which such a declaration would hide, and SafeDI reports that before it writes code.
 	func valuesInOrder(_ bindings: [Binding], for value: TypeBody.ReadValue, at spot: Int32, in body: TypeBody) -> [Binding] {
 		guard !value.isGivenOnlyByOverride else {
-			return body.isRoot ? bindings.filter {
+			return body.isRoot && !body.isPublicMock ? bindings.filter {
 				switch origin(of: $0, in: body) {
 				case .overrideOfOnlyIfAvailable: true
 				case .declaredByType, .declaredByTypeBehindOverride, .takenInFrontOfForwarded, .takenForTypesBeneath, .madeForTypesBeneath: false
@@ -267,7 +273,7 @@ extension TypeBodies {
 					case .item, .made:
 						body.isRoot && !(isMadeInFormRead && isReceivedByCalledType)
 					case .forwarded:
-						body.isRoot && (isCaptured || origin?.isOverride != true || isCapturedByBuilder)
+						body.isRoot && (isCaptured || origin?.isOverride != true || isCapturedByBuilder || body.isPublicMock)
 					case let .row(above):
 						// What another type beneath the caller needs is no override.
 						isCaptured || body.rows[Int(above)].isRequired
