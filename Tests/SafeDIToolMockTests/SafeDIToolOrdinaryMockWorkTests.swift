@@ -264,6 +264,31 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Whether a loop’s thread-safe functions get what nothing provides is found once for the loop, however long it is.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesReadsInWorkThatGrowsWithTheTypes_whenEachTypeOfLoopReadsValueNothingProvides() async throws {
+		var costs = [Cost]()
+		for doorCount in [10, 20, 40] {
+			let types = [
+				Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"]),
+				Self.type("Screen", ["@Instantiated(onlyIfAvailable:true) lamp: Int?", "@Instantiated door100: Door100"], hasMock: true),
+			] + (100..<100 + doorCount).map { door in
+				Self.type("Door\(door)", [
+					"@Received(onlyIfAvailable:true) lamp: Int?",
+					"@Instantiated leafBuilder: SendableInstantiator<Leaf>",
+					door + 1 < 100 + doorCount ? "@Instantiated door\(door + 1): Door\(door + 1)" : "@Instantiated screenBuilder: Instantiator<Screen>",
+				])
+			}
+			try await costs.append(cost(ofFiles: ["Doors.swift": Self.file(types)]))
+		}
+		for step in [GenerationWork.Step.answeringReadsFromAbove, .settlingReadsOfRoot] {
+			let steps = costs.map { $0.work[step, default: 0] }
+			#expect(steps[0] > 0)
+			#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(step): \(steps)")
+		}
+	}
+
 	/// Each screen builds the actor itself and a store that builds it, so each mock is asked whether the store’s is its own.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

@@ -83,6 +83,9 @@ struct RootReads {
 	private let bodies: [TypeBody]
 	private let values: [TypeBody.ReadValue]
 	private let functionByBody: [Int: Int]
+	/// Whether the `@Sendable` functions of the root are handed what nothing provides, but for `overridesReceived`.
+	private let handsUnprovidedValues: Bool
+	private let overridesReceived: Set<Property>
 
 	/// - Parameters:
 	///   - root: The index of the root's body among the module's. A function the root declares captures a value that every call
@@ -110,6 +113,8 @@ struct RootReads {
 	private init(roots: [Int], in module: TypeBodies, capturesRootValues: Bool, handsUnprovidedValues: Bool, shared: (_ body: Int) -> SharedFunction?) {
 		bodies = module.bodies
 		values = module.values
+		self.handsUnprovidedValues = handsUnprovidedValues
+		overridesReceived = handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : []
 		var functionByBody = [Int: Int]()
 		var toVisit = roots.reversed().map { (body: $0, label: "", firstRootItem: 0) }
 		var sharedRows = [(function: Int, rows: [Row])]()
@@ -142,7 +147,7 @@ struct RootReads {
 		for (function, shared) in sharedRows {
 			rows.replaceSubrange(functions[function].firstRow..<(functions[function].firstRow + shared.count), with: shared)
 		}
-		answerRows(handsUnprovidedValues: handsUnprovidedValues, overridesReceived: handsUnprovidedValues ? module.overridesReceived(fromRoot: module.bodies[roots[0]]) : [])
+		answerRows()
 		if capturesRootValues {
 			findRootValues()
 		}
@@ -193,10 +198,25 @@ struct RootReads {
 		return form
 	}
 
+	/// What answers the row `row` of the body that `call` calls, under this root.
+	func answer(toRow row: Int, handedBy call: TypeBody.Call) -> TypeBody.Answer {
+		leavesOut(row, handedBy: call) ? .nothing : call.answers[row]
+	}
+
+	/// Whether `call` hands `nil` for what nothing provides because a `@Sendable` function makes the call again
+	/// (`TypeBody.Call.isRepeatedInSendableFunction`), whose types get `nil` under this root.
+	private func leavesOut(_ row: Int, handedBy call: TypeBody.Call) -> Bool {
+		guard call.isRepeatedInSendableFunction else { return false }
+		let held = bodies[Int(call.body)].rows[row]
+		let value = values[Int(held.value)]
+		return (value.passesUnprovided || !held.readers.contains(.receiving)) && !(handsUnprovidedValues && !overridesReceived.contains(value.property))
+	}
+
 	/// The form `call` of the function `caller` hands the row `called`, which its own row `row` answers. A plain wrapper a
 	/// library makes around a value it is handed is no declaration that could be made `Sendable`, so a row a `@Sendable`
 	/// function captures takes its instance.
 	private func form(handedBy call: TypeBody.Call, atRow row: Int, in caller: Int, to called: Int) -> ReadForm {
+		guard !leavesOut(row, handedBy: call) else { return [] }
 		let form = form(of: call.answers[row], given: call.forms[row], in: caller)
 		guard case .field = call.answers[row], rows[called].isCaptured, form.isSuperset(of: [.isLazy, .isNotSendableWrapper]), !form.contains(.isDeclaredLazy) else { return form }
 		return form.subtracting(.isLazy)
@@ -255,11 +275,11 @@ struct RootReads {
 	}
 
 	/// Joins, for each row, the forms its calls' values are in.
-	private mutating func answerRows(handsUnprovidedValues: Bool, overridesReceived: Set<Property>) {
+	private mutating func answerRows() {
 		settle { reads, caller, call, row, called in
 			let held = reads.bodies[Int(call.body)].rows[row]
 			let value = reads.values[Int(held.value)]
-			guard handsUnprovidedValues && !overridesReceived.contains(value.property) || !value.isUnprovidedInSendableFunction
+			guard reads.handsUnprovidedValues && !reads.overridesReceived.contains(value.property) || !value.isUnprovidedInSendableFunction
 				|| value.passesUnprovided && reads.isHandedPastUnprovided(value, answeredBy: call.answers[row], in: caller)
 			else { return false }
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
@@ -330,7 +350,7 @@ struct RootReads {
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].exists, reads.rows[called].rootValue != Row.severalValues else { return false }
 			let value: Int32
-			switch call.answers[row] {
+			switch reads.answer(toRow: row, handedBy: call) {
 			case let .item(index):
 				value = caller == 0 ? index : Row.severalValues
 			case let .forwarded(position):
