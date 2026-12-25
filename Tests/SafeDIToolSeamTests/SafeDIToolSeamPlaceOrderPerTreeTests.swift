@@ -94,25 +94,31 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_acrossBuilder() -> \(otherType) {
+			        @inline(never) func __safeDI_acrossBuilder(up: \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> \(otherType) {
 			            _ = \(otherType).__safeDI_\(otherType)_\(fingerprint).self
-			            return \(otherType)(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_placeType_PlaceProvidingBuilder.acrossBuilder())
+			            return \(otherType)(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
-			        let acrossBuilder = Instantiator<\(otherType)>(__safeDI_acrossBuilder)
-			        let __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder = __safeDI_placeType_PlaceProvidingBuilder.vendingBuilder(acrossBuilder)
-			        @inline(never) func __safeDI_vendingBuilder() -> Badge {
-			            let __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder.innerWriterBuilder
+			        let __safeDI_placeType_PlaceProvidingBuilder_acrossBuilder = __safeDI_placeType_PlaceProvidingBuilder.acrossBuilder()
+			        let acrossBuilder = Instantiator<\(otherType)> {
+			            __safeDI_acrossBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_acrossBuilder)
+			        }
+			        @inline(never) func __safeDI_vendingBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Badge {
 			            let innerWriterBuilder = Instantiator<Writer> {
-			                __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder)
+			                __safeDI_innerWriterBuilder(up: up.innerWriterBuilder, up_above: up)
 			            }
 			            return Badge(innerWriterBuilder: innerWriterBuilder)
 			        }
-			        @inline(never) func __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>) -> Writer {
-			            let vendingBuilder = ErasedInstantiator<(), any Vending>(__safeDI_vendingBuilder)
-			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder.placeBuilder(vendingBuilder))
+			        @inline(never) func __safeDI_innerWriterBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>, up_above: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Writer {
+			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
+			                __safeDI_vendingBuilder(up: up_above)
+			            }
+			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(up.placeBuilder(vendingBuilder))
 			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
 			        }
-			        let vendingBuilder = ErasedInstantiator<(), any Vending>(__safeDI_vendingBuilder)
+			        let __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder = __safeDI_placeType_PlaceProvidingBuilder.vendingBuilder(acrossBuilder)
+			        let vendingBuilder = ErasedInstantiator<(), any Vending> {
+			            __safeDI_vendingBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder)
+			        }
 			        self.init(vendingBuilder: vendingBuilder, acrossBuilder: acrossBuilder)
 			    }
 			}
@@ -161,35 +167,33 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_backBuilder() -> Inside {
+			        @inline(never) func __safeDI_backBuilder(up: Inside.__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> Inside {
 			            _ = Inside.__safeDI_Inside_\(fingerprint).self
-			            return Inside(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_placeType_PlaceProvidingBuilder.backBuilder())
+			            return Inside(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
-			        let backBuilder = Instantiator<Inside>(__safeDI_backBuilder)
-			        let __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder.outerWriterBuilder(backBuilder)
-			        @inline(never) func __safeDI_vendingBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Badge {
-			            let __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder.innerWriterBuilder()
+			        let __safeDI_placeType_PlaceProvidingBuilder_backBuilder = __safeDI_placeType_PlaceProvidingBuilder.backBuilder()
+			        let backBuilder = Instantiator<Inside> {
+			            __safeDI_backBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_backBuilder)
+			        }
+			        @inline(never) func __safeDI_outerWriterBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>) -> Writer {
+			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(up.placeBuilder())
+			            let up_vendingBuilder = up.vendingBuilder(placeBuilder)
+			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
+			                __safeDI_vendingBuilder(up: up_vendingBuilder)
+			            }
+			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
+			        }
+			        @inline(never) func __safeDI_vendingBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Badge {
+			            let up_innerWriterBuilder = up.innerWriterBuilder()
 			            let innerWriterBuilder = Instantiator<Writer> {
-			                __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder, __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder)
+			                __safeDI_outerWriterBuilder(up: up_innerWriterBuilder)
 			            }
 			            return Badge(innerWriterBuilder: innerWriterBuilder)
 			        }
-			        @inline(never) func __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>, __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Writer {
-			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder.placeBuilder())
-			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
-			                __safeDI_vendingBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder)
-			            }
-			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
+			        let __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder.outerWriterBuilder(backBuilder)
+			        let outerWriterBuilder = Instantiator<Writer> {
+			            __safeDI_outerWriterBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder)
 			        }
-			        @inline(never) func __safeDI_outerWriterBuilder() -> Writer {
-			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(__safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder.placeBuilder())
-			            let __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder = __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder.vendingBuilder(placeBuilder)
-			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
-			                __safeDI_vendingBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder)
-			            }
-			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
-			        }
-			        let outerWriterBuilder = Instantiator<Writer>(__safeDI_outerWriterBuilder)
 			        self.init(outerWriterBuilder: outerWriterBuilder, backBuilder: backBuilder)
 			    }
 			}
@@ -253,25 +257,31 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_acrossBuilder() -> \(otherType) {
+			        @inline(never) func __safeDI_acrossBuilder(up: \(otherType).__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> \(otherType) {
 			            _ = \(otherType).__safeDI_\(otherType)_\(fingerprint).self
-			            return \(otherType)(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_placeType_PlaceProvidingBuilder.acrossBuilder())
+			            return \(otherType)(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
-			        let acrossBuilder = Instantiator<\(otherType)>(__safeDI_acrossBuilder)
-			        let __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder = __safeDI_placeType_PlaceProvidingBuilder.vendingBuilder(acrossBuilder)
-			        @inline(never) func __safeDI_vendingBuilder() -> Badge {
-			            let __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder.innerWriterBuilder
+			        let __safeDI_placeType_PlaceProvidingBuilder_acrossBuilder = __safeDI_placeType_PlaceProvidingBuilder.acrossBuilder()
+			        let acrossBuilder = Instantiator<\(otherType)> {
+			            __safeDI_acrossBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_acrossBuilder)
+			        }
+			        @inline(never) func __safeDI_vendingBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Badge {
 			            let innerWriterBuilder = Instantiator<Writer> {
-			                __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder)
+			                __safeDI_innerWriterBuilder(up: up.innerWriterBuilder, up_above: up)
 			            }
 			            return Badge(innerWriterBuilder: innerWriterBuilder)
 			        }
-			        @inline(never) func __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>) -> Writer {
-			            let vendingBuilder = ErasedInstantiator<(), any Vending>(__safeDI_vendingBuilder)
-			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder.placeBuilder(vendingBuilder))
+			        @inline(never) func __safeDI_innerWriterBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>, up_above: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Writer {
+			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
+			                __safeDI_vendingBuilder(up: up_above)
+			            }
+			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(up.placeBuilder(vendingBuilder))
 			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
 			        }
-			        let vendingBuilder = ErasedInstantiator<(), any Vending>(__safeDI_vendingBuilder)
+			        let __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder = __safeDI_placeType_PlaceProvidingBuilder.vendingBuilder(acrossBuilder)
+			        let vendingBuilder = ErasedInstantiator<(), any Vending> {
+			            __safeDI_vendingBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder)
+			        }
 			        self.init(vendingBuilder: vendingBuilder, acrossBuilder: acrossBuilder)
 			    }
 			}
@@ -320,35 +330,33 @@ struct SafeDIToolSeamPlaceOrderPerTreeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) {
-			        @inline(never) func __safeDI_backBuilder() -> Inside {
+			        @inline(never) func __safeDI_backBuilder(up: Inside.__safeDI_PlaceType_PlaceProvidingCarrier<any PlaceProviding>) -> Inside {
 			            _ = Inside.__safeDI_Inside_\(fingerprint).self
-			            return Inside(__safeDI_placeType_PlaceProvidingBuilder: __safeDI_placeType_PlaceProvidingBuilder.backBuilder())
+			            return Inside(__safeDI_placeType_PlaceProvidingBuilder: up)
 			        }
-			        let backBuilder = Instantiator<Inside>(__safeDI_backBuilder)
-			        let __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder.outerWriterBuilder(backBuilder)
-			        @inline(never) func __safeDI_vendingBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Badge {
-			            let __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder.innerWriterBuilder()
+			        let __safeDI_placeType_PlaceProvidingBuilder_backBuilder = __safeDI_placeType_PlaceProvidingBuilder.backBuilder()
+			        let backBuilder = Instantiator<Inside> {
+			            __safeDI_backBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_backBuilder)
+			        }
+			        @inline(never) func __safeDI_outerWriterBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>) -> Writer {
+			            let up_vendingBuilder = up.vendingBuilder()
+			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
+			                __safeDI_vendingBuilder(up: up_vendingBuilder)
+			            }
+			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(up.placeBuilder(vendingBuilder))
+			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
+			        }
+			        @inline(never) func __safeDI_vendingBuilder(up: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>) -> Badge {
+			            let up_innerWriterBuilder = up.innerWriterBuilder()
 			            let innerWriterBuilder = Instantiator<Writer> {
-			                __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder, __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder)
+			                __safeDI_outerWriterBuilder(up: up_innerWriterBuilder)
 			            }
 			            return Badge(innerWriterBuilder: innerWriterBuilder)
 			        }
-			        @inline(never) func __safeDI_innerWriterBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Badge<any PlaceProviding>, __safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder: __safeDI_PlaceType_PlaceProvidingCarrier_Writer<any PlaceProviding>) -> Writer {
-			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
-			                __safeDI_vendingBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder)
-			            }
-			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(__safeDI_placeType_PlaceProvidingBuilder_innerWriterBuilder.placeBuilder(vendingBuilder))
-			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
+			        let __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder = __safeDI_placeType_PlaceProvidingBuilder.outerWriterBuilder(backBuilder)
+			        let outerWriterBuilder = Instantiator<Writer> {
+			            __safeDI_outerWriterBuilder(up: __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder)
 			        }
-			        @inline(never) func __safeDI_outerWriterBuilder() -> Writer {
-			            let __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder = __safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder.vendingBuilder()
-			            let vendingBuilder = ErasedInstantiator<(), any Vending> {
-			                __safeDI_vendingBuilder(__safeDI_placeType_PlaceProvidingBuilder_vendingBuilder: __safeDI_placeType_PlaceProvidingBuilder_vendingBuilder)
-			            }
-			            let placeBuilder = ErasedInstantiator<(), any PlaceProviding>(__safeDI_placeType_PlaceProvidingBuilder_outerWriterBuilder.placeBuilder(vendingBuilder))
-			            return Writer(placeBuilder: placeBuilder, vendingBuilder: vendingBuilder)
-			        }
-			        let outerWriterBuilder = Instantiator<Writer>(__safeDI_outerWriterBuilder)
 			        self.init(outerWriterBuilder: outerWriterBuilder, backBuilder: backBuilder)
 			    }
 			}

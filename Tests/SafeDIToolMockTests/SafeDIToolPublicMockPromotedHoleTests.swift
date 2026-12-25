@@ -271,12 +271,11 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_d d: SendableInstantiator<D>, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
-				        let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder.leaf(d)
-				        @inline(never) func __safeDI_leaf() -> Leaf {
-				            let api: any Api = __safeDI_apiBuilder_leaf.api()
+				        @inline(never) func __safeDI_leaf(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+				            let api: any Api = up.api()
 				            return Leaf(api: api, d: d)
 				        }
-				        let leaf: Leaf = __safeDI_leaf()
+				        let leaf: Leaf = __safeDI_leaf(up: __safeDI_apiBuilder.leaf(d))
 				        self.init(leaf: leaf)
 				    }
 				}

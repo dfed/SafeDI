@@ -352,11 +352,11 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-			        @inline(never) func __safeDI_detail() -> Detail {
-			            let token: (any Auth)? = token.instance // Declared as Detail.token
+			        @inline(never) func __safeDI_detail(token_above: LazilyInstantiated<Secret?>) -> Detail {
+			            let token: (any Auth)? = token_above.instance // Declared as Detail.token
 			            return Detail(token: token)
 			        }
-			        let detail: Detail = __safeDI_detail()
+			        let detail: Detail = __safeDI_detail(token_above: token)
 			        self.init(detail: detail)
 			    }
 			}
@@ -414,11 +414,11 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-			        @inline(never) func __safeDI_detail() -> Detail {
-			            let token: (any Auth)? = token.instance // Declared as Detail.token
+			        @inline(never) func __safeDI_detail(token_above: LazilyInstantiated<Secret?>) -> Detail {
+			            let token: (any Auth)? = token_above.instance // Declared as Detail.token
 			            return Detail(token: token)
 			        }
-			        let detail: Detail = __safeDI_detail()
+			        let detail: Detail = __safeDI_detail(token_above: token)
 			        self.init(detail: detail)
 			    }
 			}
@@ -474,11 +474,11 @@ struct SafeDIToolSeamHiddenReceiveTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret) {
 			        let token = LazilyInstantiated<Secret>(__safeDI_token_)
-			        @inline(never) func __safeDI_detail() -> Detail {
-			            let token: (any Auth)? = token.instance // Declared as Detail.token
+			        @inline(never) func __safeDI_detail(token_above: LazilyInstantiated<Secret>) -> Detail {
+			            let token: (any Auth)? = token_above.instance // Declared as Detail.token
 			            return Detail(token: token)
 			        }
-			        let detail: Detail = __safeDI_detail()
+			        let detail: Detail = __safeDI_detail(token_above: token)
 			        let consumer = Consumer(token: token.instance)
 			        self.init(detail: detail, consumer: consumer)
 			    }

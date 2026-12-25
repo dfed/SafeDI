@@ -590,12 +590,11 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
-		        let __safeDI_serviceBuilder_listBuilder = __safeDI_serviceBuilder.listBuilder
-		        @inline(never) func __safeDI_row(__safeDI_serviceBuilder_row: __safeDI_ServiceCarrier_Row<any Service>) -> Row {
-		            let service: any Service = __safeDI_serviceBuilder_row.service()
+		        @inline(never) func __safeDI_row(up: __safeDI_ServiceCarrier_Row<any Service>) -> Row {
+		            let service: any Service = up.service()
 		            return Row(service: service)
 		        }
-		        @inline(never) func __safeDI_listBuilder(onTap: @escaping OnTap) -> List {
+		        @inline(never) func __safeDI_listBuilder(onTap: @escaping OnTap, up: __safeDI_ServiceCarrier_List<any Service>) -> List {
 		            let extra0 = Extra0()
 		            let extra1 = Extra1()
 		            let extra2 = Extra2()
@@ -605,12 +604,11 @@ struct SafeDIToolSeamEscapingTypealiasInLoopTests: ~Copyable {
 		            let extra6 = Extra6()
 		            let extra7 = Extra7()
 		            let __safeDI_List_values9 = __safeDI_ListValues9(onTap: onTap, extra0: extra0, extra1: extra1, extra2: extra2, extra3: extra3, extra4: extra4, extra5: extra5, extra6: extra6, extra7: extra7)
-		            let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder_listBuilder.row(__safeDI_List_values9)
-		            let row: Row = __safeDI_row(__safeDI_serviceBuilder_row: __safeDI_serviceBuilder_row)
+		            let row: Row = __safeDI_row(up: up.row(__safeDI_List_values9))
 		            return List(onTap: onTap, extra0: extra0, extra1: extra1, extra2: extra2, extra3: extra3, extra4: extra4, extra5: extra5, extra6: extra6, extra7: extra7, row: row)
 		        }
 		        let listBuilder = Instantiator<List> {
-		            __safeDI_listBuilder(onTap: $0)
+		            __safeDI_listBuilder(onTap: $0, up: __safeDI_serviceBuilder.listBuilder)
 		        }
 		        self.init(listBuilder: listBuilder)
 		    }

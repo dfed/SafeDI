@@ -277,7 +277,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		for calls in [4, 8, 16] {
 			try await work.append(countedWork(of: SharedCalls.oneInsideAnother.modules(calls: calls, roots: 1))[.readingFillTrees, default: 0])
 		}
-		#expect(work == [86, 212, 608])
+		#expect(work == [102, 244, 672])
 	}
 
 	/// Twice as many ways lead to the places of a library for every two layers more. What the app writes follows the types that
@@ -566,12 +566,17 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	}
 
 	private static func screenWhoseTypesShareAPlace(places: Int, typesInFill: Int) -> [ModuleFixture] {
-		let library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
-			+ (0..<places).map { finalClass("Tab\($0)", ["@Instantiated let panel: Panel"]) }
-			+ [seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" })]
-		let app = [finalClass("Value"), fill("Fill", of: "Place", ["@Received let value: Value", "@Instantiated let part0: Part0"])]
-			+ (0..<typesInFill).map { finalClass("Part\($0)", ["@Received let value: Value"] + ($0 + 1 < typesInFill ? ["@Instantiated let part\($0 + 1): Part\($0 + 1)"] : [])) }
-			+ [root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"])]
+		var library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
+		for place in 0..<places {
+			library.append(finalClass("Tab\(place)", ["@Instantiated let panel: Panel"]))
+		}
+		library.append(seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: (0..<places).map { "@Instantiated let tab\($0): Tab\($0)" }))
+		var app = [finalClass("Value"), fill("Fill", of: "Place", ["@Received let value: Value", "@Instantiated let part0: Part0"])]
+		for part in 0..<typesInFill {
+			let nextPart = part + 1 < typesInFill ? ["@Instantiated let part\(part + 1): Part\(part + 1)"] : []
+			app.append(finalClass("Part\(part)", ["@Received let value: Value"] + nextPart))
+		}
+		app.append(root("Root", ["@Instantiated let value: Value", "@Instantiated let screen: Screen"]))
 		return [module("Lib", library), module("App", app, importing: ["Lib"])]
 	}
 

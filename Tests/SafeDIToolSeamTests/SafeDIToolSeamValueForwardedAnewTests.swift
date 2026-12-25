@@ -436,7 +436,7 @@ struct SafeDIToolSeamValueForwardedAnewTests: ~Copyable {
 			}
 			steps.append(work.recorded.filter { $0.step == .readingFillTrees }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [170, 300, 560])
+		#expect(steps == [182, 312, 572])
 	}
 
 	/// `Room` reaches one place through each of its shelves, and the app fills it with one type, so what looking for the

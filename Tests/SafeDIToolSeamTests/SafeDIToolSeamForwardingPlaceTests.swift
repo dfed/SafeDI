@@ -203,18 +203,16 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    public convenience init(__safeDI_liveGadget_AnyGadgetBuilder: __safeDI_LiveGadget_AnyGadgetCarrier<AnyGadget>) {
 		        let navigator = Navigator()
 		        let theme = Theme()
-		        let __safeDI_liveGadget_AnyGadgetBuilder_shell = __safeDI_liveGadget_AnyGadgetBuilder.shell(navigator, theme)
-		        @inline(never) func __safeDI_toolbar(__safeDI_liveGadget_AnyGadgetBuilder_toolbar: __safeDI_LiveGadget_AnyGadgetCarrier_Toolbar<AnyGadget>) -> Toolbar {
-		            let panelBuilder = ErasedInstantiator<String, AnyGadget>(__safeDI_liveGadget_AnyGadgetBuilder_toolbar.panelBuilder())
+		        @inline(never) func __safeDI_toolbar(up: __safeDI_LiveGadget_AnyGadgetCarrier_Toolbar<AnyGadget>) -> Toolbar {
+		            let panelBuilder = ErasedInstantiator<String, AnyGadget>(up.panelBuilder())
 		            return Toolbar(panelBuilder: panelBuilder)
 		        }
-		        @inline(never) func __safeDI_shell() -> Shell {
+		        @inline(never) func __safeDI_shell(up: __safeDI_LiveGadget_AnyGadgetCarrier_Shell<AnyGadget>) -> Shell {
 		            let style = Style()
-		            let __safeDI_liveGadget_AnyGadgetBuilder_toolbar = __safeDI_liveGadget_AnyGadgetBuilder_shell.toolbar(style)
-		            let toolbar: Toolbar = __safeDI_toolbar(__safeDI_liveGadget_AnyGadgetBuilder_toolbar: __safeDI_liveGadget_AnyGadgetBuilder_toolbar)
+		            let toolbar: Toolbar = __safeDI_toolbar(up: up.toolbar(style))
 		            return Shell(style: style, toolbar: toolbar)
 		        }
-		        let shell: Shell = __safeDI_shell()
+		        let shell: Shell = __safeDI_shell(up: __safeDI_liveGadget_AnyGadgetBuilder.shell(navigator, theme))
 		        self.init(navigator: navigator, theme: theme, shell: shell)
 		    }
 		}
@@ -452,12 +450,13 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    public convenience init(__safeDI_analytics analytics: Analytics, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
 		        let navigator = Navigator()
 		        let held = SendableInstantiator<Panel>(__safeDI_panelSendableBuilder.held())
-		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder() -> Owner {
-		            let __safeDI_panelSendableBuilder_ownerBuilder = __safeDI_panelSendableBuilder.ownerBuilder()
-		            let held = Instantiator<Panel>(__safeDI_panelSendableBuilder_ownerBuilder.held())
+		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_PanelCarrier_Owner<Panel>) -> Owner {
+		            let held = Instantiator<Panel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let ownerBuilder = SendableInstantiator<Owner>(__safeDI_ownerBuilder)
+		        let ownerBuilder = SendableInstantiator<Owner> {
+		            __safeDI_ownerBuilder(up: __safeDI_panelSendableBuilder.ownerBuilder())
+		        }
 		        self.init(navigator: navigator, analytics: analytics, held: held, ownerBuilder: ownerBuilder)
 		    }
 		}
@@ -739,24 +738,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_intGadget_GadgetBuilder: __safeDI_IntGadget_GadgetCarrier<any Gadget>) {
-		        let __safeDI_intGadget_GadgetBuilder_a = __safeDI_intGadget_GadgetBuilder.a
-		        @inline(never) func __safeDI_a() -> A {
-		            let place = ErasedInstantiator<Int, any Gadget>(__safeDI_intGadget_GadgetBuilder_a.place())
+		        @inline(never) func __safeDI_a(up: __safeDI_IntGadget_GadgetCarrier_A<any Gadget>) -> A {
+		            let place = ErasedInstantiator<Int, any Gadget>(up.place())
 		            return A(place: place)
 		        }
-		        let a: A = __safeDI_a()
-		        let __safeDI_intGadget_GadgetBuilder_b = __safeDI_intGadget_GadgetBuilder.b(a)
-		        @inline(never) func __safeDI_b() -> B {
-		            let place = ErasedInstantiator<Int, any Gadget>(__safeDI_intGadget_GadgetBuilder_b.place())
+		        let a: A = __safeDI_a(up: __safeDI_intGadget_GadgetBuilder.a)
+		        @inline(never) func __safeDI_b(up: __safeDI_IntGadget_GadgetCarrier_B<any Gadget>) -> B {
+		            let place = ErasedInstantiator<Int, any Gadget>(up.place())
 		            return B(place: place)
 		        }
-		        let b: B = __safeDI_b()
-		        let __safeDI_intGadget_GadgetBuilder_c = __safeDI_intGadget_GadgetBuilder.c(a, b)
-		        @inline(never) func __safeDI_c() -> C {
-		            let place = ErasedInstantiator<Swift.Int, any Gadget>(__safeDI_intGadget_GadgetBuilder_c.place())
+		        let b: B = __safeDI_b(up: __safeDI_intGadget_GadgetBuilder.b(a))
+		        @inline(never) func __safeDI_c(up: __safeDI_IntGadget_GadgetCarrier_C<any Gadget>) -> C {
+		            let place = ErasedInstantiator<Swift.Int, any Gadget>(up.place())
 		            return C(place: place)
 		        }
-		        let c: C = __safeDI_c()
+		        let c: C = __safeDI_c(up: __safeDI_intGadget_GadgetBuilder.c(a, b))
 		        self.init(a: a, b: b, c: c)
 		    }
 		}
@@ -850,24 +846,21 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_intGadget_GadgetBuilder: __safeDI_IntGadget_GadgetCarrier<any Gadget>) {
-		        let __safeDI_intGadget_GadgetBuilder_a = __safeDI_intGadget_GadgetBuilder.a
-		        @inline(never) func __safeDI_a() -> A {
-		            let place = ErasedInstantiator<Int, any Gadget>(__safeDI_intGadget_GadgetBuilder_a.place())
+		        @inline(never) func __safeDI_a(up: __safeDI_IntGadget_GadgetCarrier_A<any Gadget>) -> A {
+		            let place = ErasedInstantiator<Int, any Gadget>(up.place())
 		            return A(place: place)
 		        }
-		        let a: A = __safeDI_a()
-		        let __safeDI_intGadget_GadgetBuilder_b = __safeDI_intGadget_GadgetBuilder.b(a)
-		        @inline(never) func __safeDI_b() -> B {
-		            let place = ErasedInstantiator<Int, any Gadget>(__safeDI_intGadget_GadgetBuilder_b.place())
+		        let a: A = __safeDI_a(up: __safeDI_intGadget_GadgetBuilder.a)
+		        @inline(never) func __safeDI_b(up: __safeDI_IntGadget_GadgetCarrier_B<any Gadget>) -> B {
+		            let place = ErasedInstantiator<Int, any Gadget>(up.place())
 		            return B(place: place)
 		        }
-		        let b: B = __safeDI_b()
-		        let __safeDI_intGadget_GadgetBuilder_c = __safeDI_intGadget_GadgetBuilder.c(a, b)
-		        @inline(never) func __safeDI_c() -> C {
-		            let place = ErasedInstantiator<Swift.Int, any Gadget>(__safeDI_intGadget_GadgetBuilder_c.place())
+		        let b: B = __safeDI_b(up: __safeDI_intGadget_GadgetBuilder.b(a))
+		        @inline(never) func __safeDI_c(up: __safeDI_IntGadget_GadgetCarrier_C<any Gadget>) -> C {
+		            let place = ErasedInstantiator<Swift.Int, any Gadget>(up.place())
 		            return C(place: place)
 		        }
-		        let c: C = __safeDI_c()
+		        let c: C = __safeDI_c(up: __safeDI_intGadget_GadgetBuilder.c(a, b))
 		        self.init(a: a, b: b, c: c)
 		    }
 		}
@@ -920,10 +913,7 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		        let navigator = Navigator()
 		        let analytics = Analytics()
 		        let now: any Gadget = __safeDI_defaultGadget_GadgetBuilder.now(navigator, analytics)
-		        @inline(never) func __safeDI_lazy() -> any Gadget {
-		            __safeDI_defaultGadget_GadgetBuilder.lazy(navigator, analytics, now)
-		        }
-		        let lazy = LazilyInstantiated<any Gadget>(__safeDI_lazy)
+		        let lazy = LazilyInstantiated<any Gadget> { __safeDI_defaultGadget_GadgetBuilder.lazy(navigator, analytics, now) }
 		        let later = ErasedInstantiator<(), any Gadget>(__safeDI_defaultGadget_GadgetBuilder.later(navigator, analytics, now, lazy))
 		        self.init(navigator: navigator, analytics: analytics, now: now, lazy: lazy, later: later)
 		    }
@@ -1555,11 +1545,11 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    public convenience init(__safeDI_analytics: @autoclosure @escaping () -> Analytics, __safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>, __safeDI_panelSendableBuilder: __safeDI_PanelSendableCarrier<Panel>) {
 		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let navigator = Navigator()
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_PanelCarrier<Panel>, up_above: Inner.__safeDI_PanelSendableCarrier<Panel>) -> Inner {
 		            _ = Inner.__safeDI_Inner_8561866D0B8BB04F.self
-		            return Inner(__safeDI_analytics: analytics.instance, __safeDI_panelBuilder: __safeDI_panelBuilder.inner, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder.inner_Sendable)
+		            return Inner(__safeDI_analytics: analytics.instance, __safeDI_panelBuilder: up, __safeDI_panelSendableBuilder: up_above)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_panelBuilder.inner, up_above: __safeDI_panelSendableBuilder.inner_Sendable)
 		        self.init(navigator: navigator, inner: inner)
 		    }
 		}
@@ -1708,11 +1698,11 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    public convenience init(__safeDI_analytics: @autoclosure @escaping () -> Analytics, __safeDI_defaultGadget_GadgetBuilder: __safeDI_DefaultGadget_GadgetCarrier<any Gadget>, __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget>) {
 		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		        let navigator = Navigator()
-		        @inline(never) func __safeDI_inner() -> Inner {
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_DefaultGadget_GadgetCarrier<any Gadget>, up_above: Inner.__safeDI_DefaultGadget_GadgetSendableCarrier<any Gadget>) -> Inner {
 		            _ = Inner.__safeDI_Inner_7C21330034BD4506.self
-		            return Inner(__safeDI_analytics: analytics.instance, __safeDI_defaultGadget_GadgetBuilder: __safeDI_defaultGadget_GadgetBuilder.inner, __safeDI_defaultGadget_GadgetSendableBuilder: __safeDI_defaultGadget_GadgetSendableBuilder.inner_Sendable)
+		            return Inner(__safeDI_analytics: analytics.instance, __safeDI_defaultGadget_GadgetBuilder: up, __safeDI_defaultGadget_GadgetSendableBuilder: up_above)
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        let inner: Inner = __safeDI_inner(up: __safeDI_defaultGadget_GadgetBuilder.inner, up_above: __safeDI_defaultGadget_GadgetSendableBuilder.inner_Sendable)
 		        self.init(navigator: navigator, inner: inner)
 		    }
 		}
@@ -1819,21 +1809,18 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_analytics: @autoclosure @escaping () -> Analytics, __safeDI_serviceBuilder: __safeDI_ServiceCarrier<any Service>) {
 		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
-		        @inline(never) func __safeDI_panelBuilder_Inner_part(analytics: Analytics) -> Instantiator<Panel>.Builder {
-		            @inline(never) func __safeDI_part(name: String) -> DefaultPanel {
-		                DefaultPanel(name: name, analytics: analytics)
-		            }
-		            return { forwarded in __safeDI_part(name: forwarded) }
-		        }
-		        @inline(never) func __safeDI_panelBuilder_Inner() -> Inner.__safeDI_PanelCarrier<Panel> {
-		            .init(part: { values_analytics, values_service in __safeDI_panelBuilder_Inner_part(analytics: values_analytics) })
-		        }
 		        let navigator = Navigator()
-		        @inline(never) func __safeDI_inner() -> Inner {
-		            _ = Inner.__safeDI_Inner_00C173140CDE351A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Inner(__safeDI_analytics: analytics.instance, __safeDI_panelBuilder: __safeDI_panelBuilder_Inner(), __safeDI_serviceBuilder: __safeDI_serviceBuilder.inner)
+		        @inline(never) func __safeDI_panelBuilder() -> Inner.__safeDI_PanelCarrier<Panel> {
+		            .init(part: { values_analytics, values_service in { __safeDI_part(name: $0, analytics: values_analytics) } })
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        @inline(never) func __safeDI_part(name: String, analytics: Analytics) -> DefaultPanel {
+		            DefaultPanel(name: name, analytics: analytics)
+		        }
+		        @inline(never) func __safeDI_inner(up: Inner.__safeDI_ServiceCarrier<any Service>) -> Inner {
+		            _ = Inner.__safeDI_Inner_00C173140CDE351A.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner(__safeDI_analytics: analytics.instance, __safeDI_panelBuilder: __safeDI_panelBuilder(), __safeDI_serviceBuilder: up)
+		        }
+		        let inner: Inner = __safeDI_inner(up: __safeDI_serviceBuilder.inner)
 		        self.init(navigator: navigator, inner: inner)
 		    }
 		}
@@ -1893,24 +1880,16 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_liveGadget_GadgetBuilder: __safeDI_LiveGadget_GadgetCarrier<any Gadget>) {
-		        let __safeDI_liveGadget_GadgetBuilder_screenBuilder = __safeDI_liveGadget_GadgetBuilder.screenBuilder
-		        @inline(never) func __safeDI_next(id: Int, __safeDI_liveGadget_GadgetBuilder_next: __safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget>) -> Screen {
-		            let panel = ErasedInstantiator<String, any Gadget>(__safeDI_liveGadget_GadgetBuilder_next.panel(id))
+		        @inline(never) func __safeDI_screenBuilder(id: Int, up: __safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget>) -> Screen {
+		            let panel = ErasedInstantiator<String, any Gadget>(up.panel(id))
+		            let up_next = up.next(id, panel)
 		            let next = Instantiator<Screen> {
-		                __safeDI_next(id: $0, __safeDI_liveGadget_GadgetBuilder_next: __safeDI_liveGadget_GadgetBuilder_next)
-		            }
-		            return Screen(id: id, panel: panel, next: next)
-		        }
-		        @inline(never) func __safeDI_screenBuilder(id: Int) -> Screen {
-		            let panel = ErasedInstantiator<String, any Gadget>(__safeDI_liveGadget_GadgetBuilder_screenBuilder.panel(id))
-		            let __safeDI_liveGadget_GadgetBuilder_next = __safeDI_liveGadget_GadgetBuilder_screenBuilder.next(id, panel)
-		            let next = Instantiator<Screen> {
-		                __safeDI_next(id: $0, __safeDI_liveGadget_GadgetBuilder_next: __safeDI_liveGadget_GadgetBuilder_next)
+		                __safeDI_screenBuilder(id: $0, up: up_next)
 		            }
 		            return Screen(id: id, panel: panel, next: next)
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_liveGadget_GadgetBuilder.screenBuilder)
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }
@@ -1997,24 +1976,16 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_liveGadget_GadgetBuilder: __safeDI_LiveGadget_GadgetCarrier<any Gadget>) {
-		        let __safeDI_liveGadget_GadgetBuilder_screenBuilder = __safeDI_liveGadget_GadgetBuilder.screenBuilder
-		        @inline(never) func __safeDI_next(id: Int, __safeDI_liveGadget_GadgetBuilder_next: __safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget>) -> Screen {
-		            let panel = ErasedInstantiator<String, any Gadget>(__safeDI_liveGadget_GadgetBuilder_next.panel(id))
+		        @inline(never) func __safeDI_screenBuilder(id: Int, up: __safeDI_LiveGadget_GadgetCarrier_Screen<any Gadget>) -> Screen {
+		            let panel = ErasedInstantiator<String, any Gadget>(up.panel(id))
+		            let up_next = up.next(id, panel)
 		            let next = Instantiator<Screen> {
-		                __safeDI_next(id: $0, __safeDI_liveGadget_GadgetBuilder_next: __safeDI_liveGadget_GadgetBuilder_next)
-		            }
-		            return Screen(id: id, panel: panel, next: next)
-		        }
-		        @inline(never) func __safeDI_screenBuilder(id: Int) -> Screen {
-		            let panel = ErasedInstantiator<String, any Gadget>(__safeDI_liveGadget_GadgetBuilder_screenBuilder.panel(id))
-		            let __safeDI_liveGadget_GadgetBuilder_next = __safeDI_liveGadget_GadgetBuilder_screenBuilder.next(id, panel)
-		            let next = Instantiator<Screen> {
-		                __safeDI_next(id: $0, __safeDI_liveGadget_GadgetBuilder_next: __safeDI_liveGadget_GadgetBuilder_next)
+		                __safeDI_screenBuilder(id: $0, up: up_next)
 		            }
 		            return Screen(id: id, panel: panel, next: next)
 		        }
 		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(id: $0)
+		            __safeDI_screenBuilder(id: $0, up: __safeDI_liveGadget_GadgetBuilder.screenBuilder)
 		        }
 		        self.init(screenBuilder: screenBuilder)
 		    }
@@ -2051,11 +2022,11 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_liveGadget_GadgetBuilder: __safeDI_LiveGadget_GadgetCarrier<any Gadget>) {
-		        @inline(never) func __safeDI_home() -> Home {
+		        @inline(never) func __safeDI_home(up: Home.__safeDI_LiveGadget_GadgetCarrier<any Gadget>) -> Home {
 		            _ = Home.__safeDI_Home_FA2271C05D02DC50.self
-		            return Home(__safeDI_liveGadget_GadgetBuilder: __safeDI_liveGadget_GadgetBuilder.home)
+		            return Home(__safeDI_liveGadget_GadgetBuilder: up)
 		        }
-		        let home: Home = __safeDI_home()
+		        let home: Home = __safeDI_home(up: __safeDI_liveGadget_GadgetBuilder.home)
 		        self.init(home: home)
 		    }
 		}
@@ -2530,18 +2501,18 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_analytics analytics: Analytics, __safeDI_emptyPanelBuilder: __safeDI_EmptyPanelCarrier<EmptyPanel>, __safeDI_emptyPanelSendableBuilder: __safeDI_EmptyPanelSendableCarrier<EmptyPanel>) {
 		        let now: EmptyPanel = __safeDI_emptyPanelBuilder.now(analytics)
-		        let __safeDI_emptyPanelBuilder_owner = __safeDI_emptyPanelBuilder.owner(analytics, now)
-		        @inline(never) func __safeDI_owner() -> Owner {
-		            let held = Instantiator<EmptyPanel>(__safeDI_emptyPanelBuilder_owner.held())
+		        @inline(never) func __safeDI_owner(up: __safeDI_EmptyPanelCarrier_Owner<EmptyPanel>) -> Owner {
+		            let held = Instantiator<EmptyPanel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let owner: Owner = __safeDI_owner()
-		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder() -> Owner {
-		            let __safeDI_emptyPanelSendableBuilder_ownerBuilder = __safeDI_emptyPanelSendableBuilder.ownerBuilder()
-		            let held = Instantiator<EmptyPanel>(__safeDI_emptyPanelSendableBuilder_ownerBuilder.held())
+		        let owner: Owner = __safeDI_owner(up: __safeDI_emptyPanelBuilder.owner(analytics, now))
+		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_EmptyPanelCarrier_Owner<EmptyPanel>) -> Owner {
+		            let held = Instantiator<EmptyPanel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let ownerBuilder = SendableInstantiator<Owner>(__safeDI_ownerBuilder)
+		        let ownerBuilder = SendableInstantiator<Owner> {
+		            __safeDI_ownerBuilder(up: __safeDI_emptyPanelSendableBuilder.ownerBuilder())
+		        }
 		        self.init(analytics: analytics, now: now, owner: owner, ownerBuilder: ownerBuilder)
 		    }
 		}
@@ -2647,12 +2618,11 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    public convenience init(__safeDI_stringPanelBuilder: __safeDI_StringPanelCarrier<StringPanel>) {
 		        let later = ErasedInstantiator<(), StringPanel>(__safeDI_stringPanelBuilder.later())
 		        let same = ErasedInstantiator<StringPanel.ForwardedProperties, StringPanel>(__safeDI_stringPanelBuilder.same(later))
-		        let __safeDI_stringPanelBuilder_owner = __safeDI_stringPanelBuilder.owner(later, same)
-		        @inline(never) func __safeDI_owner() -> Owner {
-		            let held = Instantiator<StringPanel>(__safeDI_stringPanelBuilder_owner.held())
+		        @inline(never) func __safeDI_owner(up: __safeDI_StringPanelCarrier_Owner<StringPanel>) -> Owner {
+		            let held = Instantiator<StringPanel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let owner: Owner = __safeDI_owner()
+		        let owner: Owner = __safeDI_owner(up: __safeDI_stringPanelBuilder.owner(later, same))
 		        self.init(later: later, same: same, owner: owner)
 		    }
 		}
@@ -2739,12 +2709,13 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_stringPanelSendableBuilder: __safeDI_StringPanelSendableCarrier<StringPanel>) {
 		        let later = SendableErasedInstantiator<(), StringPanel>(__safeDI_stringPanelSendableBuilder.later())
-		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder() -> Owner {
-		            let __safeDI_stringPanelSendableBuilder_ownerBuilder = __safeDI_stringPanelSendableBuilder.ownerBuilder()
-		            let held = Instantiator<StringPanel>(__safeDI_stringPanelSendableBuilder_ownerBuilder.held())
+		        @inline(never) @Sendable nonisolated func __safeDI_ownerBuilder(up: __safeDI_StringPanelCarrier_Owner<StringPanel>) -> Owner {
+		            let held = Instantiator<StringPanel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let ownerBuilder = SendableInstantiator<Owner>(__safeDI_ownerBuilder)
+		        let ownerBuilder = SendableInstantiator<Owner> {
+		            __safeDI_ownerBuilder(up: __safeDI_stringPanelSendableBuilder.ownerBuilder())
+		        }
 		        self.init(later: later, ownerBuilder: ownerBuilder)
 		    }
 		}
@@ -3112,12 +3083,11 @@ struct SafeDIToolSeamForwardingPlaceTests: ~Copyable {
 		    /// From code you write, call the initializer above instead.
 		    public convenience init(__safeDI_panelBuilder: __safeDI_PanelCarrier<Panel>) {
 		        let analytics = Analytics()
-		        let __safeDI_panelBuilder_owner = __safeDI_panelBuilder.owner(analytics)
-		        @inline(never) func __safeDI_owner() -> Owner {
-		            let held = Instantiator<Panel>(__safeDI_panelBuilder_owner.held())
+		        @inline(never) func __safeDI_owner(up: __safeDI_PanelCarrier_Owner<Panel>) -> Owner {
+		            let held = Instantiator<Panel>(up.held())
 		            return Owner(held: held)
 		        }
-		        let owner: Owner = __safeDI_owner()
+		        let owner: Owner = __safeDI_owner(up: __safeDI_panelBuilder.owner(analytics))
 		        self.init(analytics: analytics, owner: owner)
 		    }
 		}

@@ -114,6 +114,40 @@ struct SafeDIToolSeamCallOrderTests: ~Copyable {
 		])
 	}
 
+	/// `Home` builds `Alcove`, whose fill opens `Relay`, before `Balcony`, and both `Balcony` and `Relay` hold the place that
+	/// `LiveSecond` fills. The function for what `LiveSecond` builds is named after the place declared first that leads to it,
+	/// the relay’s, whichever protocol’s name sorts first.
+	@Test(arguments: [("Alpha", "Zeta"), ("Zeta", "Alpha")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionAfterThePlaceDeclaredFirst_whenTwoFilledPlacesOfOneCallLeadToIt(first: String, second: String) async throws {
+		let app = LibraryApp(
+			name: "a fill that opens a library holding the other place",
+			protocols: [first, second, "Gadget"],
+			lowerLibrary: [
+				LibraryAppType("Alcove", .seam, ["@Instantiated let first: any \(first)"]),
+				LibraryAppType("Balcony", .seam, ["@Instantiated let second: any \(second)"]),
+				LibraryAppType("Relay", .seam, ["@Instantiated let balcony: Balcony"]),
+				LibraryAppType("Home", .seam, ["@Instantiated let alcove: Alcove", "@Instantiated let balcony: Balcony"]),
+			],
+			library: [
+				LibraryAppType("LiveFirst", .fulfilling(first), ["@Instantiated let relayBuilder: Instantiator<Relay>"]),
+				LibraryAppType("LiveSecond", .fulfilling(second), ["@Instantiated let gadget: any Gadget"]),
+				LibraryAppType("Host", .seam, ["@Instantiated let home: Home"]),
+			],
+			app: [
+				LibraryAppType("LiveGadget", .fulfilling("Gadget")),
+				LibraryAppType("Root", .root, ["@Instantiated let host: Host"]),
+			],
+		)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(try Self.functions(inRootOf: #require(output.modules["App"]?.generatedFiles["App.swift"])) == [
+			"__safeDI_gadgetBuilder() -> Host.SafeDIScope_Gadget.__safeDI_Builder<any Gadget>",
+			"__safeDI_home_\(first.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveFirst_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_relayBuilder_\(second.lowercased())Builder() -> Host.SafeDIScope_Gadget.LiveSecond_Scope.__safeDI_Builder<any Gadget>",
+			"__safeDI_host() -> Host",
+		])
+	}
+
 	// MARK: Apps
 
 	struct DrawnApp: CustomTestStringConvertible {

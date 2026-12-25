@@ -206,34 +206,31 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		import Session
 		#endif
 
+		nonisolated func __safeDI_level_Inner_F8BF125C0F9F708D<__safeDI_Built>(__safeDI_placeBuilder: @escaping () -> __safeDI_Built) -> Inner.__safeDI_ServiceCarrier<__safeDI_Built> {
+		    .init(service: { values_badge, values_token, values_leafBuilder in __safeDI_placeBuilder() })
+		}
+
 		extension Hub {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_badge badge: SendableLazilyInstantiated<Badge>) {
+		        @inline(never) func __safeDI_gizmoBuilder() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
+		            .init(inner_serviceBuilder: { values in __safeDI_level_Inner_F8BF125C0F9F708D(__safeDI_placeBuilder: { [values_token = values.token] in __safeDI_inner_serviceBuilder(token: values_token) }) })
+		        }
+		        @inline(never) func __safeDI_inner_serviceBuilder(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
+		            .init(gizmo: { _ in __safeDI_gizmo(token: token) })
+		        }
+		        @inline(never) func __safeDI_gizmo(token: LazilyInstantiated<Token>) -> GizmoImpl {
+		            let sendReader: SendReader = __safeDI_sendReader()
+		            return GizmoImpl(token: token, sendReader: sendReader)
+		        }
+		        @inline(never) func __safeDI_sendReader() -> SendReader {
+		            let other: SendableLazilyInstantiated<Badge> = badge // Declared as SendReader.other
+		            return SendReader(other: other)
+		        }
 		        @inline(never) func __safeDI_outer() -> Outer {
 		            _ = Outer.__safeDI_Outer_EEE17B52C16B84A6.self // If this line does not compile, compile the code SafeDI generates for module Session into Session: under Bazel, add Session’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(_ scope: Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.gizmo_Values, token: LazilyInstantiated<Token>) -> any Gizmo {
-		                @inline(never) func __safeDI_gizmo() -> GizmoImpl {
-		                    @inline(never) func __safeDI_sendReader() -> SendReader {
-		                        let other: SendableLazilyInstantiated<Badge> = badge // Declared as SendReader.other
-		                        return SendReader(other: other)
-		                    }
-		                    let sendReader: SendReader = __safeDI_sendReader()
-		                    return GizmoImpl(token: token, sendReader: sendReader)
-		                }
-		                let gizmo: any Gizmo = __safeDI_gizmo()
-		                return gizmo
-		            }
-		            @inline(never) func __safeDI_gizmoBuilder_Outer() -> Outer.SafeDIScope_Gizmo.__safeDI_Builder<any Gizmo> {
-		                .init(inner_serviceBuilder: { values in __safeDI_gizmoBuilder_Outer_Inner(token: values.token) })
-		            }
-		            @inline(never) func __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: LazilyInstantiated<Token>) -> Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo> {
-		                .init(gizmo: { scope in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope_gizmo(scope, token: token) })
-		            }
-		            @inline(never) func __safeDI_gizmoBuilder_Outer_Inner(token: LazilyInstantiated<Token>) -> Inner.__safeDI_ServiceCarrier<Outer.SafeDIScope_Gizmo.ServiceImpl_Scope.__safeDI_Builder<any Gizmo>> {
-		                .init(service: { values_badge, values_token, values_leafBuilder in __safeDI_gizmoBuilder_Outer_ServiceImpl_Scope(token: token) })
-		            }
-		            return Outer(__safeDI_badge: badge.instance, __safeDI_gizmoBuilder: __safeDI_gizmoBuilder_Outer())
+		            return Outer(__safeDI_badge: badge.instance, __safeDI_gizmoBuilder: __safeDI_gizmoBuilder())
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        self.init(outer: outer)
@@ -805,68 +802,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		}
 		"""])
 		Self.expectLaidOut(reports, root: "TopRoot")
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsHandedMemosInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
-		// `Root` makes n calls of the seam `S`, each filling its place `api`: the records of each filled call read the memos
-		// handed each of its fills once, so the work per call stays the same from 10 calls to 20 and 40.
-		var workPerCall = [Double]()
-		for callCount in [10, 20, 40] {
-			let workTotals = GenerationWorkTotals()
-			var filesMade = [URL]()
-			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await GenerationWork.$observer.withValue(workTotals.observer) {
-						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-					}
-				}
-			}
-			filesToDelete += filesMade
-			var work = 0
-			for counted in workTotals.recorded where counted.step == .readingHandedMemosOfFilledCall {
-				work += counted.elementCount
-			}
-			workPerCall.append(Double(work) / Double(callCount))
-		}
-		#expect(workPerCall.allSatisfy { $0 > 0 })
-		#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "work per call at 10, 20 and 40 calls: \(workPerCall)")
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsCallersInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
-		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers once
-		// for all of its filled calls, for the sources of their fills' caller reads and for the calls enclosing each, and
-		// numbers the labels each declaration declares itself once beside it, so each step's work per call stays the same
-		// from 10 calls to 20 and 40. Made for each call, either grew with the calls times the world.
-		let steps: [GenerationWork.Step] = [.findingCallersOfVariants, .indexingOwnDeclarationsByLabel]
-		var workPerCallByStep = [GenerationWork.Step: [Double]]()
-		for callCount in [10, 20, 40] {
-			let workTotals = GenerationWorkTotals()
-			var filesMade = [URL]()
-			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-					try await GenerationWork.$observer.withValue(workTotals.observer) {
-						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-					}
-				}
-			}
-			filesToDelete += filesMade
-			var workByStep = [GenerationWork.Step: Int]()
-			for counted in workTotals.recorded where steps.contains(counted.step) {
-				workByStep[counted.step, default: 0] += counted.elementCount
-			}
-			for step in steps {
-				workPerCallByStep[step, default: []].append(Double(workByStep[step, default: 0]) / Double(callCount))
-			}
-		}
-		for step in steps {
-			let workPerCall = workPerCallByStep[step, default: []]
-			#expect(workPerCall.count == 3 && workPerCall.allSatisfy { $0 > 0 }, "\(step.rawValue): \(workPerCall)")
-			#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "\(step.rawValue) work per call at 10, 20 and 40 calls: \(workPerCall)")
-		}
 	}
 
 	@Test
@@ -1522,25 +1457,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		let other = modules[2]
 		modules[2] = ModuleFixture(name: other.name, packageName: other.packageName, swiftFileContent: [other.swiftFileContent[0] + "\n\n@Instantiable\npublic final class GadgetImpl: Instantiable, Gadget {\n\tpublic init() {}\n}"], dependencies: other.dependencies)
 		return modules
-	}
-
-	/// `S`, a seam of module `Feature` whose place `api` the calling module fills, and `Root`, of module `App`, which makes
-	/// `count` calls of it.
-	private static func modulesOfRootMakingFilledCalls(count: Int) -> [ModuleFixture] {
-		let calls = 0..<count
-		let parameters = calls.map { "s\($0): S" }.joined(separator: ", ")
-		let assignments = calls.map { "self.s\($0) = s\($0)" }.joined(separator: "; ")
-		let properties = calls.map { "\n    @Instantiated let s\($0): S" }.joined()
-		return [
-			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
-				"public protocol Api {}\n\n@Instantiable(generateDependencyTree: true)\npublic final class S: Instantiable {\n    public init(api: any Api) { self.api = api }\n    @Instantiated public let api: any Api\n}",
-			]),
-			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-				"import Feature\n\n@Instantiable(fulfillingAdditionalTypes: [Api.self])\npublic final class LiveApi: Api, Instantiable {\n    public init() {}\n}",
-				"import Feature\n\n@Instantiable(isRoot: true)\npublic final class Root: Instantiable {\n    public init(\(parameters)) { \(assignments) }\(properties)\n}",
-				unrelatedLibraryType,
-			], dependencies: ["Feature"]),
-		]
 	}
 
 	/// What forced `root` to build a tree, for `modules`, whose generation reports an error.

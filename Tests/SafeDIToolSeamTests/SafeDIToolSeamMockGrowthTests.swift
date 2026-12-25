@@ -1,0 +1,230 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// How the work of mocks grows in the steps that only mocks still record. Production roots and the initializers of library
+/// types are written from the bodies of their types and record none of them.
+struct SafeDIToolSeamMockGrowthTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheCalls_whenMockCallsPublicMocksWhosePlacesTheAppFills() async throws {
+		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCalls, by: Self.stepsOfFilledCalls)
+
+		#expect(work == [
+			.readingHandedMemosOfFilledCall: [4, 8, 16],
+			.findingCallersOfVariants: [12, 20, 36],
+			.indexingOwnDeclarationsByLabel: [28, 52, 100],
+			.findingRootFunctions: [88, 172, 340],
+			.gatheringFillReferences: [4, 8, 16],
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheCalls_whenTypesThatFillThePlacesReadValueOfTheMockedType() async throws {
+		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCallsThatReadCaller, by: Self.stepsOfFilledCalls)
+
+		#expect(work == [
+			.readingHandedMemosOfFilledCall: [4, 8, 16],
+			.findingCallersOfVariants: [14, 22, 38],
+			.indexingOwnDeclarationsByLabel: [36, 60, 108],
+			.findingRootFunctions: [20, 36, 68],
+			.gatheringFillReferences: [4, 8, 16],
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheDepth_whenEachTypeThatFillsPlaceCallsTheNextPublicMock() async throws {
+		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfNestedFills, by: Self.stepsOfFilledCalls)
+
+		#expect(work == [
+			.readingHandedMemosOfFilledCall: [7, 15, 31],
+			.findingCallersOfVariants: [18, 34, 66],
+			.indexingOwnDeclarationsByLabel: [34, 66, 130],
+			.findingRootFunctions: [16, 32, 64],
+			.gatheringFillReferences: [7, 15, 31],
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLoops_whenEachLoopOfPublicMockHoldsPlaceTwice() async throws {
+		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfTanglesBesidePlace, by: [.placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .foldingEdgeBindingParameters])
+
+		#expect(work == [
+			.placingHolesOnSeveralPaths: [8, 16, 32],
+			.placingRoutesToHolesOnSeveralPaths: [12, 24, 48],
+			.foldingEdgeBindingParameters: [80, 160, 320],
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_placesEachPlaceOfPublicMockOnce_whenLayersHoldItOnSeveralPaths() async throws {
+		// A mock asks for a builder per place, and three, four and six layers hold 13, 40 and 364 of them.
+		let work = try await countedWork(ofSizes: [3, 4, 6], in: Self.mockOfPlaceOnSeveralPaths, by: [.placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths])
+
+		#expect(work == [
+			.placingHolesOnSeveralPaths: [12, 39, 363],
+			.placingRoutesToHolesOnSeveralPaths: [13, 40, 364],
+		])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLoops_whenTypeOfEachLoopReadsLazyValueOnlyIfAvailable() async throws {
+		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfCyclesThatSeeLazyValue, by: [.foldingOnlyIfAvailableCallContexts])
+
+		#expect(work == [.foldingOnlyIfAvailableCallContexts: [34, 66, 130]])
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The steps that only a mock that calls the public mock of another module records, for a type whose initializer isn’t
+	/// public. Every other mock builds the type itself.
+	private static let stepsOfFilledCalls: [GenerationWork.Step] = [.readingHandedMemosOfFilledCall, .findingCallersOfVariants, .indexingOwnDeclarationsByLabel, .findingRootFunctions, .gatheringFillReferences]
+
+	/// The elements that `generate` counts by each of `steps` over the modules of `shape`, one count for each of `sizes`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func countedWork(ofSizes sizes: [Int], in shape: (Int) -> [ModuleFixture], by steps: [GenerationWork.Step]) async throws -> [GenerationWork.Step: [Int]] {
+		var counts = [GenerationWork.Step: [Int]]()
+		for size in sizes {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: shape(size), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			let elementCounts: [GenerationWork.Step: Int] = work.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }
+			for step in steps {
+				counts[step, default: []].append(elementCounts[step, default: 0])
+			}
+		}
+		return counts
+	}
+
+	private static func fulfillingType(_ name: String, fulfilling fulfilled: String, declaring declarations: [String] = [], conformances: String = "") -> String {
+		seamFixtureType(named: name, declarations: declarations, conformances: ", \(fulfilled)\(conformances)")
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [\(fulfilled).self])\n")
+	}
+
+	/// A type of `App` whose mock calls each of `count` library types, whose places the app fills.
+	private static func mockMakingFilledCalls(count: Int) -> [ModuleFixture] {
+		SafeDIToolSeamBuilderParameterTests.modules(
+			feature: ["public protocol Api {}", publiclyMocked(seamFixtureType(named: "Seam", isSeam: true, declarations: ["@Instantiated let api: any Api"]))],
+			app: [
+				fulfillingType("LiveApi", fulfilling: "Api"),
+				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: (0..<count).map { "@Instantiated let seam\($0): Seam" })),
+			],
+		)
+	}
+
+	/// The same where the type that fills the places reads a value that the mocked type builds.
+	private static func mockMakingFilledCallsThatReadCaller(count: Int) -> [ModuleFixture] {
+		SafeDIToolSeamBuilderParameterTests.modules(
+			feature: ["public protocol Api {}", publiclyMocked(seamFixtureType(named: "Seam", isSeam: true, declarations: ["@Instantiated let api: any Api"]))],
+			app: [
+				seamFixtureType(named: "Session", declarations: []),
+				fulfillingType("LiveApi", fulfilling: "Api", declaring: ["@Received let session: Session"]),
+				mocked(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let session: Session"] + (0..<count).map { "@Instantiated let seam\($0): Seam" })),
+			],
+		)
+	}
+
+	/// A type of `App` whose mock calls a library type whose place a type of the app fills that calls the next, `count` deep.
+	private static func mockOfNestedFills(count: Int) -> [ModuleFixture] {
+		var feature = [String]()
+		var app = [mocked(seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"]))]
+		for index in 0..<count {
+			feature.append("public protocol Held\(index) {}")
+			feature.append(publiclyMocked(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"])))
+			app.append(fulfillingType("Fill\(index)", fulfilling: "Held\(index)", declaring: index + 1 < count ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []))
+		}
+		return SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app)
+	}
+
+	/// A library type with a mock above `layerCount` layers that each declare the place `api` and build three of the next.
+	private static func mockOfPlaceOnSeveralPaths(layerCount: Int) -> [ModuleFixture] {
+		let layers = (0..<layerCount).map { layer in
+			seamFixtureType(named: "Layer\(layer)", declarations: ["@Instantiated let api: any Api"] + (layer < layerCount - 1 ? ["first", "second", "third"].map { "@Instantiated let \($0): Layer\(layer + 1)" } : []))
+		}
+		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["public protocol Api {}"] + layers + [seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let layer0: Layer0"]).replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public")])]
+	}
+
+	/// A library type with a mock that builds both types of each of `count` loops of two, each of which declares the place `api`
+	/// beside its builder of the other.
+	private static func mockOfTanglesBesidePlace(count: Int) -> [ModuleFixture] {
+		var types = ["public protocol Api {}"]
+		var builders = [String]()
+		for tangle in 0..<count {
+			types.append(seamFixtureType(named: "Left\(tangle)", declarations: ["@Instantiated let api: any Api", "@Instantiated let right\(tangle)Builder: Instantiator<Right\(tangle)>"]))
+			types.append(seamFixtureType(named: "Right\(tangle)", declarations: ["@Instantiated let api: any Api", "@Instantiated let left\(tangle)Builder: Instantiator<Left\(tangle)>"]))
+			builders += ["@Instantiated let left\(tangle)Builder: Instantiator<Left\(tangle)>", "@Instantiated let right\(tangle)Builder: Instantiator<Right\(tangle)>"]
+		}
+		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [seamFixtureType(named: "Hub", isSeam: true, declarations: builders).replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public")])]
+	}
+
+	/// A library type with a mock that builds `count` loops, in each of which one type declares `tag` as a lazy value and
+	/// another builds a reader of it only if available.
+	private static func mockOfCyclesThatSeeLazyValue(count: Int) -> [ModuleFixture] {
+		var types = [seamFixtureType(named: "Tag", declarations: [], conformances: ", Sendable")]
+		for cycle in 0..<count {
+			types.append(seamFixtureType(named: "Entry\(cycle)", declarations: ["@Instantiated let page\(cycle)Builder: SendableInstantiator<Page\(cycle)>"], conformances: ", Sendable"))
+			types.append(seamFixtureType(named: "Page\(cycle)", declarations: ["@Instantiated let reader\(cycle): Reader\(cycle)", "@Instantiated let owner\(cycle): SendableLazilyInstantiated<Owner\(cycle)>", "@Instantiated let entry\(cycle): SendableLazilyInstantiated<Entry\(cycle)>"], conformances: ", Sendable"))
+			types.append(seamFixtureType(named: "Owner\(cycle)", declarations: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let page\(cycle)Builder: SendableInstantiator<Page\(cycle)>"], conformances: ", Sendable"))
+			types.append(seamFixtureType(named: "Reader\(cycle)", declarations: ["@Received(onlyIfAvailable: true) let tag: Tag?"], conformances: ", Sendable"))
+		}
+		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [seamFixtureType(named: "Hub", isSeam: true, declarations: (0..<count).map { "@Instantiated let entry\($0): SendableLazilyInstantiated<Entry\($0)>" }, conformances: ", Sendable").replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: true")])]
+	}
+
+	/// `type`, a library type, with a public mock and an initializer that no other module can call.
+	private static func publiclyMocked(_ type: String) -> String {
+		type
+			.replacingOccurrences(of: "generateDependencyTree: true", with: "generateMock: .public")
+			.replacingOccurrences(of: "public init(", with: "init(")
+	}
+
+	/// `type`, a type of the app, with a generated mock and nothing else that is generated for it.
+	private static func mocked(_ type: String) -> String {
+		type.replacingOccurrences(of: "isRoot: true", with: "generateMock: true")
+	}
+}

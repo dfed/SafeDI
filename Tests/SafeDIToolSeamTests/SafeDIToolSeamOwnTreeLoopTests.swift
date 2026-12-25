@@ -25,8 +25,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Loops in the tree a library type builds in its own module, where the loop goes through another library or through
-/// builders its types receive from one another. The app around each is right: what is wrong is in the library type’s own
-/// initializer, which the module's facts don't write yet.
+/// builders its types receive from one another. Each tests the library type’s own initializer.
 struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 	// MARK: Initialization
 
@@ -45,17 +44,7 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 	@Test(arguments: LoopShape.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesCompilingCode_whenLibraryTypesOwnTreeHoldsALoop(shape: LoopShape) async throws {
-		guard compileVerificationIsEnabled else { return }
-		var files = [URL]()
-		defer { filesToDelete += files }
-		try await withKnownIssue("A library type’s own tree is not written from the module’s facts yet, and names a loop’s builders and wrappers where they are not in scope.") {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: shape.modules, integration: .moduleInfo, filesToDelete: &files)
-		} matching: { issue in
-			issue.comments.contains { comment in
-				comment.rawValue.hasPrefix("Generated code failed to compile")
-					&& ["in scope", "before it is declared", "before its declaration"].contains { comment.rawValue.contains($0) }
-			}
-		}
+		_ = try await executeSafeDIToolMultiModuleTest(modules: shape.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -72,15 +61,7 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 			LoopShape.appDeclaringGone,
 		]
 		guard compileVerificationIsEnabled else { return }
-		try await withKnownIssue("`Top`’s own tree hands `nil` to every `Stage` its fill builds.") {
-			try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
-		} matching: { issue in
-			issue.comments.contains { comment in
-				comment.rawValue.hasPrefix("The feature path builds other values than the known-right path for probe `Root()`") && comment.rawValue.contains("> gone:")
-					// The builder that would hand the value is bound, and nothing reads it.
-					|| comment.rawValue.hasPrefix("Generated code compiled with a warning.") && comment.rawValue.contains("'__safeDI_goneOptionalBuilder_stageBuilder_passedUp' was never used")
-			}
-		}
+		try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
 	}
 
 	// MARK: Fixtures

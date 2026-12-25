@@ -238,30 +238,30 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        let __safeDI_apiBuilder_plainBuilder = __safeDI_apiBuilder.plainBuilder
-		        @inline(never) func __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		        @inline(never) func __safeDI_leaf(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
 		            let clock = Clock()
-		            let api: any Api = __safeDI_apiBuilder_leaf.api(clock)
+		            let api: any Api = up.api(clock)
 		            return Leaf(clock: clock, api: api)
 		        }
-		        @inline(never) func __safeDI_plainBuilder() -> Plain {
-		            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_plainBuilder.leaf
-		            let leaf: Leaf = __safeDI_leaf(__safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf)
+		        @inline(never) func __safeDI_plainBuilder(up: __safeDI_ApiCarrier_Plain<any Api>) -> Plain {
+		            let leaf: Leaf = __safeDI_leaf(up: up.leaf)
 		            return Plain(leaf: leaf)
 		        }
-		        let plainBuilder = Instantiator<Plain>(__safeDI_plainBuilder)
-		        @inline(never) @Sendable nonisolated func __safeDI_leaf_(__safeDI_apiSendableBuilder_leaf: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
+		        let plainBuilder = Instantiator<Plain> {
+		            __safeDI_plainBuilder(up: __safeDI_apiBuilder.plainBuilder)
+		        }
+		        @inline(never) @Sendable nonisolated func __safeDI_leaf_(up: __safeDI_ApiCarrier_Leaf<any Api>) -> Leaf {
 		            let clock = Clock()
-		            let api: any Api = __safeDI_apiSendableBuilder_leaf.api(clock)
+		            let api: any Api = up.api(clock)
 		            return Leaf(clock: clock, api: api)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_sharedBuilder() -> Shared {
-		            let __safeDI_apiSendableBuilder_sharedBuilder = __safeDI_apiSendableBuilder.sharedBuilder()
-		            let __safeDI_apiSendableBuilder_leaf = __safeDI_apiSendableBuilder_sharedBuilder.leaf
-		            let leaf: Leaf = __safeDI_leaf_(__safeDI_apiSendableBuilder_leaf: __safeDI_apiSendableBuilder_leaf)
+		        @inline(never) @Sendable nonisolated func __safeDI_sharedBuilder(up: __safeDI_ApiCarrier_Shared<any Api>) -> Shared {
+		            let leaf: Leaf = __safeDI_leaf_(up: up.leaf)
 		            return Shared(leaf: leaf)
 		        }
-		        let sharedBuilder = SendableInstantiator<Shared>(__safeDI_sharedBuilder)
+		        let sharedBuilder = SendableInstantiator<Shared> {
+		            __safeDI_sharedBuilder(up: __safeDI_apiSendableBuilder.sharedBuilder())
+		        }
 		        self.init(plainBuilder: plainBuilder, sharedBuilder: sharedBuilder)
 		    }
 		}
@@ -295,7 +295,7 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		// `Root` builds `b` as a constant and `X` builds it as a `SendableLazilyInstantiated`, twins of one cycle identity that
 		// one function serves; `C`'s `SendableLazilyInstantiated<B>` closes the cycle on each through a `Sendable` wrapper of
 		// its own, so the closing call makes the group's function `@Sendable`
-		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`).
 		let fixture = [
 			"""
 			@Instantiable(isRoot: true)
@@ -348,6 +348,24 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		#expect(twins.map { report.nodes[report.variantNodes[$0]].label } == ["b", "b"], "\(report.world)")
 		#expect(Set(twins.map { report.variantOneFunctionGroups[$0] }).count == 1, "\(report.world)")
 		#expect(twins.map { report.variantIsMadeSendableByClosingCall[$0] } == [true, true], "\(report.world)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksSameTypesSendableByClosingCall_whenLoopIsEnteredAtOneTypeBeforeOrAfterAnother() async throws {
+		// `Home` enters the loop of `Album`, `Cover` and `Note` at `Album` and at `Note`. The way in that `Home` declares
+		// second builds again a node that the first way's loop closed on, so the loop closes elsewhere beneath it, on the
+		// type it was entered at, through `Album`'s `Sendable` builder (`TypeFactsGraph.closingCallSendableMarks`).
+		var markedTypesByOrder = [Set<String>]()
+		for entersAtNoteFirst in [false, true] {
+			let report = try await typeFactsReport(ofRoot: "Home", forMockGeneration: false) { filesToDelete in
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.libraryEnteringLoopAtTwoTypesModules(entersAtNoteFirst: entersAtNoteFirst), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+			markedTypesByOrder.append(Set(report.variantNodes.indices.filter { report.variantIsMadeSendableByClosingCall[$0] }.map { report.nodes[report.variantNodes[$0]].description }))
+		}
+
+		#expect(markedTypesByOrder[0] == markedTypesByOrder[1])
+		#expect(markedTypesByOrder[0] == ["Album as albumBuilder: Instantiator<Album>", "Cover as coverBuilder: SendableInstantiator<Cover>", "Note as draft: Note", "Note as note: Note", "Note as note: SendableLazilyInstantiated<Note>"])
 	}
 
 	@Test
@@ -505,6 +523,26 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 				seamFixtureType(named: "Plain", isFinalClass: true, declarations: ["@Instantiated public let leaf: Leaf"]),
 				seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated public let leaf: Leaf"], conformances: ", Sendable"),
 				seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: builders),
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				seamFixtureType(named: "LiveApi", isFinalClass: true, declarations: [], conformances: ", Api")
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n"),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home"]),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+	}
+
+	/// A library type whose own tree enters one loop at two of its types, in either order.
+	private static func libraryEnteringLoopAtTwoTypesModules(entersAtNoteFirst: Bool) -> [ModuleFixture] {
+		let album = "@Instantiated public let album: LazilyInstantiated<Album>"
+		let note = "@Instantiated public let note: Note"
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api: Sendable {}",
+				seamFixtureType(named: "Note", isFinalClass: true, declarations: ["@Instantiated public let albumBuilder: Instantiator<Album>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Album", isFinalClass: true, declarations: ["@Instantiated public let api: any Api", "@Instantiated public let coverBuilder: SendableInstantiator<Cover>", "@Instantiated public let draft: Note"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Cover", isFinalClass: true, declarations: ["@Instantiated public let note: SendableLazilyInstantiated<Note>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: entersAtNoteFirst ? [note, album] : [album, note]),
 			]),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
 				seamFixtureType(named: "LiveApi", isFinalClass: true, declarations: [], conformances: ", Api")

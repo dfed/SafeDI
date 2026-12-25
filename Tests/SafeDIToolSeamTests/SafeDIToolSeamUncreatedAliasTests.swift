@@ -1745,7 +1745,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-				        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+				        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
@@ -1786,7 +1786,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-				        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+				        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
@@ -1827,7 +1827,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 				    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 				    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 				        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-				        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+				        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 				            let authToken: Secret? = token // Declared as Detail.authToken
 				            let reader = Reader(authToken: authToken)
 				            return Detail(authToken: authToken, reader: reader)
@@ -2113,7 +2113,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        @inline(never) func __safeDI_detail(token: Secret) -> Detail {
+			        @inline(never) func __safeDI_detail(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
@@ -2613,12 +2613,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_screen(token: Secret?) -> Screen {
+			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
+			            return Screen(__safeDI_token: token)
+			        }
 			        func __safeDI_hostBuilder(token: Secret?) -> Host {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
-			                return Screen(__safeDI_token: token)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(token: token)
 			            return Host(token: token, screen: screen)
 			        }
 			        let hostBuilder = Instantiator<Host> {
@@ -3409,14 +3409,14 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
 			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
-			        @inline(never) func __safeDI_authToken(token: LazilyInstantiated<Secret?>?) -> Secret {
+			        @inline(never) func __safeDI_authToken(token: LazilyInstantiated<Secret?>) -> Secret {
 			            let detailBuilder = Instantiator<Detail> {
 			                __safeDI_detailBuilder(token: token)
 			            }
 			            return Secret(detailBuilder: detailBuilder)
 			        }
-			        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Secret?>?) -> Detail {
-			            let authToken: Secret? = token?.instance ?? nil // Declared as Detail.authToken
+			        @inline(never) func __safeDI_detailBuilder(token: LazilyInstantiated<Secret?>) -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
@@ -3424,7 +3424,7 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			            __safeDI_authToken(token: token)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            let token: Secret = __safeDI_authToken(token: nil)
+			            let token: Secret = __safeDI_authToken(token: LazilyInstantiated<Secret?> { nil })
 			            return Left(token: token)
 			        }
 			        let left: Left = __safeDI_left()
@@ -4353,33 +4353,25 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping @Sendable () -> Value?) {
 			        let token = SendableLazilyInstantiated<Value?>(__safeDI_token_)
-			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
-			            let auth: Value? = token.instance // Declared as Detail.auth
-			            return Detail(auth: auth)
-			        }
-			        @inline(never) func __safeDI_auth() -> Value {
-			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
-			            return Value(detailBuilder: detailBuilder)
-			        }
-			        let auth: Value = __safeDI_auth()
-			        @inline(never) func __safeDI_token() -> Value {
+			        @inline(never) func __safeDI_auth(token: SendableLazilyInstantiated<Value?>) -> Value {
 			            let detailBuilder = SendableInstantiator<Detail> {
-			                __safeDI_detailBuilder_(token: nil)
+			                __safeDI_detailBuilder(token: token)
 			            }
 			            return Value(detailBuilder: detailBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder_(token: Value?) -> Detail {
-			            let auth: Value? = token // Declared as Detail.auth
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(token: SendableLazilyInstantiated<Value?>) -> Detail {
+			            let auth: Value? = token.instance // Declared as Detail.auth
 			            return Detail(auth: auth)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_auth_(token: Value) -> Value {
+			        let auth: Value = __safeDI_auth(token: token)
+			        @inline(never) @Sendable nonisolated func __safeDI_auth_(token: Value?) -> Value {
 			            let detailBuilder = SendableInstantiator<Detail> {
-			                __safeDI_detailBuilder_(token: token)
+			                __safeDI_detailBuilder(token: SendableLazilyInstantiated<Value?> { token })
 			            }
 			            return Value(detailBuilder: detailBuilder)
 			        }
 			        @inline(never) func __safeDI_left() -> Left {
-			            let token: Value = __safeDI_token()
+			            let token: Value = __safeDI_auth(token: SendableLazilyInstantiated<Value?> { nil })
 			            let auth = SendableInstantiator<Value> {
 			                __safeDI_auth_(token: token)
 			            }
@@ -4534,12 +4526,12 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    public convenience init() {
 			        @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
 			            let auth: Value? = nil // Declared as Detail.auth
-			            func __safeDI_panel() -> Panel {
-			                _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
-			                return Panel(__safeDI_token: nil)
-			            }
 			            let panel: Panel = __safeDI_panel()
 			            return Detail(auth: auth, panel: panel)
+			        }
+			        @Sendable nonisolated func __safeDI_panel() -> Panel {
+			            _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
+			            return Panel(__safeDI_token: nil)
 			        }
 			        func __safeDI_auth() -> Value {
 			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
@@ -4561,35 +4553,24 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping @Sendable () -> Value?) {
 			        let token = SendableLazilyInstantiated<Value?>(__safeDI_token_)
-			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder() -> Detail {
+			        @inline(never) func __safeDI_auth(token: SendableLazilyInstantiated<Value?>) -> Value {
+			            let detailBuilder = SendableInstantiator<Detail> {
+			                __safeDI_detailBuilder(token: token)
+			            }
+			            return Value(detailBuilder: detailBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder(token: SendableLazilyInstantiated<Value?>) -> Detail {
 			            let auth: Value? = token.instance // Declared as Detail.auth
-			            @inline(never) func __safeDI_panel() -> Panel {
-			                _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
-			                return Panel(__safeDI_token: token.instance)
-			            }
-			            let panel: Panel = __safeDI_panel()
+			            let panel: Panel = __safeDI_panel(token: token)
 			            return Detail(auth: auth, panel: panel)
 			        }
-			        @inline(never) func __safeDI_auth() -> Value {
-			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder)
-			            return Value(detailBuilder: detailBuilder)
+			        @inline(never) @Sendable nonisolated func __safeDI_panel(token: SendableLazilyInstantiated<Value?>) -> Panel {
+			            _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
+			            return Panel(__safeDI_token: token.instance)
 			        }
-			        let auth: Value = __safeDI_auth()
-			        @inline(never) func __safeDI_token() -> Value {
-			            let detailBuilder = SendableInstantiator<Detail>(__safeDI_detailBuilder_)
-			            return Value(detailBuilder: detailBuilder)
-			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_detailBuilder_() -> Detail {
-			            let auth: Value? = nil // Declared as Detail.auth
-			            @inline(never) func __safeDI_panel() -> Panel {
-			                _ = Panel.__safeDI_Panel_B320B706FBAD8EBF.self
-			                return Panel(__safeDI_token: nil)
-			            }
-			            let panel: Panel = __safeDI_panel()
-			            return Detail(auth: auth, panel: panel)
-			        }
+			        let auth: Value = __safeDI_auth(token: token)
 			        @inline(never) func __safeDI_left() -> Left {
-			            let token: Value = __safeDI_token()
+			            let token: Value = __safeDI_auth(token: SendableLazilyInstantiated<Value?> { nil })
 			            return Left(token: token)
 			        }
 			        let left: Left = __safeDI_left()
@@ -4688,12 +4669,16 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_screenBuilder() -> Screen {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(screenBuilder: Instantiator<Screen>?) -> Screen {
 			            _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
 			            return Screen(__safeDI_screenBuilder: screenBuilder)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			            Instantiator<Screen> {
+			                __safeDI_screenBuilder(screenBuilder: __safeDI_make_screenBuilder())
+			            }
+			        }
+			        let screenBuilder = __safeDI_make_screenBuilder()
 			        self.init(screenBuilder: screenBuilder)
 			    }
 			}
@@ -4703,13 +4688,17 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_screenBuilder screenBuilder: Instantiator<Screen>?) {
+			        @inline(never) func __safeDI_screenBuilder_(screenBuilder: Instantiator<Screen>?) -> Screen {
+			            _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
+			            return Screen(__safeDI_screenBuilder: screenBuilder)
+			        }
 			        @inline(never) func __safeDI_middleBuilder() -> Middle {
-			            @inline(never) func __safeDI_screenBuilder() -> Screen {
-			                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-			                _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self
-			                return Screen(__safeDI_screenBuilder: screenBuilder)
+			            @inline(never) func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+			                Instantiator<Screen> {
+			                    __safeDI_screenBuilder_(screenBuilder: __safeDI_make_screenBuilder())
+			                }
 			            }
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            let screenBuilder = __safeDI_make_screenBuilder()
 			            return Middle(screenBuilder: screenBuilder)
 			        }
 			        let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)

@@ -92,12 +92,16 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_screenBuilder() -> Screen {
-		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        func __safeDI_screenBuilder(screenBuilder: Instantiator<Screen>) -> Screen {
 		            _ = Screen.__safeDI_Screen_9DB7FC661D3DD133.self
 		            return Screen(__safeDI_screenBuilder: screenBuilder)
 		        }
-		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+		            Instantiator<Screen> {
+		                __safeDI_screenBuilder(screenBuilder: __safeDI_make_screenBuilder())
+		            }
+		        }
+		        let screenBuilder = __safeDI_make_screenBuilder()
 		        func __safeDI_badgeBuilder() -> Badge {
 		            let auth: Token? = nil // Declared as Badge.auth
 		            return Badge(auth: auth)
@@ -188,50 +192,35 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		extension Root {
 		    public convenience init() {
 		        let shared = Shared()
-		        func __safeDI_sheetBuilder() -> Sheet {
+		        func __safeDI_sheetBuilder(panel: Panel?) -> Sheet {
 		            _ = Sheet.__safeDI_Sheet_94D7E7B637A2B8C3.self
-		            return Sheet(__safeDI_panel: nil, __safeDI_shared: shared)
+		            return Sheet(__safeDI_panel: panel, __safeDI_shared: shared)
 		        }
-		        let sheetBuilder = Instantiator<Sheet>(__safeDI_sheetBuilder)
-		        func __safeDI_anyCardBuilder() -> Card {
+		        let sheetBuilder = Instantiator<Sheet> {
+		            __safeDI_sheetBuilder(panel: nil)
+		        }
+		        func __safeDI_panel(panel: Panel?) -> Panel {
+		            let leaf = Leaf()
+		            let anyCardBuilder = ErasedInstantiator<(), AnyCard> {
+		                AnyCard(__safeDI_anyCardBuilder(panel: panel))
+		            }
+		            return Panel(leaf: leaf, anyCardBuilder: anyCardBuilder, sheetBuilder: sheetBuilder)
+		        }
+		        func __safeDI_anyCardBuilder(panel: Panel?) -> Card {
 		            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
 		            let leaf = Leaf()
-		            func __safeDI_sheetBuilder() -> Sheet {
-		                _ = Sheet.__safeDI_Sheet_94D7E7B637A2B8C3.self
-		                return Sheet(__safeDI_panel: nil, __safeDI_shared: shared)
+		            let sheetBuilder = Instantiator<Sheet> {
+		                __safeDI_sheetBuilder(panel: panel)
 		            }
-		            let sheetBuilder = Instantiator<Sheet>(__safeDI_sheetBuilder)
 		            return Card(rowBuilder: rowBuilder, leaf: leaf, sheetBuilder: sheetBuilder)
 		        }
 		        func __safeDI_rowBuilder() -> Row {
 		            Row(shared: shared)
 		        }
-		        func __safeDI_panel() -> Panel {
-		            let leaf = Leaf()
-		            let anyCardBuilder = ErasedInstantiator<(), AnyCard> {
-		                AnyCard(__safeDI_anyCardBuilder())
-		            }
-		            return Panel(leaf: leaf, anyCardBuilder: anyCardBuilder, sheetBuilder: sheetBuilder)
+		        let panel: Panel = __safeDI_panel(panel: nil)
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panel(panel: panel)
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        func __safeDI_anyCardBuilder_() -> Card {
-		            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
-		            let leaf = Leaf()
-		            func __safeDI_sheetBuilder() -> Sheet {
-		                _ = Sheet.__safeDI_Sheet_94D7E7B637A2B8C3.self
-		                return Sheet(__safeDI_panel: panel, __safeDI_shared: shared)
-		            }
-		            let sheetBuilder = Instantiator<Sheet>(__safeDI_sheetBuilder)
-		            return Card(rowBuilder: rowBuilder, leaf: leaf, sheetBuilder: sheetBuilder)
-		        }
-		        func __safeDI_panelBuilder() -> Panel {
-		            let leaf = Leaf()
-		            let anyCardBuilder = ErasedInstantiator<(), AnyCard> {
-		                AnyCard(__safeDI_anyCardBuilder_())
-		            }
-		            return Panel(leaf: leaf, anyCardBuilder: anyCardBuilder, sheetBuilder: sheetBuilder)
-		        }
-		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
 		        self.init(panel: panel, sheetBuilder: sheetBuilder, panelBuilder: panelBuilder, shared: shared)
 		    }
 		}

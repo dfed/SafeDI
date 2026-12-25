@@ -98,11 +98,7 @@ struct SafeDIToolSeamFillFindingAttackTests: ~Copyable {
 	/// its variants, the templates taken in turn, each template starting where the one before it stopped in the list of
 	/// variants, which changes the holding fastest, so that every holding meets several templates.
 	static func graphs(ofKind kind: String) -> [Graph] {
-		// A library call beneath its own fill hands on the nearer value where the root's module declares no library type, so
-		// the kinds that report such a call are reached only beside one.
-		let isOfCallBeneathItsOwnFill = ["declarationBoundOnPathToReenteringCall", "fieldOfReenteringPlace"].contains(kind)
 		let templatesOfKind = templates.filter { $0.kind == kind }
-			.map { isOfCallBeneathItsOwnFill ? Template(kind: $0.kind, modules: addingLibraryType(to: $0.modules)) : $0 }
 		var variants = [(holding: Holding, callsTwice: Bool, sibling: Int)]()
 		for callsTwice in [false, true] {
 			for sibling in 0..<3 {

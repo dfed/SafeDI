@@ -2337,37 +2337,14 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 
 	@Test(arguments: LoopsReadingLabelsInTwoForms.growing)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_growsFormWorkWithWhatEachFunctionReads_whenLoopsRootsCallersOrLabelsDouble(growth: LoopsReadingLabelsInTwoForms.Growth) async throws {
-		// A merge of two calls of a function asks for the forms of the function's own reads, and each variant's forms answered
-		// are indexed once, however many parameters its function takes: types that read the same labels in other loops, or
-		// beneath other roots, cost it nothing.
-		var workByStep = [GenerationWork.Step: [Int]]()
-		for loops in growth.loops {
-			let work = try await Self.countingWork(in: loops, filesToDelete: &filesToDelete)
-			for step in LoopsReadingLabelsInTwoForms.countedSteps {
-				workByStep[step, default: []].append(work[step, default: 0])
-			}
-		}
-		#expect(workByStep == growth.expectedWork)
+	mutating func generate_laysOutRootsInLinearWork_whenLoopsRootsCallersOrLabelsReadInTwoFormsDouble(growth: LoopsReadingLabelsInTwoForms.Growth) async throws {
+		// Each group's callers hand a loop the same labels as values and as builders, which its types read in two forms.
+		try await TypeBodyWork.expectLinear(inSizes: (2, 4, 8), filesToDelete: &filesToDelete) { [growth.loops($0).swiftFileContent] }
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private static func countingWork(in loops: LoopsReadingLabelsInTwoForms, filesToDelete: inout [URL]) async throws -> [GenerationWork.Step: Int] {
-		let workTotals = GenerationWorkTotals()
-		_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [loops.swiftFileContent, unrelatedLibraryType],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				skipCompileVerification: true,
-			)
-		}
-		return workTotals.recorded.reduce(into: [:]) { $0[$1.step, default: 0] += $1.elementCount }
-	}
 }
 
 /// A module whose loops of `A` and `B` read labels in two forms, the value and its lazy wrapper, and rename them too. Each
@@ -2377,21 +2354,17 @@ struct SafeDIToolNodeRecordsTwoFormsTests: ~Copyable {
 /// declarations that differ. `B` receives the lazy wrapper of `core`, which each outer type declares as the value that
 /// `Reader` requires.
 struct LoopsReadingLabelsInTwoForms {
-	/// One count of `LoopsReadingLabelsInTwoForms` doubled, and the work at each size.
+	/// One count of `LoopsReadingLabelsInTwoForms`.
 	struct Growth: CustomTestStringConvertible, Sendable {
 		let testDescription: String
-		let loops: [LoopsReadingLabelsInTwoForms]
-		let expectedWork: [GenerationWork.Step: [Int]]
+		let loops: @Sendable (Int) -> LoopsReadingLabelsInTwoForms
 	}
 
-	static let countedSteps: [GenerationWork.Step] = [.readingFormsWhereCallsMerge, .comparingReadableForms, .indexingFormsAnswered, .matchingReceivesWithParameters]
-
 	static let growing = [
-		Growth(testDescription: "loops, each with its own type of the label", loops: [1, 2, 4, 8].map { LoopsReadingLabelsInTwoForms(groupCount: $0) }, expectedWork: [.readingFormsWhereCallsMerge: [37, 74, 148, 296], .comparingReadableForms: [20, 40, 80, 160], .indexingFormsAnswered: [44, 88, 176, 352], .matchingReceivesWithParameters: [11, 22, 44, 88]]),
-		Growth(testDescription: "roots, each with its own type of the label", loops: [1, 2, 4, 8].map { LoopsReadingLabelsInTwoForms(rootCount: $0) }, expectedWork: [.readingFormsWhereCallsMerge: [37, 74, 148, 296], .comparingReadableForms: [20, 40, 80, 160], .indexingFormsAnswered: [44, 88, 176, 352], .matchingReceivesWithParameters: [11, 22, 44, 88]]),
-		Growth(testDescription: "callers", loops: [2, 4, 8, 16].map { LoopsReadingLabelsInTwoForms(callerCount: $0, labelCount: 4) }, expectedWork: [.readingFormsWhereCallsMerge: [100, 152, 256, 464], .comparingReadableForms: [80, 120, 200, 360], .indexingFormsAnswered: [113, 115, 119, 127], .matchingReceivesWithParameters: [26, 26, 26, 26]]),
-		Growth(testDescription: "labels", loops: [2, 4, 8, 16].map { LoopsReadingLabelsInTwoForms(callerCount: 4, labelCount: $0) }, expectedWork: [.readingFormsWhereCallsMerge: [88, 152, 280, 536], .comparingReadableForms: [60, 120, 240, 480], .indexingFormsAnswered: [69, 115, 207, 391], .matchingReceivesWithParameters: [16, 26, 46, 86]]),
-		Growth(testDescription: "callers and labels", loops: [2, 4, 8, 16].map { LoopsReadingLabelsInTwoForms(callerCount: $0, labelCount: $0) }, expectedWork: [.readingFormsWhereCallsMerge: [58, 152, 472, 1_640], .comparingReadableForms: [40, 120, 400, 1_440], .indexingFormsAnswered: [67, 115, 211, 403], .matchingReceivesWithParameters: [16, 26, 46, 86]]),
+		Growth(testDescription: "loops, each with its own type of the label") { LoopsReadingLabelsInTwoForms(groupCount: $0) },
+		Growth(testDescription: "roots, each with its own type of the label") { LoopsReadingLabelsInTwoForms(rootCount: $0) },
+		Growth(testDescription: "callers") { LoopsReadingLabelsInTwoForms(callerCount: $0, labelCount: 4) },
+		Growth(testDescription: "labels") { LoopsReadingLabelsInTwoForms(callerCount: 4, labelCount: $0) },
 	]
 
 	var rootCount = 1

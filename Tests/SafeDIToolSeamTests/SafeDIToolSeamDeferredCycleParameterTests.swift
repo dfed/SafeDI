@@ -174,23 +174,23 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
-			            let reader = TagReader(tag: tag)
+			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder(tag: $0)
+			                __safeDI_bBuilder(tag: $0, up: up)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+			            let api: any Api = up.api(tag.instance, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiCarrier_A<any Api>) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: tag)
+			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: up)
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
+			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag.instance)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -261,23 +261,23 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag?, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag?>(__safeDI_tag)
-			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        @inline(never) func __safeDI_aBuilder(tag: Tag?) -> A {
-			            let reader = TagReader(tag: tag)
+			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag?>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder(tag: $0)
+			                __safeDI_bBuilder(tag: $0, up: up)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+			            let api: any Api = up.api(tag.instance, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiCarrier_A<any Api>) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: tag)
+			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag?> { tag }, up: up)
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
+			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag.instance)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -347,23 +347,23 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(tag)
-		        @inline(never) func __safeDI_a(tag: Tag) -> A {
-		            let reader = TagReader(tag: tag)
+		        @inline(never) func __safeDI_a(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+		            let reader = TagReader(tag: tag.instance)
 		            let bBuilder = Instantiator<B> {
-		                __safeDI_bBuilder(tag: $0)
+		                __safeDI_bBuilder(tag: $0, up: up)
 		            }
-		            let api: any Api = __safeDI_apiBuilder_a.api(tag, reader, bBuilder)
+		            let api: any Api = up.api(tag.instance, reader, bBuilder)
 		            return A(reader: reader, api: api, bBuilder: bBuilder)
 		        }
-		        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+		        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiCarrier_A<any Api>) -> B {
 		            let a = LazilyInstantiated<A> {
-		                __safeDI_a(tag: tag)
+		                __safeDI_a(tag: LazilyInstantiated<Tag> { tag }, up: up)
 		            }
 		            return B(tag: tag, a: a)
 		        }
+		        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(tag)
 		        let a = LazilyInstantiated<A> {
-		            __safeDI_a(tag: tag.instance)
+		            __safeDI_a(tag: tag, up: __safeDI_apiBuilder_a)
 		        }
 		        self.init(a: a)
 		    }
@@ -406,54 +406,25 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenCallWrittenAsTextReadsLazilyInstantiatedCycleParameter() async throws {
-		// The call of the carrier's `api`, written as text inside the function `Hub`'s lazy cycle closes on, reads `tag` as
-		// that function takes it, `Tag`, while `Hub`'s own call of the function holds `Hub`'s memo, `LazilyInstantiated<Tag>`.
-		// The function takes the type the text reads, and the call hands it the memo's instance, so `Hub`'s root is laid out
-		// from node records rather than from its tree. (The pass that computes `Hub`'s signature builds the tree, which
-		// a seam whose call closes a cycle reads, apart from its root's code.)
+	mutating func generate_buildsInlineValues_whenCallReadsLazilyInstantiatedCycleParameterTheFunctionTakesAsValue() async throws {
+		// The call of the carrier's `api` inside the function `Hub`'s lazy cycle closes on reads `tag` as a `Tag`, while `Hub`'s
+		// own call of the function holds `Hub`'s memo, `LazilyInstantiated<Tag>`.
 		let modules = Self.modules(cycle: .lazilyInstantiated, rootTag: "LazilyInstantiated<Tag>")
-		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
 		var filesMade = [URL]()
-		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			if root == "Hub" {
-				continuation.yield(fallback)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var fallbacks = [TreeFallback]()
-		for await fallback in stream {
-			fallbacks.append(fallback)
-		}
-		#expect(!fallbacks.contains(.seamOwnRootTree(.notLaidOut)), "Hub’s root built a tree for its code: \(fallbacks)")
+		try await expectValuesEqualInlineBuild(output, modules: modules, probes: [DifferentialValueProbe("Root()"), Cycle.lazilyInstantiated.probe])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenCallPassesMemoToOptionalCycleParameter() async throws {
-		// `TagReader` receives `tag` only if available, so the function `Hub`'s lazy cycle closes on takes `tag` as `Tag?`,
-		// as the path key types it, while `Hub`'s own call of the function holds `Hub`'s memo of a `Tag`. The call hands
-		// the function the memo's instance, so `Hub`'s root is laid out from node records, and its values are inline's.
+	mutating func generate_buildsInlineValues_whenCallPassesMemoToOptionalCycleParameter() async throws {
+		// `TagReader` receives `tag` only if available, so it reads `tag` as a `Tag?`, while `Hub`'s own call of the function its
+		// lazy cycle closes on holds `Hub`'s memo of a `Tag`.
 		let modules = Self.modules(cycle: .lazilyInstantiated, readerReceive: "@Received(onlyIfAvailable: true) let tag: Tag?", rootTag: "LazilyInstantiated<Tag>")
-		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
 		var filesMade = [URL]()
-		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			if root == "Hub" {
-				continuation.yield(fallback)
-			}
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var fallbacks = [TreeFallback]()
-		for await fallback in stream {
-			fallbacks.append(fallback)
-		}
-		#expect(!fallbacks.contains(.seamOwnRootTree(.notLaidOut)), "Hub’s root built a tree for its code: \(fallbacks)")
 		try await expectValuesEqualInlineBuild(output, modules: modules, probes: [DifferentialValueProbe("Root()"), Cycle.lazilyInstantiated.probe])
 	}
 
@@ -489,23 +460,22 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping @Sendable () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: Tag) -> A {
-			            let __safeDI_apiSendableBuilder_aBuilder = __safeDI_apiSendableBuilder.aBuilder()
-			            let reader = TagReader(tag: tag)
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = SendableInstantiator<B> {
 			                __safeDI_bBuilder(tag: $0)
 			            }
-			            let api: any Api = __safeDI_apiSendableBuilder_aBuilder.api(tag, reader, bBuilder)
+			            let api: any Api = up.api(tag.instance, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
 			            let aBuilder = SendableInstantiator<A> {
-			                __safeDI_aBuilder(tag: tag)
+			                __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_apiSendableBuilder.aBuilder())
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
 			        let aBuilder = SendableInstantiator<A> {
-			            __safeDI_aBuilder(tag: tag.instance)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiSendableBuilder.aBuilder())
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -576,23 +546,23 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
-			            let reader = TagReader(tag: tag)
+			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder(tag: $0)
+			                __safeDI_bBuilder(tag: $0, up: up)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+			            let api: any Api = up.api(tag.instance, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiCarrier_A<any Api>) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: tag)
+			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: up)
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
+			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag.instance)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -663,23 +633,22 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping @Sendable () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
-			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: Tag) -> A {
-			            let __safeDI_apiSendableBuilder_aBuilder = __safeDI_apiSendableBuilder.aBuilder()
-			            let reader = TagReader(tag: tag)
+			        @inline(never) @Sendable nonisolated func __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = SendableInstantiator<B> {
 			                __safeDI_bBuilder(tag: $0)
 			            }
-			            let api: any Api = __safeDI_apiSendableBuilder_aBuilder.api(tag, reader, bBuilder)
+			            let api: any Api = up.api(tag.instance, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: Tag) -> B {
 			            let aBuilder = SendableInstantiator<A> {
-			                __safeDI_aBuilder(tag: tag)
+			                __safeDI_aBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_apiSendableBuilder.aBuilder())
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
 			        let aBuilder = SendableInstantiator<A> {
-			            __safeDI_aBuilder(tag: tag.instance)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiSendableBuilder.aBuilder())
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -768,23 +737,23 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
-			            let reader = TagReader(tag: tag)
+			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder(tag: $0)
+			                __safeDI_bBuilder(tag: $0, up: up)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+			            let api: any Api = up.api(tag.instance, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiCarrier_A<any Api>) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: tag)
+			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: up)
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
+			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag.instance)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -1080,23 +1049,23 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    package init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-			        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
-			            let reader = TagReader(tag: tag)
+			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder(tag: $0)
+			                __safeDI_bBuilder(tag: $0, up: up)
 			            }
-			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(tag, reader, bBuilder)
+			            let api: any Api = up.api(tag.instance, reader, bBuilder)
 			            return A(reader: reader, api: api, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiCarrier_A<any Api>) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: tag)
+			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: up)
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
+			        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag.instance)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -1232,27 +1201,27 @@ struct SafeDIToolSeamDeferredCycleParameterTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 		        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-		        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
-		        @inline(never) func __safeDI_aBuilder(tag: Tag) -> A {
-		            let reader = TagReader(tag: tag)
-		            @inline(never) func __safeDI_inner() -> Inner {
-		                _ = Inner.__safeDI_Inner_5483833909C8FF8D.self\(innerCallComment)
-		                return Inner(__safeDI_tag: tag, __safeDI_apiBuilder: __safeDI_apiBuilder_aBuilder.inner)
-		            }
-		            let inner: Inner = __safeDI_inner()
+		        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiCarrier_A<any Api>) -> A {
+		            let reader = TagReader(tag: tag.instance)
+		            let inner: Inner = __safeDI_inner(tag: tag, up: up.inner)
 		            let bBuilder = Instantiator<B> {
-		                __safeDI_bBuilder(tag: $0)
+		                __safeDI_bBuilder(tag: $0, up: up)
 		            }
 		            return A(reader: reader, inner: inner, bBuilder: bBuilder)
 		        }
-		        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+		        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiCarrier_A<any Api>) -> B {
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(tag: tag)
+		                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: up)
 		            }
 		            return B(tag: tag, aBuilder: aBuilder)
 		        }
+		        @inline(never) func __safeDI_inner(tag: LazilyInstantiated<Tag>, up: Inner.__safeDI_ApiCarrier<any Api>) -> Inner {
+		            _ = Inner.__safeDI_Inner_5483833909C8FF8D.self\(innerCallComment)
+		            return Inner(__safeDI_tag: tag.instance, __safeDI_apiBuilder: up)
+		        }
+		        let __safeDI_apiBuilder_aBuilder = __safeDI_apiBuilder.aBuilder(tag)
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(tag: tag.instance)
+		            __safeDI_aBuilder(tag: tag, up: __safeDI_apiBuilder_aBuilder)
 		        }
 		        self.init(aBuilder: aBuilder)
 		    }

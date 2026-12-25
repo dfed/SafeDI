@@ -319,6 +319,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFillThatStandsForPlace: Unit(of: .seam, asserting: .noInteraction),
 		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),
+		.findingPropertiesFillsBind: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.presentingPassedUpPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -474,6 +475,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.orderingRowsOfTypeBodies: Unit(of: .record, asserting: .flatInRoots),
 		// Whether the module names both kinds of property is read from its types once, whichever root asks first.
 		.findingWrappersAndSendableBuilders: Unit(of: .record, asserting: .flatInRoots),
+		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
+		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		// Each line a root writes is written once.

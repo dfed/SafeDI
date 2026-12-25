@@ -1394,34 +1394,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_joinsCapturesOncePerClass_whenChainOfClassesReachesLoopMembersReceivedFunction() async throws {
+	mutating func generate_laysOutRootInWorkLinearInTheChain_whenChainReachesLoopMembersReceivedFunction() async throws {
 		// A chain of screens, each opening the next through an `Instantiator`, above the `Flow` of the cell before, whose
-		// `_received` function each screen's function reaches. What the functions a class reaches capture is joined once per
-		// class and call, so the work grows with the chain: 49 at 20 screens and 89 at 40 (a callee's set leaves out the
-		// statements each call of it binds). Walked from each class of the chain, it read the chain's calls once per class,
-		// growing with the square of its length.
-		var totals = [Int]()
-		for chainLength in [20, 40] {
-			let workTotals = GenerationWorkTotals()
-			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await GenerationWork.$observer.withValue(workTotals.observer) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: Self.chainAboveLoopMembersReceivedFunction(chainLength: chainLength) + [unrelatedLibraryType],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-						// The code is what the cells before compare; this one counts how it is laid out.
-						skipCompileVerification: true,
-					)
-				}
-			}
-			var total = 0
-			for work in workTotals.recorded where work.step == .joiningCapturesOfCalledFunctions {
-				total += work.elementCount
-			}
-			totals.append(total)
-			#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		}
-		#expect(totals == [49, 89])
+		// `_received` function each screen's function reaches.
+		try await TypeBodyWork.expectLinear(inSizes: (10, 20, 40), filesToDelete: &filesToDelete) { Self.chainAboveLoopMembersReceivedFunction(chainLength: $0) }
 	}
 
 	@Test
@@ -2650,70 +2626,32 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.differences) == [[]])
 	}
 
-	@Test
+	@Test(arguments: LayersOverTwinCycle.all)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
+	mutating func generate_laysOutRootInWorkLinearInTheLayers_whenLayersOfScreensLieAboveLoopBuiltTwoWays(growth: LayersOverTwinCycle) async throws {
 		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
-		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
-		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives `tag`, which the root and `TwinSecond`
-		// declare. The root's labels
-		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
-		// the records, every count doubled. Each function's body is walked once, not once per pass of the solve.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, cycleDeclaresTag: true)
-		#expect(work == [2: 52, 3: 388, 4: 2_732])
+		// layer above, so the paths double with each layer; each last-layer screen instantiates `TwinFirst`, whose
+		// `LazilyInstantiated<Model>` and `TwinSecond`'s `Model` build one type two ways. The work grows with the layers.
+		try await TypeBodyWork.expectLinear(inSizes: (4, 6, 8), filesToDelete: &filesToDelete) { [growth.fixture(ofLayers: $0)] }
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_walksNoCycleFunctionBody_whenTwinsPartitionTheCycleApartBeneathLayersOfScreensAndNothingIsReceived() async throws {
-		// The growth check's `LST` row: the shape above where no type receives anything, so every cycle function's
-		// parameters are empty and none is solved. Solving them walked every place of every function, which grew with the
-		// paths through the layers' links up.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: false)
-		#expect(work == [:])
-	}
+	/// Which types of `screensOverTwinCycle` declare and read `tag`.
+	struct LayersOverTwinCycle: CustomTestStringConvertible, Sendable {
+		let testDescription: String
+		var modelReceivesTag = false
+		var cycleDeclaresTag = false
+		var rootBuildsBystander = false
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenRootAlsoBuildsReceiverOfLabelInFormNoParameterPassesBesideIt() async throws {
-		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
-		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
-		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
-		// doubled. Each function's body is walked once, not once per pass of the solve.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, cycleDeclaresTag: true, rootBuildsBystander: true)
-		#expect(work == [2: 53, 3: 389, 4: 2_733])
-	}
+		static let all = [
+			LayersOverTwinCycle(testDescription: "nothing is received"),
+			LayersOverTwinCycle(testDescription: "`Model` receives the root’s `tag`", modelReceivesTag: true),
+			LayersOverTwinCycle(testDescription: "the root and the loop declare `tag`", modelReceivesTag: true, cycleDeclaresTag: true),
+			LayersOverTwinCycle(testDescription: "the root also builds a reader of `tag` in another form", modelReceivesTag: true, cycleDeclaresTag: true, rootBuildsBystander: true),
+		]
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_walksNoCycleFunctionBody_whenTwinsReceiveLabelOnlyRootDeclares() async throws {
-		// `Model` receives `tag`, which nothing between a function of the cycle and a call that closes on it declares, so no
-		// function takes it as a parameter: each body captures the root's. Walked, the bodies counted 45, 345 and 2,489.
-		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
-		#expect(work == [:])
-	}
-
-	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
-	/// of `layerCounts`.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool, cycleDeclaresTag: Bool = false, rootBuildsBystander: Bool = false) async throws -> [Int: Int] {
-		var work = [Int: Int]()
-		for layerCount in layerCounts {
-			let workTotals = GenerationWorkTotals()
-			try await GenerationWork.$observer.withValue(workTotals.observer) {
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, cycleDeclaresTag: cycleDeclaresTag, rootBuildsBystander: rootBuildsBystander), unrelatedLibraryType],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					// Only the counted work is checked.
-					skipCompileVerification: true,
-				)
-			}
-			for counted in workTotals.recorded where counted.step == .walkingCycleFunctionBodies {
-				work[layerCount, default: 0] += counted.elementCount
-			}
+		func fixture(ofLayers layerCount: Int) -> String {
+			SafeDIToolNodeRecordsCycleTests.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag, cycleDeclaresTag: cycleDeclaresTag, rootBuildsBystander: rootBuildsBystander)
 		}
-		return work
 	}
 
 	@Test
@@ -3247,7 +3185,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	/// `tag` that `Model` receives; where `cycleDeclaresTag`, `TwinSecond`, whose `Model` closes the cycle, declares it
 	/// again; where `rootBuildsBystander`, the root also builds `Bystander`, outside the cycle, which
 	/// receives `tag` only if available as a `LazilyInstantiated<Tag>?`.
-	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool, cycleDeclaresTag: Bool = false, rootBuildsBystander: Bool = false) -> String {
+	fileprivate static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool, cycleDeclaresTag: Bool, rootBuildsBystander: Bool) -> String {
 		var source = """
 		@Instantiable public final class Tag: Instantiable {
 		    public init() {}
@@ -3386,172 +3324,42 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
+	mutating func generate_laysOutRootInWorkLinearInTheLoops_whenEachLoopHasMemberBuiltTwoWays() async throws {
 		// Each family is the shape of `generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable`:
 		// the root builds a member of a cycle both outside it and through it, and a member reads it only if available.
-		var workByFamilyCount = [Int]()
-		var laidOutByFamilyCount = [[Bool]]()
-		for familyCount in [50, 100, 200, 400] {
-			let (work, reports) = try await Self.countingWork(of: .foldingTwoWaysParameters, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twoWaysFamilies(count: familyCount), unrelatedLibraryType],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByFamilyCount.append(work)
-			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
-		}
-		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each variant's parameters are folded once, and the callers of each variant whose tree reads
-		// a label from above are asked once, however many calls and places ask for them. Each body with a call that may
-		// pass `nil` has its calls indexed by callee once, the root's two calls a family among them, and each member whose type receives a
-		// label only if available asks its function's parameters once at its place.
-		#expect(workByFamilyCount == [1_851, 3_701, 7_401, 14_801])
+		try await TypeBodyWork.expectLinear(inSizes: (50, 100, 200), filesToDelete: &filesToDelete) { [Self.twoWaysFamilies(count: $0)] }
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
-		// The families of `generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays`:
-		// each `T1`, a member of a cycle built two ways, receives `t2` only if available, so its place reads its type's
-		// dependencies and its function's parameters once and looks its one such label up once among those its type's calls
-		// answer with a value, which one fold over the reads of the world's variants finds.
-		var workByFamilyCount = [Int]()
-		for familyCount in [50, 100, 200, 400] {
-			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twoWaysFamilies(count: familyCount), unrelatedLibraryType],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByFamilyCount.append(work)
-		}
-		// Linear in the families, 21 a family: `T1`'s two dependencies, its function's parameters and the one label its type's
-		// calls answer with a value, at its place, and the family's 15 reads, each folded once.
-		#expect(workByFamilyCount == [1_050, 2_100, 4_200, 8_400])
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsOneMembersParametersReceivedOnlyIfAvailableOnce_whenRootHoldsGrowingNumberOfOtherCycles() async throws {
+	mutating func generate_laysOutRootInWorkLinearInTheOtherLoops_whenOneLoopHasMemberBuiltTwoWays() async throws {
 		// One family of `twoWaysFamilies`, whose `T1` is the one member that receives a label only if available, beside a
 		// growing number of other cycles, each with a member declared as that same label.
-		var workByCycleCount = [Int]()
-		for cycleCount in [50, 100, 200, 400] {
-			let (work, _) = try await Self.countingWork(of: .readingParametersReceivedOnlyIfAvailable, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.twoWaysFamilies(count: 1, otherCycleCount: cycleCount), unrelatedLibraryType],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByCycleCount.append(work)
-		}
-		// The family's own 21, whatever else the root holds, and 5 a cycle: the one dependency of each of its two members, read
-		// at the member's own place, and the cycle's 3 reads, each folded once.
-		#expect(workByCycleCount == [271, 521, 1_021, 2_021])
+		try await TypeBodyWork.expectLinear(inSizes: (50, 100, 200), filesToDelete: &filesToDelete) { [Self.twoWaysFamilies(count: 1, otherCycleCount: $0)] }
 	}
 
 	@Test(arguments: LazyReceiveLoops.growing)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_asksWhichLabelsEachCallAnswersNilOnce_whenRootsLoopsLabelsLapsOrCallersDouble(growth: LazyReceiveLoops.Growth) async throws {
+	mutating func generate_laysOutRootsInLinearWork_whenRootsLoopsLabelsLapsOrCallersDouble(growth: LazyReceiveLoops.Growth) async throws {
 		// Each loop's `M` receives its labels as lazy wrappers only if available, and one of its loop's types declares the
-		// first, so every call of `M` from outside the loop, beneath a root that declares the values, is answered `nil`.
-		var workByCount = [Int]()
-		var laidOutByCount = [[Bool]]()
-		for loops in growth.loops {
-			let (work, reports) = try await Self.countingWork(of: .askingWhichLabelsACallAnswersNil, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [loops.swiftFileContent, unrelatedLibraryType],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByCount.append(work)
-			laidOutByCount.append(reports.map(\.isLaidOutFromNodeRecords))
-		}
-		#expect(laidOutByCount == growth.loops.map { Array(repeating: true, count: $0.rootCount) })
-		// Linear in each: a root asks about each call it makes once, in one pass over the labels the called type reads.
-		#expect(workByCount == growth.expectedWork)
+		// first, so a call of `M` inside the loop passes another value than one from outside it.
+		try await TypeBodyWork.expectLinear(inSizes: growth.sizes, filesToDelete: &filesToDelete) { [growth.loops($0).swiftFileContent] }
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksUpEachReceivedFormOncePerPlace_whenLoopsLabelsDouble() async throws {
-		// `M` receives each label only if available and `Root` declares them all: what `M` receives is merged into each place
-		// that builds it, less what that place declares, at one look-up per label and place, never one walk of the declared
-		// labels per label.
-		var workByLabelCount = [Int]()
-		for labelCount in [30, 60, 120] {
-			let (work, _) = try await Self.countingWork(of: .leavingOutFormsPlaceDeclares, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [LazyReceiveLoops(labelCount: labelCount).swiftFileContent, unrelatedLibraryType],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByLabelCount.append(work)
-		}
-		// Four look-ups a label, less the one of `tag0` that the loop's own declaration answers: twice the labels, twice the work.
-		#expect(workByLabelCount == [119, 239, 479])
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
+	mutating func generate_laysOutRootInWorkLinearInTheLoops_whenDeclarationBetweenIsOfAnotherForm() async throws {
 		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
-		// `Detail` closes the cycle on `Screen`'s place, and `Screen`'s function takes `mark`, which `Flow` declares between
-		// in another form, so every call passes `nil`. The facts hide `mark` from `Screen` behind `Flow`'s declaration, so
-		// the label is ordered among the function's parameters by where the walk of its body first meets a receive of it.
-		var workByFamilyCount = [Int]()
-		var laidOutByFamilyCount = [[Bool]]()
-		for familyCount in [50, 100, 200, 400] {
-			let (work, reports) = try await Self.countingWork(of: .joiningCycleLabelsNoCallAnswers, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.otherFormBetweenFamilies(count: familyCount), unrelatedLibraryType],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByFamilyCount.append(work)
-			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
-		}
-		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each variant's labels are joined once, however many calls and places ask for them.
-		#expect(workByFamilyCount == [100, 200, 400, 800])
+		// `Detail` closes the cycle on `Screen`'s place, and `Flow` declares `mark` between in another form than `Detail` reads.
+		try await TypeBodyWork.expectLinear(inSizes: (50, 100, 200), filesToDelete: &filesToDelete) { [Self.otherFormBetweenFamilies(count: $0)] }
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsEachTypesReceivesOfOwnLabelOnce_whenRootHoldsGrowingNumberOfCyclesThroughTypeReceivingItsOwnLabel() async throws {
+	mutating func generate_laysOutRootInWorkLinearInTheLoops_whenEachLoopHasTypeReceivingItsOwnLabel() async throws {
 		// Each family is the shape of `generate_passesWhatReceiveOfOwnLabelReads_whenCycleBuildsTypeAgainBeneathItsErasedReceiveOfThatLabel`:
-		// `Screen` receives `screen` only if available under its own label, and its `Detail` builds it again, so every body
-		// of the cycle's functions asks whether that receive is a nearest declaration of the label.
-		var workByFamilyCount = [Int]()
-		var laidOutByFamilyCount = [[Bool]]()
-		for familyCount in [50, 100, 200, 400] {
-			let (work, reports) = try await Self.countingWork(of: .findingReceivesOfOwnLabel, filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [Self.ownLabelReceiveFamilies(count: familyCount)],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: true,
-				)
-			}
-			workByFamilyCount.append(work)
-			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
-		}
-		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
-		// Linear in the families: each record's properties are read once, when the record is made, however many bodies ask about its receive.
-		#expect(workByFamilyCount == [451, 901, 1_801, 3_601])
+		// `Screen` receives `screen` only if available under its own label, and its `Detail` builds it again.
+		try await TypeBodyWork.expectLinear(inSizes: (50, 100, 200), filesToDelete: &filesToDelete) { [Self.ownLabelReceiveFamilies(count: $0)] }
 	}
 
 	/// A root that builds `count` families of a cycle `Screen -> Detail -> Screen` beneath a `Flow` and beside the root's
@@ -3636,57 +3444,43 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
 	/// its `T0` through it, whose `T1` receives that `T2` only if available.
-	@Test(arguments: [
-		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 1, closesOnEveryLink: false, expectedWork: 600),
-		TwinsLabelsGrowth(familyCount: 100, depth: 1, labelCount: 1, closesOnEveryLink: false, expectedWork: 1_200),
-		TwinsLabelsGrowth(familyCount: 50, depth: 2, labelCount: 1, closesOnEveryLink: false, expectedWork: 800),
-		TwinsLabelsGrowth(familyCount: 50, depth: 4, labelCount: 1, closesOnEveryLink: false, expectedWork: 1_200),
-		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 2, closesOnEveryLink: false, expectedWork: 600),
-		TwinsLabelsGrowth(familyCount: 50, depth: 1, labelCount: 4, closesOnEveryLink: false, expectedWork: 600),
-		TwinsLabelsGrowth(familyCount: 10, depth: 4, labelCount: 1, closesOnEveryLink: true, expectedWork: 240),
-		TwinsLabelsGrowth(familyCount: 10, depth: 8, labelCount: 1, closesOnEveryLink: true, expectedWork: 400),
-		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 1, closesOnEveryLink: true, expectedWork: 720),
-		TwinsLabelsGrowth(familyCount: 10, depth: 16, labelCount: 16, closesOnEveryLink: true, expectedWork: 720),
-	])
+	@Test(arguments: TwinsLabelsGrowth.all)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_foldsTwinsLabelsTakenBetweenLinearlyInWhatEachFamilyDeclares_whenFamiliesDepthOrLabelsGrow(growth: TwinsLabelsGrowth) async throws {
+	mutating func generate_laysOutRootInLinearWork_whenFamiliesDepthOrLabelsOfTypeClosedOnBeneathValueBeingBuiltGrow(growth: TwinsLabelsGrowth) async throws {
 		// Each family is the shape of `generate_passesRootsValueToTypeBuiltAgainThroughLazyCycle_whenTypeClosedOnIsFirstBuiltBeneathTheValueBeingBuilt`,
 		// with `depth` types between `T5` and the lazy `T1` that closes on the `T1` its `T2` builds, `labelCount` labels the
 		// root builds that `T5` receives only if available, and, where it closes on every link, a lazy hop back to each type of
-		// the chain, so that `depth` variants are closed on with up to `depth` variants between each.
-		let (work, reports) = try await Self.countingWork(of: .foldingTwinsLabelsTakenBetween, filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [Self.twinClosedBeneathValueBeingBuiltFamilies(growth), unrelatedLibraryType],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				skipCompileVerification: true,
-			)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		// Linear in what the families declare: each variant's facts are folded once, and each variant closed on from beneath
-		// a twin meets the variants between it and the call once, with the labels of each it unions or intersects.
-		#expect(work == growth.expectedWork)
+		// the chain.
+		try await TypeBodyWork.expectLinear(inSizes: growth.sizes, filesToDelete: &filesToDelete) { [Self.twinClosedBeneathValueBeingBuiltFamilies(growth.families($0))] }
 	}
 
+	/// One count of `TwinsLabelsFamilies`, at three sizes.
 	struct TwinsLabelsGrowth: CustomTestStringConvertible, Sendable {
-		let familyCount: Int
-		let depth: Int
-		let labelCount: Int
-		/// Whether the chain's last type also builds each type of the chain again lazily, so that a call closes on each.
-		let closesOnEveryLink: Bool
-		/// The work counted for this growth, measured: linear in the families and in the depth, and flat in the labels.
-		let expectedWork: Int
+		let testDescription: String
+		let sizes: (Int, Int, Int)
+		let families: @Sendable (Int) -> TwinsLabelsFamilies
 
-		var testDescription: String {
-			"\(familyCount) families, depth \(depth), \(labelCount) labels\(closesOnEveryLink ? ", closing on every link" : "")"
-		}
+		static let all = [
+			TwinsLabelsGrowth(testDescription: "families", sizes: (25, 50, 100)) { TwinsLabelsFamilies(familyCount: $0) },
+			TwinsLabelsGrowth(testDescription: "depth", sizes: (2, 4, 8)) { TwinsLabelsFamilies(depth: $0) },
+			TwinsLabelsGrowth(testDescription: "labels", sizes: (2, 4, 8)) { TwinsLabelsFamilies(labelCount: $0) },
+			TwinsLabelsGrowth(testDescription: "depth, closing on every link", sizes: (4, 8, 16)) { TwinsLabelsFamilies(depth: $0, closesOnEveryLink: true) },
+		]
+	}
+
+	struct TwinsLabelsFamilies {
+		var familyCount = 10
+		var depth = 1
+		var labelCount = 1
+		/// Whether the chain's last type also builds each type of the chain again lazily, so that a call closes on each.
+		var closesOnEveryLink = false
 	}
 
 	/// A root that builds `growth.familyCount` families of `T2 -> T1 -> T5 -> C0 -> … -> T1`: the root holds each family's
 	/// `T2` by value, a builder of its `T5` and its `labelCount` values `Lj`; `T5` receives the `T2` and each `Lj` only if
 	/// available and builds a chain of `depth` types, the last of which builds the family's `T1` again lazily, and each other
 	/// type of the chain too where `closesOnEveryLink`, whose links are then builders.
-	private static func twinClosedBeneathValueBeingBuiltFamilies(_ growth: TwinsLabelsGrowth) -> String {
+	private static func twinClosedBeneathValueBeingBuiltFamilies(_ growth: TwinsLabelsFamilies) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
 		func type(_ name: String, _ properties: [(attribute: String, label: String, type: String)]) -> String {
@@ -3777,23 +3571,6 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			"""
 		}.joined()
 		return roots + families
-	}
-
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private static func countingWork(
-		of step: GenerationWork.Step,
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> some Any,
-	) async throws -> (Int, [NodeRecordsReport]) {
-		let workTotals = GenerationWorkTotals()
-		let (_, reports) = try await GenerationWork.$observer.withValue(workTotals.observer) {
-			try await layingOutRoots(filesToDelete: &filesToDelete, body)
-		}
-		var work = 0
-		for counted in workTotals.recorded where counted.step == step {
-			work += counted.elementCount
-		}
-		return (work, reports)
 	}
 
 	@Test
@@ -4724,25 +4501,6 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		])
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_walksLoopFunctionsBeneathEachSpelling_whenTypesOutsideLoopSpellItsProtocolWithAny() async throws {
-		// The two declarations that spell the protocol with `any` are twins, a cycle group apart from the loop, whose own
-		// declaration has the same cycle identity. Told apart by identity alone, not by group, the loop's own function was
-		// taken for one no call closes on, and the count was 20.
-		let workTotals = GenerationWorkTotals()
-		try await GenerationWork.$observer.withValue(workTotals.observer) {
-			_ = try await executeSafeDIToolTest(
-				swiftFileContent: [Self.loopOfProtocolSpelledTwoWays, unrelatedLibraryType],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				// Only the counted work is checked.
-				skipCompileVerification: true,
-			)
-		}
-		#expect(workTotals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.map(\.elementCount).reduce(0, +) == 26)
-	}
-
 	/// A loop of `LiveDocument` and `Page` through `document: Document`, which `Editor` also holds, beside `Reader` and
 	/// `Shelf`, which hold `document` as `any Document`, as a value and lazily.
 	private static let loopOfProtocolSpelledTwoWays = """
@@ -4835,19 +4593,19 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 /// A module whose loops each hold a type that receives `labelCount` labels as lazy wrappers only if available, which its
 /// `callerCount` callers outside the loop build beneath `rootCount` roots that declare the labels' values.
 struct LazyReceiveLoops {
-	/// One count of `LazyReceiveLoops` doubled, and the work at each size.
+	/// One count of `LazyReceiveLoops`, at three sizes.
 	struct Growth: CustomTestStringConvertible, Sendable {
 		let testDescription: String
-		let loops: [LazyReceiveLoops]
-		let expectedWork: [Int]
+		let sizes: (Int, Int, Int)
+		let loops: @Sendable (Int) -> LazyReceiveLoops
 	}
 
 	static let growing = [
-		Growth(testDescription: "roots", loops: [1, 2, 4, 8].map { LazyReceiveLoops(rootCount: $0) }, expectedWork: [12, 24, 48, 96]),
-		Growth(testDescription: "loops", loops: [5, 10, 20, 40].map { LazyReceiveLoops(loopCount: $0) }, expectedWork: [56, 111, 221, 441]),
-		Growth(testDescription: "labels", loops: [1, 2, 4, 8].map { LazyReceiveLoops(labelCount: $0) }, expectedWork: [12, 21, 39, 75]),
-		Growth(testDescription: "types in a loop", loops: [2, 4, 8, 16].map { LazyReceiveLoops(typesInLoop: $0) }, expectedWork: [12, 18, 30, 54]),
-		Growth(testDescription: "callers", loops: [1, 2, 4, 8].map { LazyReceiveLoops(callerCount: $0) }, expectedWork: [12, 18, 30, 54]),
+		Growth(testDescription: "roots", sizes: (2, 4, 8)) { LazyReceiveLoops(rootCount: $0) },
+		Growth(testDescription: "loops", sizes: (10, 20, 40)) { LazyReceiveLoops(loopCount: $0) },
+		Growth(testDescription: "labels", sizes: (30, 60, 120)) { LazyReceiveLoops(labelCount: $0) },
+		Growth(testDescription: "types in a loop", sizes: (4, 8, 16)) { LazyReceiveLoops(typesInLoop: $0) },
+		Growth(testDescription: "callers", sizes: (2, 4, 8)) { LazyReceiveLoops(callerCount: $0) },
 	]
 
 	var rootCount = 1

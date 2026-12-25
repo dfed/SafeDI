@@ -58,6 +58,19 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		try await expectChecksHold(for: Self.app(label, reversed: reversed).builtByMock, named: label.testDescription)
 	}
 
+	@Test(arguments: InventedLabel.ofParameters, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsLibrarysTypesTheValueItsInitializerTakes_whenParameterIsNamedLikeInventedName(_ label: InventedLabel, reversed: Bool) async throws {
+		try await expectChecksHold(for: Self.appWhoseLibraryTakes(label, reversed: reversed), named: label.testDescription)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesFillItsOwnValue_whenLabelIsSpelledLikeTheLevelAClosureReturns(reversed: Bool) async throws {
+		// The closure of `Screen`’s place captures the level it returns as `level`, beside the value `level` that `Screen` hands.
+		try await expectChecksHold(for: Self.appWhoseClosureReturnsLevel(reversed: reversed), named: "level")
+	}
+
 	// MARK: Private
 
 	/// Expects each of the checks of `app` to hold in the code generated for it.
@@ -93,16 +106,23 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			labelsNamesAreInventedFor(kind).flatMap { inventedFor in
 				let spellings = (0...1).map { InventedName(kind, of: inventedFor).spelling($0) }
 				let labels = switch kind {
-				case .function, .maker:
+				case .function, .maker, .run:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
-				case .fromAbove, .handed:
+				case .fromAbove, .handed, .level:
 					spellings
 				case .values:
 					spellings + spellings.flatMap { values in ["", "Instance", "1"].map { "\(values)\($0)_\(inventedFor)".spelledAsJoinedIdentifier } }
 				}
-				return labels.filter { $0 != inventedFor }.map { InventedLabel(kind: kind, inventedFor: inventedFor, spelling: $0) }
+				// The app of a level holds no value labeled `inventedFor`, which is a name the code invents itself.
+				return labels.filter { kind == .level || $0 != inventedFor }.map { InventedLabel(kind: kind, inventedFor: inventedFor, spelling: $0) }
 			}
+		}
+
+		/// The labels whose parameter of a library’s generated initializer, `__safeDI_` and the label, is spelled like a name
+		/// the code invents or the one it takes instead, and the label the name is invented for.
+		static let ofParameters = [InventedName.Kind.function, .maker, .run].flatMap { kind in
+			all.filter { $0.kind == kind } + (kind == .run ? [] : labelsNamesAreInventedFor(kind).map { InventedLabel(kind: kind, inventedFor: $0, spelling: $0) })
 		}
 	}
 
@@ -114,6 +134,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .fromAbove: ["theme", "`my theme`", "`default`"]
 		case .handed: ["session", "`my session`", "`default`"]
 		case .values: ["token", "`my token`", "`default`"]
+		case .level: ["up_tileBuilder"]
+		case .run: ["__safeDI__values10"]
 		}
 	}
 
@@ -167,12 +189,91 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		}
 	}
 
+	/// An app whose fill of a place in an instantiator is a level of `Screen`'s, which the place's builder forms before it
+	/// returns the closure that hands it on.
+	private static func appWhoseClosureReturnsLevel(reversed: Bool) -> App {
+		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, _ declarations: String...) -> String {
+			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, declaring: declarations, reversed: reversed)
+		}
+		return App(
+			modules: [
+				("Feature", [
+					"public protocol Service: AnyObject {}",
+					type("User"),
+					type("Screen", isSeam: true, "@Instantiated public let user: User", "@Instantiated public let level: User", #"@Instantiated(fulfilledByType: "LiveService") public let serviceBuilder: ErasedInstantiator<String, any Service>"#),
+				]),
+				("Middle", [
+					"public protocol Gadget: AnyObject {}",
+					type("LiveService", fulfilling: "Service", "@Forwarded public let name: String", "@Instantiated public let gadget: any Gadget"),
+					type("Outer", isSeam: true, "@Instantiated public let screen: Screen"),
+				]),
+				("App", [
+					type("LiveGadget", fulfilling: "Gadget", "@Received public let user: User", "@Received public let level: User"),
+					type("Root", isRoot: true, "@Instantiated public let outer: Outer"),
+				]),
+			],
+			setUp: ["let screen = Root().outer.screen", #"let gadget = (screen.serviceBuilder.instantiate("name") as! LiveService).gadget as! LiveGadget"#],
+			checks: ["gadget.user === screen.user", "gadget.level === screen.level", "screen.user !== screen.level"],
+		)
+	}
+
+	/// An app whose library types take a value labeled `inventedLabel` for their `Reader`, beside types the code of their own trees
+	/// invents names of its kind for: `Shelf`, and for a function or a maker `Rack` too, which leaves a place open. The
+	/// app builds no value under the label the names are invented for, which the types beside `Reader` declare.
+	private static func appWhoseLibraryTakes(_ inventedLabel: InventedLabel, reversed: Bool) -> App {
+		let (kind, label, named) = (inventedLabel.kind, inventedLabel.spelling, inventedLabel.inventedFor)
+		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, isSendable: Bool = false, _ declarations: [String]) -> String {
+			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, isSendable: isSendable, declaring: declarations, reversed: reversed)
+		}
+		let place = "@Instantiated public let place: any Place"
+		let reader = "@Instantiated public let reader: Reader"
+		let libraries: [String]
+		let typesBeside: [String]
+		if kind == .run {
+			// `Shelf` hands its place the nine tokens as one struct.
+			libraries = [type("Shelf", isSeam: true, (1...9).map { "@Instantiated public let token\($0): Token" } + [reader, place])]
+			typesBeside = []
+		} else {
+			let beside = "@Instantiated public let holder: Holder"
+			let cover = "@Instantiated public let cover: Cover"
+			libraries = [type("Shelf", isSeam: true, [reader, beside, cover]), type("Rack", isSeam: true, [reader, beside, cover, place])]
+			typesBeside = [
+				type("First", isSendable: true, kind == .function ? [] : ["@Received public let secondBuilder: Instantiator<Second>"]),
+				type("Second", isSendable: true, ["@Received public let \(named): Instantiator<First>"]),
+				type("Leaf", isSendable: true, []),
+				type("Holder", kind == .function ? ["@Instantiated public let \(named): Instantiator<Leaf>"] : ["@Instantiated public let \(named): Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>"]),
+				type("Cover", kind == .function ? ["@Instantiated public let \(named): SendableInstantiator<Leaf>"] : ["@Instantiated public let \(named): Instantiator<First>", "@Instantiated public let secondBuilder: Instantiator<Second>"]),
+			]
+		}
+		let givesValue = label != named
+		let names = kind == .run ? ["shelf"] : ["shelf", "rack"]
+		return App(
+			modules: [
+				("Feature", [
+					"public protocol Place: AnyObject {}",
+					type("Token", []),
+					type("Reader", ["@Received(onlyIfAvailable: true) public let \(label): Token?"]),
+				] + typesBeside + libraries),
+				("App", [
+					type("Fill", fulfilling: "Place", []),
+					type("Root", isRoot: true, (givesValue ? ["@Instantiated public let \(label): Token"] : []) + ["@Instantiated public let shelf: Shelf"] + (kind == .run ? [] : ["@Instantiated public let rack: Rack"])),
+				]),
+			],
+			setUp: ["let root = Root()"],
+			checks: names.map { "root.\($0).reader.\(label) \(givesValue ? "=== root.\(label)" : "== nil")" },
+		)
+	}
+
+	private static func type(_ name: String, isSeam: Bool, isRoot: Bool, fulfilling fulfilled: String?, isSendable: Bool = false, declaring declarations: [String], reversed: Bool) -> String {
+		seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
+			.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
+	}
+
 	/// An app that gives a value the label `inventedLabel` where the code would invent a name spelled like it.
 	private static func app(_ inventedLabel: InventedLabel, reversed: Bool) -> App {
 		let (label, named) = (inventedLabel.spelling, inventedLabel.inventedFor)
 		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, isSendable: Bool = false, _ declarations: String...) -> String {
-			seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
-				.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
+			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, isSendable: isSendable, declaring: declarations, reversed: reversed)
 		}
 		return switch inventedLabel.kind {
 		case .function:
@@ -259,6 +360,48 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				setUp: ["let root = Root()", "let page = root.page", "let built = root.pageBuilder.instantiate()", "let pagesFill = page.screen.place as! Fill", "let builtsFill = built.screen.place as! Fill"],
 				checks: ["page.\(named) === root.\(named)", "pagesFill.\(named) === page.screen.\(named)", "pagesFill.\(label) === page.\(label)", "builtsFill.\(named) === built.screen.\(named)", "builtsFill.\(label) === built.\(label)"],
 			)
+		case .level:
+			// The function of `List` reads the level for `tileBuilder`, with the values `List` binds, before the closure of it.
+			App(
+				modules: [
+					("Feature", [
+						"public protocol Badge: AnyObject {}",
+						type("Mark"),
+						type("Tile", "@Instantiated public let badge: any Badge"),
+						type("List", "@Instantiated public let mark: Mark", "@Instantiated public let \(label): Mark", "@Instantiated public let tileBuilder: Instantiator<Tile>"),
+						type("Screen", isSeam: true, "@Instantiated public let listBuilder: Instantiator<List>"),
+					]),
+					("App", [
+						type("LiveBadge", fulfilling: "Badge", "@Received public let mark: Mark", "@Received public let \(label): Mark"),
+						type("Root", isRoot: true, "@Instantiated public let screen: Screen"),
+					]),
+				],
+				setUp: ["let list = Root().screen.listBuilder.instantiate()", "let badge = list.tileBuilder.instantiate().badge as! LiveBadge"],
+				checks: ["badge.mark === list.mark", "badge.\(label) === list.\(label)", "list.mark !== list.\(label)"],
+			)
+		case .run:
+			// `Screen` hands its place the nine tokens and the builder as one struct, which its initializer binds to a constant.
+			App(
+				modules: [
+					("Feature", [
+						"public protocol Place: AnyObject {}",
+						type("Token"),
+						type("Leaf", "@Instantiated public let token: Token"),
+						seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: reversed ? screen(holding: label).reversed() : screen(holding: label)),
+					]),
+					("App", [
+						type("Fill", fulfilling: "Place", "@Received public let token1: Token", "@Received public let token9: Token"),
+						type("Root", isRoot: true, "@Instantiated public let screen: Screen"),
+					]),
+				],
+				setUp: ["let screen = Root().screen", "let fill = screen.place as! Fill", "let leaf = screen.\(label).instantiate()"],
+				checks: ["fill.token1 === screen.token1", "fill.token9 === screen.token9", "leaf.token !== screen.token1"],
+			)
 		}
+	}
+
+	/// The properties of a library type with nine values, a builder labeled `label` and an open place.
+	private static func screen(holding label: String) -> [String] {
+		(1...9).map { "@Instantiated public let token\($0): Token" } + ["@Instantiated public let \(label): Instantiator<Leaf>", "@Instantiated public let place: any Place"]
 	}
 }
