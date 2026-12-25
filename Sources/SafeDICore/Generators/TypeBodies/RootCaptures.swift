@@ -143,7 +143,7 @@ struct RootCaptures {
 				let called = module.bodies[Int(call.body)]
 				for row in called.rowsInParameterOrder.map(Int.init) {
 					steps += 1
-					guard let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
+					guard reads.isHandedToParameter(call.answers[row], in: reads.function(ofBody: Int32(state.body))), let declared = body.wrapper(answering: call.answers[row], of: module.values[Int(called.rows[row].value)], in: call.forms[row]) else { continue }
 					let declarations = declarations(of: declared, answering: call.answers[row], in: state.body)
 					let wrapper = Wrapper(row: Int32(row), property: declared.property, declaration: declarations.first)
 					// The function that fills a place takes what the library hands it as parameters, so it captures none of that.
