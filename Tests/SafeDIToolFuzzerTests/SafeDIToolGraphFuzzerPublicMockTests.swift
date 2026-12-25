@@ -1120,7 +1120,7 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		// (seed 902). M8.9b: two
 		// leaves each build the `session` their caller in another package cannot name (seed 903), or one builds it and the
 		// other, receiving it only if available, holds `nil` (seed 905) – but a caller that holds `session` itself and passes
-		// it to neither leaf still fails (seed 904).
+		// it to neither leaf still fails (seed 904). The same holds of leaves held through builders (seeds 907 and 908).
 		var filesToDelete = [URL]()
 		defer {
 			for fileToDelete in filesToDelete {
@@ -1134,6 +1134,8 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 			Self.instancePerLeafCase(seed: 904, callerHoldsSession: true),
 			Self.instancePerLeafCase(seed: 905, callerHoldsSession: false, secondLeafReceivesOnlyIfAvailable: true),
 			Self.heldWrapperCase(seed: 906, leafWrapsHeldInstance: true, callsGeneratedOnlyFunction: true),
+			Self.instancePerLeafCase(seed: 907, callerHoldsSession: false, callerHoldsBuilders: true),
+			Self.instancePerLeafCase(seed: 908, callerHoldsSession: true, callerHoldsBuilders: true),
 		]
 		let comparisons = try #require(try await DifferentialValueOracle.compare(graphs: cases.map(\.graph), filesToDelete: &filesToDelete))
 		let remaining = try zip(cases, comparisons).map { testCase, comparison in
@@ -1147,6 +1149,13 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		#expect(remaining[2] == [])
 		#expect(remaining[4] == [])
 		#expect(remaining[5] == [])
+		#expect(remaining[6] == [])
+		#expect(remaining[7] == [
+			DifferentialValueDifference(probe: "S908_T7.mock()", path: ["<1> S908_T7", "t0Builder", "instantiate()", "session"], feature: "session: <4> S908_Session", knownRight: "session: <2> S908_Session (seen, first at <1> S908_T7 > session)"),
+			DifferentialValueDifference(probe: "S908_T7.mock()", path: ["<1> S908_T7", "t0Builder", "instantiate() again", "session"], feature: "session: <6> S908_Session", knownRight: "session: <2> S908_Session (seen, first at <1> S908_T7 > session)"),
+			DifferentialValueDifference(probe: "S908_T7.mock()", path: ["<1> S908_T7", "t1Builder", "instantiate()", "session"], feature: "session: <8> S908_Session", knownRight: "session: <2> S908_Session (seen, first at <1> S908_T7 > session)"),
+			DifferentialValueDifference(probe: "S908_T7.mock()", path: ["<1> S908_T7", "t1Builder", "instantiate() again", "session"], feature: "session: <10> S908_Session", knownRight: "session: <2> S908_Session (seen, first at <1> S908_T7 > session)"),
+		])
 		#expect(remaining[3] == [DifferentialValueDifference(probe: "S904_T7.mock()", path: ["<1> S904_T7", "t0", "session"], feature: "session: <4> S904_Session", knownRight: "session: <2> S904_Session (seen, first at <1> S904_T7 > session)"), DifferentialValueDifference(probe: "S904_T7.mock()", path: ["<1> S904_T7", "t1", "session"], feature: "session: <6> S904_Session", knownRight: "session: <2> S904_Session (seen, first at <1> S904_T7 > session)")])
 	}
 
@@ -1244,6 +1253,7 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 				feature: DifferentialValuePath(fixture: fixture, generatedFiles: featureFiles),
 				knownRight: DifferentialValuePath(fixture: GraphFuzzerFixture(seed: seed, swiftFileContent: knownRightFiles), generatedFiles: knownRightGeneratedFiles),
 				probes: [DifferentialValueProbe(probe)],
+				creationOrderScope: GraphFuzzerOracle.publicMockCreationOrderScope(of: fixture),
 			),
 		)
 	}
@@ -1285,8 +1295,8 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 	/// M8.9b: two leaves, `T0` and `T1`, receive a package `session`, which their public mocks build – or which `T1`, when
 	/// `secondLeafReceivesOnlyIfAvailable`, receives only if available and its mock leaves `nil` – and a caller calls both
 	/// without passing it: `T8` in another package, or, when `callerHoldsSession`, `T7` in the same package holding
-	/// `session` itself.
-	private static func instancePerLeafCase(seed: UInt64, callerHoldsSession: Bool, secondLeafReceivesOnlyIfAvailable: Bool = false) -> StatedDivergenceCase {
+	/// `session` itself. The caller holds each leaf, or, when `callerHoldsBuilders`, a builder of it.
+	private static func instancePerLeafCase(seed: UInt64, callerHoldsSession: Bool, callerHoldsBuilders: Bool = false, secondLeafReceivesOnlyIfAvailable: Bool = false) -> StatedDivergenceCase {
 		let p = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 		let stamp = DifferentialValueCreationStamp.property(counterNamed: "\(p)Counter")
 		func leaf(_ index: Int, access: String) -> String {
@@ -1295,10 +1305,16 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 			let attribute = isOnlyIfAvailable ? "@Received(onlyIfAvailable: true)" : "@Received"
 			return "// module: FuzzFeature\n\n@Instantiable(generateMock: .public)\npublic final class \(p)T\(index): Instantiable {\n\t\(stamp)\n\n\t\(access) init(session: \(type)) {\n\t\tself.session = session\n\t}\n\n\t\(attribute) let session: \(type)\n}\n"
 		}
+		let labels = callerHoldsBuilders ? ["t0Builder", "t1Builder"] : ["t0", "t1"]
+		let types = callerHoldsBuilders ? ["Instantiator<\(p)T0>", "Instantiator<\(p)T1>"] : ["\(p)T0", "\(p)T1"]
+		let attribute = callerHoldsBuilders ? "@Instantiated" : "@Received"
+		func held(_ leaf: String) -> String {
+			callerHoldsBuilders ? "Instantiator { \(leaf) }" : leaf
+		}
 		func files(sessionAccess: String) -> [String] {
 			let consumer = callerHoldsSession
-				? "// module: FuzzApp\nimport FuzzFeature\n\n@Instantiable(generateMock: true)\npublic final class \(p)T7: Instantiable {\n\t\(stamp)\n\n\tpackage init(session: \(p)Session, t0: \(p)T0, t1: \(p)T1) {\n\t\tself.session = session\n\t\tself.t0 = t0\n\t\tself.t1 = t1\n\t}\n\n\t@Instantiated let session: \(p)Session\n\t@Received let t0: \(p)T0\n\t@Received let t1: \(p)T1\n}\n"
-				: "// module: FuzzOther\nimport FuzzFeature\n\n@Instantiable(generateMock: true)\npublic final class \(p)T8: Instantiable {\n\t\(stamp)\n\n\tpublic init(t0: \(p)T0, t1: \(p)T1) {\n\t\tself.t0 = t0\n\t\tself.t1 = t1\n\t}\n\n\t@Received let t0: \(p)T0\n\t@Received let t1: \(p)T1\n}\n"
+				? "// module: FuzzApp\nimport FuzzFeature\n\n@Instantiable(generateMock: true)\npublic final class \(p)T7: Instantiable {\n\t\(stamp)\n\n\tpackage init(session: \(p)Session, \(labels[0]): \(types[0]), \(labels[1]): \(types[1])) {\n\t\tself.session = session\n\t\tself.\(labels[0]) = \(labels[0])\n\t\tself.\(labels[1]) = \(labels[1])\n\t}\n\n\t@Instantiated let session: \(p)Session\n\t\(attribute) let \(labels[0]): \(types[0])\n\t\(attribute) let \(labels[1]): \(types[1])\n}\n"
+				: "// module: FuzzOther\nimport FuzzFeature\n\n@Instantiable(generateMock: true)\npublic final class \(p)T8: Instantiable {\n\t\(stamp)\n\n\tpublic init(\(labels[0]): \(types[0]), \(labels[1]): \(types[1])) {\n\t\tself.\(labels[0]) = \(labels[0])\n\t\tself.\(labels[1]) = \(labels[1])\n\t}\n\n\t\(attribute) let \(labels[0]): \(types[0])\n\t\(attribute) let \(labels[1]): \(types[1])\n}\n"
 			return [
 				"// module: FuzzFeature\n\n@Instantiable\n\(sessionAccess) final class \(p)Session: Instantiable {\n\t\(stamp)\n\n\t\(sessionAccess) init() {}\n}\n\n" + DifferentialValueCreationStamp.counterDeclaration(named: "\(p)Counter") + "\n",
 				leaf(0, access: sessionAccess),
@@ -1308,7 +1324,7 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 		}
 		let callerModule = callerHoldsSession ? "FuzzApp" : "FuzzOther"
 		let caller = callerHoldsSession ? "\(p)T7" : "\(p)T8"
-		let callerArguments = callerHoldsSession ? "session: session, t0: t0, t1: t1" : "t0: t0, t1: t1"
+		let callerArguments = (callerHoldsSession ? ["session"] + labels : labels).map { "\($0): \($0)" }.joined(separator: ", ")
 		let heldSession = callerHoldsSession ? "        let session = \(p)Session()\n" : ""
 		return statedDivergenceCase(
 			seed: seed,
@@ -1317,10 +1333,10 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 			featureFiles: [
 				"FuzzFeature/\(p)T0+SafeDIMock.swift": "extension \(p)T0 {\n    public static func mock() -> \(p)T0 {\n        \(p)T0(session: \(p)Session())\n    }\n}\n",
 				"FuzzFeature/\(p)T1+SafeDIMock.swift": "extension \(p)T1 {\n    public static func mock() -> \(p)T1 {\n        \(p)T1(session: \(secondLeafReceivesOnlyIfAvailable ? "nil" : "\(p)Session()"))\n    }\n}\n",
-				"\(callerModule)/\(caller)+SafeDIMock.swift": "import FuzzFeature\n\nextension \(caller) {\n    static func mock() -> \(caller) {\n\(heldSession)        let t0 = \(p)T0.mock()\n        let t1 = \(p)T1.mock()\n        return \(caller)(\(callerArguments))\n    }\n}\n",
+				"\(callerModule)/\(caller)+SafeDIMock.swift": "import FuzzFeature\n\nextension \(caller) {\n    static func mock() -> \(caller) {\n\(heldSession)        let \(labels[0]) = \(held("\(p)T0.mock()"))\n        let \(labels[1]) = \(held("\(p)T1.mock()"))\n        return \(caller)(\(callerArguments))\n    }\n}\n",
 			],
 			knownRightGeneratedFiles: [
-				"\(callerModule)/\(caller)+SafeDIMock.swift": "import FuzzFeature\n\nextension \(caller) {\n    static func mock() -> \(caller) {\n        let session = \(p)Session()\n        return \(caller)(\(callerHoldsSession ? "session: session, " : "")t0: \(p)T0(session: session), t1: \(p)T1(session: session))\n    }\n}\n",
+				"\(callerModule)/\(caller)+SafeDIMock.swift": "import FuzzFeature\n\nextension \(caller) {\n    static func mock() -> \(caller) {\n        let session = \(p)Session()\n        return \(caller)(\(callerHoldsSession ? "session: session, " : "")\(labels[0]): \(held("\(p)T0(session: session)")), \(labels[1]): \(held("\(p)T1(session: session)")))\n    }\n}\n",
 			],
 			probe: "\(caller).mock()",
 		)

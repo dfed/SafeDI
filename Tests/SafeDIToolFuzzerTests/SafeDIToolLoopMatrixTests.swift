@@ -423,7 +423,6 @@ struct SafeDIToolLoopMatrixTests {
 	func forwardedPropertiesSamples_holdOneForTheTypeThatForwardsTheLabel_whenLabelIsForwarded() throws {
 		let source = try source(ofLine: "shape=two enter=instantiator form=forwarded declared=a reader=b")
 		#expect(source.forwardedPropertiesSamples(seed: 7).map { [$0.type, $0.expression] } == [
-			["Void", "()"],
 			["S7_A.ForwardedProperties", "differentialValueSample(S7_Leaf(), named: \"leaf\")"],
 		])
 	}
