@@ -224,6 +224,36 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 		let first = Root().caller.outer.first as! FirstFill
 		return [first.place, (first.second.instantiate() as! SecondFill).place, (first.third.instantiate() as! ThirdFill).place]
 		"""),
+		// The outer fill opens its own place, and the one of the fill inside it, in `@Sendable` functions.
+		app("sendable-place-builder-beside-the-filled-place", firstFill: [sendablePlaceBuilder, "@Instantiated public let second: any Second"], secondFill: [sendablePlaceBuilder], opened: """
+		let first = Root().caller.outer.first as! FirstFill
+		return [first.placeBuilder.instantiate(), first.placeBuilder.instantiate(), (first.second as! SecondFill).placeBuilder.instantiate()]
+		"""),
+		app("sendable-place-builder-reads-what-the-outer-fill-is-forwarded", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First", isSendable: true)], firstFill: [forwardedValue, sendablePlaceBuilder, "@Instantiated public let second: any Second"], secondFill: [sendablePlaceBuilder], live: [receivedValue], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].flatMap { number in
+			let fill = first.instantiate(Value(number)) as! FirstFill
+			return [fill.placeBuilder.instantiate(), (fill.second as! SecondFill).placeBuilder.instantiate()]
+		}
+		"""),
+		app("sendable-place-builder-reads-only-if-available-what-the-outer-fill-is-forwarded", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, builder("second", of: "SecondFill", as: "Second")], secondFill: [sendablePlaceBuilder], live: ["@Received(onlyIfAvailable: true) public let value: Value?"], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].map { ((first.instantiate(Value($0)) as! FirstFill).second.instantiate() as! SecondFill).placeBuilder.instantiate() }
+		"""),
+		app("sendable-place-builder-beneath-three-fills-reads-what-the-outermost-is-forwarded", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, sendablePlaceBuilder, "@Instantiated public let second: any Second"], secondFill: ["@Instantiated public let third: any Third"], thirdFill: [sendablePlaceBuilder], live: [receivedValue], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].flatMap { number in
+			let fill = first.instantiate(Value(number)) as! FirstFill
+			return [fill.placeBuilder.instantiate(), ((fill.second as! SecondFill).third as! ThirdFill).placeBuilder.instantiate()]
+		}
+		"""),
+		app("sendable-place-builder-where-both-fills-are-forwarded-one-label", outer: [builder("first", of: "FirstFill", forwarding: "Value", as: "First")], firstFill: [forwardedValue, sendablePlaceBuilder, builder("second", of: "SecondFill", forwarding: "Value", as: "Second")], secondFill: [forwardedValue, sendablePlaceBuilder], live: [receivedValue], opened: """
+		let first = Root().caller.outer.first
+		return [1, 2].flatMap { number in
+			let fill = first.instantiate(Value(number)) as! FirstFill
+			return [fill.placeBuilder.instantiate(), (fill.second.instantiate(Value(number + 10)) as! SecondFill).placeBuilder.instantiate()]
+		}
+		"""),
 		// The outer fill is also built where it fills no place.
 		app("fill-built-directly-too", caller: ["@Instantiated public let outer: Outer", "@Instantiated public let fill: FirstFill"], opened: """
 		let caller = Root().caller
@@ -246,6 +276,7 @@ struct SafeDIToolSeamFillFilledItselfTests: ~Copyable {
 
 	private static let forwardedValue = "@Forwarded public let value: Value"
 	private static let receivedValue = "@Received public let value: Value"
+	private static let sendablePlaceBuilder = builder("placeBuilder", of: "Live", as: "Place", isSendable: true)
 	private static let optionalPlace = "@Instantiated(onlyIfAvailable: true) public let place: (any Place)?"
 
 	private static func builder(_ label: String, of fulfiller: String, forwarding forwarded: String = "()", as fulfilled: String, isSendable: Bool = false) -> String {
