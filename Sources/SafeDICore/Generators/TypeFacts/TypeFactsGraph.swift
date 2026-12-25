@@ -893,19 +893,34 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
-	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`).
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:startsAgainBeneathFills:)`).
 	private(set) var variantIsMadeSendableByClosingCall: [Bool] {
 		get { storage.fields.variantIsMadeSendableByClosingCall }
 		set { changeFields { $0.variantIsMadeSendableByClosingCall = newValue } }
 	}
 
 	/// Whether the fold of closing calls dropped a closing of a variant met again
-	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`): a path on which the variant's subtree
+	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:startsAgainBeneathFills:)`): a path on which the variant's subtree
 	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
 	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`); a library's signature reads its marks.
 	private(set) var dropsClosingOfVariantMetAgain: Bool {
 		get { storage.fields.dropsClosingOfVariantMetAgain }
 		set { changeFields { $0.dropsClosingOfVariantMetAgain = newValue } }
+	}
+
+	/// The graph with the marks of its closing calls folded as if the tree started again beneath each fill, as a library's
+	/// own does, so that a `@Sendable` function inside a fill makes no function above the fill `@Sendable`.
+	func markingClosingCallsBeneathFillsAlone() -> TypeFactsGraph {
+		var marked = self
+		(marked.variantIsMadeSendableByClosingCall, marked.dropsClosingOfVariantMetAgain) = Self.closingCallSendableMarks(
+			of: variants,
+			graph: graph,
+			edgeOpens: edgeFacts.map(\.opens),
+			cycleIDs: cycleIDs,
+			oneFunctionGroups: oneFunctionGroups,
+			startsAgainBeneathFills: true,
+		)
+		return marked
 	}
 
 	/// By declaration, whether every variant of it is built inside a `@Sendable` function: one of the `Sendable` family,
@@ -1493,7 +1508,7 @@ struct TypeFactsGraph: Sendable {
 			initiallyMarked.append(Int(variant))
 		}
 		let variantBuildsInSendableFunction = sendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, oneFunctionGroups: oneFunctionGroups, initiallyMarked: initiallyMarked)
-		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, isLibrarysOwnTree: !forMockGeneration)
+		let (variantIsMadeSendableByClosingCall, dropsClosingOfVariantMetAgain) = closingCallSendableMarks(of: variants, graph: graph, edgeOpens: edgeOpens, cycleIDs: cycleIDs, oneFunctionGroups: oneFunctionGroups, startsAgainBeneathFills: !forMockGeneration)
 		// Until node records write per variant: the one set every variant of a node makes again, and the nodes whose variants
 		// make different sets again, which make nothing again by node and which a stage that writes from nodes refuses.
 		var madeAgainSetByNode = [Int32](repeating: -1, count: madeAgain == nil ? 0 : graph.nodes.count)
@@ -3727,16 +3742,17 @@ struct TypeFactsGraph: Sendable {
 	/// found in the walk's preorder interval of the shared variant, so a meeting again costs the stack's depth times a
 	/// binary search, a known cost beyond linear in a deep tangle, which the growth row counts.
 	///
-	/// In a library's own tree (`isLibrarysOwnTree`) a call beneath a fill closes only on a declaration beneath that
-	/// fill or on a fill: a library filled here is called again beneath its own fill, not handed the function above it
-	/// (`SeamSiteWalk`). A second call of a library whose tree is being walked hands on that tree's fills and closes nothing.
+	/// Where the tree starts again beneath a fill (`startsAgainBeneathFills`), a call beneath one closes only on a
+	/// declaration beneath that fill or on a fill: a library filled here, or another module's public mock, is called again
+	/// beneath its own fill, not handed the function above it (`SeamSiteWalk`). A second call of a library whose tree is
+	/// being walked hands on that tree's fills and closes nothing.
 	///
 	/// Every variant of a group one function serves (`oneFunctionGroups`) shares the mark, and the walk runs again while
 	/// a walk or a group adds one, since a newly marked body is a `@Sendable` function for the closings beneath it.
 	/// Marks only grow, so the walks end. Each walk visits every call once, or twice within a loop that is walked again,
 	/// and each body hands up its closings that leave it, at most one per cycle identity on the stack above it, as the
 	/// tree's `cycleClosedOnDeclarations` sets do.
-	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]], isLibrarysOwnTree: Bool) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
+	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]], startsAgainBeneathFills: Bool) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
 		guard variants.count >= 1 else { return (marks, false) }
 		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
@@ -3817,7 +3833,7 @@ struct TypeFactsGraph: Sendable {
 				Int(cycleIDs[Int(variants.node(of: variant))])
 			}
 			func isFill(_ variant: Int) -> Bool {
-				isLibrarysOwnTree && graph.nodes[Int(variants.node(of: variant))].key.isFill
+				startsAgainBeneathFills && graph.nodes[Int(variants.node(of: variant))].key.isFill
 			}
 			/// The depth of the variant a call of `identity` closes on, whose deepest fill is at `fillDepth`, -1 for none.
 			func depthClosedOn(by identity: Int, beneathFillAt fillDepth: Int) -> Int {

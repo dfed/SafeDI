@@ -72,6 +72,25 @@ extension DependencyTreeGenerator {
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) throws -> ShapedBuilders {
 		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
+		let builders = try publicMockBuilders(of: instantiable, unbuilt: unbuilt, world: world, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
+		// A loop that comes back to a type above a caller's fill builds the type again there, so the type's first round stays
+		// outside the `@Sendable` function the fill calls, and reads the plain builder of a place both rounds read.
+		let worldMarkedBeneathFillsAlone = world.markingClosingCallsBeneathFillsAlone()
+		guard worldMarkedBeneathFillsAlone.variantIsMadeSendableByClosingCall != world.variantIsMadeSendableByClosingCall else { return builders }
+		let buildersOfFirstRoundsToo = try publicMockBuilders(of: instantiable, unbuilt: unbuilt, world: worldMarkedBeneathFillsAlone, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts)
+		let keys = Set(builders.builders.map(\.enumKey))
+		return buildersOfFirstRoundsToo.builders.count > keys.count && keys.isSubset(of: buildersOfFirstRoundsToo.builders.map(\.enumKey)) ? buildersOfFirstRoundsToo : builders
+	}
+
+	/// The builders `mock()` takes, from `world`, whose marks say which functions are `@Sendable`.
+	private func publicMockBuilders(
+		of instantiable: Instantiable,
+		unbuilt: UnbuiltMockRoot,
+		world: TypeFactsGraph,
+		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+		publicMockContext: PublicMockContext,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
+	) throws -> ShapedBuilders {
 		let rootLevelParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let rootHoleSiteProperties = unbuilt.treeNames.names.rootHoleSiteProperties
 		let namesBoundApart = ScopeGenerator.mockRootTopLevelNames(of: rootLevelParameters, parameterNames: ScopeGenerator.mockRootParameterNames(of: rootLevelParameters)).namesAliasesAreBoundApartFrom

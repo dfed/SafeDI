@@ -2170,4 +2170,99 @@ extension MockLibraryTypesApplication {
 		describe("Home.mock, brand set", Home.mock(brand_String: "home", safeDIOverrides: .init(brand: Brand(name: "set"))), rounds: 1)
 		"""# },
 	)
+
+	/// `Home`, itself a public mock that publishes the place of `engraving`, builds `Hall`, whose `Room` calls the public mock
+	/// of another module’s `Shelf`. What fills the `Sendable` builder of the shelf opens a `Room` again, so the first shelf
+	/// stands outside every `@Sendable` function and every later one inside of one.
+	static let fillOpensTypeAboveCallAgainInSendableFunction = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Engraving: Sendable {}
+			public protocol Colored: Sendable {}
+			public protocol Shown {}
+			public protocol Stamped: Sendable, AnyObject {}
+
+			public struct AnyShown {
+			    public init(_ value: any Shown) { self.value = value }
+			    public let value: any Shown
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: true)
+			public struct Hall: Instantiable {
+			    public init(roomBuilder: ErasedInstantiator<(), AnyShown>) {
+			        self.roomBuilder = roomBuilder
+			    }
+			    @Instantiated(fulfilledByType: "Room", erasedToConcreteExistential: true) private let roomBuilder: ErasedInstantiator<(), AnyShown>
+			}
+
+			@Instantiable
+			public struct Ink: Colored, Instantiable {
+			    public init() {}
+			}
+			"""#),
+			Module(name: "Storage", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: .public)
+			public final class Shelf: Instantiable, Sendable {
+			    public init(stampBuilder: SendableErasedInstantiator<(), any Stamped>, engraving: (any Engraving)?) {
+			        self.stampBuilder = stampBuilder
+			        self.engraving = engraving
+			    }
+			    @Instantiated(fulfilledByType: "Tag") private let stampBuilder: SendableErasedInstantiator<(), any Stamped>
+			    @Instantiated(onlyIfAvailable: true) let engraving: (any Engraving)?
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Kit", "Storage"], types: #"""
+			import Kit
+			import Storage
+
+			@Instantiable(generateMock: .public)
+			public final class Lamp: Instantiable, Sendable {
+			    init() {}
+			}
+
+			@Instantiable(isRoot: true, generateMock: .public)
+			public struct Home: Instantiable {
+			    public init(ink: Ink, hall: Hall, colored: (any Colored)?) {
+			        self.ink = ink
+			        self.colored = colored
+			        self.hall = hall
+			    }
+			    @Instantiated let ink: Ink
+			    @Instantiated let hall: Hall
+			    @Received(fulfilledByDependencyNamed: "ink", ofType: Ink.self) let colored: (any Colored)?
+			}
+
+			@Instantiable
+			public final class Room: Shown, Instantiable {
+			    public init(shelfBuilder: Instantiator<Shelf>) {
+			        self.shelfBuilder = shelfBuilder
+			    }
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Stamped).self])
+			public final class Tag: Stamped, Instantiable {
+			    public init(colored: (any Colored)?, lamp: Lamp, roomBuilder: SendableInstantiator<Room>) {
+			        self.colored = colored
+			        self.lamp = lamp
+			        self.roomBuilder = roomBuilder
+			    }
+			    @Received let colored: (any Colored)?
+			    @Instantiated private let lamp: Lamp
+			    @Instantiated let roomBuilder: SendableInstantiator<Room>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		struct Named: Engraving {
+		    let name: String
+		}
+		describe("Home.mock", Home.mock(), rounds: 5)
+		describe("Home.mock, plain builder", Home.mock(engravingOptionalBuilder: { Named(name: "plain") }), rounds: 5)
+		describe("Home.mock, Sendable builder", Home.mock(engravingOptionalSendableBuilder: { Named(name: "sendable") }), rounds: 5)
+		describe("Home.mock, both", Home.mock(engravingOptionalBuilder: { Named(name: "plain") }, engravingOptionalSendableBuilder: { Named(name: "sendable") }), rounds: 5)
+		"""# },
+	)
 }
