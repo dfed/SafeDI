@@ -120,7 +120,8 @@ struct GraphFuzzerMockDifference: Sendable {
 			rendering.readsOverridesOfPlacesLeftOut = readingOverridesOfPlacesLeftOut
 			let entered = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
 			rendering.functionsEnteredOnlyWithNewConfigurations = entered.reached.union(entered.candidates.intersection(reachedInOtherOutcome))
-			rendering.functionsHandedOnlyDroppedFields = rendering.functionsHandedOnlyDroppedFields(in: file)
+			rendering.functionsTakingOverridesInOtherFile = Rendering.functionsTakingOverrides(in: otherFile)
+			rendering.functionsHandedOnlyDroppedFields = rendering.functionsHandedOnlyDroppedFields(in: file).subtracting(rendering.functionsTakingOverridesInOtherFile)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
 		let sortsParametersAndFields = renaming.map { $0.reversesLabels || $0.changesOrderOfTypeNames } ?? false
@@ -320,6 +321,18 @@ struct GraphFuzzerMockDifference: Sendable {
 			fields.merge(collector.fields) { first, second in first.merging(second) { field, _ in field } }
 		}
 		return fields
+	}
+}
+
+/// The names of the functions of a file that take overrides, as `safeDIOverrides`.
+private final class FunctionsTakingOverridesCollector: SyntaxVisitor {
+	private(set) var names = Set<String>()
+
+	override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+		if node.signature.parameterClause.parameters.contains(where: { ($0.secondName ?? $0.firstName).text == mockOverridesParameterName }) {
+			names.insert(node.name.text)
+		}
+		return .visitChildren
 	}
 }
 
@@ -548,6 +561,9 @@ private struct Rendering {
 	/// `safeDIOverrides`, that every call hands a dropped field (`functionsHandedOnlyDroppedFields(in:)`): the other outcome,
 	/// with no such field, declares the function without the parameter and builds the node with no override.
 	var functionsHandedOnlyDroppedFields = Set<String>()
+	/// The functions of the other outcome's file that take a configuration as their overrides. A mock written from its
+	/// types' bodies hands such a function a new configuration where the calling type's configuration has no field for it.
+	var functionsTakingOverridesInOtherFile = Set<String>()
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
@@ -747,6 +763,9 @@ private struct Rendering {
 			if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsHandedOnlyDroppedFields.contains(function), argument.label?.text == mockOverridesParameterName {
 				// The dropped field the function is handed, which the other outcome lacks.
 				nil
+			} else if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsTakingOverridesInOtherFile.contains(function), let label = argument.label?.text, label == mockOverridesParameterName, let field = droppedFieldOfOverrides(readBy: argument.expression) {
+				// The other outcome's configuration has no such field, so it hands the function a new configuration.
+				Place(text: "\(label): \(field.type)()", sortedAs: nil)
 			} else if let label = argument.label?.text, let read = argument.expression.as(MemberAccessExprSyntax.self), read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName, let function = Self.nameOfFunction(around: Syntax(list)), functionsHandedOnlyDroppedFields.contains(function) {
 				// A field of the dropped configuration the function is handed: the other outcome builds the node with no
 				// override, so its builder is `nil` and any other field's parameter keeps its default.
@@ -966,16 +985,28 @@ private struct Rendering {
 		} else if let field = droppedFieldOfHandedConfiguration(readBy: expression) {
 			// Where the places entered are never left out, the field itself.
 			return field
-		} else if let read = expression.as(MemberAccessExprSyntax.self),
-		          read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName,
-		          let owner = overridesParameterType(ofFunctionAround: Syntax(expression)),
-		          let field = fields[owner]?[read.declName.baseName.text],
-		          droppedFields.contains(field)
-		{
-			return field
 		} else {
-			return nil
+			return droppedFieldOfOverrides(readBy: expression)
 		}
+	}
+
+	/// The dropped field `expression` reads, when it is `safeDIOverrides.<label>` in a function that takes the configuration
+	/// that holds the field as its overrides, and no places entered.
+	private func droppedFieldOfOverrides(readBy expression: ExprSyntax) -> GraphFuzzerMockDifference.ConfigurationField? {
+		guard let read = expression.as(MemberAccessExprSyntax.self),
+		      read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName,
+		      let owner = overridesParameterType(ofFunctionAround: Syntax(expression)),
+		      let field = fields[owner]?[read.declName.baseName.text],
+		      droppedFields.contains(field)
+		else { return nil }
+		return field
+	}
+
+	/// The names of the functions of `file` that take overrides (`safeDIOverrides`).
+	static func functionsTakingOverrides(in file: SourceFileSyntax) -> Set<String> {
+		let collector = FunctionsTakingOverridesCollector(viewMode: .sourceAccurate)
+		collector.walk(file)
+		return collector.names
 	}
 
 	/// The type of the overrides the nearest function around `position` takes, when it takes them as `safeDIOverrides`
