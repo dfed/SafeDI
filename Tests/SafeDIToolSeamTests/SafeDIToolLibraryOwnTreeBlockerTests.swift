@@ -54,6 +54,14 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsEveryRoundTheCallersValue_whenFillOpensSecondLibraryThatNeedsTheSamePlaces(reversed: Bool) async throws {
+		// `House` fills `Lamp`’s `cover` with a `Lid` that opens `Desk`, whose own `cover` is a `Lid` again. Each `Socket` on the
+		// way takes the `shade` that `House`’s caller builds.
+		try await expectSameValuesAsOneModule(Self.app("fill-opens-second-library-that-builds-the-place-again"), reversed: reversed)
+	}
+
 	@Test(arguments: loopsWithOpenValue, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsEveryRoundTheOpenValue_whenFillInModulesLoopReadsIt(app: LibraryOwnTreeApp, reversed: Bool) async throws {

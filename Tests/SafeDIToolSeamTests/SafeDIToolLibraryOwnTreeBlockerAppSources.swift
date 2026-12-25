@@ -972,6 +972,68 @@ let libraryOwnTreeBlockerSources: [String: String] = [
 	    @Instantiated public let lib: Lib
 	}
 	"""#,
+	"fill-opens-second-library-that-builds-the-place-again": #"""
+	// module: Kit package: shop
+
+	public protocol Shade {}
+	public protocol Cover {}
+
+	@Instantiable
+	public final class Socket: Instantiable {
+	    public init(shade: any Shade, cover: any Cover) {
+	        self.shade = shade
+	        self.cover = cover
+	    }
+	    @Instantiated public let shade: any Shade
+	    @Instantiated public let cover: any Cover
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Lamp: Instantiable {
+	    public init(socketBuilder: Instantiator<Socket>) { self.socketBuilder = socketBuilder }
+	    @Instantiated public let socketBuilder: Instantiator<Socket>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Desk: Instantiable {
+	    public init(socketBuilder: Instantiator<Socket>) { self.socketBuilder = socketBuilder }
+	    @Instantiated public let socketBuilder: Instantiator<Socket>
+	}
+
+	// module: Feature package: shop
+
+	import Kit
+
+	@Instantiable(generateDependencyTree: true)
+	public final class House: Instantiable {
+	    public init(lamp: Lamp) {
+	        self.lamp = lamp
+	    }
+	    @Instantiated public let lamp: Lamp
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Cover.self])
+	public final class Lid: Instantiable, Cover {
+	    public init(deskBuilder: Instantiator<Desk>) { self.deskBuilder = deskBuilder }
+	    @Instantiated public let deskBuilder: Instantiator<Desk>
+	}
+
+	// module: App package: shop
+
+	import Feature
+	import Kit
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(house: House) { self.house = house }
+	    @Instantiated public let house: House
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Shade.self])
+	public final class Paper: Instantiable, Shade {
+	    public init() {}
+	}
+	"""#,
 	"library-loop-loses-plain-builder": #"""
 	// module: Loops package: shop
 
