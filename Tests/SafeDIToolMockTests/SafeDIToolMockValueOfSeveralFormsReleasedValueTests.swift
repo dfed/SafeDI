@@ -981,6 +981,42 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Pinned` makes the mock build a `Mark`, and `Other`, beneath `Owner`, needs the label as a builder. Then `Owner` gets the
+	/// mark under its own label, and none where it renames it, as from published SafeDI 2.4.6.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsRenamedOptionalReadNil_whenTypeBeneathItsReaderNeedsLabelInAnotherForm(reversesProperties: Bool, isRenamed: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: true", properties: [
+					("@Instantiated", "owner", "Owner"),
+				]),
+				FixtureType("Owner", properties: [
+					isRenamed ? (#"@Received(fulfilledByDependencyNamed: "mark", ofType: Mark.self, onlyIfAvailable: true)"#, "mine", "Mark?") : ("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+					("@Instantiated", "pinned", "Pinned"),
+					("@Instantiated", "reader", "Reader"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+					("@Instantiated", "other", "Other"),
+				]),
+				FixtureType("Other", properties: [
+					("@Received", "mark", "Instantiator<Mark>"),
+				]),
+				FixtureType("Pinned", properties: [
+					("@Received", "mark", "Mark"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let owner = Screen.mock().owner
+			print(owner.\(isRenamed ? "mine" : "mark")?.name ?? "nil", owner.reader.mark?.name ?? "nil", owner.pinned.mark.name)
+			""",
+			printed: isRenamed ? "nil nil own" : "own nil own",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

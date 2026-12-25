@@ -141,7 +141,8 @@ extension TypeBodies {
 	/// rename that keeps its label does: that declaration is the nearest to what the type builds. Another is an override that
 	/// the type hands on around a loop (`TypeBody.ReadValue.isGivenOnlyByOverride`), which reaches its reader in every round.
 	/// The third is what the mock makes itself for the types beneath, where a type that the mocked type builds reads it in the
-	/// form that the mock makes. The instance of a lazy wrapper that the mock makes is no such value, as in 2.4.6.
+	/// form that the mock makes and under its own label. A type that only renames the value gets `nil`, and the instance of a
+	/// lazy wrapper that the mock makes is no such value, both as in 2.4.6.
 	///
 	/// Where only a type beneath the reader needs the other form, the reader still gets an override that the mock offers for
 	/// reads made only if available, unless the reader is built in a `@Sendable` function that cannot capture it. A type that
@@ -167,7 +168,7 @@ extension TypeBodies {
 				// What a mock root builds for types beneath its own stands above its type, and is no dependency it instantiates.
 				let position = Int(body.items[Int(called.spot)].dependency)
 				let isInstantiatedByType = dependencies.indices.contains(position) && dependencies[position].isInstantiated
-				for (row, isHiddenByCalledBody, isReadByCalledType) in optionalRowsByBody[Int(called.body)] {
+				for (row, isHiddenByCalledBody, isReceivedByCalledType) in optionalRowsByBody[Int(called.body)] {
 					let read = values[Int(bodies[Int(called.body)].rows[row].value)]
 					let isCaptured = isCapturedNonSendableWrapper(read, readBy: bodies[Int(called.body)])
 					let answer = called.answers[row]
@@ -180,12 +181,12 @@ extension TypeBodies {
 					}
 					let isHiddenByType = isInstantiatedByType
 						&& origin?.isNearerThanReadsOfType != true
-						&& !(isMadeInFormRead && isReadByCalledType)
+						&& !(isMadeInFormRead && isReceivedByCalledType)
 						&& !isGivenOnlyByOverride(answer, in: body)
 						&& Self.isHidden(read, by: neededByType)
 					let isHiddenBeneath = switch answer {
 					case .item, .made:
-						body.isRoot && !isMadeInFormRead
+						body.isRoot && !(isMadeInFormRead && isReceivedByCalledType)
 					case .forwarded:
 						body.isRoot && (isCaptured || origin?.isOverride != true)
 					case let .row(above):
@@ -274,17 +275,23 @@ extension TypeBodies {
 	/// The rows of `body` that a caller may leave without a value, each with whether what the body needs hides it: whether the
 	/// body’s type reads the value itself, and it or a type beneath it needs the label in another form. What a type beside a
 	/// reader needs hides nothing from the reader, unless a loop leads from the reader to that type. And each with whether
-	/// the body’s type reads the value itself, and not only a type beneath it.
+	/// the body’s type receives the value itself under its own label, and not only a type beneath it or a rename.
 	///
 	/// The work grows with the body's rows and what its type reads.
-	func optionalRows(of body: TypeBody) -> [(row: Int, isHidden: Bool, isReadByType: Bool)] {
+	func optionalRows(of body: TypeBody) -> [(row: Int, isHidden: Bool, isReceivedByType: Bool)] {
 		GenerationWork.record(body.rows.count + body.reads.count, by: .answeringReadsFromAbove)
 		let needed = [String: [TypeBody.ReadValue]](grouping: body.rows.filter { $0.isRequired && $0.readers.contains(.receiving) }.map { values[Int($0.value)] }, by: \.property.label)
 		let readByType = Set(body.reads.map(\.value))
+		let dependencies = body.scope.instantiable.dependencies
+		let receivedByType = Set(body.reads.lazy.filter { read in
+			switch dependencies[Int(read.dependency)].source {
+			case .received: true
+			case .aliased, .instantiated, .forwarded: false
+			}
+		}.map(\.value))
 		return body.rows.indices.filter { !body.rows[$0].isRequired && !body.rows[$0].readers.contains(.declaring) }.map { row in
 			let value = body.rows[row].value
-			let isReadByType = readByType.contains(value)
-			return (row: row, isHidden: isReadByType && Self.isHidden(values[Int(value)], by: needed), isReadByType: isReadByType)
+			return (row: row, isHidden: readByType.contains(value) && Self.isHidden(values[Int(value)], by: needed), isReceivedByType: receivedByType.contains(value))
 		}
 	}
 
@@ -295,7 +302,7 @@ extension TypeBodies {
 	/// wrapper that isn’t `Sendable`, so what a type built in one reads stays `nil` there, as in 2.4.6, and the mock compiles.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
-	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], optionalRowsByBody: [[(row: Int, isHidden: Bool, isReadByType: Bool)]]) -> [(call: Int, row: Int, above: Int32)] {
+	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], optionalRowsByBody: [[(row: Int, isHidden: Bool, isReceivedByType: Bool)]]) -> [(call: Int, row: Int, above: Int32)] {
 		let body = bodies[index]
 		let dependencies = body.scope.instantiable.dependencies
 		let neededByType = neededFromAbove(by: body)
