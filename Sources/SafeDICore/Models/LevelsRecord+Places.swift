@@ -81,8 +81,8 @@ struct LibrariesBeneath: Sendable {
 		// Places of one call hide the same labels, whose storage the reader of the file shares, and then share one value here.
 		var ofLastPlace: (place: LevelsRecord.Place, labels: LevelsRecord.LabelsOutOfReach)?
 		for level in record.levels {
+			GenerationWork.record(level.members.count, by: .readingLevelsRecords)
 			if !level.labelsWithheld.isEmpty {
-				GenerationWork.record(level.labelsWithheld.count, by: .readingLevelsRecords)
 				labelsWithheldByLevel[level.key] = level.labelsWithheld
 			}
 			for member in level.members {
@@ -154,7 +154,21 @@ private struct LevelsRecordReader {
 			indexByKey[level.key] = index
 		}
 		self.indexByKey = indexByKey
-		labelsWithheldByLevel = record.levels.map { Set($0.labelsWithheld).union(librariesBeneath.labelsWithheld(by: $0.key)) }
+		// Many levels withhold the same labels, whose storage the reader of the file shares, and then share one set here.
+		var labelsWithheldByLevel = [Set<String>]()
+		var ofLastLevel = (own: [String](), beneath: [String](), labels: Set<String>())
+		for level in record.levels {
+			let beneath = librariesBeneath.labelsWithheld(by: level.key)
+			if level.labelsWithheld.isEmpty, beneath.isEmpty {
+				labelsWithheldByLevel.append([])
+			} else {
+				if ofLastLevel.own != level.labelsWithheld || ofLastLevel.beneath != beneath {
+					ofLastLevel = (level.labelsWithheld, beneath, Set(level.labelsWithheld).union(beneath))
+				}
+				labelsWithheldByLevel.append(ofLastLevel.labels)
+			}
+		}
+		self.labelsWithheldByLevel = labelsWithheldByLevel
 		var labelsHiddenByFill = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		for level in record.levels {
 			for member in level.members {
@@ -174,8 +188,12 @@ private struct LevelsRecordReader {
 		}
 		// Members of many levels hold the same fields, whose storage the reader of the file shares.
 		var fieldsNumbered = [Field]()
+		var labelsNumbered = Set<String>()
 		for (index, level) in record.levels.enumerated() {
-			labelsWithheldByLevel[index].sorted().forEach(number)
+			if !labelsWithheldByLevel[index].isEmpty, labelsWithheldByLevel[index] != labelsNumbered {
+				labelsNumbered = labelsWithheldByLevel[index]
+				labelsNumbered.sorted().forEach(number)
+			}
 			for member in level.members {
 				// A set has no order, and the sharing of the tables follows the numbers.
 				member.values?.labelsBoundLater.filter { numberByLabel[$0] == nil }.sorted().forEach(number)
@@ -190,9 +208,17 @@ private struct LevelsRecordReader {
 		}
 		self.labels = labels
 		self.numberByLabel = numberByLabel
+		var formsOfLastSet = (hidden: Set<String>(), forms: FormsByLabel(labelCount: labels.count))
 		func formsHiding(_ hidden: Set<String>) -> FormsByLabel {
-			GenerationWork.record(hidden.count, by: .readingLevelsRecords)
-			return FormsByLabel(hidden.compactMap { label in numberByLabel[label].map { ($0, .hidden) } }, labelCount: labels.count)
+			if hidden.isEmpty {
+				return FormsByLabel(labelCount: labels.count)
+			} else {
+				if formsOfLastSet.hidden != hidden {
+					GenerationWork.record(hidden.count, by: .readingLevelsRecords)
+					formsOfLastSet = (hidden, FormsByLabel(hidden.compactMap { label in numberByLabel[label].map { ($0, .hidden) } }, labelCount: labels.count))
+				}
+				return formsOfLastSet.forms
+			}
 		}
 		formsWithheldByLevel = labelsWithheldByLevel.map(formsHiding)
 		formsHiddenByFill = labelsHiddenByFill.mapValues(formsHiding)
@@ -204,6 +230,7 @@ private struct LevelsRecordReader {
 		var holes = [SeamSignature.Hole]()
 		for index in reached.levels.indices {
 			let level = record.levels[reached.levels[index].opening.level]
+			GenerationWork.record(level.members.count, by: .readingLevelsRecords)
 			let formsInLevel = withholding(labelsOfLevelAt: reached.levels[index].opening.level, from: reached.levels[index].forms)
 			for (position, member) in level.members.enumerated() {
 				if case let .place(place?) = member.kind {
@@ -223,6 +250,7 @@ private struct LevelsRecordReader {
 		var filled = [SeamSignature.ScopeEnum.Key]()
 		for reachedLevel in through.reached.levels {
 			let level = record.levels[reachedLevel.opening.level]
+			GenerationWork.record(level.members.count, by: .readingLevelsRecords)
 			for member in level.members {
 				switch member.kind {
 				case .place:
@@ -250,7 +278,7 @@ private struct LevelsRecordReader {
 				guard case .place(_?) = member.kind else { continue }
 				let caseKey = level.fillCaseKey(of: member)
 				guard var ofPlace = remaining[caseKey] else { continue }
-				GenerationWork.record(1 + ofPlace.count, by: .readingLevelsRecords)
+				GenerationWork.record(1 + ofPlace.count, by: .listingLabelsOutOfReach)
 				let forms = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)
 				let listed = librariesBeneath.labelsListed(atPlaceOf: caseKey, by: record.librariesBeneath)
 				// The levels hand on what a passing-up library's own levels bind too, which the place doesn't carry: the value is
@@ -703,6 +731,7 @@ private struct LevelsRecordReader {
 			isPending[index] = false
 			let opening = reached.levels[index].opening
 			let formsInLevel = withholding(labelsOfLevelAt: opening.level, from: reached.levels[index].forms)
+			GenerationWork.record(record.levels[opening.level].members.count, by: .readingLevelsRecords)
 			for (position, member) in record.levels[opening.level].members.enumerated() {
 				guard let key = member.kind.levelHeld, let level = indexByKey[key] else { continue }
 				var forms = adding(position, ofLevelAt: opening.level, to: formsInLevel)
@@ -755,6 +784,7 @@ private struct LevelsRecordReader {
 			var forms: FormsByLabel?
 			for (index, reachedLevel) in reached.levels.enumerated() {
 				let formsInLevel = withholding(labelsOfLevelAt: reachedLevel.opening.level, from: reachedLevel.forms)
+				GenerationWork.record(record.levels[reachedLevel.opening.level].members.count, by: .readingLevelsRecords)
 				for (position, member) in record.levels[reachedLevel.opening.level].members.enumerated() {
 					guard case .place = member.kind else { continue }
 					var formsOfPlace = adding(position, ofLevelAt: reachedLevel.opening.level, to: formsInLevel)

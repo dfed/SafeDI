@@ -127,10 +127,11 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		let stepsThatGrowFaster = Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts)
-		#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords } == [])
-		withKnownIssue("A place read from a library’s record names each label that the types above it keep out of its reach, as many as the places before it.") {
-			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
-		}
+		// A place’s hole lists the labels above it that the place cannot read, and the library’s file is checked against each:
+		// the places times the labels.
+		let stepsOfLabels: Set<GenerationWork.Step> = [.listingLabelsOutOfReach, .readingLevelsRecords]
+		#expect(stepsThatGrowFaster.filter { !stepsOfLabels.contains($0) } == [])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts.map { $0 * $0 }).filter(stepsOfLabels.contains) == [])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
@@ -177,10 +178,9 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
 		let stepsThatGrowFaster = Self.stepsGrowingFasterThanTheSize(work, sizes: sizes)
+		// `App` reads the file of each library type, which holds the levels of the whole loop: the types times the levels.
 		#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords } == [])
-		withKnownIssue("A place read from a library’s record names each label that the types above it keep out of its reach, as many as the types of the loop.") {
-			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
-		}
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes.map { $0 * $0 }).contains(.readingLevelsRecords))
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the

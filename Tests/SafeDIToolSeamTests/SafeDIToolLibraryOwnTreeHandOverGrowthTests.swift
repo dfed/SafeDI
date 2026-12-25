@@ -97,9 +97,9 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
 		#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords && $0 != .bindingTypeBodies } == [])
-		withKnownIssue("A run reads the file of every library beneath, and each repeats the levels of those its builders open, until it refers to those of that library’s own file.") {
-			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
-		}
+		// Each library’s file repeats the levels of those beneath it, and a run reads every file beneath: the square of the chain.
+		let reading = work.map { $0[.readingLevelsRecords, default: 0] }
+		#expect((reading[2] - reading[1]) * 10 <= (reading[1] - reading[0]) * 4 * 11)
 		withKnownIssue("The type of each level spells the types of all the levels it holds.") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
 		}

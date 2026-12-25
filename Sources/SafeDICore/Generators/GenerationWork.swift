@@ -423,6 +423,10 @@ public struct GenerationWork: Sendable {
 		/// a level that leads on, with the labels handed there, each time what reaches the level changes, and each place, with
 		/// the labels handed there and the properties on the way to it.
 		case readingLevelsRecords
+		/// Listing, in a library's file, the labels out of a place's reach that no level on the way there says
+		/// (`LevelsRecord.labelsNotSaid(of:librariesBeneath:)`): each label the signature says a way to the place declares and
+		/// doesn't hand on.
+		case listingLabelsOutOfReach
 		/// Finding what the calls inside a seam call's fills hide from each fill
 		/// (`DependencyTreeGenerator.hiddenByReenteringCalls(ofFills:)`): each generator of a fill's tree the walk visits, with
 		/// the declarations on its path it hands its children.

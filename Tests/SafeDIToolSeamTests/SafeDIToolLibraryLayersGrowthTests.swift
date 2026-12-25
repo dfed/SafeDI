@@ -55,13 +55,15 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
 		withKnownIssue("Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields take above it, and a further layer adds forms.") {
-			#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords } == [])
+			#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == [])
 		} when: {
 			library == .leadingBackToTheFirstLayer
 		}
-		withKnownIssue("A place’s hole names each label that the types above it keep out of its reach, and the record is checked against every one, so a further layer adds the names of all the layers above.") {
-			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
-		}
+		// The library’s file is checked against each label above a place, the layers’, once for each level that holds the place:
+		// the labels times the levels.
+		let listing = work.map { $0[.listingLabelsOutOfReach, default: 0] }
+		let squares = LayeredLibrary.layerCounts.map { $0 * $0 }
+		#expect(((listing[2] - listing[1]) * (squares[1] - squares[0])).isAtMostAsMuch(as: (listing[1] - listing[0]) * (squares[2] - squares[1])))
 	}
 
 	@Test(arguments: LayeredLibrary.allCases)
