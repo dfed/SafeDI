@@ -323,11 +323,23 @@ struct FillDispatcher: Sendable {
 	/// `LazilyInstantiated` instead, which no `@Sendable` function can capture, the fill takes a `LazilyInstantiated`, and those
 	/// routes are found too (`HandedMemos.plainMemoRoutesOfSendableWrapperReads`), which validation reports.
 	static func memosHanded(toFillOf fillKey: String, labels: Set<String>, readingSendableWrapper: [String: Property], among dispatchers: [FillDispatcher]) -> HandedMemos {
-		var casesByTargetKey = [String: [(dispatcher: FillDispatcher, dispatcherCase: Case)]]()
+		// Only a label some case hands on as a memo can reach the fill as one, and a place many types stand above is handed
+		// hundreds of others.
+		var labelsHandedAsMemo = Set<String>()
+		for dispatcher in dispatchers {
+			for dispatcherCase in dispatcher.cases where dispatcherCase.carriesDeferredFields {
+				for field in dispatcherCase.values ?? [] where field.isDeferredParameter && labels.contains(field.property.label) {
+					labelsHandedAsMemo.insert(field.property.label)
+				}
+			}
+		}
+		guard !labelsHandedAsMemo.isEmpty else { return HandedMemos() }
+		// The labels of each case are listed once, not again for each label looked up in it.
+		var casesByTargetKey = [String: [(dispatcher: FillDispatcher, dispatcherCase: Case, carriedLabels: Set<String>)]]()
 		for dispatcher in dispatchers {
 			for dispatcherCase in dispatcher.cases {
 				if let target = dispatcherCase.target {
-					casesByTargetKey[target.key, default: []].append((dispatcher, dispatcherCase))
+					casesByTargetKey[target.key, default: []].append((dispatcher, dispatcherCase, dispatcherCase.carriedLabels))
 				}
 			}
 		}
@@ -335,7 +347,7 @@ struct FillDispatcher: Sendable {
 		var handedMemos = HandedMemos()
 		// A seam has one parameter of a label, so its seam names each memo's parameter.
 		var memoOriginBySeamType = [TypeDescription: SeamSignature.Hole.Field.SeamParameterOrigin]()
-		for label in labels {
+		for label in labelsHandedAsMemo {
 			// What the routes to each node hand so far, which only grows.
 			var handedByKey = [String: HandedForms]()
 			var changed = true
@@ -344,8 +356,8 @@ struct FillDispatcher: Sendable {
 				for key in keys {
 					// A node no case leads to is handed nothing this call's dispatchers carry.
 					var handed = HandedForms(handsValue: casesByTargetKey[key] == nil)
-					for (dispatcher, dispatcherCase) in casesByTargetKey[key] ?? [] {
-						if dispatcherCase.carriedLabels.contains(label) {
+					for (dispatcher, dispatcherCase, carriedLabels) in casesByTargetKey[key] ?? [] {
+						if carriedLabels.contains(label) {
 							if dispatcherCase.carriesDeferredFields, let field = dispatcherCase.values?.first(where: { $0.property.label == label && $0.isDeferredParameter }) {
 								handed.memos.insert(HandedMemo(property: field.property, deferral: field.deferral))
 								if let origin = field.seamParameterOrigin, !handed.memoSeamTypes.contains(origin.seamType) {

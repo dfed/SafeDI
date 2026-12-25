@@ -362,9 +362,14 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			return !(counts[3] - counts[2]).isAtMost(1, times: counts[2] - counts[1])
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		withKnownIssue("A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the app reads all of it, which gets longer with each layer, until the file names no way (piece 3’s landing 4c).") {
-			#expect(stepsThatGrowFaster == [])
+		// The app reads for each place what every type above it declares, in each form a way brings, which gets longer with each
+		// layer. So these steps, and no other, grow with the layers squared.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingLevelsRecords, .bindingTypeBodies])
+		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
+			let counts = appWork.map { $0[step, default: 0] }
+			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
 		}
+		#expect(stepsThatGrowFasterThanTheSquare == [])
 	}
 
 	/// The app may work for each way to a library's places, but never for a way once more for another: four times the ways are
@@ -374,8 +379,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 	mutating func generate_worksInProportionToTheWays_whenManyWaysLeadToTheLibrarysPlaces() async throws {
 		var appWork = [[GenerationWork.Step: Int]]()
 		var ways = [Int]()
-		let layerCounts = [6, 8, 10, 12]
-		for layers in layerCounts {
+		for layers in [6, 8, 10, 12] {
 			let modules = Self.libraryOfLayers(layers)
 			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
 			try await appWork.append(countedWork(of: modules).merging(libraryWork) { $0 - $1 })
@@ -384,8 +388,6 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		}
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
-			// Finding the ways copies what each leaves uncarried too, up to one declaration for each layer above the place.
-			let ways = step == .findingSeamWays ? zip(ways, layerCounts).map(*) : ways
 			return (1..<3).contains { index in
 				let counted = (from: counts[index] - counts[index - 1], to: counts[index + 1] - counts[index])
 				let led = (from: ways[index] - ways[index - 1], to: ways[index + 1] - ways[index])
@@ -393,7 +395,37 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		#expect(stepsThatGrowFaster == [])
+		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
+		// (the test above), which over the first layers is more than the ways grow by.
+		#expect(stepsThatGrowFaster == [.findingSeamWays])
+		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [100, 400, 1_192, 2_308])
+	}
+
+	/// Each way to the place of a library binds a label of its own, which the others lack. A library that hands the place on,
+	/// and an app that fills it through that library, work for each way and what it tells anew, never for each way times the
+	/// labels of all.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheWays_whenLibraryHandsOnPlaceWhoseWaysEachBindLabelOfTheirOwn() async throws {
+		var workOfMiddle = [[GenerationWork.Step: Int]]()
+		var workOfApp = [[GenerationWork.Step: Int]]()
+		for layers in [3, 4, 5] {
+			let modules = Self.libraryHandingOnPlace(layers: layers)
+			let workBeneathMiddle = try await countedWork(of: Array(modules.prefix(1)))
+			let workBeneathApp = try await countedWork(of: Array(modules.prefix(2)))
+			workOfMiddle.append(workBeneathApp.merging(workBeneathMiddle) { $0 - $1 })
+			try await workOfApp.append(countedWork(of: modules).merging(workBeneathApp) { $0 - $1 })
+		}
+		func stepsThatGrowFasterThanTheWays(_ work: [[GenerationWork.Step: Int]]) -> [GenerationWork.Step] {
+			GenerationWork.Step.allCases.filter { step in
+				let counts = work.map { $0[step, default: 0] }
+				// Twice the ways are one layer more too, and a way holds the labels of each layer: two times the work and a
+				// little more. A way that holds the labels of every other way is four times the work.
+				return !(counts[2] - counts[1]).isAtMost(3, times: counts[1] - counts[0])
+			}
+		}
+		#expect(stepsThatGrowFasterThanTheWays(workOfMiddle) == [])
+		#expect(stepsThatGrowFasterThanTheWays(workOfApp) == [])
 	}
 
 	// MARK: Shapes
@@ -618,6 +650,29 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		]
 		let fills = (0..<places).map { fill("Fill\($0)", of: "Place\($0)", (0..<values).map { "@Received let mark\($0): Mark\($0)" }) }
 		return [module("Lib", library), module("App", fills + [root("Root", ["@Instantiated let screen: Screen"])], importing: ["Lib"])]
+	}
+
+	/// A library whose screens each open two of the next layer, each under a label of its own, and whose last screens each
+	/// hold the place, a library whose one type builds the first screen and leaves the place to the app, and that app. The
+	/// ways to the place double with each layer.
+	private static func libraryHandingOnPlace(layers: Int) -> [ModuleFixture] {
+		let firstOfLastLayer = 1 << layers
+		let library = [placeProtocol("Place"), finalClass("Panel", ["@Instantiated let place: any Place"])]
+			+ (1..<(2 * firstOfLastLayer)).map { screen in
+				seamFixtureType(
+					named: "Screen\(screen)",
+					isSeam: screen == 1,
+					isFinalClass: true,
+					declarations: screen < firstOfLastLayer
+						? [2 * screen, 2 * screen + 1].map { "@Instantiated let screen\($0): Screen\($0)" }
+						: ["@Instantiated let panel\(screen): Panel"],
+				)
+			}
+		return [
+			module("Lib", library),
+			module("Middle", [seamFixtureType(named: "Shell", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen1: Screen1"])], importing: ["Lib"]),
+			module("App", [fill("Fill", of: "Place", []), root("Root", ["@Instantiated let shell: Shell"])], importing: ["Lib", "Middle"]),
+		]
 	}
 
 	private static func screenWhoseTypesShareAPlace(places: Int, typesInFill: Int) -> [ModuleFixture] {

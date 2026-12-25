@@ -53,11 +53,11 @@ struct SafeDIToolSeamShortestChainErrorTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [["A", "B"], ["B", "A"]])
+	@Test(arguments: [["A", "B", "C", "D", "E", "F"], ["F", "E", "D", "C", "B", "A"], ["C", "F", "A", "E", "B", "D"], ["D", "B", "E", "A", "F", "C"]])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesFirstDeclaredChainToUnfilledPlace_whenTwoWaysAreEquallyShort(typeNamesInDeclarationOrder: [String]) async {
+	mutating func generate_namesFirstDeclaredChainToUnfilledPlace_whenSixWaysAreEquallyShort(typeNamesInDeclarationOrder: [String]) async {
 		await expectError(
-			feature: Self.panelTypes(parents: ["A", "B"]) + [Self.home(typeNamesInDeclarationOrder.map { "@Instantiated let \($0.lowercased()): \($0)" })],
+			feature: Self.panelTypes(parents: typeNamesInDeclarationOrder.sorted()) + [Self.home(typeNamesInDeclarationOrder.map { "@Instantiated let \($0.lowercased()): \($0)" })],
 			app: [],
 		) { fixtures in
 			Self.unfilledPlace(chain: "Root -> Home -> \(typeNamesInDeclarationOrder[0]) -> Panel, and other ways to the same place", in: fixtures)

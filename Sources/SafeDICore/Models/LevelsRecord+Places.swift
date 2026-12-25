@@ -58,6 +58,10 @@ extension LevelsRecord {
 		var count: Int {
 			withheld.count + replaced.count + wrappersHiddenByFields.count
 		}
+
+		var isEmpty: Bool {
+			withheld.isEmpty && replaced.isEmpty && wrappersHiddenByFields.isEmpty
+		}
 	}
 }
 
@@ -840,6 +844,8 @@ private struct LevelsRecordReader {
 	private var formsOfLastMember: FormsOfMember?
 	private var throughCalledLibraryByKey = [SeamSignature.ScopeEnum.Key: ThroughCalledLibrary]()
 	private var wayToNearestPlaceByKey = [SeamSignature.ScopeEnum.Key: Way]()
+	/// The module of each type a level describes, once a place's further way names a type that takes a parameter.
+	private var moduleNameByType: [TypeDescription: String]?
 	/// Where a walk of a called library's levels meets each of their places first.
 	private var filledPlaces = [Int: [Int: (key: SeamSignature.ScopeEnum.Key, index: Int)]]()
 
@@ -1324,10 +1330,23 @@ private struct LevelsRecordReader {
 		return joined + remaining
 	}
 
+	/// The module that declares `type`, one a level describes.
+	private mutating func moduleName(of type: TypeDescription) -> String? {
+		let names: [TypeDescription: String]
+		if let moduleNameByType {
+			names = moduleNameByType
+		} else {
+			GenerationWork.record(record.levels.count, by: .readingLevelsRecords)
+			names = Dictionary(record.levels.compactMap { level in level.moduleName.map { (level.describedType, $0) } }, uniquingKeysWith: { first, _ in first })
+			moduleNameByType = names
+		}
+		return names[type]
+	}
+
 	/// What `forms` hold of each label that the shortest way, which hands `fields`, doesn't, the labels in their order.
 	/// Where a way hands nothing under a label, some way hides it or it is one of `labelsListedAsNotHanded`. Nothing is told
 	/// of the labels of `labelsReplaced`: the hole's own way says of each that its value is another, whoever reads it.
-	private func factsOfOtherWays(among forms: [(number: Int, forms: Forms)], besides fields: [Field], labelsListedAsNotHanded: Set<String>, labelsReplaced: Set<String>, hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField], at place: LevelsRecord.Place) -> [SeamSignature.Hole.FactsOfOtherWay] {
+	private mutating func factsOfOtherWays(among forms: [(number: Int, forms: Forms)], besides fields: [Field], labelsListedAsNotHanded: Set<String>, labelsReplaced: Set<String>, hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField], at place: LevelsRecord.Place) -> [SeamSignature.Hole.FactsOfOtherWay] {
 		let fieldByNumber = Dictionary(fields.compactMap { field in numberByLabel[field.property.label].map { ($0, field) } }, uniquingKeysWith: { _, last in last })
 		// Most labels hidden from a place have no field on any way, so what tells of none is left out before a label is read.
 		let otherFieldsByLabel = forms.compactMap { number, ofLabel -> (label: String, isHidden: Bool, fields: [Field?])? in
@@ -1346,6 +1365,7 @@ private struct LevelsRecordReader {
 					reenteringCallDeclarations: [],
 					reenteringPlaceFields: [],
 					declarationsHiddenByFields: field == nil ? [] : hiddenByFields.filter { $0.property.label == label },
+					typesTakingParameters: field?.parameterTakingType.map { [SeamSignature.Hole.PathType(type: $0, moduleName: moduleName(of: $0))] } ?? [],
 				)
 			}
 		}

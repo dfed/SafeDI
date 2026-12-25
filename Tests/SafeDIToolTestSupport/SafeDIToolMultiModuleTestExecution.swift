@@ -493,7 +493,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	// The homes each module's mocks call, recorded with its outputs (`ExpectationRecording.homeClaims(of:among:)`).
 	var homeClaimsByModuleName = [String: [String: MockHomeClaims]]()
 	// What the files written so far say of the places above them (`StoredPlaceGraphChecks`).
-	var filesRead = StoredPlaceGraphChecks.FilesRead()
+	var levelsRecordChecks = LevelsRecordChecks()
 	// What `modulesBeneath` gave for each module it was asked about, which a record's inputs hold.
 	var modulesBeneathByModuleName = [String: [String]]()
 	for module in writtenModules {
@@ -743,7 +743,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 				// what the oracles check of a computed graph holds of the graph a module above decodes.
 				StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: computedSignatures, in: writtenFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 				// And each place read from the file names every label that the run found out of the place's reach.
-				StoredPlaceGraphChecks.expectPlacesNameEveryLabelOutOfReach(ofSeamSignatures: computedSignatures, in: writtenFile, writtenByRunOfModuleNamed: moduleName, filesRead: &filesRead, sourceLocation: sourceLocation)
+				StoredPlaceGraphChecks.expectPlacesNameEveryLabelOutOfReach(ofSeamSignatures: computedSignatures, in: writtenFile, writtenByRunOfModuleNamed: moduleName, checks: &levelsRecordChecks, sourceLocation: sourceLocation)
 			}
 			if let computedPlans = generateOutput?.publicMockPlansWrittenToModuleInfo {
 				// And each public mock's, which a module whose mocks call it decodes.

@@ -2129,6 +2129,57 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	}
 
 	@Test
+	func factsOfOtherWays_readBackEveryField_whenPlacesFactsAreWrittenAsDifferencesFromOneAnother() throws {
+		// Facts for each field, distinct from the rest in that field alone, and facts of a declaration for each of a
+		// declaration's fields, one of which is built after a place.
+		typealias Declaration = SeamSignature.Hole.UncarriedDeclaration
+		typealias Facts = SeamSignature.Hole.FactsOfOtherWay
+		guard case let .structure(declarationFields, _) = Declaration.binaryLayout, case let .structure(factsFields, _) = Facts.binaryLayout else {
+			Issue.record("The layout of a declaration or of another way's facts lists cases")
+			return
+		}
+		let declarations: [Declaration] = try declarationFields.map { distinctField in
+			var writer = BinaryWriter()
+			try writeFieldSamples(of: Declaration.self, fields: declarationFields, to: &writer) { $0.name == distinctField.name }
+			return try read(writer.encoded)
+		}
+		#expect(declarations.count { $0.builtAfter != nil } == 1)
+		var facts: [Facts] = try factsFields.map { distinctField in
+			var writer = BinaryWriter()
+			try writeFieldSamples(of: Facts.self, fields: factsFields, to: &writer) { $0.name == distinctField.name }
+			return try read(writer.encoded)
+		}
+		#expect(Set(facts.map(Self.encoded)).count == factsFields.count)
+		for held in [declarations, declarations.reversed(), declarations.filter { $0.builtAfter == nil }] {
+			var factsOfDeclarations = facts[0]
+			factsOfDeclarations.uncarriedDeclarations = held
+			facts.append(factsOfDeclarations)
+		}
+		// Each list a place writes: all the facts, all of them reversed, the lists that drop some from either end, and the
+		// first again.
+		var lists = [FactsWrittenAsDifference(facts: facts), FactsWrittenAsDifference(facts: facts.reversed())]
+		lists += facts.indices.map { FactsWrittenAsDifference(facts: Array(facts[$0...])) }
+		lists += facts.indices.map { FactsWrittenAsDifference(facts: Array(facts[..<$0])) }
+		lists.append(FactsWrittenAsDifference(facts: facts))
+
+		var sharingWriter = BinaryWriter()
+		sharingWriter.write(BinarySharingSignatureValues(lists))
+		let readLists = try sharingWriter.encoded.withUnsafeBytes { bytes in
+			var reader = try BinaryReader(bytes: bytes)
+			let readLists: BinarySharingSignatureValues<[FactsWrittenAsDifference]> = try reader.read()
+			try reader.finish()
+			return readLists.value
+		}
+		#expect(readLists.map { $0.facts.map(Self.encoded) } == lists.map { $0.facts.map(Self.encoded) })
+
+		// Outside a signature's shared values each list is written whole.
+		var writer = BinaryWriter()
+		writer.write(lists)
+		let listsReadWhole: [FactsWrittenAsDifference] = try read(writer.encoded)
+		#expect(listsReadWhole.map { $0.facts.map(Self.encoded) } == lists.map { $0.facts.map(Self.encoded) })
+	}
+
+	@Test
 	func uncarriedDeclarations_areOneStorage_whenPlacesHoldSameDeclarationsBuiltAfterSamePlaces() throws {
 		// A seam's places come again in every signature that reaches them, each with the same declarations built after
 		// the same place, and a declaration is some 460 bytes: such lists are one storage once read, as they were when
@@ -3380,6 +3431,23 @@ extension TypeAccessProof.Prover: BinarySample {}
 extension TypeAccessProof.MemberKind: BinarySample {}
 extension ModuleIdentity: BinarySample {}
 extension AccessRequirement: BinarySample {}
+
+/// The facts of a place's other ways, written as a hole writes them.
+private struct FactsWrittenAsDifference: BinaryCodable {
+	init(facts: [SeamSignature.Hole.FactsOfOtherWay]) {
+		self.facts = facts
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		facts = try SeamSignature.Hole.FactsOfOtherWay.listReadAsDifference(from: &reader)
+	}
+
+	let facts: [SeamSignature.Hole.FactsOfOtherWay]
+
+	func write(to writer: inout BinaryWriter) {
+		SeamSignature.Hole.FactsOfOtherWay.writeAsDifference(facts, to: &writer)
+	}
+}
 
 /// A place's uncarried declarations, written as a seam signature writes them.
 private struct DeclarationsWrittenAsDifference: BinaryCodable {

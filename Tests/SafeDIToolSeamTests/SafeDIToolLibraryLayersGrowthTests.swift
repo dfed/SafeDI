@@ -54,15 +54,11 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
-		// Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields
-		// take above it, and a further layer adds forms. It ends once a place’s fields are read per declaring type, not per way.
-		let stepsThatCountForms: [GenerationWork.Step] = switch library {
-		case .underTwoLibraryTypes:
-			[]
-		case .leadingBackToTheFirstLayer:
-			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+		#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == library.stepsThatGrowFasterThanTheLayers)
+		for step in stepsThatGrowFaster {
+			let counts = work.map { $0[step, default: 0] }
+			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue)")
 		}
-		#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == stepsThatCountForms)
 		// The library’s file is checked against each label above a place, the layers’, once for each level that holds the place:
 		// the labels times the levels.
 		let listing = work.map { $0[.listingLabelsOutOfReach, default: 0] }
@@ -105,7 +101,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let growth = zip(counts.dropFirst(), counts).map { $0 - $1 }
 			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
 		}
-		#expect(stepsThatGrowFaster == [])
+		// Each layer tells the labels of the layers above it, so what each adds grows with the layers, not with the ways.
+		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [8, 12, 16, 20].map { 64 * $0 * $0 + 144 * $0 - 592 })
 	}
 
 	@Test
@@ -157,6 +155,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// On the way through one screen, the screens before it are built already and those after it aren't yet, so each way
 		// tells the others' labels in another combination, and the declarations it lacks as built after another sibling.
 		var workOfApps = [Int]()
+		var workOfLibraries = [[GenerationWork.Step: Int]]()
 		var factsOfOtherWays = [Int]()
 		var moduleInfoBytes = [Int]()
 		for screens in [8, 16, 32] {
@@ -178,7 +177,9 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 				],
 				dependencies: ["Feature"],
 			)
-			let workOfLibrary = try await countedWork(of: [library])[.findingSeamWays, default: 0]
+			let allWorkOfLibrary = try await countedWork(of: [library])
+			workOfLibraries.append(allWorkOfLibrary)
+			let workOfLibrary = allWorkOfLibrary[.findingSeamWays, default: 0]
 			try await workOfApps.append(countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary)
 			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
@@ -189,6 +190,19 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// The app's run makes a hole of the place for each way, since each way declares `panel` in another type, but copies
 		// what a way holds of the other screens for one of them alone.
 		#expect(workOfApps.allSatisfy { $0 > 0 })
+		#expect(factsOfOtherWays.allSatisfy { $0 > 0 })
+		// The library's run looks at each screen's label on the way through each other, screens times screens, as 2.4.6's did,
+		// and hands the place on each way the screens built before it, one by one.
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = workOfLibraries.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMostAsMuch(as: 2 * (counts[1] - counts[0]))
+		}
+		// Its record holds with each screen the labels of those built after it, so reading it takes as many looks.
+		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays, .readingLevelsRecords, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(workOfLibraries.map { $0[.readingLevelsRecords, default: 0] } == [525, 1_797, 6_645])
+		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [620, 2_268, 8_636])
+		#expect(workOfLibraries.map { $0[.answeringReadsFromAbove, default: 0] } == [45, 153, 561])
+		#expect(workOfLibraries.map { $0[.orderingRowsOfTypeBodies, default: 0] } == [61, 185, 625])
 		#expect(workOfApps[2] - workOfApps[1] <= 2 * (workOfApps[1] - workOfApps[0]))
 		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
 		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
@@ -239,6 +253,33 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 			"two library types over the same layers"
 		case .leadingBackToTheFirstLayer:
 			"layers that lead back to the first"
+		}
+	}
+
+	/// The steps of the library's run that grow by more for each further layer, which end once the list of places is written
+	/// once per type (piece 3’s landing 4b).
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	var stepsThatGrowFasterThanTheLayers: [GenerationWork.Step] {
+		switch self {
+		case .underTwoLibraryTypes:
+			[.comparingFormsOfSeamWays]
+		case .leadingBackToTheFirstLayer:
+			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
+			// forms. It ends once a place’s fields are read per declaring type, not per way.
+			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
+		}
+	}
+
+	/// How many times as much two further layers may add to a step that grows faster than the layers, and to the module info, as
+	/// the two layers before them.
+	var mostGrowthForTwoFurtherLayers: Double {
+		switch self {
+		case .underTwoLibraryTypes:
+			// Each layer tells the labels of the layers above it, so what is added grows with the layers.
+			1.25
+		case .leadingBackToTheFirstLayer:
+			// Each layer adds labels, and forms of the labels of the layers above it.
+			2.4
 		}
 	}
 

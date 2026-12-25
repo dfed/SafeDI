@@ -42,7 +42,8 @@ import Foundation
 /// - What opens the next screen, in whose code, and an app without a loop: drawn (`Opener`).
 /// - How the place is held: drawn, lazily and through an erased instantiator, both `Sendable`.
 /// - How the opener holds `Screen`: drawn, through a plain and a `Sendable` instantiator.
-/// - How the value is read: drawn, required or only if available, by the type that fills the place or beneath it.
+/// - How the value is read: drawn beside every opener, required or only if available, by the type that fills the place or
+///   beneath it (`readIsOnlyIfAvailable`).
 /// - Where the value is declared: drawn, before or after the place.
 /// - How many values `Screen` receives beside the one it forwards: drawn without a loop in another type, where `Screen` then
 ///   builds itself (`valuesBeside`). Declared before the forwarded one, they make what the next screen is handed no longer
@@ -53,11 +54,12 @@ import Foundation
 /// - Integrations: both are drawn.
 ///
 /// Cells not drawn, each with its reason:
-/// - A value read only if available from the second round of a loop on: a fill beneath a `Sendable` builder doesn't get it
-///   there, with or without the function of the round (`readIsOnlyIfAvailable` is drawn without a loop alone).
 /// - A place held plainly where another type opens the next screen: its level is a local function of the round, so no round
 ///   ever read another's value there.
 /// - A value the library builds: SafeDI refuses a fill that reads it.
+/// - Spellings of the value's type (a typealias, a generic type, a tuple, a closure): the library hands the value on under
+///   the label and the type that it declares itself, so the reader's spelling decides nothing. The library matrix's shapes
+///   hold the closures.
 /// - A mock: it builds the library's types itself and hands their places nothing.
 /// - A type reached under two parents, only one of which provides the label: every way to the place leads through the library
 ///   type that forwards the value.
@@ -157,7 +159,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 			opener: opener,
 			detailIsLazy: detailIsLazy,
 			openerIsSendable: openerIsSendable,
-			readIsOnlyIfAvailable: readIsOnlyIfAvailable && !opener.closesLoop,
+			readIsOnlyIfAvailable: readIsOnlyIfAvailable,
 			holderReads: holderReads,
 			userIsDeclaredFirst: userIsDeclaredFirst,
 			valuesBeside: buildsItself && !opener.closesLoop ? valuesBeside : nil,
@@ -198,11 +200,21 @@ enum GraphFuzzerLaterRoundValueDraw {
 		}
 		let nextScreen = draw.valuesBeside == nil ? [] : [instantiated("note", "any \(prefix)Note"), instantiated("nextBuilder", "Instantiator<\(prefix)Screen>")]
 
+		var screenMembers = [detail] + values("@Received")
+		if draw.userIsDeclaredFirst {
+			screenMembers = forwarded + screenMembers
+		} else {
+			screenMembers += forwarded
+		}
+		screenMembers += nextScreen
+		if draw.opener == .typeOfTheScreensOwnTree {
+			screenMembers.append(shelf)
+		}
 		let screen = declaration(
 			of: "\(prefix)Screen",
 			macro: screenIsInMiddle ? "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any \(prefix)Showing).self])" : seam,
 			conformances: screenIsInMiddle ? ", \(prefix)Showing" : "",
-			members: (draw.userIsDeclaredFirst ? forwarded + [detail] + values("@Received") : [detail] + values("@Received") + forwarded) + nextScreen + (draw.opener == .typeOfTheScreensOwnTree ? [shelf] : []),
+			members: screenMembers,
 		)
 		let deck = declaration(of: "\(prefix)Deck", macro: seam, members: [Member(
 			attribute: "@Instantiated(fulfilledByType: \"\(prefix)Screen\")",
@@ -210,23 +222,31 @@ enum GraphFuzzerLaterRoundValueDraw {
 			type: "\(draw.openerIsSendable ? "SendableErasedInstantiator" : "ErasedInstantiator")<\(forwardedType), any \(prefix)Showing>",
 		)])
 		// A module holds a declaration in every graph, so that one compile takes the graphs of every `Opener`.
-		let feature = [
+		var feature = [
 			"import SafeDI\n",
 			"public protocol \(prefix)Detail: Sendable {}\n",
 			"public protocol \(prefix)Showing {}\n",
 			declaration(of: "\(prefix)User"),
-		] + (draw.valuesBeside == nil ? [] : [
-			"public protocol \(prefix)Note {}\n",
-			declaration(of: "\(prefix)Value"),
-		]) + (screenIsInMiddle ? [deck] : [screen]) + (draw.opener == .typeOfTheScreensOwnTree ? [
-			declaration(of: "\(prefix)Shelf", macro: "@Instantiable", members: [screenBuilder]),
-		] : [])
-		let middle = [
+		]
+		if draw.valuesBeside != nil {
+			feature += [
+				"public protocol \(prefix)Note {}\n",
+				declaration(of: "\(prefix)Value"),
+			]
+		}
+		feature.append(screenIsInMiddle ? deck : screen)
+		var middle = [
 			"import Feature\nimport SafeDI\n",
 			"public enum \(prefix)Middle {}\n",
-		] + (screenIsInMiddle ? [screen] : []) + (draw.opener == .typeOfTheScreensOwnTree ? [] : [
-			declaration(of: "\(prefix)Shelf", macro: seam, members: [screenIsInMiddle ? instantiated("deck", "\(prefix)Deck") : screenBuilder]),
-		])
+		]
+		if screenIsInMiddle {
+			middle.append(screen)
+		}
+		if draw.opener == .typeOfTheScreensOwnTree {
+			feature.append(declaration(of: "\(prefix)Shelf", macro: "@Instantiable", members: [screenBuilder]))
+		} else {
+			middle.append(declaration(of: "\(prefix)Shelf", macro: seam, members: [screenIsInMiddle ? instantiated("deck", "\(prefix)Deck") : screenBuilder]))
+		}
 		let readerBuildsShelf = switch draw.opener {
 		case .libraryTypeOfTheReader, .placeThatTheScreenFills:
 			true
@@ -234,21 +254,31 @@ enum GraphFuzzerLaterRoundValueDraw {
 			false
 		}
 		let passedOnFill = declarationsOfPassedOnFill(of: draw)
-		let app = [
+		var readerMembers = draw.holderReads ? [instantiated("holder", "\(prefix)Holder")] : received
+		if readerBuildsShelf {
+			readerMembers.append(shelf)
+		}
+		var app = [
 			"import Feature\nimport Middle\nimport SafeDI\n",
 			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: values("@Instantiated") + [draw.opener.closesLoop ? instantiated("screenBuilder", "Instantiator<\(prefix)Screen>") : shelf]),
 			declaration(
 				of: "\(prefix)Reader",
 				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Detail).self])",
 				conformances: ", \(prefix)Detail",
-				members: (draw.holderReads ? [instantiated("holder", "\(prefix)Holder")] : received) + (readerBuildsShelf ? [shelf] : []),
+				members: readerMembers,
 			),
-		] + (draw.holderReads ? [declaration(of: "\(prefix)Holder", members: received)] : []) + (draw.valuesBeside == nil ? [] : [declaration(
-			of: "\(prefix)Noter",
-			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Note).self])",
-			conformances: ", \(prefix)Note",
-			members: [Member(attribute: "@Received", label: "user", type: "\(prefix)User"), Member(attribute: "@Received", label: "value1", type: "\(prefix)Value")],
-		)])
+		]
+		if draw.holderReads {
+			app.append(declaration(of: "\(prefix)Holder", members: received))
+		}
+		if draw.valuesBeside != nil {
+			app.append(declaration(
+				of: "\(prefix)Noter",
+				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Note).self])",
+				conformances: ", \(prefix)Note",
+				members: [Member(attribute: "@Received", label: "user", type: "\(prefix)User"), Member(attribute: "@Received", label: "value1", type: "\(prefix)Value")],
+			))
+		}
 		return [
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": (feature + passedOnFill.feature).joined(separator: "\n")]),
 			ModuleFixture(name: "Middle", packageName: "middlepackage", swiftFileContentByFilePath: ["Middle.swift": (middle + passedOnFill.middle).joined(separator: "\n")], dependencies: ["Feature"]),
@@ -268,6 +298,13 @@ enum GraphFuzzerLaterRoundValueDraw {
 		let forwardedType = passedOnFill.forwardsAuthor ? "(\(forwarded.map { "\($0): \(prefix)User" }.joined(separator: ", ")))" : "\(prefix)User"
 		let forwardedMembers = forwarded.map { Member(attribute: "@Forwarded", label: $0, type: "\(prefix)User") }
 		let opener = passedOnFill.cacheOpensBoardThroughEditor ? Member(attribute: "@Instantiated", label: "editorBuilder", type: "SendableInstantiator<\(prefix)Editor>") : board("boardBuilder")
+		var middle = [
+			declaration(of: "\(prefix)Window", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Pane).self])", conformances: ", \(prefix)Pane", members: [board(passedOnFill.windowsBoardLabel)]),
+			declaration(of: "\(prefix)Cache", macro: seam, conformances: ", \(prefix)Caching", members: draw.userIsDeclaredFirst ? forwardedMembers + [opener] : [opener] + forwardedMembers),
+		]
+		if passedOnFill.cacheOpensBoardThroughEditor {
+			middle.append(declaration(of: "\(prefix)Editor", members: [board("boardBuilder")]))
+		}
 		return (
 			feature: [
 				"public protocol \(prefix)Pane: Sendable {}\n",
@@ -282,10 +319,7 @@ enum GraphFuzzerLaterRoundValueDraw {
 					Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Cache\")", label: "cacheBuilder", type: "ErasedInstantiator<\(forwardedType), any \(prefix)Caching>"),
 				]),
 			],
-			middle: [
-				declaration(of: "\(prefix)Window", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Pane).self])", conformances: ", \(prefix)Pane", members: [board(passedOnFill.windowsBoardLabel)]),
-				declaration(of: "\(prefix)Cache", macro: seam, conformances: ", \(prefix)Caching", members: draw.userIsDeclaredFirst ? forwardedMembers + [opener] : [opener] + forwardedMembers),
-			] + (passedOnFill.cacheOpensBoardThroughEditor ? [declaration(of: "\(prefix)Editor", members: [board("boardBuilder")])] : []),
+			middle: middle,
 			app: [
 				declaration(of: "\(prefix)Flag", macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Mark).self])", conformances: ", \(prefix)Mark", members: [Member(attribute: "@Received", label: "user", type: "\(prefix)User")]),
 				declaration(of: "\(prefix)CacheRoot", macro: "@Instantiable(isRoot: true)", members: [Member(attribute: "@Instantiated", label: "cacheBuilder", type: "Instantiator<\(prefix)Cache>")]),

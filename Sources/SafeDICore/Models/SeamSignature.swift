@@ -1003,6 +1003,9 @@ public struct SeamSignature: Sendable {
 			/// What the place holds of single labels on the other ways that lead to it (see `FactsOfOtherWay`). A copy a seam
 			/// passes up keeps them.
 			var factsOfOtherWays = [FactsOfOtherWay]()
+			/// The types that take a field of the hole as a parameter, where the hole is made of another way's facts
+			/// (`FactsOfOtherWay.typesTakingParameters`). Never stored.
+			var typesTakingParametersOnThisWay = [PathType]()
 			/// The hole of the ways to the place from the seam's other root enum, plain or `Sendable`, whose builder is another
 			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`): one, or none. Made for the module that calls the seam, never stored.
 			var waysFromOtherRoot = [SeamSignature.Hole]()
@@ -1328,6 +1331,17 @@ public struct SeamSignature: Sendable {
 			set {
 				var fields = storage.fields
 				fields.factsOfOtherWays = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The types that take a field of the hole as a parameter, where the hole is made of another way's facts
+		/// (`FactsOfOtherWay.typesTakingParameters`). Only a hole that stands for one of several ways (`ways`) holds them.
+		var typesTakingParametersOnThisWay: [PathType] {
+			get { storage.fields.typesTakingParametersOnThisWay }
+			set {
+				var fields = storage.fields
+				fields.typesTakingParametersOnThisWay = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
 		}
@@ -2063,9 +2077,7 @@ public struct SeamSignature: Sendable {
 			/// case of a `@Sendable` enum that carries no values, an empty `Sendable` struct's, named apart as a payload struct
 			/// is.
 			public let memberValuesTypeName: String?
-			/// The label of the property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
-			var propertyLabel: String?
-			/// The property the case is for, or `nil` in a case made without one.
+			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var property: Property?
 		}
 

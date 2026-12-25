@@ -52,14 +52,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		}
 		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(Array(work.prefix(3)))
 		// A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more
-		// labels, as long as a place’s fields are read per way and not per declaring type.
-		#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == [.findingSeamWays])
-		// The library’s file is checked against each label above a place, the layers’, once for each level that holds the place:
-		// the labels times the levels. So what further layers add grows by as much each time.
-		let listing = work.map { $0[.listingLabelsOutOfReach, default: 0] }
-		let added = zip(listing, listing.dropFirst()).map { $1 - $0 }
-		let listingGrowsNoFasterThanTheSquare = (added[2] - added[1]).isAtMost(1, times: added[1] - added[0])
-		#expect(listingGrowsNoFasterThanTheSquare)
+		// labels. The library’s file is checked against each label above a place, the layers’, once for each level that holds the
+		// place: the labels times the levels. So these steps, and no other, grow with the layers squared, where what further
+		// layers add grows by as much each time.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .comparingFormsOfSeamWays, .listingLabelsOutOfReach])
+		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			return !(counts[2] - counts[1]).isAtMost(2, times: counts[1] - counts[0])
+		}
+		#expect(stepsThatGrowFasterThanTheSquare.filter { $0 != .listingLabelsOutOfReach } == [])
+		// Over the first layers the labels listed grow from almost none, so this step is held to the square itself: what two
+		// further layers add grows by as much each time.
+		let labelsListed = work.map { $0[.listingLabelsOutOfReach, default: 0] }
+		let labelsAdded = zip(labelsListed, labelsListed.dropFirst()).map { $1 - $0 }
+		#expect((labelsAdded[2] - labelsAdded[1]).isAtMost(1, times: labelsAdded[1] - labelsAdded[0]))
 	}
 
 	@Test

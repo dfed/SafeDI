@@ -45,6 +45,9 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - A value `Screen` builds or receives: SafeDI refuses a fill that reads the one, and the fill reads the other from the
 ///   scope that hands it to `Screen`.
+/// - Spellings of the value's type (a typealias, a generic type, a tuple, a closure): the library hands the value on under
+///   the label and the type that it declares itself, so the reader's spelling decides nothing. The library matrix's shapes
+///   hold the closures.
 /// - A lazy value: whether a library takes it `@Sendable` follows from every reader, which the hand-written
 ///   `SafeDIToolLibraryOwnTreeBlockerTests` hold.
 /// - A mock: `mock()` takes a library type's places as its own parameters, and hands them nothing.
@@ -142,17 +145,19 @@ enum GraphFuzzerValueHandedOnDraw {
 		let user = Member(attribute: "@Forwarded", label: "user", type: "\(prefix)User")
 		let section = instantiated("section", draw.sectionWrapper.spelling(of: "\(prefix)Section"))
 		let held = draw.sectionIsInPanel ? instantiated("panel", "\(prefix)Panel") : section
-		let feature = [
+		var feature = [
 			"import SafeDI\n",
 			"public protocol \(prefix)Detail {}\n",
 			declaration(of: "\(prefix)User"),
 			declaration(of: "\(prefix)Section", macro: seam, members: [instantiated("detail", "any \(prefix)Detail")]),
 			declaration(of: "\(prefix)Screen", macro: seam, members: draw.userIsDeclaredFirst ? [user, held] : [held, user]),
-		] + (draw.sectionIsInPanel ? [
-			declaration(of: "\(prefix)Panel", members: [section] + (draw.panelIsInLoop ? [instantiated("cache", "\(prefix)Cache")] : [])),
-		] : []) + (draw.panelIsInLoop ? [
-			declaration(of: "\(prefix)Cache", members: [instantiated("panelBuilder", "Instantiator<\(prefix)Panel>")]),
-		] : [])
+		]
+		if draw.sectionIsInPanel {
+			feature.append(declaration(of: "\(prefix)Panel", members: draw.panelIsInLoop ? [section, instantiated("cache", "\(prefix)Cache")] : [section]))
+		}
+		if draw.panelIsInLoop {
+			feature.append(declaration(of: "\(prefix)Cache", members: [instantiated("panelBuilder", "Instantiator<\(prefix)Panel>")]))
+		}
 		let reader = declaration(
 			of: "\(prefix)Reader",
 			macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Detail).self])",
@@ -163,16 +168,24 @@ enum GraphFuzzerValueHandedOnDraw {
 		)
 		let screenBuilder = instantiated("screenBuilder", "Instantiator<\(prefix)Screen>")
 		// A module holds a declaration in every graph, so that one compile takes the graphs with and without `Outer`.
-		let middle = [
+		var middle = [
 			"import Feature\nimport SafeDI\n",
 			draw.outerIsBetween ? declaration(of: "\(prefix)Outer", macro: seam, members: [screenBuilder]) : "public enum \(prefix)Middle {}\n",
-		] + (draw.readerIsInMiddle ? [reader] : [])
-		let app = [
+		]
+		var shellMembers = [draw.outerIsBetween ? instantiated("outer", "\(prefix)Outer") : screenBuilder]
+		if draw.shellForwardsUser {
+			shellMembers.insert(user, at: 0)
+		}
+		var app = [
 			"import Feature\nimport Middle\nimport SafeDI\n",
 			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: [instantiated("shellBuilder", "Instantiator<\(prefix)Shell>")]),
-			declaration(of: "\(prefix)Shell", members: (draw.shellForwardsUser ? [Member(attribute: "@Forwarded", label: "user", type: "\(prefix)User")] : [])
-				+ [draw.outerIsBetween ? instantiated("outer", "\(prefix)Outer") : screenBuilder]),
-		] + (draw.readerIsInMiddle ? [] : [reader])
+			declaration(of: "\(prefix)Shell", members: shellMembers),
+		]
+		if draw.readerIsInMiddle {
+			middle.append(reader)
+		} else {
+			app.append(reader)
+		}
 		return [
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature.joined(separator: "\n")]),
 			ModuleFixture(name: "Middle", packageName: "middlepackage", swiftFileContentByFilePath: ["Middle.swift": middle.joined(separator: "\n")], dependencies: ["Feature"]),

@@ -102,6 +102,7 @@ let package = Package(
 				"SafeDICore/Models/ImportStatement.swift",
 				"SafeDICore/Models/LevelsRecord+Places.swift",
 				"SafeDICore/Models/LevelsRecord+Signature.swift",
+				"SafeDICore/Models/LevelsRecordChecks.swift",
 				"SafeDICore/Models/LevelsRecord.swift",
 				"SafeDICore/Models/SafeDIToolManifest.swift",
 				"SafeDICore/Models/Scope.swift",

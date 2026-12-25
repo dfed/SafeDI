@@ -36,7 +36,7 @@ extension LevelsRecord {
 		for hole in signature.holes {
 			places[hole.site] = hole
 			labelsNotHanded[hole.fillCaseKey, default: LabelsNotHanded()].add(hole)
-			for type in hole.typesToOwner where moduleNames[type.type] == nil {
+			for type in hole.typesOfEveryWay where moduleNames[type.type] == nil {
 				moduleNames[type.type] = type.moduleName
 			}
 			for field in hole.fieldsOfEveryWay {
@@ -148,6 +148,7 @@ extension LevelsRecord {
 				reenteringCallDeclarations: hole.reenteringCallDeclarations,
 				reenteringPlaceFields: hole.reenteringPlaceFields,
 				declarationsHiddenByFields: hole.declarationsHiddenByFields,
+				typesTakingParameters: [],
 			)
 			add(factsOfFirstWay, of: hole)
 			for facts in hole.factsOfOtherWays {
