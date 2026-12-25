@@ -42,6 +42,10 @@ struct TypeBody: Sendable {
 		/// Whether such a value is one that a loop hands on to a type that receives it, and not one that a type instantiates: an
 		/// override may reach the one and not the other.
 		var isHandedOnInLoop = false
+		/// Whether the type that reads the value needs the label in another form, itself or beneath it, in a module with a public
+		/// mock. An app gives such a type `nil`, and so does a public mock, whose caller passes what an app has above the mocked
+		/// type. The mocks that are not public hand it an override.
+		var isHiddenFromReader = false
 		/// Whether a type between instantiates the value only if available, where nothing in the module builds it. What
 		/// `mock()` takes, and what a type is forwarded or declares itself, doesn’t reach the read past it, as in an app. What the
 		/// mock makes for the types beneath the mocked type does, as in 2.4.6, and an override does where no other type receives it
