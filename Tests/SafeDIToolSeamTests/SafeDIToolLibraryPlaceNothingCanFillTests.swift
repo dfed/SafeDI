@@ -136,6 +136,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesReasonOnce_whenOneReasonLeavesTwoPlacesNil() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, windows: 2, onePaneFillsEveryWindow: true).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == "TODO")
+	}
+
 	/// SafeDI 2.4.6 generated code that doesn't compile for this app.
 	@Test
 	mutating func generate_throwsFillFinding_whenPlaceNeverAskedForBeforeIsRequired() async {
@@ -185,6 +192,22 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [22, 42, 82])
 	}
 
+	/// The one reason names every place it holds for, so text that gave it at each place would grow with their square.
+	@Test
+	mutating func generate_writesCommentsInProportionToPlaces_whenOneReasonLeavesEveryWindowNil() async throws {
+		var charactersOfComments = [Int]()
+		for windows in [16, 32, 64] {
+			let modules = Self.app(lampMadeBy: .house, windows: windows, onePaneFillsEveryWindow: true).modules(reversed: false)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let lines = try #require(output.modules["App"]?.generatedFiles["App.swift"]).split(separator: "\n")
+			charactersOfComments.append(lines.filter { $0.contains(" is `nil`") }.reduce(0) { $0 + $1.count })
+		}
+		let (added, addedByTwiceAsMany) = (charactersOfComments[1] - charactersOfComments[0], charactersOfComments[2] - charactersOfComments[1])
+		#expect(added > 0)
+		// A label's number has one more digit from ten on, never two in these sizes.
+		#expect(Double(addedByTwiceAsMany) / Double(added) < 2.1, "\(charactersOfComments)")
+	}
+
 	// MARK: Apps
 
 	/// What makes the `Lamp` that the `Pane` reads.
@@ -206,7 +229,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return "(\(house).den\(maker == .forwarded ? "Builder.instantiate()" : "") as! Room).window != nil"
 	}
 
-	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1) -> LibraryOwnTreeApp {
+	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1, onePaneFillsEveryWindow: Bool = false) -> LibraryOwnTreeApp {
 		let forwarded = maker == .forwarded ? "Lamp" : "()"
 		let lampOfHouse = switch maker {
 		case .house: "@Instantiated public let lamp: Lamp"
@@ -220,6 +243,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		let windowsOfRoom = numbers.map { isWindowRequired ? "@Instantiated public let window\($0): any Window\($0)" : "@Instantiated(onlyIfAvailable: true) public let window\($0): (any Window\($0))?" }
 		let placeOfHouse = houseHasYard ? ["@Instantiated(onlyIfAvailable: true) public let yard: (any Yard)?"] : []
 		let nextHouse = roomBuildsHouseAgain ? ["@Instantiated(fulfilledByType: \"House\") public let nextHouseBuilder: ErasedInstantiator<Lamp, any Home>"] : []
+		let windowTypes = numbers.map { "Window\($0)" }
+		let panes = onePaneFillsEveryWindow
+			? [type("Pane", conformances: windowTypes.map { ", \($0)" }.joined(), fulfilling: windowTypes, ["@Received public let lamp: Lamp"])]
+			: zip(numbers, windowTypes).map { type("Pane\($0)", conformances: ", \($1)", fulfilling: $1, ["@Received public let lamp: Lamp"]) }
 		let text = """
 		// module: Plans package: Town
 		\(numbers.map { "public protocol Window\($0): Sendable {}" }.joined(separator: "\n"))
@@ -244,7 +271,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Plans
 		import Rooms
 		import Streets
-		\(numbers.map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", ["@Received public let lamp: Lamp"]) }.joined(separator: "\n"))
+		\(panes.joined(separator: "\n"))
 		\(houseHasYard ? type("Fence", conformances: ", Yard", fulfilling: "Yard", []) : "")
 		\(callsRoomToo ? type("Hut", ["@Instantiated public let lamp: Lamp", "@Instantiated public let room: Room"]) : "")
 		\(type("Root", isRoot: true, ["@Instantiated public let street: Street"] + (callsRoomToo ? ["@Instantiated public let hut: Hut"] : [])))
@@ -252,8 +279,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return LibraryOwnTreeApp(name: "place-nothing-can-fill-\(maker.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
-	private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformances: String = "", fulfilling type: String? = nil, _ declarations: [String]) -> String {
-		let arguments = (isLibraryType ? ["generateDependencyTree: true"] : []) + (isRoot ? ["isRoot: true"] : []) + (type.map { ["fulfillingAdditionalTypes: [(any \($0)).self]"] } ?? [])
+	private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformances: String = "", fulfilling type: String, _ declarations: [String]) -> String {
+		self.type(name, isLibraryType: isLibraryType, isRoot: isRoot, conformances: conformances, fulfilling: [type], declarations)
+	}
+
+	private static func type(_ name: String, isLibraryType: Bool = false, isRoot: Bool = false, conformances: String = "", fulfilling types: [String] = [], _ declarations: [String]) -> String {
+		let fulfilled = types.map { "(any \($0)).self" }.joined(separator: ", ")
+		let arguments = (isLibraryType ? ["generateDependencyTree: true"] : []) + (isRoot ? ["isRoot: true"] : []) + (types.isEmpty ? [] : ["fulfillingAdditionalTypes: [\(fulfilled)]"])
 		let properties = declarations.map { $0.components(separatedBy: " let ")[1].components(separatedBy: ": ") }
 		return """
 		@Instantiable\(arguments.isEmpty ? "" : "(\(arguments.joined(separator: ", ")))")

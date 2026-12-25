@@ -444,9 +444,10 @@ struct RootCode {
 		let body = module.bodies[root.body]
 		let functionsByRootItem = functionsInOrderDeclared()
 		var lines = [String]()
+		var reasonsWritten = ReasonsWritten()
 		for (spot, item) in body.items.enumerated() where item.loop < 0 || Int(item.loop) == spot {
 			for function in functionsByRootItem[spot] {
-				lines += try functionLines(function)
+				lines += try functionLines(function, after: &reasonsWritten)
 			}
 			lines += try itemLines(at: spot, in: 0)
 		}
@@ -524,7 +525,9 @@ struct RootCode {
 	/// The functions among those reached that the module's file scope declares once for every root, sorted by name.
 	func functionsDeclaredOncePerModule() throws -> [FunctionDeclaredOncePerModule] {
 		try reads.functions.indices.filter { module.bodies[reads.functions[$0].body].isDeclaredOncePerModule }.map { index in
-			try FunctionDeclaredOncePerModule(name: functionNames[index], code: functionLines(index).joined(separator: "\n"))
+			// Its text is the same in every root, so it gives each reason itself.
+			var reasonsWritten = ReasonsWritten()
+			return try FunctionDeclaredOncePerModule(name: functionNames[index], code: functionLines(index, after: &reasonsWritten).joined(separator: "\n"))
 		}.sorted { $0.name < $1.name }
 	}
 
@@ -549,7 +552,9 @@ struct RootCode {
 	///
 	/// Functions can stand inside one another as deep as the loops of builders of a graph do, so the walk keeps a stack of its
 	/// own, and writes each line once, at its depth.
-	private func functionLines(_ index: Int) throws -> [String] {
+	///
+	/// - Parameter reasonsWritten: The reasons for places left `nil` that the functions above it give, and then its own.
+	private func functionLines(_ index: Int, after reasonsWritten: inout ReasonsWritten) throws -> [String] {
 		var lines = [String]()
 		var depth = 0
 		func write(_ written: [String]) {
@@ -573,7 +578,7 @@ struct RootCode {
 						toWrite += (functionsByPlace[index]?[spot] ?? []).reversed().map { .function($0) }
 					}
 				case let .level(key):
-					try write(levelFunctionLines(index, of: key))
+					try write(levelFunctionLines(index, of: key, after: &reasonsWritten))
 				case .libraryCall, .placeBuilder:
 					// What a level's function takes for what its places hold (`placeBuilder`) is a closure each caller writes, so no
 					// function is asked for.
@@ -646,7 +651,7 @@ struct RootCode {
 
 	/// The function that forms a level of a library's carriers, of the level `key`: the carrier of the level's enum,
 	/// handed a member for each case, in the enum's order.
-	private func levelFunctionLines(_ index: Int, of key: SeamSignature.ScopeEnum.Key) throws -> [String] {
+	private func levelFunctionLines(_ index: Int, of key: SeamSignature.ScopeEnum.Key, after reasonsWritten: inout ReasonsWritten) throws -> [String] {
 		let function = reads.functions[index]
 		let body = module.bodies[function.body]
 		let rows = body.rowsInParameterOrder.compactMap { parameter(ofRow: Int($0), in: index) }
@@ -686,21 +691,35 @@ struct RootCode {
 			prefix: body.isDeclaredOncePerModule ? "nonisolated " : ScopeGenerator.localFunctionPrefix(isSendable: reads.isSendable(function: index)),
 			taking: parameters,
 			returning: carrierType,
-			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier) } ?? []) + [".init(\(members.joined(separator: ", ")))"],
+			writing: (body.scope.seamCall.map { Self.commentsOnPlacesLeftNil(by: $0, in: carrier, after: &reasonsWritten) } ?? []) + [".init(\(members.joined(separator: ", ")))"],
 		)
 	}
 
+	/// The place whose comment gives each reason a root's code has given so far, by the reason (`ReasonLeftNil.index`).
+	private typealias ReasonsWritten = [Int: String]
+
 	/// Names each place of `scopeEnum` that `call` hands `nil` though a type of the module fulfills it, and says why
-	/// (`SeamCall.reasonsLeftNil`).
-	private static func commentsOnPlacesLeftNil(by call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?) -> [String] {
+	/// (`SeamCall.reasonsLeftNil`). One reason can hold for every place of a library and names each of them, so a root's code
+	/// gives it once, and the comment of any other place names the place it stands at.
+	private static func commentsOnPlacesLeftNil(by call: SeamCall, in scopeEnum: SeamSignature.ScopeEnum?, after reasonsWritten: inout ReasonsWritten) -> [String] {
 		guard !call.reasonsLeftNil.isEmpty else { return [] }
-		return (scopeEnum?.cases ?? []).compactMap { enumCase in
-			enumCase.placeSites.lazy.compactMap { site in
+		var comments = [String]()
+		for enumCase in scopeEnum?.cases ?? [] {
+			let leftNil = enumCase.placeSites.lazy.compactMap { site in
 				call.calledBuilders.holeBySite[site].flatMap { hole in
-					call.reasonsLeftNil[hole.fillCaseKey].map { "// `\(hole.property.label)` of `\(hole.ownerType.asSource)` is `nil`: \($0)" }
+					call.reasonsLeftNil[hole.fillCaseKey].map { (hole: hole, reason: $0) }
 				}
 			}.first
+			guard let (hole, reason) = leftNil else { continue }
+			let place = "`\(hole.property.label)` of `\(hole.ownerType.asSource)`"
+			if let placeWithReason = reasonsWritten[reason.index] {
+				comments.append("// \(place) is `nil` for the reason given above at \(placeWithReason).")
+			} else {
+				reasonsWritten[reason.index] = place
+				comments.append("// \(place) is `nil`: \(reason.message)")
+			}
 		}
+		return comments
 	}
 
 	/// The parameter through which the function of a level takes what its places hold, where its caller builds that: empty for
