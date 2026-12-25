@@ -226,9 +226,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(second: { __safeDI_second(up: up.second()) })
 		        }
 		        @inline(never) func __safeDI_second(up: SafeDIScope_Gadget.DefaultSecond_Scope.__safeDI_Builder<any Gadget>) -> DefaultSecond {
-		            let up_subBBuilder_secondBuilder = up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values())
 		            let subBBuilder = Instantiator<SubB> {
-		                __safeDI_subBBuilder(up: up_subBBuilder_secondBuilder)
+		                __safeDI_subBBuilder(up: up.subBBuilder_secondBuilder(SafeDIScope_Gadget.DefaultSecond_Scope.subBBuilder_secondBuilder_Values()))
 		            }
 		            let gadget: any Gadget = up.gadget(SafeDIScope_Gadget.DefaultSecond_Scope.gadget_Values(subBBuilder: subBBuilder))
 		            return DefaultSecond(gadget: gadget, subBBuilder: subBBuilder)
@@ -3759,9 +3758,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            return DefaultFirst(mid: mid)
 		        }
 		        @inline(never) func __safeDI_mid(x: X?, up: SafeDIScope_Gadget.Mid_Scope.__safeDI_Builder<any Gadget>) -> Mid {
-		            let up_relayBuilder_secondBuilder = up.relayBuilder_secondBuilder(SafeDIScope_Gadget.Mid_Scope.relayBuilder_secondBuilder_Values())
 		            let relayBuilder = Instantiator<Relay> {
-		                __safeDI_relayBuilder(x: x, up: up_relayBuilder_secondBuilder)
+		                __safeDI_relayBuilder(x: x, up: up.relayBuilder_secondBuilder(SafeDIScope_Gadget.Mid_Scope.relayBuilder_secondBuilder_Values()))
 		            }
 		            return Mid(relayBuilder: relayBuilder)
 		        }
@@ -4680,9 +4678,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		            .init(first: { __safeDI_first(up: up.first()) })
 		        }
 		        @inline(never) func __safeDI_first(up: SafeDIScope_Gadget.DefaultFirst_Scope.__safeDI_Builder<any Gadget>) -> DefaultFirst {
-		            let up_relayBuilder_secondBuilder = up.relayBuilder_secondBuilder(SafeDIScope_Gadget.DefaultFirst_Scope.relayBuilder_secondBuilder_Values())
 		            let relayBuilder = Instantiator<Relay> {
-		                __safeDI_relayBuilder(up: up_relayBuilder_secondBuilder)
+		                __safeDI_relayBuilder(up: up.relayBuilder_secondBuilder(SafeDIScope_Gadget.DefaultFirst_Scope.relayBuilder_secondBuilder_Values()))
 		            }
 		            return DefaultFirst(relayBuilder: relayBuilder)
 		        }

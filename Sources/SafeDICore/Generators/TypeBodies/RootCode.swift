@@ -118,9 +118,13 @@ struct RootCode {
 	}
 
 	/// Names the levels that the closures of `function`'s wrappers read of members that take values, which each closure would
-	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. A builder that
-	/// isn't `Sendable` reads every member before it, once, however often it is called: the member is a closure the library's
-	/// caller wrote. What an actor's initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
+	/// otherwise capture, read or not by what the member returns, and keep alive as long as the wrapper lives. What an actor's
+	/// initializer takes is read each time (`TypeBody.LevelUse.isSentToActor`).
+	///
+	/// A member that takes no value stays in the closure, which then captures the level alone. The member is a closure the
+	/// library's caller wrote, so it runs once for each object the wrapper makes, and not at all for a wrapper nobody calls.
+	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
+	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -138,7 +142,7 @@ struct RootCode {
 		var taken = body.ownNames.union(body.rows.indices.map { rowNames[reads.functions[function].firstRow + $0] })
 		return body.levelUses.map { use in
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
-			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || !use.isOfLevelItself && !wrapperType.isSendable,
+			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable,
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			for read in use.fields {

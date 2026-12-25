@@ -57,6 +57,42 @@ struct SafeDIToolLibraryLevelsOpenedPerRoundTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_opensLevelOncePerCallOfItsBuilder_whenLevelTakesNoValue() async throws {
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+			"public protocol Engine: AnyObject {}",
+			seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated public let engine: any Engine"]),
+			seamFixtureType(named: "Editor", isFinalClass: true, declarations: ["@Instantiated public let engine: any Engine"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Instantiated public let detailBuilder: Instantiator<Detail>", "@Instantiated public let editorBuilder: Instantiator<Editor>"]),
+			seamFixtureType(named: "Library", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+		])]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let printed = try await DifferentialValueOracle.output(of: DifferentialValuePath(output: output, modules: modules), running: """
+		final class Motor: Engine {}
+		final class Opened { var screens = 0; var details = 0; var editors = 0 }
+
+		func walk() {
+		    let opened = Opened()
+		    let library = Library(__safeDI_engineBuilder: .init(screenBuilder: {
+		        opened.screens += 1
+		        return .init(
+		            detailBuilder: { opened.details += 1; return .init(engine: { Motor() }) },
+		            editorBuilder: { opened.editors += 1; return .init(engine: { Motor() }) }
+		        )
+		    }))
+		    let screens = [library.screenBuilder.instantiate(), library.screenBuilder.instantiate()]
+		    for _ in 0..<3 { _ = screens[0].detailBuilder.instantiate() }
+		    print("screens: \\(opened.screens), details: \\(opened.details), editors: \\(opened.editors)")
+		}
+		walk()
+		""", filesToDelete: &filesToDelete)
+
+		if let printed {
+			#expect(printed == "screens: 2, details: 3, editors: 0\n")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

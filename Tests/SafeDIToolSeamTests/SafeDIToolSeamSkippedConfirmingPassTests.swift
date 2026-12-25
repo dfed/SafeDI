@@ -90,9 +90,8 @@ struct SafeDIToolSeamSkippedConfirmingPassTests: ~Copyable {
 		            _ = Feature.__safeDI_Feature_57C4DCF55CDC41B4.self
 		            return Feature(__safeDI_apiBuilder: up)
 		        }
-		        let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder.featureBuilder()
 		        let featureBuilder = Instantiator<Feature> {
-		            __safeDI_featureBuilder(up: __safeDI_apiBuilder_featureBuilder)
+		            __safeDI_featureBuilder(up: __safeDI_apiBuilder.featureBuilder())
 		        }
 		        let api: any Api = __safeDI_apiBuilder.api(featureBuilder)
 		        self.init(api: api, featureBuilder: featureBuilder)

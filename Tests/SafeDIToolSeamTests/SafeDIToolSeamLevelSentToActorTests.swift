@@ -630,9 +630,8 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		            }
 		            return Desk(boardBuilder: boardBuilder)
 		        }
-		        let __safeDI_inkBuilder_deskBuilder = __safeDI_inkBuilder.deskBuilder(SafeDIScope_Ink.deskBuilder_Values())
 		        let deskBuilder = Instantiator<Desk> {
-		            __safeDI_deskBuilder(up: __safeDI_inkBuilder_deskBuilder)
+		            __safeDI_deskBuilder(up: __safeDI_inkBuilder.deskBuilder(SafeDIScope_Ink.deskBuilder_Values()))
 		        }
 		        self.init(deskBuilder: deskBuilder)
 		    }

@@ -1235,9 +1235,8 @@ struct SafeDIToolSeamPlaceInsideFillTests: ~Copyable {
 			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
 			        @inline(never) func __safeDI_service(up: SafeDIScope_Api.DefaultService_Scope.__safeDI_Builder<any Api>) -> DefaultService {
-			            let up_tBuilder = up.tBuilder(SafeDIScope_Api.DefaultService_Scope.tBuilder_Values())
 			            let tBuilder = Instantiator<T> {
-			                __safeDI_tBuilder(mark: mark, up: up_tBuilder)
+			                __safeDI_tBuilder(mark: mark, up: up.tBuilder(SafeDIScope_Api.DefaultService_Scope.tBuilder_Values()))
 			            }
 			            let up_cBuilder = up.cBuilder(SafeDIScope_Api.DefaultService_Scope.cBuilder_Values(tBuilder: tBuilder))
 			            let cBuilder = Instantiator<C> {

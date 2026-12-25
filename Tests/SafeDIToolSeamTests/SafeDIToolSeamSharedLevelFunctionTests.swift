@@ -841,10 +841,9 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_leaf leaf: SendableInstantiator<Leaf>?, __safeDI_engineBuilder: __safeDI_EngineCarrier<any Engine>, __safeDI_engineSendableBuilder: __safeDI_EngineSendableCarrier<any Engine>) {
 		        @inline(never) @Sendable nonisolated func __safeDI_twin(twin: SendableInstantiator<Leaf>, leaf: SendableInstantiator<Leaf>?, up: __safeDI_EngineCarrier_Leaf<any Engine>, up_above: __safeDI_EngineSendableCarrier_Leaf<any Engine>) -> Leaf {
-		            let up_above_aBuilder_Sendable = up_above.aBuilder_Sendable()
 		            let up_aBuilder = up.aBuilder(twin, leaf)
 		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(leaf: leaf, up: up_aBuilder, twin: twin, up_above: up_above_aBuilder_Sendable)
+		                __safeDI_aBuilder(leaf: leaf, up: up_aBuilder, twin: twin, up_above: up_above.aBuilder_Sendable())
 		            }
 		            return Leaf(aBuilder: aBuilder)
 		        }
