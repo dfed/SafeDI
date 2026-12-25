@@ -3571,8 +3571,9 @@ struct TypeFactsGraph: Sendable {
 			let type: TypeInTree
 			let property: Int32
 		}
-		// Only a cycle leads from a type back to that type, so without one no property is built before the places beside it.
-		let hasCycle = nodes.indices.contains { source in
+		// Only a cycle leads from a type back to that type, so without one no property is built before the places beside it. No
+		// edge of a cycle closes it on every build where the graph enters it at several nodes, so all of its edges may be left.
+		let hasCycle = BuildsOnEveryWayToPlaces.holdCycle(sources: leftPredecessors) || nodes.indices.contains { source in
 			dominators[source] >= 0 && graph.edgeIndices(from: source).contains { edge in
 				isInGraph(edge) ? !isLeft[edge] : isReentered(edge)
 			}

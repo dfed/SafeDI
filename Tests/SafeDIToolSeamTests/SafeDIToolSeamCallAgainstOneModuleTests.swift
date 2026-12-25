@@ -121,6 +121,12 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: loopEnteredAtSeveralTypes, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueBesideThePlace_whenLibraryEntersLoopAtSeveralTypes(app: LibraryApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: placeInLoopOfLibrarysTypes)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPlace_whenLoopOfLibrarysTypesBuildsItInAnyPropertyOrder(app: LibraryApp) async throws {
@@ -514,6 +520,36 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 					app: [
 						LibraryAppType("LiveDetail", .fulfilling("Detail")),
 						LibraryAppType("Root", .root, [place, "@Instantiated let frame: Frame"]),
+					],
+				)
+			}
+		}
+	}()
+
+	/// `Page`, `Row` and `Cell` open one another in a loop, which `Shelf` enters at one or several of them, so that no type of
+	/// the loop is on every way into it. `Page` declares a place beside `plain` and a builder that leads to the place only
+	/// through `Page`, built again, and the app’s type at the place receives one of the two.
+	private static let loopEnteredAtSeveralTypes: [LibraryApp] = {
+		let page = "@Instantiated let pageBuilder: Instantiator<Page>"
+		let row = "@Instantiated let rowBuilder: Instantiator<Row>"
+		let cell = "@Instantiated let cellBuilder: Instantiator<Cell>"
+		let reads = ["@Received let plain: Plain", "@Received(onlyIfAvailable: true) let plain: Plain?", "@Received let rowBuilder: Instantiator<Row>"]
+		return [[page], [page, row], [page, cell], [row, cell], [page, row, cell]].flatMap { entries in
+			reads.map { read in
+				LibraryApp(
+					name: (entries + [read]).joined(separator: ", "),
+					protocols: ["Badge"],
+					library: [
+						LibraryAppType("Plain"),
+						LibraryAppType("Page", .plain, ["@Instantiated let badge: any Badge", "@Instantiated let plain: Plain", row]),
+						LibraryAppType("Row", .plain, [cell]),
+						LibraryAppType("Cell", .plain, [page]),
+						LibraryAppType("Shelf", .seam, entries),
+					],
+					app: [
+						LibraryAppType("LiveBadge", .fulfilling("Badge"), ["@Instantiated let reader: Reader"]),
+						LibraryAppType("Reader", .plain, [read]),
+						LibraryAppType("Root", .root, ["@Instantiated let shelf: Shelf"]),
 					],
 				)
 			}

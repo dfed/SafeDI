@@ -84,6 +84,27 @@ struct BuildsOnEveryWayToPlaces {
 		return dominatorTree.dominates(indices[passed], indices[declaration])
 	}
 
+	/// Whether some declaration leads back to itself along the ways `sources` lists: whether taking away each declaration that
+	/// leads nowhere, and then those that led only to such ones, leaves any. The work grows with the declarations and the ways.
+	static func holdCycle(sources: [[Int]]) -> Bool {
+		var waysOut = [Int](repeating: 0, count: sources.count)
+		for source in sources.joined() {
+			waysOut[source] += 1
+		}
+		var toTakeAway = waysOut.indices.filter { waysOut[$0] == 0 }
+		var left = sources.count
+		while let declaration = toTakeAway.popLast() {
+			left -= 1
+			for source in sources[declaration] {
+				waysOut[source] -= 1
+				if waysOut[source] == 0 {
+					toTakeAway.append(source)
+				}
+			}
+		}
+		return left > 0
+	}
+
 	/// The index all open places share.
 	private static let places = 0
 
