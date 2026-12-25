@@ -22,10 +22,10 @@ import SafeDICore
 import SafeDIToolLibrary
 import Testing
 
-/// What every run of the multi-module harness checks of the records of library types and public mocks (`LevelsRecord`) a module
-/// info file holds.
+/// What every run of the multi-module harness checks of the signatures of library types (`SeamSignature`) and the records of
+/// public mocks (`LevelsRecord`) a module info file holds.
 enum StoredPlaceGraphChecks {
-	/// A record a run computed and the one a reader of the file it wrote decodes in its place, with what the
+	/// A signature or record a run computed and the one a reader of the file it wrote decodes in its place, with what the
 	/// two are, as an issue names it.
 	struct Pair<Stored> {
 		let subject: String
@@ -33,7 +33,7 @@ enum StoredPlaceGraphChecks {
 		let read: Stored?
 	}
 
-	/// Records an issue for each record the module info file of the module named `moduleName` holds that does
+	/// Records an issue for each signature or record the module info file of the module named `moduleName` holds that does
 	/// not read back as the one its run computed, for every multi-module test and every graph the fuzzer builds. Nothing
 	/// turns it off.
 	///
@@ -48,18 +48,18 @@ enum StoredPlaceGraphChecks {
 		}
 	}
 
-	/// Records an issue for each seam whose record (`LevelsRecord`) `file`, the module info file the run of the module named
-	/// `moduleName` wrote, holds as another one than that of `computedSignatures`, the signatures that run computed
+	/// Records an issue for each seam whose signature `file`, the module info file the run of the module named
+	/// `moduleName` wrote, holds as another one than `computedSignatures`, the signatures that run computed
 	/// (`Generate.Output.seamSignaturesWrittenToModuleInfo`), and for a file whose signatures do not decode.
 	static func expectGraphsReadBackAsComputed(ofSeamSignatures computedSignatures: [StoredSeamSignature], in file: ModuleInfoFile, writtenByRunOfModuleNamed moduleName: String, sourceLocation: SourceLocation) {
 		do {
 			let readSignatures = try file.seamSignaturesReadBack
-			let readBySeam = Dictionary(readSignatures.map { ($0.seamType, $0.signature?.levelsRecord) }, uniquingKeysWith: { first, _ in first })
+			let readBySeam = Dictionary(readSignatures.map { ($0.seamType, $0.signature) }, uniquingKeysWith: { first, _ in first })
 			let computedSeams = Set(computedSignatures.map(\.seamType))
 			let pairs = computedSignatures.map { computed in
-				Pair(subject: "the record of seam `\(computed.seamType.asSource)`", computed: computed.signature?.levelsRecord, read: readBySeam[computed.seamType] ?? nil)
+				Pair(subject: "the signature of seam `\(computed.seamType.asSource)`", computed: computed.signature, read: readBySeam[computed.seamType] ?? nil)
 			} + readSignatures.filter { !computedSeams.contains($0.seamType) }.map { read in
-				Pair(subject: "the record of seam `\(read.seamType.asSource)`", computed: nil, read: read.signature?.levelsRecord)
+				Pair(subject: "the signature of seam `\(read.seamType.asSource)`", computed: nil, read: read.signature)
 			}
 			expectGraphsReadBackAsComputed(pairs, byRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
 		} catch {

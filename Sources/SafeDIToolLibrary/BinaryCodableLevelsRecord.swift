@@ -30,20 +30,18 @@ extension LevelsRecord: BinarySchemaMember {
 			fields: [
 				BinaryLayoutField("builders", \.builders),
 				BinaryLayoutField("levels", \.levels),
-				BinaryLayoutField("librariesBeneath", \.librariesBeneath),
 			],
 			unwrittenProperties: [],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
-		try self.init(builders: reader.read(), levels: reader.read(), librariesBeneath: reader.read())
+		try self.init(builders: reader.read(), levels: reader.read())
 	}
 
 	func write(to writer: inout BinaryWriter) {
 		writer.write(builders)
 		writer.write(levels)
-		writer.write(librariesBeneath)
 	}
 }
 

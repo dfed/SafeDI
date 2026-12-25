@@ -23,7 +23,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The check that holds each library type's and each public mock's record in a module info file to what its run computed
+/// The check that holds each library type's signature and each public mock's record in a module info file to what its run computed
 /// (`StoredPlaceGraphChecks`), which every run of the multi-module harness makes.
 struct SafeDIToolStoredPlaceGraphChecksTests {
 	@Test
@@ -69,12 +69,16 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 	}
 
 	@Test
-	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherRecordOfSeamOrOtherSeams() throws {
+	func expectGraphsReadBackAsComputed_recordsIssue_whenFileHoldsAnotherSignatureOfSeamOrOtherSeams() throws {
 		func signature(of seam: String, takingValuesPositionally: [Bool]) -> StoredSeamSignature {
 			let seamType = TypeDescription.simple(name: seam)
-			return StoredSeamSignature(seamType: seamType, signature: SeamSignature(seamType: seamType, parameters: [], tiers: [.public], noTierParameters: [], levelsRecord: Self.record(of: seam, takingValuesPositionally: takingValuesPositionally), typesDeclaredEscaping: []))
+			return StoredSeamSignature(seamType: seamType, signature: SeamSignature(seamType: seamType, parameters: [], tiers: [.public], scopeEnums: takingValuesPositionally.map { takesValuesPositionally in
+				var scopeEnum = SeamSignature.ScopeEnum(key: Self.key(of: seam), typeName: "Level", builderLabel: "builder", cases: [])
+				scopeEnum.takesValuesPositionally = takesValuesPositionally
+				return scopeEnum
+			}))
 		}
-		// A seam whose generated signature is its own initializer's stores none, and has no record on either side.
+		// A seam whose generated signature is its own initializer's stores none, and has none on either side.
 		let written = [signature(of: "Host", takingValuesPositionally: [false]), signature(of: "Panel", takingValuesPositionally: [false, true]), StoredSeamSignature(seamType: .simple(name: "Plain"), signature: nil)]
 		let file = try ModuleInfoFile(moduleInfoData: ModuleInfoFile(
 			moduleName: "Feature",
@@ -97,17 +101,17 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 			let computed = [written[0], signature(of: "Panel", takingValuesPositionally: [false, false]), written[2]]
 			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: computed, in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("What the run of module `Feature` wrote reads back as something else than it computed: the record of seam `Panel`.levels.1.takesValuesPositionally is read as `true`, and was computed as `false`")
+			issue.description.contains("What the run of module `Feature` wrote reads back as something else than it computed: the signature of seam `Panel`.scopeEnums.1.takesValuesPositionally is read as `true`, and was computed as `false`")
 		}
 		withKnownIssue {
 			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: written + [signature(of: "Sheet", takingValuesPositionally: [false])], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("the record of seam `Sheet` is read as absent, and was computed as")
+			issue.description.contains("the signature of seam `Sheet` is read as absent, and was computed as")
 		}
 		withKnownIssue {
 			StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: [written[1], written[2]], in: file, writtenByRunOfModuleNamed: "Feature", sourceLocation: #_sourceLocation)
 		} matching: { issue in
-			issue.description.contains("the record of seam `Host` is read as") && issue.description.contains("and was computed as absent")
+			issue.description.contains("the signature of seam `Host` is read as") && issue.description.contains("and was computed as absent")
 		}
 	}
 
@@ -161,12 +165,11 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 
 	/// The record of the type named `name`, with one level for each of `takingValuesPositionally`.
 	private static func record(of name: String, takingValuesPositionally: [Bool]) -> LevelsRecord {
-		let type = TypeDescription.simple(name: name)
-		return LevelsRecord(
+		LevelsRecord(
 			builders: [],
 			levels: takingValuesPositionally.map { takesValuesPositionally in
 				LevelsRecord.Level(
-					key: SeamSignature.ScopeEnum.Key(seamType: type, holeType: SeamSignature.HoleType(instantiatedType: type, builtType: type), isSendable: false),
+					key: key(of: name),
 					moduleName: "Feature",
 					typeName: "Level",
 					rootTypeName: nil,
@@ -176,7 +179,11 @@ struct SafeDIToolStoredPlaceGraphChecksTests {
 					members: [],
 				)
 			},
-			librariesBeneath: [],
 		)
+	}
+
+	private static func key(of name: String) -> SeamSignature.ScopeEnum.Key {
+		let type = TypeDescription.simple(name: name)
+		return SeamSignature.ScopeEnum.Key(seamType: type, holeType: SeamSignature.HoleType(instantiatedType: type, builtType: type), isSendable: false)
 	}
 }

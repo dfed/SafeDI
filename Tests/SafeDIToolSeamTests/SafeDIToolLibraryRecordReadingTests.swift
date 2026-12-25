@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// What a module reads from the file of a library it calls (`LevelsRecord`) says of the values its places are handed.
+/// What a module reads from the file of a library it calls says of the values its places are handed.
 struct SafeDIToolLibraryRecordReadingTests: ~Copyable {
 	// MARK: Initialization
 
@@ -75,51 +75,7 @@ struct SafeDIToolLibraryRecordReadingTests: ~Copyable {
 		}
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesNoLabelOfTheLibrariesBeneath_whenEachLibraryFillsThePlaceOfTheNext() async throws {
-		var labelsOfLast = [[String]]()
-		for length in [2, 4, 8] {
-			let output = try await executeSafeDIToolMultiModuleTest(modules: Self.librariesEachFillingThePlaceOfTheNext(length), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			let record = try #require(output.modules["Library\(length - 1)"]?.moduleInfoFile?.seamSignatures.decoded.first?.signature?.levelsRecord)
-			labelsOfLast.append(record.levels.flatMap { level in
-				level.labelsWithheld + level.members.flatMap { member in
-					if case let .place(place?) = member.kind {
-						place.labelsWithheld + place.labelsReplaced
-					} else {
-						[String]()
-					}
-				}
-			}.map { $0.replacingOccurrences(of: "\(length - 1)", with: "Last").replacingOccurrences(of: "\(length - 2)", with: "Next") })
-		}
-		#expect(labelsOfLast == Array(repeating: ["libraryTypeNext"], count: 3))
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// `length` library types in as many modules, each with a value of its own. Each builds the one beneath it and fills that
-	/// one’s place with a type that has a place of its own.
-	private static func librariesEachFillingThePlaceOfTheNext(_ length: Int) -> [ModuleFixture] {
-		(0..<length).map { index in
-			let imports = (0..<index).map { "import Library\($0)\n" }.joined() + "\n"
-			let place = "@Instantiated let place\(index): any Place\(index)"
-			let value = seamFixtureType(named: "Value\(index)", isFinalClass: true, declarations: [])
-			let libraryType = seamFixtureType(
-				named: "LibraryType\(index)",
-				isSeam: true,
-				isFinalClass: true,
-				declarations: ["@Instantiated let value\(index): Value\(index)"] + (index == 0 ? [place] : ["@Instantiated let libraryType\(index - 1): LibraryType\(index - 1)"]),
-			)
-			let fill = seamFixtureType(named: "Fill\(index)", isFinalClass: true, declarations: [place], conformances: ", Place\(index - 1)")
-				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Place\(index - 1).self])\n")
-			return ModuleFixture(
-				name: "Library\(index)",
-				packageName: "Shop",
-				swiftFileContent: ["public protocol Place\(index): AnyObject {}", value, imports + libraryType] + (index == 0 ? [] : [imports + fill]),
-				dependencies: (0..<index).map { "Library\($0)" },
-			)
-		}
-	}
 }

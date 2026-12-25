@@ -1685,9 +1685,8 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], recordInFile: LevelsRecord? = nil) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = []) {
 		self.seamType = seamType
-		self.recordInFile = recordInFile
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -1750,10 +1749,6 @@ public struct SeamSignature: Sendable {
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
 	public let holes: [Hole]
-	/// What the module info file holds of the signature's builders: the record it was read from, or the one the module's run
-	/// made to be written. `nil` for a signature no file holds. The places are worked out from it (`LevelsRecord`).
-	public let recordInFile: LevelsRecord?
-
 	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them
 	/// where `onePlacePerCase` is `false`, and otherwise one place for each case of the seam's enums (`Hole.fillCaseKey`:
 	/// the seam, the enum and the case), and the scope enums, each case of a place with that place's site alone.
@@ -2579,7 +2574,9 @@ extension SeamSignature: Codable {
 			parameters: container.decode([Parameter].self, forKey: .parameters),
 			tiers: container.decode([AccessLevel].self, forKey: .tiers),
 			noTierParameters: container.decode([Parameter].self, forKey: .noTierParameters),
-			levelsRecord: container.decode(LevelsRecord.self, forKey: .levelsRecord),
+			holes: container.decode([Hole].self, forKey: .holes),
+			builders: container.decode([Builder].self, forKey: .builders),
+			scopeEnums: container.decode([ScopeEnum].self, forKey: .scopeEnums),
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
 		)
 	}
@@ -2590,17 +2587,21 @@ extension SeamSignature: Codable {
 		try container.encode(parameters, forKey: .parameters)
 		try container.encode(tiers, forKey: .tiers)
 		try container.encode(noTierParameters, forKey: .noTierParameters)
-		try container.encode(levelsRecord, forKey: .levelsRecord)
+		try container.encode(holes, forKey: .holes)
+		try container.encode(builders, forKey: .builders)
+		try container.encode(scopeEnums, forKey: .scopeEnums)
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
 	}
 
-	/// The fields a signature is written as: the record says the rest.
+	/// The fields a signature is written as: `callShape` and `guardTypeName` are computed from them.
 	private enum CodingKeys: String, CodingKey {
 		case seamType
 		case parameters
 		case tiers
 		case noTierParameters
-		case levelsRecord
+		case holes
+		case builders
+		case scopeEnums
 		case typesDeclaredEscaping
 	}
 }

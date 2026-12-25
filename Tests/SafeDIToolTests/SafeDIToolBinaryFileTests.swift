@@ -647,21 +647,17 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	func moduleInfoData_writesTheSignaturesWithoutPositions_whenTheSignaturesCarryPositions() throws {
 		// A run writes the signatures it computed, which carry their declarations' positions, without making their
 		// copies without positions: the bytes must be those the copies wrote.
-		// A distinct sample holds a value in each optional field it declares, so its place and receiver carry positions.
-		let placeSample = try LevelsRecord.Place.sample(isDistinct: true)
-		let member = try LevelsRecord.Member(name: "distinct", property: Property.sample(isDistinct: true), kind: .place(placeSample), values: nil, memberValuesTypeName: nil)
-		let signature = try SeamSignature(
-			seamType: TypeDescription.sample(isDistinct: true),
-			parameters: [SeamSignature.Parameter(property: Property.sample(isDistinct: true), isPassThrough: false, access: .public, isOnlyIfAvailable: false, receivers: [SeamSignature.Receiver.sample(isDistinct: true)])],
-			tiers: [],
-			noTierParameters: [],
-			levelsRecord: LevelsRecord(
-				builders: [],
-				levels: [LevelsRecord.Level(key: SeamSignature.ScopeEnum.Key.sample(isDistinct: true), moduleName: nil, typeName: "distinct", rootTypeName: nil, builderLabel: "distinct", takesValuesPositionally: false, labelsWithheld: [], members: [member])],
-				librariesBeneath: [],
-			),
-			typesDeclaredEscaping: [],
-		)
+		// A distinct sample holds a value in each optional field it declares, so its hole and receiver carry positions.
+		var signatureWriter = BinaryWriter()
+		try signatureWriter.write(TypeDescription.sample(isDistinct: true))
+		try signatureWriter.write([SeamSignature.Parameter(property: Property.sample(isDistinct: true), isPassThrough: false, access: .public, isOnlyIfAvailable: false, receivers: [SeamSignature.Receiver.sample(isDistinct: true)])])
+		signatureWriter.write([AccessLevel]())
+		signatureWriter.write([SeamSignature.Parameter]())
+		try signatureWriter.write([SeamSignature.Hole.sample(isDistinct: true)])
+		signatureWriter.write([SeamSignature.Builder]())
+		signatureWriter.write([SeamSignature.ScopeEnum]())
+		signatureWriter.write(Set<TypeDescription>())
+		let signature: SeamSignature = try read(signatureWriter.encoded)
 		let signatures = try [StoredSeamSignature(seamType: TypeDescription.sample(isDistinct: true), signature: signature), StoredSeamSignature.sample(isDistinct: false)]
 		func file(holding seamSignatures: [StoredSeamSignature]) -> ModuleInfoFile {
 			ModuleInfoFile(
@@ -680,20 +676,33 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 				view: .empty,
 			)
 		}
-		// The body `moduleInfoData` writes of these signatures, captured when a signature came to hold its library's levels
-		// alone (`LevelsRecord`, format version 6). The comparison leaves out the header, whose schema fingerprint every
-		// layout change moves.
+		// The body `moduleInfoData` writes of these signatures, captured. The comparison leaves out the header, whose schema
+		// fingerprint every layout change moves.
 		let bodyWithoutPositions: [UInt8] = [
 			0x02, 0x06, 0x4D, 0x6F, 0x64, 0x75, 0x6C, 0x65, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0x6F, 0x03, 0x00, 0x08, 0x64,
-			0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x11, 0x5F, 0x5F, 0x73, 0x61, 0x66, 0x65, 0x44, 0x49,
-			0x5F, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01,
-			0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x01,
-			0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x01,
-			0x01, 0x01, 0x01, 0x02, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x00, 0x01, 0x1E, 0x01,
-			0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x02, 0x00, 0x02, 0x00, 0x02,
-			0x00, 0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00,
-			0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0xF5, 0x01, 0x03, 0x00, 0x08,
+			0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x11, 0x5F, 0x5F, 0x73, 0x61, 0x66, 0x65, 0x44,
+			0x49, 0x5F, 0x64, 0x69, 0x73, 0x74, 0x69, 0x6E, 0x63, 0x74, 0x02, 0x00, 0x01, 0x00, 0x00, 0x01,
+			0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01,
+			0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x01, 0x00, 0x00, 0x01, 0xFE, 0x3F, 0x01,
+			0x01, 0x00, 0x01, 0x01, 0x01, 0x01, 0x00, 0x02, 0x01, 0x00, 0x02, 0x00, 0x00, 0x01, 0x00, 0x02,
+			0x01, 0x02, 0x01, 0x01, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x01, 0x00, 0x01, 0x02, 0x00, 0x01,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x02,
+			0x02, 0x02, 0x02, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00,
+			0x00, 0x00, 0x02, 0x00, 0x02, 0x02, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+			0x00, 0x00, 0x01, 0x03, 0x02, 0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x02, 0x02, 0x02,
+			0x02, 0x00, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x02, 0x00,
+			0x02, 0x02, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x01, 0x00, 0x02,
+			0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+			0x02, 0x00,
+			// No public mock plans: no mocked type, `compilesGeneratedMocks` false, and an encoding of no plan.
+			0x00, 0x00, 0x02, 0x00, 0x00,
+			// No conditions the module's files were walked under: a file no run of `generate` wrote.
+			0x00,
+			// The empty view.
+			0x00, 0x00, 0x00,
 		]
 		// A module info file's header is its first 30 bytes.
 		let headerLength = 30
@@ -1048,7 +1057,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dumpScanCache_explains_whenFormatVersionDiffers() async throws {
 		try await assertDumpThrows(
-			"The scan cache is in format version 3, but this SafeDITool reads format version 7.",
+			"The scan cache is in format version 3, but this SafeDITool reads format version 8.",
 			whenCacheIs: { cache in
 				var cache = cache
 				cache[cache.startIndex + 4] = 3
@@ -1483,7 +1492,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 
 		let dumped = try JSONDecoder().decode(ModuleInfoFile.self, from: Data(json.utf8))
 		let written = try #require(seamModule.moduleInfoFile)
-		#expect(try dumped.seamSignatures.decoded.first?.signature?.reading(librariesBeneath: LibrariesBeneath()).holes.map(\.narrowerTierBuilderLabels) == [[.package: "serviceBuilder_"]])
+		#expect(try dumped.seamSignatures.decoded.first?.signature?.holes.map(\.narrowerTierBuilderLabels) == [[.package: "serviceBuilder_"]])
 		#expect(try reflectedDescription(of: dumped.seamSignatures.decoded) == reflectedDescription(of: written.seamSignatures.decoded))
 	}
 
@@ -1646,13 +1655,13 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [UInt8(3), 4, 5])
+	@Test(arguments: [UInt8(3), 4, 5, 6, 7])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenDependentModuleInfoFileIsInAnEarlierFormatVersion(formatVersion: UInt8) async throws {
 		// A project upgrades SafeDI in every module at once, so a file an earlier SafeDITool wrote is reported, with the
 		// remedy that regenerates it, and never read as this version's layout: format version 3 wrote whole the lists this
-		// version reads as differences from one another, version 4 listed a library's place once for each way to it, and version 5
-		// spelled the way to each place, where this version holds only the library's levels.
+		// version reads as differences from one another, version 4 listed a library's place once for each way to it, version 5
+		// held a graph of the places beside them, and versions 6 and 7 held only a library's levels.
 		let upstream = try await executeSafeDIToolTest(
 			swiftFileContent: [Self.upstreamServiceSource],
 			filesToDelete: &filesToDelete,
@@ -1664,7 +1673,7 @@ struct SafeDIToolBinaryFileTests: ~Copyable {
 		try moduleInfo.write(to: URL(fileURLWithPath: upstream.writtenModuleInfoOutputPath))
 
 		let upstreamModuleInfoPath = try upstream.writtenModuleInfoOutputPath
-		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 7. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
+		await assertThrowsError("Could not read the SafeDI module info file at \(URL(fileURLWithPath: upstreamModuleInfoPath).path): The module info file is in format version \(formatVersion), but this SafeDITool reads format version 8. A different version of SafeDI most likely wrote this file, or its write was interrupted. To fix this, clean your build (in Xcode: Product > Clean Build Folder) and build again, so that the module that wrote the file regenerates it.") {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [Self.downstreamRootSource],
 				dependentModuleInfoPaths: [upstream.writtenModuleInfoOutputPath],

@@ -18,34 +18,24 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What a module's file says of the builders one of its libraries (`SeamSignature`) or public mocks
-/// (`StoredPublicMockPlan`) takes: the builders, the levels they open, and the members of each level, each member once,
-/// however many ways through the type's tree lead to it.
-///
-/// What a library of a module beneath keeps out of a place's reach it doesn't repeat: it names the libraries it calls
-/// (`librariesBeneath`), and a reader takes those labels from what their own files say. So a file holds the labels of its
-/// own module's ways alone, however many libraries stand on one another.
+/// What a module's file says of the builders one of its public mocks (`StoredPublicMockPlan`) takes: the builders, the
+/// levels they open, and the members of each level, each member once, however many ways through the type's tree lead to it.
 ///
 /// It holds no way to a place, and of a declaration that a level does not hand on its label alone. A module that reads it to
-/// call the library fills the places from it. A run that has to report an error about a fill works out what the error names from the
+/// call the mock fills the places from it. A run that has to report an error about a fill works out what the error names from the
 /// declarations in the same file.
 ///
 /// It carries diagnostic payload, where each value and place is declared, so it is not `Equatable`.
 public struct LevelsRecord: Codable, Sendable {
-	public init(builders: [SeamSignature.Builder], levels: [Level], librariesBeneath: [TypeDescription]) {
+	public init(builders: [SeamSignature.Builder], levels: [Level]) {
 		self.builders = builders
 		self.levels = levels
-		self.librariesBeneath = librariesBeneath
 	}
 
-	/// The builders the generated initializer or `mock()` takes, in the order its signature takes them.
+	/// The builders `mock()` takes, in the order its signature takes them.
 	public let builders: [SeamSignature.Builder]
 	/// Every level the builders reach: the type's own, then those of the libraries it calls, each once.
 	public let levels: [Level]
-	/// The libraries of modules beneath that the library's own levels call and whose places' labels out of reach only their
-	/// own signatures say, in the order the levels first call them.
-	public let librariesBeneath: [TypeDescription]
-
 	/// A level: the type a builder is handed, or a type nested in one, with one member for each property that leads to a place.
 	public struct Level: Codable, Sendable {
 		public init(key: SeamSignature.ScopeEnum.Key, moduleName: String?, typeName: String, rootTypeName: String?, builderLabel: String, takesValuesPositionally: Bool, labelsWithheld: [String], members: [Member]) {

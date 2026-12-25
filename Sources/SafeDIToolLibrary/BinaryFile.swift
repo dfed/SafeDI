@@ -101,10 +101,10 @@ enum BinaryFile {
 	/// length (``BinaryWriter/writeEncoding(_:)``), so a run decodes only those of the seams it reaches. Version 4 writes
 	/// the lists a seam signature or a public mock plan holds for each place as differences from one another
 	/// (``BinaryWriter/writeDifference(of:in:)``). Version 5 lists each place of a library once, with what its other ways
-	/// hold, where version 4 listed it once for each way. Version 6 holds of a library's builders their levels alone, each
-	/// with its members once (`LevelsRecord`), and a module that calls the library works its places out from them. Version 7
-	/// holds the same of a public mock's builders.
-	static let formatVersion: UInt16 = 7
+	/// hold, where version 4 listed it once for each way. Version 8 holds of a public mock's builders their levels alone,
+	/// each with its members once (`LevelsRecord`), and a module that calls the mock works its places out from them. A
+	/// library's file no longer holds the graph of its places, which nothing read.
+	static let formatVersion: UInt16 = 8
 
 	/// Every struct and enum a file holds.
 	static var schemaMembers: [any BinarySchemaMember.Type] {

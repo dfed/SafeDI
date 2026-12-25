@@ -672,7 +672,7 @@ extension ModuleInfoFile {
 	}
 
 	/// The signatures this file holds of its module's seams, decoded as a run of a module above decodes them. The tests
-	/// ask this of every file a run writes, to compare what each seam's record holds with what the run computed; the tool
+	/// ask this of every file a run writes, to compare what each seam's file holds with what the run computed; the tool
 	/// never does.
 	public var seamSignaturesReadBack: [StoredSeamSignature] {
 		get throws {

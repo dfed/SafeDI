@@ -91,12 +91,9 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] })
 		}
-		#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords && $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
-		withKnownIssue("A call reads, for each place it fills, which of the values the libraries on the way bind it hands on, as many as the libraries.") {
+		#expect(stepsThatGrowFaster.filter { $0 != .readingInnerRoutes && $0 != .bindingTypeBodies } == [])
+		withKnownIssue("The routes to a middle library’s places are read through every library beneath, until a place names the member of its level (piece 3’s head 4).") {
 			#expect(!stepsThatGrowFaster.contains(.readingInnerRoutes))
-		}
-		withKnownIssue("A place read from a library’s record names each label that the types above it keep out of its reach, as many as the values bound above it.") {
-			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
 		}
 		withKnownIssue("The type of each level spells the types of all the levels it holds, until a place names the member of its level (piece 3’s head 4).") {
 			#expect(!stepsThatGrowFaster.contains(.bindingTypeBodies))
@@ -156,10 +153,9 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			!Self.growsNoFasterThan(Self.libraryTypeCounts, work.map { $0[step, default: 0] })
 		}
-		#expect(stepsThatGrowFaster.filter { $0 != .readingLevelsRecords } == [])
-		withKnownIssue("A place read from a library’s record names each label that the types above it keep out of its reach, as many as the values bound above it.") {
-			#expect(!stepsThatGrowFaster.contains(.readingLevelsRecords))
-		}
+		// A place that a call passes up says of each value bound on the way to the call that the caller can’t read it, so the
+		// places times the values above them are presented, as the module’s `.safedi` lists them.
+		#expect(stepsThatGrowFaster == [.presentingPassedUpPlaces])
 	}
 
 	// MARK: Shapes
@@ -271,14 +267,11 @@ struct SafeDIToolLibraryMemberValueGrowthTests: ~Copyable {
 	private static func growsNoFasterThan(_ sizes: [Int], _ counts: [Int]) -> Bool {
 		let increases = zip(counts, counts.dropFirst()).map { $1 - $0 }
 		let sizeIncreases = zip(sizes, sizes.dropFirst()).map { $1 - $0 }
-		for index in 1..<increases.count {
+		return (1..<increases.count).allSatisfy { index in
 			let increase = increases[index] * sizeIncreases[index - 1]
 			let allowed = increases[index - 1] * sizeIncreases[index]
-			if increase * 10 > allowed * 11 {
-				return false
-			}
+			return increase * 10 <= allowed * 11
 		}
-		return true
 	}
 
 	// MARK: Private

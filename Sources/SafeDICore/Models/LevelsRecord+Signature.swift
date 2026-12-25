@@ -18,25 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// What a library's file says of its builders, made from the signature its module's run computed.
+// What a module's file says of its public mock's builders, made from the plan its module's run computed.
 
 extension LevelsRecord {
-	/// The record of the builders `signature` takes. One look at each place the signature lists and each field it holds, and
-	/// one at each case of its levels.
-	///
-	/// Every level's cases carry the property they are for: this module made them, or read them from another file.
-	/// - Parameter librariesBeneath: What the files of the libraries of modules beneath say, as a run that reads the record
-	///   finds them too. It is left out of the record.
-	init(of signature: SeamSignature, librariesBeneath: LibrariesBeneath) {
-		self.init(builders: signature.builders, scopeEnums: signature.scopeEnums, holes: signature.holes, librariesBeneath: librariesBeneath)
-	}
-
 	/// The record of the builders `mock()` takes in `plan`, made as a library's is.
 	init(of plan: StoredPublicMockPlan) {
-		self.init(builders: plan.builders, scopeEnums: plan.scopeEnums, holes: plan.holes, librariesBeneath: LibrariesBeneath())
+		self.init(builders: plan.builders, scopeEnums: plan.scopeEnums, holes: plan.holes)
 	}
 
-	private init(builders: [SeamSignature.Builder], scopeEnums: [SeamSignature.ScopeEnum], holes: [SeamSignature.Hole], librariesBeneath: LibrariesBeneath) {
+	private init(builders: [SeamSignature.Builder], scopeEnums: [SeamSignature.ScopeEnum], holes: [SeamSignature.Hole]) {
 		var places = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		var moduleNames = [TypeDescription: String]()
 		var takingTypes = [LoopParameter: TypeDescription]()
@@ -62,8 +52,8 @@ extension LevelsRecord {
 			levels: scopeEnums.map { scopeEnum in
 				// The level of a called public mock withholds what its module's file says too: a place read from that file names no
 				// type that declares a label it doesn't carry.
-				let labelsWithheld = !librariesBeneath.holds(scopeEnum.key.seamType) ? (labelsWithheldByType[scopeEnum.key.describedType ?? scopeEnum.key.seamType] ?? []).union(scopeEnum.labelsWithheld) : []
 				let type = scopeEnum.key.describedType ?? scopeEnum.key.seamType
+				let labelsWithheld = (labelsWithheldByType[type] ?? []).union(scopeEnum.labelsWithheld)
 				return Level(
 					key: scopeEnum.key,
 					moduleName: moduleNames[type],
@@ -96,33 +86,16 @@ extension LevelsRecord {
 					},
 				)
 			},
-			librariesBeneath: Self.librariesCalled(byLevels: scopeEnums, in: librariesBeneath),
 		)
-		self = record.listing(labelsNotHanded, besidesThoseOf: librariesBeneath)
-	}
-
-	/// The libraries of `librariesBeneath` that a level of another library among `scopeEnums` calls, each once, in the order
-	/// the levels first call them.
-	private static func librariesCalled(byLevels scopeEnums: [SeamSignature.ScopeEnum], in librariesBeneath: LibrariesBeneath) -> [TypeDescription] {
-		var found = Set<TypeDescription>()
-		return scopeEnums.filter { !librariesBeneath.holds($0.key.seamType) }.flatMap { scopeEnum in
-			scopeEnum.cases.compactMap { enumCase in
-				switch enumCase.kind {
-				case .place, .nested: nil
-				case let .inner(enumKey, _, _): enumKey.seamType
-				case let .fill(innerKey, _, _, _, _): innerKey.seamType
-				}
-			}
-		}.filter { librariesBeneath.holds($0) && found.insert($0).inserted }
+		self = record.listing(labelsNotHanded)
 	}
 
 	/// The record with the labels of `labelsNotHanded`, by the case of the place (`SeamSignature.Hole.fillCaseKey`), that
-	/// neither a level on a way to the place nor a library beneath says, listed at the place.
-	private func listing(_ labelsNotHanded: [String: LabelsNotHanded], besidesThoseOf librariesBeneath: LibrariesBeneath) -> Self {
+	/// no level on a way to the place says, listed at the place.
+	private func listing(_ labelsNotHanded: [String: LabelsNotHanded]) -> Self {
 		guard labelsNotHanded.contains(where: { !$0.value.withheldByType.isEmpty || !$0.value.withheldByFiles.isEmpty || !$0.value.replaced.isEmpty || !$0.value.wrappersHiddenByFields.isEmpty }) else { return self }
 		let remaining = labelsNotSaid(
 			of: labelsNotHanded.mapValues { LabelsOutOfReach(withheld: $0.withheldByType.values.reduce(into: $0.withheldByFiles) { $0.formUnion($1) }, withheldWithoutField: $0.withheldWithoutField, replaced: $0.replaced, wrappersHiddenByFields: $0.wrappersHiddenByFields) },
-			librariesBeneath: librariesBeneath,
 		)
 		return Self(
 			builders: builders,
@@ -148,7 +121,6 @@ extension LevelsRecord {
 					},
 				)
 			},
-			librariesBeneath: self.librariesBeneath,
 		)
 	}
 
@@ -223,66 +195,10 @@ extension LevelsRecord {
 	}
 }
 
-extension SeamSignature {
-	/// The signature of `seamType` as its library's file holds it. It lists no places and no levels until a run reads them from
-	/// `levelsRecord` with what the libraries beneath say (`reading(librariesBeneath:)`): a run reads those of the libraries
-	/// it calls alone, and each once.
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter], levelsRecord: LevelsRecord, typesDeclaredEscaping: Set<TypeDescription>) {
-		self.init(
-			seamType: seamType,
-			parameters: parameters,
-			tiers: tiers,
-			noTierParameters: noTierParameters,
-			builders: levelsRecord.builders,
-			typesDeclaredEscaping: typesDeclaredEscaping,
-			recordInFile: levelsRecord,
-		)
-	}
-
-	/// What a module info file holds of the signature's builders.
-	public var levelsRecord: LevelsRecord {
-		recordInFile ?? LevelsRecord(of: self, librariesBeneath: LibrariesBeneath())
-	}
-
-	/// The signature with the record its module's file holds, which leaves out what the files of
-	/// the libraries of modules beneath say.
-	func recorded(librariesBeneath: LibrariesBeneath) -> Self {
-		Self(
-			seamType: seamType,
-			parameters: parameters,
-			tiers: tiers,
-			noTierParameters: noTierParameters,
-			holes: holes,
-			builders: builders,
-			scopeEnums: scopeEnums,
-			typesDeclaredEscaping: typesDeclaredEscaping,
-			recordInFile: LevelsRecord(of: self, librariesBeneath: librariesBeneath),
-		)
-	}
-
-	/// The signature with the places and levels its record holds, read together with `librariesBeneath`, which holds every
-	/// library that the record names (`LevelsRecord.librariesBeneath`).
-	func reading(librariesBeneath: LibrariesBeneath) -> Self {
-		let record = levelsRecord
-		let (holes, scopeEnums) = record.placesHandedToCallers(librariesBeneath: librariesBeneath)
-		return Self(
-			seamType: seamType,
-			parameters: parameters,
-			tiers: tiers,
-			noTierParameters: noTierParameters,
-			holes: holes,
-			builders: record.builders,
-			scopeEnums: scopeEnums,
-			typesDeclaredEscaping: typesDeclaredEscaping,
-			recordInFile: record,
-		)
-	}
-}
-
 extension StoredPublicMockPlan {
 	/// The plan of `mockedType`'s public mock as its module's file holds it: `levelsRecord` says which places its builders reach.
 	public init(mockedType: TypeDescription, parameters: [Parameter], noTierParameters: [Parameter], tiers: [AccessLevel], guardTypeName: String, levelsRecord: LevelsRecord, receivers: [Receiver], typesDeclaredEscaping: [TypeDescription]) {
-		let (holes, scopeEnums) = levelsRecord.placesHandedToCallers(librariesBeneath: LibrariesBeneath())
+		let (holes, scopeEnums) = levelsRecord.placesHandedToCallers()
 		self.init(
 			mockedType: mockedType,
 			parameters: parameters,

@@ -813,7 +813,7 @@ public actor DependencyTreeGenerator {
 			try validateCalledSeamModulesShareMockCondition()
 			// A foreign seam's module info this run lacks is reported before the inlined trees, which reach that
 			// module's declarations, are found unfulfillable.
-			let (foreignSeamRoots, librariesBeneath) = try await computeForeignSeamRoots()
+			let foreignSeamRoots = try await computeForeignSeamRoots()
 			try validateReachableTypeDescriptions(foreignSeamRoots: foreignSeamRoots)
 
 			let typeDescriptionToScopeMap = try createTypeDescriptionToScopeMapping()
@@ -893,7 +893,7 @@ public actor DependencyTreeGenerator {
 					)
 				}
 			} else {
-				let seamWorldRoots = try await seamWorldRootScopeGenerators(validationPassed: ValidationPassed(), foreignSeamRoots: foreignSeamRoots, librariesBeneath: librariesBeneath, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, drawsTrees: drawsTrees, typeFacts: &typeFacts)
+				let seamWorldRoots = try await seamWorldRootScopeGenerators(validationPassed: ValidationPassed(), foreignSeamRoots: foreignSeamRoots, unreadTypeComment: unreadTypeComment, ownAccessProof: ownAccessProof, drawsTrees: drawsTrees, typeFacts: &typeFacts)
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				rootScopeGenerators = seamWorldRoots.roots

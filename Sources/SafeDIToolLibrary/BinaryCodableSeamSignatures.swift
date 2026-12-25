@@ -68,12 +68,12 @@ extension SeamSignature: BinarySchemaMember {
 				BinaryLayoutField("parameters", \.parameters),
 				BinaryLayoutField("tiers", \.tiers),
 				BinaryLayoutField("noTierParameters", \.noTierParameters),
-				BinaryLayoutField("levelsRecord", \.levelsRecord),
+				BinaryLayoutField("holes", \.holes),
+				BinaryLayoutField("builders", \.builders),
+				BinaryLayoutField("scopeEnums", \.scopeEnums),
 				BinaryLayoutField("typesDeclaredEscaping", \.typesDeclaredEscaping),
 			],
-			// The record holds the builders, the levels and, by the level each is a member of, the places. The rest a module that
-			// calls the seam works out.
-			unwrittenProperties: ["holes", "builders", "scopeEnums", "callShapeOfAllButHoles", "guardTypeName", "recordInFile"],
+			unwrittenProperties: ["callShapeOfAllButHoles", "guardTypeName"],
 		)
 	}
 
@@ -83,7 +83,9 @@ extension SeamSignature: BinarySchemaMember {
 			parameters: reader.read(),
 			tiers: reader.read(),
 			noTierParameters: reader.read(),
-			levelsRecord: reader.read(),
+			holes: reader.read(),
+			builders: reader.read(),
+			scopeEnums: reader.read(),
 			typesDeclaredEscaping: reader.read(),
 		)
 	}
@@ -93,7 +95,9 @@ extension SeamSignature: BinarySchemaMember {
 		writer.write(parameters)
 		writer.write(tiers)
 		writer.write(noTierParameters)
-		writer.write(levelsRecord)
+		writer.write(holes)
+		writer.write(builders)
+		writer.write(scopeEnums)
 		writer.write(typesDeclaredEscaping)
 	}
 }
