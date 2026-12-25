@@ -34,13 +34,13 @@ import Foundation
 /// The axes of the shape matrix the draw draws:
 /// - Where the actor is (held by `Screen`, `Screen` itself, a type deeper): drawn.
 /// - The builder's form (plain or `Sendable`): drawn.
-/// - Whether the actor itself takes the builder or a child it builds does: drawn.
+/// - Whether the actor itself takes the builder, a child it builds does, or, where the builder is `Sendable`, both do: drawn.
 /// - Whether a library declares every type but `Root`: drawn.
 /// - Declaration order: drawn, each type's properties as listed or reversed.
 ///
 /// Cells not drawn, each with its reason:
 /// - A lazy value of `Service` in the builder's place: the tool rejects the loop it closes as a dependency cycle.
-/// - A builder handed to two receivers of which one is an actor, and an actor that a builder or a lazy value makes: Swift 6
+/// - A plain builder handed to two receivers of which one is an actor, and an actor that a builder or a lazy value makes: Swift 6
 ///   refuses each in 2.4.6's code too.
 /// - A plain builder for an actor held deeper than by `Screen`, or for a child of an actor that `Screen` holds: Swift 6 refuses
 ///   2.4.6's code, which captures the builder in a function inside another.
@@ -72,6 +72,8 @@ enum GraphFuzzerBuilderForActorDraw {
 		let place: Place
 		let form: Form
 		let childTakesBuilder: Bool
+		/// Whether the actor takes the builder beside the child that does.
+		let actorTakesBuilderToo: Bool
 		let typesAreInLibrary: Bool
 		let propertiesAreReversed: Bool
 
@@ -92,6 +94,7 @@ enum GraphFuzzerBuilderForActorDraw {
 			place: place,
 			form: form,
 			childTakesBuilder: childTakesBuilder,
+			actorTakesBuilderToo: childTakesBuilder && form == .sendableInstantiator && random.percentChance(50),
 			typesAreInLibrary: random.percentChance(50),
 			propertiesAreReversed: random.percentChance(50),
 		)
@@ -115,7 +118,8 @@ enum GraphFuzzerBuilderForActorDraw {
 		let screenBuilderType = "\(draw.form == .sendableInstantiator ? "Sendable" : "")Instantiator<\(prefix)Screen>"
 		let actorsName = draw.place == .screenItself ? "Screen" : "Cache"
 		let receivedService = Member(attribute: "@Received", label: service.label, type: service.type)
-		let actorsMembers = [draw.childTakesBuilder ? Member(attribute: "@Instantiated", label: "loader", type: "\(prefix)Loader") : receivedService]
+		let actorsMembers = (draw.childTakesBuilder ? [Member(attribute: "@Instantiated", label: "loader", type: "\(prefix)Loader")] : [])
+			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [receivedService] : [])
 		func declaration(of type: String, isRoot: Bool = false, _ members: [Member]) -> String {
 			let isActor = type == actorsName
 			let members = draw.propertiesAreReversed ? members.reversed() : members
@@ -181,15 +185,18 @@ enum GraphFuzzerBuilderForActorDraw {
 		case .heldDeeper:
 			".holder.cache"
 		}
-		let holder = "screen\(cache)\(draw.childTakesBuilder ? ".loader" : "")"
+		let takers = (draw.childTakesBuilder ? [(name: "child", path: "screen\(cache).loader")] : [])
+			+ (!draw.childTakesBuilder || draw.actorTakesBuilderToo ? [(name: "actor", path: "screen\(cache)")] : [])
 		let build = "holder.serviceBuilder.instantiate()"
 		let service = "root.serviceBuilder.instantiate()"
-		return [("first", "root.screenBuilder.instantiate()"), ("second", "\(service).screenBuilder.instantiate()")].map { round, screen in
-			GraphFuzzerTemplateDraw.ProbePath(
-				name: "\(round) round",
-				expression: "{ () -> String in let root = \(draw.typePrefix)Root(); let screen = \(screen); let holder = \(holder); let first = \(build); let second = \(build); return withExtendedLifetime(root) { \"\\(first === second ? \"one\" : \"two\") \\(first.configuration === root.configuration && second.configuration === root.configuration)\" } }()",
-				expected: "two true",
-			)
+		return [("first", "root.screenBuilder.instantiate()"), ("second", "\(service).screenBuilder.instantiate()")].flatMap { round, screen in
+			takers.map { taker in
+				GraphFuzzerTemplateDraw.ProbePath(
+					name: "\(round) round, \(taker.name)",
+					expression: "{ () -> String in let root = \(draw.typePrefix)Root(); let screen = \(screen); let holder = \(taker.path); let first = \(build); let second = \(build); return withExtendedLifetime(root) { \"\\(first === second ? \"one\" : \"two\") \\(first.configuration === root.configuration && second.configuration === root.configuration)\" } }()",
+					expected: "two true",
+				)
+			}
 		}
 	}
 
