@@ -2261,16 +2261,19 @@ extension DependencyTreeGenerator {
 		init(calledType: TypeDescription, hole: SeamSignature.Hole, fulfillingScope: Scope, cache: inout ReceivedPropertiesCache) {
 			self.calledType = calledType
 			self.hole = hole
-			// A field is read by value, only if available, and as a lazily instantiated property's instance too.
-			var fieldForms = Set<Property>()
-			for field in hole.fields {
-				for form in [field.property] + [field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding].compactMap(\.self) {
-					fieldForms.insert(form)
-					fieldForms.insert(form.asOptionalProperty)
+			let received = DependencyTreeGenerator.collectReceivedProperties(from: fulfillingScope, cache: &cache).received
+			self.received = received
+			receivedBesideFieldsByWay = hole.ways.map { way in
+				// A field is read by value, only if available, and as a lazily instantiated property's instance too.
+				var fieldForms = Set<Property>()
+				for field in way.fields {
+					for form in [field.property] + [field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding].compactMap(\.self) {
+						fieldForms.insert(form)
+						fieldForms.insert(form.asOptionalProperty)
+					}
 				}
+				return received.subtracting(fieldForms)
 			}
-			received = DependencyTreeGenerator.collectReceivedProperties(from: fulfillingScope, cache: &cache).received
-			receivedBesideFields = received.subtracting(fieldForms)
 			var calledTypes = Set<TypeDescription>()
 			var visitedScopes = Set<ObjectIdentifier>()
 			// A stack of its own, since a tree can be as deep as the module has types.
@@ -2291,8 +2294,9 @@ extension DependencyTreeGenerator {
 		let hole: SeamSignature.Hole
 		/// Everything the fill's tree receives.
 		let received: Set<Property>
-		/// What the fill's tree receives beside the values the place's scope struct carries.
-		let receivedBesideFields: Set<Property>
+		/// What the fill's tree receives beside the values the place's scope struct carries, on each way the place is listed
+		/// for (`SeamSignature.Hole.ways`): a public mock lists a place once, however many levels lead to it.
+		let receivedBesideFieldsByWay: [Set<Property>]
 		/// The types whose public mocks the fill's tree calls.
 		let calledTypesInTree: Set<TypeDescription>
 
@@ -2300,10 +2304,12 @@ extension DependencyTreeGenerator {
 			HoleTypeOfCall(calledType: calledType, holeType: hole.holeType)
 		}
 
-		/// The values the fill reads, beside the place's fields, held in a `LazilyInstantiated` or
+		/// The values the fill reads on each way, beside the place's fields, held in a `LazilyInstantiated` or
 		/// `SendableLazilyInstantiated`.
-		var lazyValuesReadBesideFields: Set<Property> {
-			receivedBesideFields.filter { $0.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil }
+		var lazyValuesReadBesideFieldsByWay: [Set<Property>] {
+			receivedBesideFieldsByWay.map { received in
+				received.filter { $0.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil }
+			}
 		}
 	}
 
@@ -2334,7 +2340,8 @@ extension DependencyTreeGenerator {
 	///   holds it lazily, and places of a called type built again only through another called type's fill, which compile
 	///   filled where the fill below the root reads the value by value, the stated cost of one rule, as before calling mocks
 	///   filled their places.
-	/// - **Places that disagree.** A hole type of a called type is passed up when two of its places' fills read different
+	/// - **Places that disagree.** A hole type of a called type is passed up when two of its places' fills, or one place's
+	///   fill on two of the ways that lead to it, read different
 	///   `LazilyInstantiated` or `SendableLazilyInstantiated` values beside their fields, as where one place is beneath a
 	///   level that declares the value again and the called mock's by-value copy reaches the other: one fill serves every
 	///   place of a hole type, and no level that holds only the copy can hand it the wrapper. The gate also passes up some
@@ -2370,11 +2377,13 @@ extension DependencyTreeGenerator {
 			}
 			let fillsBuildingCalledTypeAgain = fills.filter { $0.calledType == calledType && buildsCalledTypeAgain($0.calledTypesInTree) }
 			for fill in fills where fill.calledType == calledType && !fillsBuildingCalledTypeAgain.isEmpty {
-				let readsLazyValue = !fill.lazyValuesReadBesideFields.isEmpty
+				let readsLazyValue = !fill.lazyValuesReadBesideFieldsByWay.allSatisfy(\.isEmpty)
 				// A place below the called type's root, whose level takes the value from the root level function: its site path
 				// holds the property of a level between.
-				let readsLazilyHeldValueAFillBuildingCalledTypeAgainDoesNot = fill.hole.sitePath.count > 1 && fill.receivedBesideFields.contains { value in
-					lazilyHeldValues.contains(value.asUnwrappedProperty) && fillsBuildingCalledTypeAgain.contains { !$0.received.contains { $0.label == value.label } }
+				let readsLazilyHeldValueAFillBuildingCalledTypeAgainDoesNot = fill.hole.sitePath.count > 1 && fill.receivedBesideFieldsByWay.contains { received in
+					received.contains { value in
+						lazilyHeldValues.contains(value.asUnwrappedProperty) && fillsBuildingCalledTypeAgain.contains { !$0.received.contains { $0.label == value.label } }
+					}
 				}
 				if readsLazyValue || readsLazilyHeldValueAFillBuildingCalledTypeAgainDoesNot {
 					passedUp.insert(fill.key)
@@ -2383,8 +2392,10 @@ extension DependencyTreeGenerator {
 		}
 		var lazyValuesReadBesideFieldsByKey = [HoleTypeOfCall: Set<Property>]()
 		for fill in fills {
-			if let other = lazyValuesReadBesideFieldsByKey.updateValue(fill.lazyValuesReadBesideFields, forKey: fill.key), other != fill.lazyValuesReadBesideFields {
-				passedUp.insert(fill.key)
+			for lazyValues in fill.lazyValuesReadBesideFieldsByWay {
+				if let other = lazyValuesReadBesideFieldsByKey.updateValue(lazyValues, forKey: fill.key), other != lazyValues {
+					passedUp.insert(fill.key)
+				}
 			}
 		}
 		// The builders each call passes up with every fill filled, which a fill that calls the mock receives already.
