@@ -64,10 +64,13 @@ extension SeamSignature.Hole {
 
 		/// Whether the facts are those of `other` but for the sibling a declaration is built after.
 		fileprivate func tellsAlike(_ other: Self) -> Bool {
-			fields == other.fields
-				&& uncarriedDeclarations.count == other.uncarriedDeclarations.count
-				&& zip(uncarriedDeclarations, other.uncarriedDeclarations).allSatisfy { $0.declarationLocation == $1.declarationLocation && ($0 == $1 || $0.namingNoSiblingBuiltBefore == $1.namingNoSiblingBuiltBefore) }
-				&& cycleReentryDeclarations == other.cycleReentryDeclarations
+			// One expression of all comparisons takes Swift 6.2 five seconds to check, near “the compiler is unable to type-check
+			// this expression in reasonable time”.
+			guard fields == other.fields, uncarriedDeclarations.count == other.uncarriedDeclarations.count else { return false }
+			for (declaration, otherDeclaration) in zip(uncarriedDeclarations, other.uncarriedDeclarations) {
+				guard declaration.declarationLocation == otherDeclaration.declarationLocation, declaration == otherDeclaration || declaration.namingNoSiblingBuiltBefore == otherDeclaration.namingNoSiblingBuiltBefore else { return false }
+			}
+			return cycleReentryDeclarations == other.cycleReentryDeclarations
 				&& reenteringCallDeclarations == other.reenteringCallDeclarations
 				&& reenteringPlaceFields == other.reenteringPlaceFields
 				&& declarationsHiddenByFields == other.declarationsHiddenByFields

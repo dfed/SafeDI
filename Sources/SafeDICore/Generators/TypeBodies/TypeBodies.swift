@@ -989,12 +989,14 @@ struct TypeBodies: Sendable {
 			firstPathByHoleType[hole.holeType] = path
 		}
 		GenerationWork.record(steps, by: .bindingTypeBodies)
-		return calledBuilders.builders.enumerated()
-			.map { position, builder in (path: firstPathByHoleType[builder.enumKey.holeType] ?? [], position: position, builder: builder) }
-			.sorted { first, second in
-				first.path == second.path ? first.position < second.position : first.path.lexicographicallyPrecedes(second.path)
-			}
-			.map(\.builder)
+		// One chain of calls over the enumerated builders takes Swift 6.2 four seconds to check, near “the compiler is unable
+		// to type-check this expression in reasonable time”.
+		let builders = calledBuilders.builders
+		let paths = builders.map { firstPathByHoleType[$0.enumKey.holeType] ?? [] }
+		let positions = builders.indices.sorted { first, second in
+			paths[first] == paths[second] ? first < second : paths[first].lexicographicallyPrecedes(paths[second])
+		}
+		return positions.map { builders[$0] }
 	}
 
 	/// The order of the cases of each enum with several cases of filled calls (`SeamSignature.ScopeEnum.Case.Kind.fill`). An

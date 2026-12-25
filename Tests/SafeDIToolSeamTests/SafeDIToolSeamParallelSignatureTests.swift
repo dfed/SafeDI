@@ -361,16 +361,19 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 	/// Library types of the module `moduleName` on four levels, five on each, where each builds one of the level beneath it
 	/// and holds a place of its own.
 	private static func librariesOnFourLevels(of moduleName: String) -> String {
-		"import SafeDI\n\n" + (0..<4).flatMap { level in
-			(0..<5).flatMap { position in
-				[
-					"public protocol \(moduleName)Beside\(level)x\(position)Place {}",
-					seamFixtureType(named: "\(moduleName)Beside\(level)x\(position)", isSeam: true, declarations: [
-						"@Instantiated let beside\(level)x\(position)Place: any \(moduleName)Beside\(level)x\(position)Place",
-					] + (level == 0 ? [] : ["@Instantiated let beside\(level - 1)x\(position)Builder: Instantiator<\(moduleName)Beside\(level - 1)x\(position)>"])),
-				]
+		var declarations = ["import SafeDI"]
+		for level in 0..<4 {
+			for position in 0..<5 {
+				let type = "\(moduleName)Beside\(level)x\(position)"
+				var properties = ["@Instantiated let beside\(level)x\(position)Place: any \(type)Place"]
+				if level > 0 {
+					properties.append("@Instantiated let beside\(level - 1)x\(position)Builder: Instantiator<\(moduleName)Beside\(level - 1)x\(position)>")
+				}
+				declarations.append("public protocol \(type)Place {}")
+				declarations.append(seamFixtureType(named: type, isSeam: true, declarations: properties))
 			}
-		}.joined(separator: "\n\n")
+		}
+		return declarations.joined(separator: "\n\n")
 	}
 
 	/// The levels of seam components the module's own signature computation settles while `body` runs, in level order.
