@@ -234,10 +234,10 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 			workByShape[shape] = try await work(of: Self.callsIntoLoop(callCount: shape[0], valueCount: shape[1]), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
 		}
 		#expect(workByShape == [
-			[10, 10]: 92, [20, 10]: 122, [40, 10]: 182,
-			[10, 20]: 152, [10, 40]: 272,
-			[20, 20]: 182, [40, 40]: 362,
-		], "Two, three for each caller and six for each value")
+			[10, 10]: 114, [20, 10]: 144, [40, 10]: 204,
+			[10, 20]: 194, [10, 40]: 354,
+			[20, 20]: 224, [40, 40]: 444,
+		], "Four, three for each caller and eight for each value")
 	}
 
 	@Test
@@ -250,7 +250,36 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		for shape in [[10, 10], [20, 10], [10, 20], [20, 20]] {
 			workByShape[shape] = try await work(of: Self.callsIntoLoop(callCount: shape[0], valueCount: shape[1], valuesOpenPage: true), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
 		}
-		#expect(workByShape == [[10, 10]: 506, [20, 10]: 876, [10, 20]: 936, [20, 20]: 1_606])
+		#expect(workByShape == [[10, 10]: 486, [20, 10]: 856, [10, 20]: 896, [20, 20]: 1_566])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_searchesForErrorsInLinearWork_whenScreensOfAChainAndTheServicesBeneathTheirValuesDouble() async throws {
+		// Each `Screen` builds a value, a child that receives it and the next screen, and every value builds the same chain of
+		// services. The screen's own declaration settles the receive one edge up, so neither the screens above it nor the
+		// services beneath the value are walked for it.
+		var workByShape = [[Int]: Int]()
+		for shape in [[10, 10], [20, 10], [40, 10], [10, 20], [10, 40], [20, 20], [40, 40]] {
+			workByShape[shape] = try await work(of: Self.chainOfScreens(screenCount: shape[0], serviceCount: shape[1]), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByShape == [
+			[10, 10]: 177, [20, 10]: 347, [40, 10]: 687,
+			[10, 20]: 197, [10, 40]: 237,
+			[20, 20]: 367, [40, 40]: 747,
+		], "Seventeen for each screen and two for each service, less thirteen")
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_searchesForErrorsInLinearWork_whenMockedScreensThatPassDownATypeOfTheirOwnUnderOneLabelDouble() async throws {
+		// Each mocked `Screen` builds a model of its own as `model` and a row that receives it, so every model is a child some
+		// mock root may have under the label each search asks for. A search reads only as many of them as it follows edges.
+		var workByScreenCount = [Int: Int]()
+		for screenCount in [10, 20, 40] {
+			workByScreenCount[screenCount] = try await work(of: Self.screensOfOneLabel(screenCount: screenCount), steps: [.findingMockRootCycleErrorSites])[.findingMockRootCycleErrorSites]
+		}
+		#expect(workByScreenCount == [10: 60, 20: 120, 40: 240])
 	}
 
 	@Test
@@ -476,12 +505,59 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	/// a builder of `Page`, which is forwarded each value and holds a builder of `Hub`.
 	private static func callsIntoLoop(callCount: Int, valueCount: Int, valuesOpenPage: Bool = false) -> [String] {
 		let hubBuilder = "@Instantiated let hubBuilder: Instantiator<Hub>"
-		return [
-			declaration("@Instantiable(generateMock: true)", named: "Screen", properties: ["@Instantiated let hub: Hub"] + (0..<valueCount).map { "@Instantiated let value\($0): Value\($0)" }),
-			declaration("@Instantiable", named: "Hub", properties: (0..<valueCount).map { "@Received let value\($0): Value\($0)" } + (0..<callCount).map { "@Instantiated let caller\($0): Caller\($0)" }),
-		] + (0..<callCount).map { declaration("@Instantiable", named: "Caller\($0)", properties: [hubBuilder]) }
-			+ (0..<valueCount).map { declaration("@Instantiable", named: "Value\($0)", properties: valuesOpenPage ? ["@Instantiated let pageBuilder: Instantiator<Page>"] : []) }
-			+ (valuesOpenPage ? [declaration("@Instantiable", named: "Page", properties: (0..<valueCount).map { "@Forwarded let value\($0): Value\($0)" } + [hubBuilder])] : [])
+		let pageBuilders = valuesOpenPage ? ["@Instantiated let pageBuilder: Instantiator<Page>"] : []
+		var screenProperties = ["@Instantiated let hub: Hub"]
+		var hubProperties = [String]()
+		var pageProperties = [hubBuilder]
+		var fixtures = [String]()
+		for value in 0..<valueCount {
+			screenProperties.append("@Instantiated let value\(value): Value\(value)")
+			hubProperties.append("@Received let value\(value): Value\(value)")
+			pageProperties.append("@Forwarded let value\(value): Value\(value)")
+			fixtures.append(declaration("@Instantiable", named: "Value\(value)", properties: pageBuilders))
+		}
+		for caller in 0..<callCount {
+			hubProperties.append("@Instantiated let caller\(caller): Caller\(caller)")
+			fixtures.append(declaration("@Instantiable", named: "Caller\(caller)", properties: [hubBuilder]))
+		}
+		if valuesOpenPage {
+			fixtures.append(declaration("@Instantiable", named: "Page", properties: pageProperties))
+		}
+		fixtures.append(declaration("@Instantiable(generateMock: true)", named: "Screen", properties: screenProperties))
+		fixtures.append(declaration("@Instantiable", named: "Hub", properties: hubProperties))
+		return fixtures
+	}
+
+	/// `screenCount` screens, each of which builds the next one, a value of its own and a child that receives the value; and
+	/// `serviceCount` services, each of which builds the next one, and the first of which every value builds. The first screen
+	/// generates a mock.
+	private static func chainOfScreens(screenCount: Int, serviceCount: Int) -> [String] {
+		var fixtures = [String]()
+		for screen in 0..<screenCount {
+			var properties = ["@Instantiated let value\(screen): Value\(screen)", "@Instantiated let child\(screen): Child\(screen)"]
+			if screen + 1 < screenCount {
+				properties.append("@Instantiated let screen\(screen + 1): Screen\(screen + 1)")
+			}
+			fixtures.append(declaration(screen == 0 ? "@Instantiable(generateMock: true)" : "@Instantiable", named: "Screen\(screen)", properties: properties))
+			fixtures.append(declaration("@Instantiable", named: "Value\(screen)", properties: ["@Instantiated let service0: Service0"]))
+			fixtures.append(declaration("@Instantiable", named: "Child\(screen)", properties: ["@Received let value\(screen): Value\(screen)"]))
+		}
+		for service in 0..<serviceCount {
+			fixtures.append(declaration("@Instantiable", named: "Service\(service)", properties: service + 1 < serviceCount ? ["@Instantiated let service\(service + 1): Service\(service + 1)"] : []))
+		}
+		return fixtures
+	}
+
+	/// `screenCount` screens, which each generate a mock and build a model type of their own as `model` and a row that
+	/// receives it.
+	private static func screensOfOneLabel(screenCount: Int) -> [String] {
+		(0..<screenCount).flatMap { screen in
+			[
+				declaration("@Instantiable(generateMock: true)", named: "Screen\(screen)", properties: ["@Instantiated let model: Model\(screen)", "@Instantiated let row: Row\(screen)"]),
+				declaration("@Instantiable", named: "Model\(screen)", properties: []),
+				declaration("@Instantiable", named: "Row\(screen)", properties: ["@Received let model: Model\(screen)"]),
+			]
+		}
 	}
 
 	/// The messages of the error `generate` throws for a module of `fixtures`, run as a build runs it. The test harness's
