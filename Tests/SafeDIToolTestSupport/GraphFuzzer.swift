@@ -7788,7 +7788,16 @@ enum GraphFuzzerGenerator {
 			} else {
 				declarations[0].properties += rootProperties
 			}
-			return declarations + [seam] + seamModuleDeclarations + [impl] + callerDeclarations + wideSeamDeclarations + keptSeamDeclarations + paneDeclarations + shareDeclarations
+			// One sum of all these parts takes the compiler of Swift 6.2.3 24 seconds to type-check.
+			declarations.append(seam)
+			declarations += seamModuleDeclarations
+			declarations.append(impl)
+			declarations += callerDeclarations
+			declarations += wideSeamDeclarations
+			declarations += keptSeamDeclarations
+			declarations += paneDeclarations
+			declarations += shareDeclarations
+			return declarations
 		}
 
 		/// The generators of `addingHoleShapes`' further rolls, one apiece, each seeded from the graph's seed.
