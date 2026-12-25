@@ -196,7 +196,8 @@ extension MockLibraryTypesApplication {
 			}
 			"""#),
 		],
-		program: { order in entriesOfCalledMock(order: order, opening: ".init(", closing: ")", setsNote: true) },
+		// A boat never waits for the crew here, so the fleet makes the builder of boats first in both orders.
+		program: { _ in entriesOfCalledMock(order: .declared, opening: ".init(", closing: ")", setsNote: true) },
 	)
 
 	/// As `crewReceivingBoatBuilder`, with thread-safe builders.
