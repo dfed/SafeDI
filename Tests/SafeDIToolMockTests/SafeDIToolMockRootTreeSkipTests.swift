@@ -1635,11 +1635,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_refusesRoots_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
+	mutating func mock_reportsTheFillOnceForEveryRoot_whenFillHoldsFilledCallBesideInstantiatorClosingCycleOnPath() async {
 		// The fill of `Panel`'s `service` holds `Widget`'s call of `Card`'s mock, which fills a builder, beside
-		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. The world does not judge a cycle closed
-		// beside a call's fill yet (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so each root is refused;
-		// 2.4.5 reports the fill's own error here, which a later release restores.
+		// `panel: Instantiator<Panel>`, which closes a cycle on the path to the place. A root's own world does not judge a cycle
+		// closed beside a call's fill (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so the roots are judged
+		// together, where each call makes its own fills (`DependencyTreeGenerator.fillErrors(ofMockRoots:)`).
 		let messages = await errorMessagesGenerating(
 			feed: """
 			public protocol Service {}
@@ -1721,8 +1721,78 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			""",
 		)
 		#expect(messages == [
-			"SafeDI cannot yet generate code for `Root0`: mock keeps tree (treeCheck). Please file an issue with this graph.",
-			"SafeDI cannot yet generate code for `Root1`: mock keeps tree (treeCheck). Please file an issue with this graph.",
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `panel: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `service` (Screen -> panel -> Panel -> service -> DefaultService -> panel). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`; declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies; or give `panel` on `DefaultService` another label, so the cycle closes at `service` itself.",
+			"note: `Screen` instantiates `panel: Instantiator<Panel>` here.",
+		])
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_namesTheShorterWayBeneathTheFill_whenTheFillsTreeBuildsTheTypeThatClosesTheCycleTwice(anotherRootReachesTheFill: Bool) async {
+		// `DefaultService` closes the cycle where it fills `Panel`'s `service` and again beneath `Helper`, which the mock of
+		// `DefaultService` builds outside the fill too. Both are one finding, whose text names one way.
+		let otherRoot = """
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		"""
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>, screenBuilder: Instantiator<Screen>) {
+			        self.panel = panel
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let panel: Instantiator<Panel>
+			    @Received let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: true)
+			public final class DefaultService: Service, Instantiable {
+			    public init(helperBuilder: Instantiator<Helper>, screenBuilder: Instantiator<Screen>) {
+			        self.helperBuilder = helperBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let helperBuilder: Instantiator<Helper>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(serviceBuilder: Instantiator<DefaultService>) {
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated let serviceBuilder: Instantiator<DefaultService>
+			}
+
+			""" + (anotherRootReachesTheFill ? otherRoot : ""),
+		)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` instantiates `screenBuilder: Instantiator<Screen>` here.",
 		])
 	}
 
@@ -6609,8 +6679,14 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 			return []
 		} catch {
+			// An error’s text alone, and a note’s with its kind, without the path either stands at.
 			return "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				let parts = line.components(separatedBy: ": note: ")
+				if parts.count == 2 {
+					return "note: \(parts[1])"
+				} else {
+					return line.components(separatedBy: ": error: ").last ?? String(line)
+				}
 			}
 		}
 	}
