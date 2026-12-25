@@ -89,7 +89,7 @@ struct SafeDIToolGraphFuzzerPassedPlaceDrawTests {
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
-			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome.withoutDiagnosticGroup == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -147,24 +147,24 @@ struct SafeDIToolGraphFuzzerPassedPlaceDrawTests {
 	}).merging([
 		1: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:72: error: cannot find '__safeDI_s1_DetectingOptionalBuilder_editor' in scope"),
 		3: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:64: error: cannot find '__safeDI_s3_DetectingBuilder_editor' in scope"),
-		4: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:54:17: warning: initialization of immutable value '__safeDI_s4_DetectingOptionalBuilder_courierBuilder' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
-		6: .generatedCodeDrawsWarning(causeLine: "Middle: Middle.swift:83:17: warning: initialization of immutable value '__safeDI_s6_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
-		10: .generatedCodeDrawsWarning(causeLine: "Middle: Middle.swift:83:17: warning: initialization of immutable value '__safeDI_s10_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
-		11: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:83:17: warning: initialization of immutable value '__safeDI_s11_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
+		4: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:54:17: warning: initialization of immutable value '__safeDI_s4_DetectingOptionalBuilder_courierBuilder' was never used; consider replacing with assignment to '_' or removing it"),
+		6: .generatedCodeDrawsWarning(causeLine: "Middle: Middle.swift:83:17: warning: initialization of immutable value '__safeDI_s6_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it"),
+		10: .generatedCodeDrawsWarning(causeLine: "Middle: Middle.swift:83:17: warning: initialization of immutable value '__safeDI_s10_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it"),
+		11: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:83:17: warning: initialization of immutable value '__safeDI_s11_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it"),
 		14: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle.swift:54:66: error: cannot find '__safeDI_s14_DetectingBuilder_editor' in scope"),
 		17: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle.swift:54:74: error: cannot find '__safeDI_s17_DetectingOptionalBuilder_editor' in scope"),
 		20: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:66: error: cannot find '__safeDI_s20_DetectingBuilder_editor' in scope"),
 		22: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle.swift:54:66: error: cannot find '__safeDI_s22_DetectingBuilder_editor' in scope"),
-		28: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:54:17: warning: initialization of immutable value '__safeDI_s28_DetectingOptionalBuilder_courierBuilder' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
+		28: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:54:17: warning: initialization of immutable value '__safeDI_s28_DetectingOptionalBuilder_courierBuilder' was never used; consider replacing with assignment to '_' or removing it"),
 		35: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:74: error: cannot find '__safeDI_s35_DetectingOptionalBuilder_editor' in scope"),
 		38: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:74: error: cannot find '__safeDI_s38_DetectingOptionalBuilder_editor' in scope"),
 		39: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:66: error: cannot find '__safeDI_s39_DetectingBuilder_editor' in scope"),
 		40: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:74: error: cannot find '__safeDI_s40_DetectingOptionalBuilder_editor' in scope"),
 		42: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:66: error: cannot find '__safeDI_s42_DetectingBuilder_editor' in scope"),
 		44: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle.swift:54:66: error: cannot find '__safeDI_s44_DetectingBuilder_editor' in scope"),
-		46: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:54:17: warning: initialization of immutable value '__safeDI_s46_DetectingOptionalBuilder_courierBuilder' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
+		46: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:54:17: warning: initialization of immutable value '__safeDI_s46_DetectingOptionalBuilder_courierBuilder' was never used; consider replacing with assignment to '_' or removing it"),
 		48: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle.swift:54:66: error: cannot find '__safeDI_s48_DetectingBuilder_editor' in scope"),
-		49: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:83:17: warning: initialization of immutable value '__safeDI_s49_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
+		49: .generatedCodeDrawsWarning(causeLine: "Middle: Middle+SafeDI.swift:83:17: warning: initialization of immutable value '__safeDI_s49_DetectingOptionalBuilder_editor' was never used; consider replacing with assignment to '_' or removing it"),
 		51: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle+SafeDI.swift:54:79: error: cannot find '__safeDI_s51_Detector_S51_DetectingBuilder_editor' in scope"),
 		54: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle.swift:54:74: error: cannot find '__safeDI_s54_DetectingOptionalBuilder_editor' in scope"),
 		58: .generatedCodeDoesNotCompile(causeLine: "Middle: Middle.swift:54:66: error: cannot find '__safeDI_s58_DetectingBuilder_editor' in scope"),

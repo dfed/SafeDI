@@ -91,7 +91,7 @@ struct SafeDIToolGraphFuzzerMockValueInTwoFormsDrawTests {
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
-			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome.withoutDiagnosticGroup == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -148,8 +148,8 @@ struct SafeDIToolGraphFuzzerMockValueInTwoFormsDrawTests {
 		let reason = seedsRefusedForFillHoldsCall.contains(seed) ? "fillHoldsCall" : "notLaidOut"
 		return (seed, .rejected(causeLine: "Feature.swift:\(isRefusedForDesk ? 51 : 11):1: error: SafeDI cannot yet generate code for `S\(seed)_\(isRefusedForDesk ? "Desk" : "Home")`: mock built after records refused (\(reason)). Please file an issue with this graph."))
 	}).merging([
-		14: .generatedCodeDrawsWarning(causeLine: "Feature: Feature+SafeDIMock.swift:302:17: warning: initialization of immutable value '__safeDI_s14_ExtraOptionalSendableBuilder_pageBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
-		41: .generatedCodeDrawsWarning(causeLine: "Feature: Feature.swift:304:17: warning: initialization of immutable value '__safeDI_s41_ExtraSendableBuilder_loadedBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
+		14: .generatedCodeDrawsWarning(causeLine: "Feature: Feature+SafeDIMock.swift:302:17: warning: initialization of immutable value '__safeDI_s14_ExtraOptionalSendableBuilder_pageBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it"),
+		41: .generatedCodeDrawsWarning(causeLine: "Feature: Feature.swift:304:17: warning: initialization of immutable value '__safeDI_s41_ExtraSendableBuilder_loadedBuilder_Sendable' was never used; consider replacing with assignment to '_' or removing it"),
 		49: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature.swift:44:141: error: '__safeDI_Builder' is not a member type of enum 'Feature.S49_Desk.SafeDISendableMockScope_S49_ExtraOptional.S49_Section_Scope'"),
 		54: .generatedCodeDoesNotCompile(causeLine: "Feature: Feature+SafeDIMock.swift:320:36: error: cannot find '__safeDI_s54_ExtraSendableBuilder_loadedBuilder' in scope"),
 	]) { refused, _ in refused }

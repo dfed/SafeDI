@@ -88,7 +88,7 @@ struct SafeDIToolGraphFuzzerFillsInsideFillsDrawTests {
 	func outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds() async throws {
 		let outcomes = try await Self.floorOutcomes.value
 		for (seed, outcome) in zip(UInt64(0)..<Self.floorSeedCount, outcomes) {
-			#expect(outcome == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
+			#expect(outcome.withoutDiagnosticGroup == Self.knownIssues[seed] ?? .passed, "Seed \(seed) fails otherwise than its known issue says: \(outcome)")
 		}
 	}
 
@@ -148,7 +148,7 @@ struct SafeDIToolGraphFuzzerFillsInsideFillsDrawTests {
 		let values = Array(repeating: "S\(seed)_RealValue", count: fillCount).joined(separator: " ")
 		return (seed, .readsOtherValues(causeLine: "innermost values: reads String \"\(nils) 0\" where the draw reads \(values) \(fillCount)"))
 	}).merging([
-		19: .generatedCodeDrawsWarning(causeLine: "Top: Top.swift:41:25: warning: initialization of immutable value '__safeDI_s19_ValueOptionalSendableBuilder_firstFill_s19_Fill2_S19_Place2SendableBuilder' was never used; consider replacing with assignment to '_' or removing it [#no-usage]"),
+		19: .generatedCodeDrawsWarning(causeLine: "Top: Top.swift:41:25: warning: initialization of immutable value '__safeDI_s19_ValueOptionalSendableBuilder_firstFill_s19_Fill2_S19_Place2SendableBuilder' was never used; consider replacing with assignment to '_' or removing it"),
 	]) { first, _ in first }
 
 	/// The seeds in which the innermost place holds `nil`, silently, where `App` provides a value.
