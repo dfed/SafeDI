@@ -415,7 +415,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
 
 As the SwiftPM plugin generates: every other row is generated per module with `.safedi` files, as the comparison's
 shapes are. A Swift package's modules write none: the SafeDIGenerator plugin hands each module's `generate` the sources
-of every module beneath it. A row that names a module is generated that way, the named module alone: the check writes
+of every module beneath it. A module of a shape that is named for another one and `ADDED_DIRECTORY` is a directory the
+other's configuration adds: the plugin lists its file among the inputs and no target of the graph has it. A row that
+names a module is generated that way, the named module alone: the check writes
 what the plugin writes (`InputSwiftFiles.csv`, which lists the module's file and the file of every module beneath it,
 relative to the package, and the target graph beside it), runs the plugin's `scan`, which is not timed, and then times
 the plugin's `generate` command, with `DEBUG` as the target's one condition (`createBuildCommands` in
@@ -985,6 +987,14 @@ def shape_public_mocks_over_shared_chain(mocks, chain=60):
         feature += declaration("@Instantiable(generateMock: .public)", f"Panel{mock}", [("@Instantiated", "link0", "Link0")], initializer_access="")
     app = declaration("@Instantiable(generateMock: true)", "Home", [("@Instantiated", f"panel{mock}", f"Panel{mock}") for mock in range(mocks)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_public_mocks_beside_added_directory(mocks):
+    """`App` with `mocks` public mocks over one chain of 60 types (`shape_public_mocks_with_places`) and a directory its
+    configuration adds. No module lists that directory's type, so callers of the mocks can't see it, and `App` works out
+    what they see of each mock."""
+    (name, dependencies, module), = shape_public_mocks_with_places(mocks, shared=60)
+    return [(name + ADDED_DIRECTORY, [], "import SafeDI\n\n" + declaration("@Instantiable", "Gizmo", [])), (name, dependencies, module)]
 
 
 def shape_public_mocks_with_places(mocks, shared=0, closes=False):
@@ -1960,6 +1970,9 @@ GROWTH_ROWS = {
     # mocks, all over one chain of 60 types. Its limits are a doubling's, as CH's are: one more mock adds its call and its
     # own type. The chain is walked again for each mock only to find what `App` can't construct (`publicMockCalls`).
     "PP-plans-of-public-mocks-over-shared-chain": (lambda mocks: shape_public_mocks_over_shared_chain(mocks), (100, 200), {"time": 2.3, "memory": 2.3, "code": 2.3}, lambda mocks: "App"),
+    # AP is SP's module as the SwiftPM plugin generates it, with a directory its configuration adds: what callers see of
+    # each public mock is worked out beside what the module sees.
+    "AP-public-mocks-beside-added-directory": (lambda mocks: shape_public_mocks_beside_added_directory(mocks), (100, 200), {"time": 2.4, "memory": 2.3, "code": 2.3}, lambda mocks: "App"),
     # SP, CP and LP hold what a module's public mocks with places cost together: one graph serves them all, a mock adds its
     # own calls and its own type, and what two mocks build alike is built once. SP 2.20 s and 4.65 s (2.11), 103 MB and
     # 166 MB (1.61), 477,730 and 947,932 bytes of `.safedi` (1.98), 7,902,658 and 15,725,358 bytes of code (1.99): each
@@ -2251,14 +2264,19 @@ def write(path, text):
         handle.write(text)
 
 
+# What the name of a directory's module has after the name of the module whose configuration adds the directory.
+ADDED_DIRECTORY = "+Added"
+
+
 def plugin_command(tool, name, direct, beneath, sources, output, environment):
     """The `generate` command the SwiftPM plugin runs for module `name` ("As the SwiftPM plugin generates" in the
     header), after writing what the plugin writes and running its `scan`, which is not timed."""
     file = lambda module: f"{module}/Types.swift"
     target = lambda module: {"moduleName": module, "packageID": "generatetimecheck", "sourceFilePaths": [file(module)], "dependencyModuleNames": sorted(direct[module])}
+    added = [module for module in direct if module == name + ADDED_DIRECTORY]
     inputs = f"{output}/{name}/InputSwiftFiles.csv"
     manifest = f"{output}/{name}/SafeDIManifest.json"
-    write(inputs, ",".join(file(module) for module in [name] + beneath[name]))
+    write(inputs, ",".join(file(module) for module in [name] + added + beneath[name]))
     write(inputs + ".targets.json", json.dumps({"target": target(name), "dependencyTargets": [target(module) for module in beneath[name]]}))
     # The build system makes the directory of the outputs a command declares.
     os.makedirs(f"{output}/{name}/SafeDIOutput", exist_ok=True)
