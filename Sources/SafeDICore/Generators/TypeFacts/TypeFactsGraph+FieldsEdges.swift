@@ -91,7 +91,7 @@ extension TypeFactsGraph {
 		positions: [Int32],
 		inlinePositions: [Int32],
 		loops: [Int32],
-		carrierEdges: Set<Int>,
+		carrierEdges: [Int: SiblingOrder.Start],
 		bindingOffsets: [Int32],
 		bindingsBefore: [Int32],
 		sendableFunctions: SendableFunctionColumns,
@@ -115,7 +115,7 @@ extension TypeFactsGraph {
 					isFill: edgeIsFill[edge],
 					bindingsBefore: bindingsBefore[edge],
 					isCallEdge: sendableFunctions.isCallEdge(edge, from: index, in: graph),
-					isCarrier: carrierEdges.contains(edge),
+					isCarrier: carrierEdges[edge] == .last,
 				))
 			}
 		}

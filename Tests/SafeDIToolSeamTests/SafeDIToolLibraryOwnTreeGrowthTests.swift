@@ -205,6 +205,22 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(stepsOfBodies.contains) == [])
 	}
 
+	/// Each type of a loop declares a place beside a builder of the next type and one of a library type that enters the loop again.
+	/// Finding which types every way to a place goes through, for the order each builds these in, takes the same work for each
+	/// further type of the loop.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsTypesOnEveryWayToPlacesInWorkThatGrowsWithTheLoop_whenEachTypeOfTheLoopDeclaresAPlace() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [8, 16, 32]
+		for size in sizes {
+			try await work.append(countedWork(of: [Self.loopOfPages(size: size)]))
+		}
+		#expect(work.map { $0[.findingTypesOnEveryWayToPlaces, default: 0] } == [294, 574, 1134])
+		let steps: Set<GenerationWork.Step> = [.findingTypesOnEveryWayToPlaces, .bindingTypeBodies]
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).filter(steps.contains) == [])
+	}
+
 	/// The shape whose library module's peak memory piece 3 measures with a public mock (`libraryOfScreensInCycles`), at a size
 	/// small enough to compile: the measurement's input is code that compiles.
 	@Test
@@ -346,6 +362,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				finalClass("Walker", ["@Instantiated let stage0Builder: Instantiator<Stage0>", "@Instantiated(onlyIfAvailable: true) let glow: (any Glow)?"], conformances: ", Prop, @unchecked Sendable"),
 			].map { "import Stages\n\n" + $0 }, dependencies: ["Stages"]),
 		]
+	}
+
+	/// A library type, `Shelf`, that enters a loop of `size` pages, each of which declares a place, a builder of the next page and
+	/// one of the library type `Door`, which builds the first page again.
+	private static func loopOfPages(size: Int) -> ModuleFixture {
+		module([
+			placeProtocol("Badge"),
+			seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
+			seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
+		] + (0..<size).map { index in
+			let next = (index + 1) % size
+			return finalClass("Page\(index)", ["@Instantiated let badge: any Badge", "@Instantiated let page\(next)Builder: Instantiator<Page\(next)>", "@Instantiated let doorBuilder: Instantiator<Door>"])
+		})
 	}
 
 	/// The module `Stages`: `size` library types in a loop, the first of which declares `first`.

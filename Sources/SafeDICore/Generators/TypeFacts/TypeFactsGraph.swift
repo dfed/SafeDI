@@ -3471,8 +3471,9 @@ struct TypeFactsGraph: Sendable {
 	/// entered where its tree reaches a hole, unless a call above every route to it takes the same fill beneath one of its
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
-	/// left. A fact of the parent's type, so every declaration of it starts its children in one order.
-	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> Set<Int> {
+	/// left. Of the children that hold one, those that reach it only through the parent's type, further around a cycle, start
+	/// first. A fact of the parent's type, so every declaration of it starts its children in one order.
+	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
 		let isReentered = graph.isReentered
@@ -3500,6 +3501,7 @@ struct TypeFactsGraph: Sendable {
 			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
 		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
+		let dominatorTree = DominatorTree(immediateDominators: dominators, root: 0)
 		// The same with a lazily instantiated property and the constant it stands for as one node: a cycle entered as one
 		// closes at the other.
 		let declarationsByValue = declarationsByValue(nodeProperties: nodeProperties, childProperties: childProperties, builtType: { builtTypes[$0] })
@@ -3509,42 +3511,37 @@ struct TypeFactsGraph: Sendable {
 				successorsByValue[declarationsByValue[source]].append(declarationsByValue[Int(graph.edgeTargets[edge])])
 			}
 		}
-		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: nodes.count, root: 0, successors: successorsByValue)
-		func dominates(_ dominator: Int, _ node: Int, _ dominators: [Int]) -> Bool {
-			var current = node
-			while current != dominator {
-				let next = dominators[current]
-				guard next >= 0, next != current else { return false }
-				current = next
-			}
-			return true
-		}
+		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count, root: 0, successors: successorsByValue), root: 0)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
 		for source in nodes.indices where dominators[source] >= 0 {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
 				let target = Int(graph.edgeTargets[edge])
-				guard !dominates(target, source, dominators), !dominates(declarationsByValue[target], declarationsByValue[source], dominatorsByValue) else { continue }
+				guard !dominatorTree.dominates(target, source), !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
 				isLeft[edge] = true
 				leftPredecessors[target].append(source)
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
-		// By the parent's type and the child's property, whether some declaration's edge holds a place.
+		// By the parent's type and the child's property, the latest start that some declaration's edge asks for.
 		struct TypeProperty: Hashable {
 			let type: Int32
 			let property: Int32
 		}
-		var holdsPlace = Set<TypeProperty>()
+		let typesOnEveryWay = TypesOnEveryWayToPlaces(sources: leftPredecessors) { nodes[$0].key.leaf == .hole ? nil : builtTypes[$0] }
+		var starts = [TypeProperty: SiblingOrder.Start]()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
-				holdsPlace.insert(TypeProperty(type: builtTypes[source], property: nodeProperties[Int(graph.edgeTargets[edge])]))
+			for edge in graph.edgeIndices(from: source) where isInGraph(edge) && reachesHole[Int(graph.edgeTargets[edge])] && dominators[source] >= 0 {
+				let target = Int(graph.edgeTargets[edge])
+				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleAlongLeftEdges[target] && !typesOnEveryWay.everyWay(from: target, passesTypeOf: source) ? .last : .afterSiblings
+				let key = TypeProperty(type: builtTypes[source], property: nodeProperties[target])
+				starts[key] = max(start, starts[key] ?? start)
 			}
 		}
-		var carrierEdges = Set<Int>()
+		var carrierEdges = [Int: SiblingOrder.Start]()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where holdsPlace.contains(TypeProperty(type: builtTypes[source], property: nodeProperties[Int(graph.edgeTargets[edge])])) {
-				carrierEdges.insert(edge)
+			for edge in graph.edgeIndices(from: source) {
+				carrierEdges[edge] = starts[TypeProperty(type: builtTypes[source], property: nodeProperties[Int(graph.edgeTargets[edge])])]
 			}
 		}
 		return carrierEdges

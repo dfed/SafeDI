@@ -100,11 +100,11 @@ struct TypeFactsModuleDeclarations {
 			.map { Child(declaration: Int(graph.edgeTargets[$0]), loop: loops[$0], filledHole: filledHoleByEdge[Int32($0)]) }
 	}
 
-	/// The children of `declaration` in a library's own tree, in the order it builds them: those for `properties`, which hold an
-	/// open place of the library or lead to one, start after their siblings.
-	func children(of declaration: Int, startingAfterSiblings properties: Set<Property>) -> [Child] {
+	/// The children of `declaration` in a library's own tree, in the order it builds them: those whose property `starts` names,
+	/// which hold an open place of the library or lead to one, start after their siblings, in the order of their `Start`.
+	func children(of declaration: Int, startingAfterSiblings starts: [Property: SiblingOrder.Start]) -> [Child] {
 		let children = graph.edgeIndices(from: declaration).map { Child(declaration: Int(graph.edgeTargets[$0]), loop: -1, filledHole: filledHoleByEdge[Int32($0)]) }
-		guard let orderColumns, !properties.isEmpty else { return self.children(of: declaration) }
+		guard let orderColumns, !starts.isEmpty else { return self.children(of: declaration) }
 		let built = children.filter { $0.filledHole == nil }
 		let order = SiblingOrder.order(
 			of: built.map { child in
@@ -113,7 +113,7 @@ struct TypeFactsModuleDeclarations {
 					in: graph,
 					nodeProperties: orderColumns.nodeProperties,
 					childProperties: orderColumns.childProperties,
-					isCarrier: graph.nodes[child.declaration].property.map(properties.contains) ?? false,
+					start: graph.nodes[child.declaration].property.flatMap { starts[$0] } ?? .withSiblings,
 				)
 			},
 			receives: orderColumns.receives,
