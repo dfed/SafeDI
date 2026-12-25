@@ -1387,9 +1387,9 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		let mark = LazilyInstantiated<Mark> {
 		    __safeDI_mark(safeDIBuilder: safeDIOverrides.mark)
 		}
-		func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, up: SafeDIMockScope_Engine.T_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T_MockConfiguration>) -> T {
+		func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>, up: SafeDIMockScope_Engine.T_Scope.__safeDI_Builder<Engine>, up_above: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>, __safeDI_entered: __safeDI_Entered<__safeDI_T_MockConfiguration>) -> T {
 		    let next = Instantiator<C> {
-		        __safeDI_next(up: SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>(tBuilder: { _ in up }), __safeDI_entered: __safeDI_entered.entering(1, __safeDI_C_MockConfiguration(), nearestOfType: true))
+		        __safeDI_next(up: up_above, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_C_MockConfiguration(), nearestOfType: true))
 		    }
 		    let engine: Engine = up.engine(SafeDIMockScope_Engine.T_Scope.engine_Values(mark: mark.instance, next: next))
 		    return T.__safeDI_init(mark: mark.instance, next: next, engine: engine, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
@@ -1398,13 +1398,14 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		    let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		    let up_tBuilder = up.tBuilder(SafeDIMockScope_Engine.C_Scope.tBuilder_Values(mark: mark))
 		    let tBuilder = Instantiator<T> {
-		        __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
+		        __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark }, up: up_tBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.tBuilder))
 		    }
 		    return C.__safeDI_init(mark: mark, tBuilder: tBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		}
 		let __safeDI_engineBuilder_tBuilder = __safeDI_engineBuilder.tBuilder(SafeDIMockScope_Engine.tBuilder_Values(mark: mark))
+		let __safeDI_engineBuilder_tBuilder2 = SafeDIMockScope_Engine.C_Scope.__safeDI_Builder<Engine>(tBuilder: { _ in __safeDI_engineBuilder.tBuilder(SafeDIMockScope_Engine.tBuilder_Values(mark: mark)) })
 		let tBuilder = Instantiator<T> {
-		    __safeDI_tBuilder(mark: mark, up: __safeDI_engineBuilder_tBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder))
+		    __safeDI_tBuilder(mark: mark, up: __safeDI_engineBuilder_tBuilder, up_above: __safeDI_engineBuilder_tBuilder2, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.tBuilder))
 		}
 		let __safeDI_engineBuilder_cBuilder = __safeDI_engineBuilder.cBuilder(SafeDIMockScope_Engine.cBuilder_Values(mark: mark, tBuilder: tBuilder))
 		let cBuilder = Instantiator<C> {
