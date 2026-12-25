@@ -65,6 +65,7 @@ struct SeamPlaceWays {
 	/// cycle asks for none. Nothing for a library, or for a type whose public mock the module doesn't call.
 	mutating func findStepsForReceivers(ofPublicMockOf type: TypeDescription) {
 		guard stepsForReceiversByPublicMock[type] == nil, let scopeEnums = scopeEnumsByPublicMock[type] else { return }
+		stopsLeadingToPlacesByPublicMock[type] = Set(scopeEnums.map { Stop(type: $0.key.describedType ?? $0.key.seamType, seamType: $0.key.seamType) })
 		stepsForReceiversByPublicMock[type] = stepsForReceivers(ofPublicMockOf: type, scopeEnums: scopeEnums)
 	}
 
@@ -442,13 +443,16 @@ struct SeamPlaceWays {
 	private var stepsForReceiversByPublicMock = [TypeDescription: [Step]]()
 	/// The enums of each public mock the module's mocks call.
 	private let scopeEnumsByPublicMock: [TypeDescription: [SeamSignature.ScopeEnum]]
+	/// By public mock, the types of its tree that lead to one of its places, each of which has an enum
+	/// (`findStepsForReceivers(ofPublicMockOf:)`).
+	private var stopsLeadingToPlacesByPublicMock = [TypeDescription: Set<Stop>]()
 
 	/// The properties the public mock of `type` builds at its root for the types of its tree that receive them, by the cases
 	/// of its root enums among `scopeEnums` that no property the mocked type instantiates has. A mock without such a case
 	/// has none. Work: each type of the mock's tree once.
 	private func stepsForReceivers(ofPublicMockOf type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum]) -> [Step] {
 		let root = Stop(type: type, seamType: type)
-		let instantiatedLabels = Set(steps(from: root, inTreeOf: type).map(\.property.label))
+		let instantiatedLabels = Set(instantiatedSteps(from: root, inTreeOf: type).map(\.property.label))
 		var builtTypesByLabel = [String: Set<TypeDescription>]()
 		for enumCase in scopeEnums.filter({ $0.key.describedType == nil && $0.key.seamType == type }).flatMap(\.cases) where !instantiatedLabels.contains(enumCase.name) {
 			switch enumCase.kind {
@@ -466,7 +470,7 @@ struct SeamPlaceWays {
 		while let stop = pending.popLast() {
 			let dependencies = instantiable(fulfilling: stop.type)?.dependencies ?? []
 			GenerationWork.record(dependencies.count, by: .findingPlaceWays)
-			var built = steps(from: stop, inTreeOf: type).filter { !$0.isPlace }.compactMap(\.stop)
+			var built = instantiatedSteps(from: stop, inTreeOf: type).filter { !$0.isPlace }.compactMap(\.stop)
 			for dependency in dependencies {
 				guard let property = Self.propertyReceived(by: dependency)?.asUnwrappedProperty else { continue }
 				let receiver = Receiver(type: stop.type, declarationLocation: dependency.declarationLocation)
@@ -501,15 +505,27 @@ struct SeamPlaceWays {
 	/// The properties the type at `stop` instantiates, in declaration order, in the tree of `library`, whose own places lead
 	/// nowhere, or in every tree where it is `nil`. A place of a library that `library` calls and that is none of its own is
 	/// one it fills, with a type it builds itself.
+	///
+	/// In the tree of a public mock, a property that builds a type without an enum there is left out: that type leads to no
+	/// place. The mock can also build another one, as a fake of its own module, where the declarations this module sees name
+	/// a type of this module's.
 	private func steps(from stop: Stop, inTreeOf library: TypeDescription?) -> [Step] {
-		let instantiated: [Step] = (instantiable(fulfilling: stop.type)?.dependencies ?? []).compactMap { dependency in
-			guard case .instantiated = dependency.source else { return nil }
-			return step(building: dependency.property, asInstantiatedType: dependency.asInstantiatedType, declaredAt: dependency.declarationLocation, from: stop, inTreeOf: library)
+		var instantiated = instantiatedSteps(from: stop, inTreeOf: library)
+		if let stopsLeadingToPlaces = library.flatMap({ stopsLeadingToPlacesByPublicMock[$0] }) {
+			instantiated.removeAll { step in !step.isPlace && step.stop.map(stopsLeadingToPlaces.contains) != true }
 		}
 		return if stop.type == library, stop.seamType == library, let stepsForReceivers = stepsForReceiversByPublicMock[stop.type] {
 			instantiated + stepsForReceivers
 		} else {
 			instantiated
+		}
+	}
+
+	/// The properties the type at `stop` instantiates, whether they lead to a place or not (`steps(from:inTreeOf:)`).
+	private func instantiatedSteps(from stop: Stop, inTreeOf library: TypeDescription?) -> [Step] {
+		(instantiable(fulfilling: stop.type)?.dependencies ?? []).compactMap { dependency in
+			guard case .instantiated = dependency.source else { return nil }
+			return step(building: dependency.property, asInstantiatedType: dependency.asInstantiatedType, declaredAt: dependency.declarationLocation, from: stop, inTreeOf: library)
 		}
 	}
 

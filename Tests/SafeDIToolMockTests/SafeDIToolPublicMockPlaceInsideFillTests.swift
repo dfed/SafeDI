@@ -1110,6 +1110,103 @@ struct SafeDIToolPublicMockPlaceInsideFillTests: ~Copyable {
 		#expect(stepsFound == [7, 7, 7])
 	}
 
+	/// `Feature` builds `lender` in `Vault`’s mock with its own `FakeLender`. In the tree `App` generates `lender` is `Lender`,
+	/// beneath which `Keeper` builds a `Vault`, so the fill of `keeper` looked as if it built again what stands above its place,
+	/// and `App` was refused.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsPlace_whenWayBackToItLeadsThroughTypeThatCalledMockBuildsAsFake() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modules(
+				feature: [
+					"public protocol Keeping {}\npublic protocol Lending {}",
+					Self.publicMockType(named: "Vault", declarations: ["@Instantiated public let lender: any Lending", "@Instantiated public let keeper: any Keeping"]),
+					"""
+					#if DEBUG
+					@Instantiable(fulfillingAdditionalTypes: [Lending.self], mockOnly: true)
+					public final class FakeLender: Lending {
+					    public init() {}
+
+					    public static func mock() -> FakeLender {
+					        FakeLender()
+					    }
+					}
+					#endif
+					""",
+				],
+				middle: ["public enum Unused {}"],
+				app: [
+					Self.fulfillingType(named: "Lender", fulfilling: "Lending", declarations: ["@Instantiated public let keeperBuilder: Instantiator<Keeper>"]),
+					Self.fulfillingType(named: "Keeper", fulfilling: "Keeping", declarations: ["@Instantiated public let vaultBuilder: Instantiator<Vault>"]),
+					Self.mockedRoot(declarations: ["@Instantiated public let vault: Vault"]),
+				],
+			),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Middle)
+		import Middle
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            vault: Vault.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                vault: vault
+		            )
+		        }
+
+		        var vault: Vault.SafeDIOverrides { __safeDI_storage.vault }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                vault: Vault.SafeDIOverrides
+		            ) {
+		                self.vault = vault
+		            }
+
+		            let vault: Vault.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        keepingBuilder: (() -> any Keeping)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_keepingBuilder() -> Vault.SafeDIMockScope_Keeping.__safeDI_Builder<any Keeping> {
+		            .init(keeper: { values in __safeDI_keeper() })
+		        }
+		        func __safeDI_keeper() -> Keeper {
+		            let vaultBuilder = Instantiator<Vault>(__safeDI_vaultBuilder)
+		            return Keeper(vaultBuilder: vaultBuilder)
+		        }
+		        func __safeDI_vaultBuilder() -> Vault {
+		            _ = Vault.__safeDI_Vault_mock_F0C61C20AF3DA414.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Vault.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder())
+		        }
+		        func __safeDI_vault(safeDIOverrides: Vault.SafeDIOverrides) -> Vault {
+		            _ = Vault.__safeDI_Vault_mock_F0C61C20AF3DA414.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Vault.__safeDI_mock(keepingBuilder: keepingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_keepingBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let vault: Vault = __safeDI_vault(safeDIOverrides: safeDIOverrides.vault)
+		        return Root(vault: vault)
+		    }
+		}
+		#endif
+		"""])
+	}
+
 	/// `Outer`’s mock takes `editorBuilder` as an optional parameter, and the loop beneath rebinds that parameter for `Editor`,
 	/// whose place `keeper` hands it on. `Keeper` requires it.
 	@Test
