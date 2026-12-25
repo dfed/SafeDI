@@ -117,8 +117,52 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			work.append(workOfApp)
 		}
 		#expect(listedPlaces == [4, 8, 16])
-		// The run asks for the ways of the place five times, however many there are, and makes each but the first.
-		#expect(work == listedPlaces.map { 5 * ($0 - 1) })
+		// The run asks for the ways of the place four times, however many there are, and makes each but the first, with at most
+		// one declaration for each screen.
+		#expect(work == zip(4...6, listedPlaces).map { screens, places in 4 * screens * (places - 1) })
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksAndWritesInProportionToTheSiblings_whenSiblingsOfOneTypeLeadToOnePlace() async throws {
+		// On the way through one screen, the screens before it are built already and those after it aren't yet, so each way
+		// tells the others' labels in another combination, and the declarations it lacks as built after another sibling.
+		var workOfApps = [Int]()
+		var factsOfOtherWays = [Int]()
+		var moduleInfoBytes = [Int]()
+		for screens in [8, 16, 32] {
+			let library = ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Place: AnyObject {}",
+					seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: (0..<screens).map { "@Instantiated let screen\($0): Screen\($0)" }),
+					seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let place: any Place"]),
+				] + (0..<screens).map { seamFixtureType(named: "Screen\($0)", isFinalClass: true, declarations: ["@Instantiated let panel: Panel"]) },
+			)
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: [
+					"import Feature\n\n" + LibraryAppType("LivePlace", .fulfilling("Place"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
+				],
+				dependencies: ["Feature"],
+			)
+			let workOfLibrary = try await countedWork(of: [library])[.findingSeamWays, default: 0]
+			try await workOfApps.append(countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+			#expect(signature.holes.count == 1)
+			factsOfOtherWays.append(signature.holes.reduce(0) { $0 + $1.factsOfOtherWays.count })
+			try await moduleInfoBytes.append(outputSize(of: library).moduleInfoBytes)
+		}
+		// The app's run makes a hole of the place for each way, since each way declares `panel` in another type, but copies
+		// what a way holds of the other screens for one of them alone.
+		#expect(workOfApps.allSatisfy { $0 > 0 })
+		#expect(workOfApps[2] - workOfApps[1] <= 2 * (workOfApps[1] - workOfApps[0]))
+		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
+		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
 	}
 
 	// MARK: Private
