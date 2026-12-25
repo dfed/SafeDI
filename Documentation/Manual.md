@@ -555,6 +555,8 @@ A received property that is not an instantiator cannot close a cycle, a `LazilyI
 
 In a generated mock, one dependency in each cycle of `@Instantiated` properties has no `SafeDIOverrides` entry of its own. A type the cycle builds again is built with the entry of the nearest place above it that builds the same type the same way (both with the type’s hand-written mock method, or both with its initializer), and so is everything built through it, so a mock’s overrides hold however many times a test goes around the loop. Where that nearest place has no entry itself, the type takes the entry of the property that builds it in some mocks and none in others. A type built through that dependency that nothing above it builds that way has no entry. Instantiators that receive one another each keep theirs, and each type they build is built with its entry.
 
+An actor can receive an instantiator of such a cycle, or build a type that does. In the Swift 6 language mode this doesn’t compile where the actor fills a [hole](#generating-a-dependency-tree-per-module) of a type with `generateDependencyTree: true`: the compiler reports that sending the instantiator “risks causing data races”. Let a type that the actor builds receive the instantiator instead, and declare that type `Sendable`.
+
 ### ErasedInstantiator
 
 For deferred instantiation of a type-erased dependency, use an [`ErasedInstantiator`](../Sources/SafeDI/DelayedInstantiation/ErasedInstantiator.swift), which combines the deferred construction of [`Instantiator`](#instantiator) with the `fulfilledByType` and `erasedToConcreteExistential` parameters covered in [Making protocols `@Instantiable`](#making-protocols-instantiable).
