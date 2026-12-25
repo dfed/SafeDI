@@ -2486,7 +2486,14 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		/// `findings` in source order (`precedesInSourceOrder`), each printed once at most.
 		static func inSourceOrder(_ findings: [FillFinding]) -> [FillFinding] {
-			findings.map(Printed.init).sorted { $0.precedesInSourceOrder($1) }.map(\.finding)
+			inSourceOrder(findings) { $0 }
+		}
+
+		/// `elements` in source order of the finding of each (`precedesInSourceOrder`), each finding printed once at most.
+		static func inSourceOrder<Element>(_ elements: [Element], byFinding finding: (Element) -> FillFinding) -> [Element] {
+			elements.map { (element: $0, printed: Printed(finding($0))) }
+				.sorted { $0.printed.precedesInSourceOrder($1.printed) }
+				.map(\.element)
 		}
 
 		/// A finding with what it prints and where it is ordered, so that comparing it with many others prints it once. A cycle
