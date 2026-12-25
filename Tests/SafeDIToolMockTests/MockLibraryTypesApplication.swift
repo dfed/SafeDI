@@ -82,7 +82,7 @@ struct MockLibraryTypesApplication: Sendable {
 	/// The application with every property labeled `label`, and what its program calls it by, labeled `newLabel`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func relabeling(_ label: String, as newLabel: String) -> Self {
-		func relabeled(_ code: String) -> String {
+		@Sendable func relabeled(_ code: String) -> String {
 			code.replacing(try! Regex(#"\b\#(label)\b"#), with: newLabel)
 		}
 		return Self(
