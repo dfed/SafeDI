@@ -994,8 +994,7 @@ extension DependencyTreeGenerator {
 		// too, one visit says what each build of it binds again.
 		var declarationsAboveVisits = [ObjectIdentifier: Set<[String: Property]>]()
 		while let (generator, inheritedDeclarations) = generatorsToVisit.popLast() {
-			guard generator.fillHole == nil, generator.holeSite == nil, !generator.closesPropertyCycle, let instantiable = generator.builtInstantiable else { continue }
-			guard declarationsAboveVisits[ObjectIdentifier(generator), default: []].insert(inheritedDeclarations).inserted else { continue }
+			guard generator.fillHole == nil, generator.holeSite == nil, !generator.closesPropertyCycle, let instantiable = generator.builtInstantiable, declarationsAboveVisits[ObjectIdentifier(generator), default: []].insert(inheritedDeclarations).inserted else { continue }
 			GenerationWork.record(1, by: .walkingTreeForBuilders)
 			var nearestDeclarations = inheritedDeclarations
 			declaring(instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property), in: &nearestDeclarations)
