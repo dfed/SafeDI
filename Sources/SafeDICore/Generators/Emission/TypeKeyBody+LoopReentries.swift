@@ -53,7 +53,7 @@ extension TypeKeyLayout {
 					case (nil, _):
 						places[CallSite(owner: owner, index: index)] = .unread
 						continue
-					case let (.callEnteringAfresh, .alias(record)) where record.loopFunctionValue?.expression != nil:
+					case let (.callEnteringAfresh, .alias(record)) where record.loopFunctionValue != nil:
 						places[CallSite(owner: owner, index: index)] = .madeByCall
 					case (.callEnteringAfresh, _), (.several, _):
 						break
@@ -196,7 +196,7 @@ extension TypeKeyLayout {
 	/// The place that binds the value `declaration` is, where the one call that reads it makes it.
 	func loopValueMadeByCall(reading declaration: TypeDeclaration) -> (record: AliasPlaceRecord, expression: String)? {
 		guard case let .statement(owner, index) = declaration, loopValuePlaces[CallSite(owner: owner, index: index)] == .madeByCall, case let .alias(record) = statements(ofClass: owner)[index] else { return nil }
-		return record.loopFunctionValue?.expression.map { (record, $0) }
+		return record.loopFunctionValue.map { (record, $0.expression) }
 	}
 
 	/// What a call hands one parameter.
@@ -242,10 +242,9 @@ extension TypeKeyLayout {
 
 extension LoopFunctionValue {
 	/// The expression that makes the value, where the call that reads it may make it.
-	var expression: String? {
+	var expression: String {
 		switch self {
 		case let .madeWhereRead(expression): expression
-		case .run: nil
 		}
 	}
 }
