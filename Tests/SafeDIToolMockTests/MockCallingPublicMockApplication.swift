@@ -1623,6 +1623,101 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// `Menu`’s public mock builds the loop of `Home` and `Feed` and calls the public mock of `Showcase`, whose place `Player` fills,
+	/// which builds the loop again.
+	static let fillOfCalledPublicMockBuildsLoopOfPublicMockAgain = Self(
+		modules: [
+			Module(name: "Library", dependencies: [], types: #"""
+			public protocol Screening {}
+
+			public final class Engine: Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Home: Instantiable {
+			    public init(menuBuilder: ErasedInstantiator<(), any Screening>, settingsBuilder: ErasedInstantiator<(), any Screening>, feed: Feed) {
+			        self.menuBuilder = menuBuilder
+			        self.settingsBuilder = settingsBuilder
+			        self.feed = feed
+			    }
+
+			    @Instantiated(fulfilledByType: "Menu") let menuBuilder: ErasedInstantiator<(), any Screening>
+			    @Instantiated(fulfilledByType: "Settings") let settingsBuilder: ErasedInstantiator<(), any Screening>
+			    @Instantiated let feed: Feed
+			}
+
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(engine: Engine, homeBuilder: Instantiator<Home>) {
+			        self.engine = engine
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated let engine: Engine
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Showcase: Instantiable {
+			    public init(playerBuilder: SendableErasedInstantiator<(), any Sendable>) {
+			        self.playerBuilder = playerBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Player") let playerBuilder: SendableErasedInstantiator<(), any Sendable>
+			}
+			"""#),
+			Module(name: "Media", dependencies: ["Library"], types: #"""
+			import Library
+
+			@Instantiable
+			public actor Player: Instantiable {
+			    public init(feedBuilder: SendableInstantiator<Feed>) {
+			        self.feedBuilder = feedBuilder
+			    }
+
+			    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Library", "Media"], types: #"""
+			import Library
+			import Media
+
+			@Instantiable
+			public struct Settings: Screening, Instantiable {
+			    public init(showcase: Showcase) {
+			        self.showcase = showcase
+			    }
+
+			    @Instantiated let showcase: Showcase
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Menu: Screening, Instantiable, Sendable {
+			    init(startBuilder: SendableInstantiator<Home>) {
+			        self.startBuilder = startBuilder
+			    }
+
+			    @Instantiated let startBuilder: SendableInstantiator<Home>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let outer = Engine()
+		func name(_ feed: Feed) -> String {
+		    feed.engine === outer ? "passed" : "own"
+		}
+		let start = Menu.mock(engineSendableBuilder: { outer }).startBuilder.instantiate()
+		print("start:", name(start.feed), name(start.feed.homeBuilder.instantiate().feed))
+		let settings = start.settingsBuilder.instantiate() as! Settings
+		let player = settings.showcase.playerBuilder.instantiate() as! Player
+		let filled = await player.feedBuilder.instantiate()
+		print("fill:", name(filled), name(filled.homeBuilder.instantiate().feed))
+		let menu = filled.homeBuilder.instantiate().menuBuilder.instantiate() as! Menu
+		print("menu in fill:", name(menu.startBuilder.instantiate().feed))
+		"""# },
+	)
+
 	/// What fills the place of the `Lamp` that `Room` calls the public mock of calls it again in a `@Sendable` function, with
 	/// the builder that the mock of `Room` takes for the lamp’s other place.
 	static let fillCallsPublicMockAgainWithBuilderOfItsOtherPlace = Self(

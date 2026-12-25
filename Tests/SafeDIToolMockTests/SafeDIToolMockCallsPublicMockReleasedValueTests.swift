@@ -665,6 +665,22 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The two loops hold the same types, and no call of one closes on the other: the walk of the inner loop once ran on where a
+	/// type of the outer one stopped it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsPassedBuilderToEveryLoop_whenFillOfAnotherMockBuildsLoopAgain(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillOfCalledPublicMockBuildsLoopOfPublicMockAgain,
+			order: order,
+			printed: #"""
+			start: passed passed
+			fill: passed passed
+			menu in fill: passed
+			"""#,
+		)
+	}
+
 	/// A builder that a test passes to a public mock comes before the entry it also sets, in every round of the loop, although an entry comes before the builder that another mock passes.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
