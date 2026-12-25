@@ -449,11 +449,13 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<any Service>) -> Page {
 			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page(__safeDI_serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder())
+			            return Page(__safeDI_serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder())
+			        }
 			        self.init(pageBuilder: pageBuilder)
 			    }
 			}
@@ -543,11 +545,13 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_loggerSendableBuilder: __safeDI_LoggerSendableCarrier<any Logger>, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<any Service>, up_above: Page.__safeDI_LoggerCarrier<any Logger>) -> Page {
 			            _ = Page.__safeDI_Page_BA8C90641C61521E.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page(__safeDI_loggerBuilder: __safeDI_loggerSendableBuilder.pageBuilder(), __safeDI_serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder())
+			            return Page(__safeDI_loggerBuilder: up_above, __safeDI_serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder(), up_above: __safeDI_loggerSendableBuilder.pageBuilder())
+			        }
 			        self.init(pageBuilder: pageBuilder)
 			    }
 			}
@@ -657,11 +661,13 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>, __safeDI_storeBuilder: __safeDI_StoreCarrier<any Store>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<any Service>) -> Page {
 			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            return Page(__safeDI_serviceBuilder: __safeDI_serviceSendableBuilder.pageBuilder())
+			            return Page(__safeDI_serviceBuilder: up)
 			        }
-			        let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
+			        let pageBuilder = SendableInstantiator<Page> {
+			            __safeDI_pageBuilder(up: __safeDI_serviceSendableBuilder.pageBuilder())
+			        }
 			        let store: any Store = __safeDI_storeBuilder.store(pageBuilder)
 			        self.init(pageBuilder: pageBuilder, store: store)
 			    }
@@ -816,32 +822,38 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_analyticsSendableBuilder: SafeDISendableScope_Analytics.__safeDI_Builder<any Analytics>) {
-			        @inline(never) func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values())
-			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                @inline(never) func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
-			                    @inline(never) func __safeDI_book() -> Book {
-			                        _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
-			                        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
-			                            .init(pageBuilder: { __safeDI_serviceBuilder_Page(up: up.pageBuilder()) })
-			                        }
-			                        return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
-			                    return DefaultService(analytics: analytics, book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
-			                .init(service: { __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: up.service()) })
-			            }
-			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        @inline(never) func __safeDI_serviceBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
-			        let page: Page = __safeDI_page()
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
+			            return DefaultService(analytics: analytics, book: book)
+			        }
+			        @inline(never) func __safeDI_book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
+			            .init(pageBuilder: { __safeDI_pageBuilder(up: up.pageBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book_(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(book: book))
+			            return DefaultService(analytics: analytics, book: book)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_book_(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+			        }
+			        @inline(never) func __safeDI_page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values()))
 			        self.init(page: page)
 			    }
 			}
@@ -941,47 +953,53 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_analyticsSendableBuilder: SafeDISendableScope_Analytics.__safeDI_Builder<any Analytics>) {
-			        @inline(never) func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_loggerBuilder = __safeDI_analyticsSendableBuilder.page_loggerBuilder(SafeDISendableScope_Analytics.page_loggerBuilder_Values())
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values())
-			            _ = Page.__safeDI_Page_BA8C90641C61521E.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                @inline(never) func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder = __safeDI_page_serviceBuilder.book_loggerSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values())
-			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
-			                    @inline(never) func __safeDI_book() -> Book {
-			                        _ = Book.__safeDI_Book_5A6B93E70D2E207D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
-			                        @inline(never) @Sendable nonisolated func __safeDI_loggerSendableBuilder_Book(up: Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_LoggerSendableCarrier<any Logger> {
-			                            .init(pageBuilder: { __safeDI_loggerBuilder_Page(up: up.pageBuilder()) })
-			                        }
-			                        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
-			                            .init(pageBuilder: { __safeDI_serviceBuilder_Page(up: up.pageBuilder()) })
-			                        }
-			                        return Book(__safeDI_loggerSendableBuilder: __safeDI_loggerSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_loggerSendableBuilder), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    return DefaultService(book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_loggerBuilder_Page_logger(_ scope_service: any Service, __safeDI_page_loggerBuilder: SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> any Logger {
-			                @inline(never) func __safeDI_logger() -> DefaultLogger {
-			                    let analytics: any Analytics = __safeDI_page_loggerBuilder.analytics(SafeDIScope_Analytics.DefaultLogger_Scope.analytics_Values())
-			                    return DefaultLogger(analytics: analytics)
-			                }
-			                let logger: any Logger = __safeDI_logger()
-			                return logger
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_loggerBuilder_Page(up: Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_LoggerCarrier<any Logger> {
-			                .init(logger: { scope_service in __safeDI_loggerBuilder_Page_logger(scope_service, __safeDI_page_loggerBuilder: up.logger(scope_service)) })
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
-			                .init(service: { __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: up.service()) })
-			            }
-			            return Page(__safeDI_loggerBuilder: __safeDI_loggerBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_loggerBuilder), __safeDI_serviceBuilder: __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        @inline(never) func __safeDI_serviceBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
-			        let page: Page = __safeDI_page()
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()), up_above: up.book_loggerSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        @inline(never) func __safeDI_book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_5A6B93E70D2E207D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_loggerSendableBuilder: __safeDI_loggerSendableBuilder(up: up_above), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
+			            .init(pageBuilder: { __safeDI_pageBuilder(up: up.pageBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book_(up: up.book_loggerSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_loggerSendableBuilder_Values()), up_above: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_book_(up: Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_5A6B93E70D2E207D.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_loggerSendableBuilder: __safeDI_loggerSendableBuilder(up: up), __safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up_above))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_loggerSendableBuilder(up: Book.__safeDI_LoggerSendableCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_LoggerSendableCarrier<any Logger> {
+			            .init(pageBuilder: { __safeDI_pageBuilder_(up: up.pageBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder_(up: Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_LoggerCarrier<any Logger> {
+			            .init(logger: { values_service in __safeDI_logger(up: up.logger(values_service)) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_logger(up: SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultLogger_Scope.analytics_Values())
+			            return DefaultLogger(analytics: analytics)
+			        }
+			        @inline(never) func __safeDI_loggerBuilder(up: Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_LoggerCarrier<any Logger> {
+			            .init(logger: { values_service in __safeDI_logger_(up: up.logger(values_service)) })
+			        }
+			        @inline(never) func __safeDI_logger_(up: SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>) -> DefaultLogger {
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultLogger_Scope.analytics_Values())
+			            return DefaultLogger(analytics: analytics)
+			        }
+			        @inline(never) func __safeDI_page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Page.__safeDI_LoggerCarrier<SafeDIScope_Analytics.DefaultLogger_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_BA8C90641C61521E.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page(__safeDI_loggerBuilder: __safeDI_loggerBuilder(up: up_above), __safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values()), up_above: __safeDI_analyticsSendableBuilder.page_loggerBuilder(SafeDISendableScope_Analytics.page_loggerBuilder_Values()))
 			        self.init(page: page)
 			    }
 			}
@@ -1074,43 +1092,50 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_analyticsSendableBuilder: SafeDISendableScope_Analytics.__safeDI_Builder<any Analytics>) {
-			        @inline(never) func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values())
-			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                @inline(never) func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_page_serviceBuilder.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values())
-			                    let __safeDI_analyticsSendableBuilder_book_storeBuilder = __safeDI_page_serviceBuilder.book_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_storeBuilder_Values())
-			                    @inline(never) func __safeDI_book() -> Book {
-			                        _ = Book.__safeDI_Book_A6065A611EBF78F3.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
-			                        @inline(never) func __safeDI_storeBuilder_Book_store(_ scope_pageBuilder: SendableInstantiator<Page>, __safeDI_book_storeBuilder: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            @inline(never) func __safeDI_store() -> DefaultStore {
-			                                let analytics: any Analytics = __safeDI_book_storeBuilder.analytics(SafeDIScope_Analytics.DefaultStore_Scope.analytics_Values())
-			                                return DefaultStore(analytics: analytics)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
-			                            .init(pageBuilder: { __safeDI_serviceBuilder_Page(up: up.pageBuilder()) })
-			                        }
-			                        @inline(never) func __safeDI_storeBuilder_Book(up: Book.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_StoreCarrier<any Store> {
-			                            .init(store: { scope_pageBuilder in __safeDI_storeBuilder_Book_store(scope_pageBuilder, __safeDI_book_storeBuilder: up.store(scope_pageBuilder)) })
-			                        }
-			                        return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder), __safeDI_storeBuilder: __safeDI_storeBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_storeBuilder))
-			                    }
-			                    let book: Book = __safeDI_book()
-			                    return DefaultService(book: book)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
-			                .init(service: { __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: up.service()) })
-			            }
-			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        @inline(never) func __safeDI_serviceBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
-			        let page: Page = __safeDI_page()
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()), up_above: up.book_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_storeBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        @inline(never) func __safeDI_book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_A6065A611EBF78F3.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up), __safeDI_storeBuilder: __safeDI_storeBuilder_(up: up_above))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
+			            .init(pageBuilder: { __safeDI_pageBuilder(up: up.pageBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let book: Book = __safeDI_book_(up: up.book_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_storeBuilder_Values()), up_above: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultService_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultService(book: book)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_book_(up: Book.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>, up_above: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_A6065A611EBF78F3.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up_above), __safeDI_storeBuilder: __safeDI_storeBuilder(up: up))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_storeBuilder(up: Book.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_StoreCarrier<any Store> {
+			            .init(store: { values_pageBuilder in __safeDI_store(up: up.store(values_pageBuilder)) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_store(up: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultStore_Scope.analytics_Values())
+			            return DefaultStore(analytics: analytics)
+			        }
+			        @inline(never) func __safeDI_storeBuilder_(up: Book.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_StoreCarrier<any Store> {
+			            .init(store: { values_pageBuilder in __safeDI_store_(up: up.store(values_pageBuilder)) })
+			        }
+			        @inline(never) func __safeDI_store_(up: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultStore_Scope.analytics_Values())
+			            return DefaultStore(analytics: analytics)
+			        }
+			        @inline(never) func __safeDI_page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values()))
 			        self.init(page: page)
 			    }
 			}
@@ -1205,48 +1230,60 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_analyticsSendableBuilder: SafeDISendableScope_Analytics.__safeDI_Builder<any Analytics>) {
-			        @inline(never) func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values())
-			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                @inline(never) func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
-			                    @inline(never) func __safeDI_chapter() -> Chapter {
-			                        _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        @inline(never) func __safeDI_storeBuilder_Chapter_store(__safeDI_chapter_storeBuilder: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            @inline(never) func __safeDI_store() -> DefaultStore {
-			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
-			                                @inline(never) func __safeDI_book() -> Book {
-			                                    _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
-			                                    @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
-			                                        .init(pageBuilder: { __safeDI_serviceBuilder_Page(up: up.pageBuilder()) })
-			                                    }
-			                                    return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                let analytics: any Analytics = __safeDI_chapter_storeBuilder.analytics(SafeDIScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
-			                                return DefaultStore(analytics: analytics, book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        @inline(never) func __safeDI_storeBuilder_Chapter(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.__safeDI_StoreCarrier<any Store> {
-			                            .init(store: { __safeDI_storeBuilder_Chapter_store(__safeDI_chapter_storeBuilder: up.store()) })
-			                        }
-			                        return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    return DefaultService(chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
-			                .init(service: { __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: up.service()) })
-			            }
-			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        @inline(never) func __safeDI_serviceBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
-			        let page: Page = __safeDI_page()
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(up: up.chapter_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            return DefaultService(chapter: chapter)
+			        }
+			        @inline(never) func __safeDI_chapter(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder(up: up))
+			        }
+			        @inline(never) func __safeDI_storeBuilder(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.__safeDI_StoreCarrier<any Store> {
+			            .init(store: { __safeDI_store(up: up.store()) })
+			        }
+			        @inline(never) func __safeDI_store(up: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
+			            return DefaultStore(analytics: analytics, book: book)
+			        }
+			        @inline(never) func __safeDI_book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
+			            .init(pageBuilder: { __safeDI_pageBuilder(up: up.pageBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter_(up: up.chapter_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            return DefaultService(chapter: chapter)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_chapter_(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder_(up: up))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_storeBuilder_(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.__safeDI_StoreCarrier<any Store> {
+			            .init(store: { __safeDI_store_(up: up.store()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_store_(up: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book_(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultStore_Scope.analytics_Values(book: book))
+			            return DefaultStore(analytics: analytics, book: book)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_book_(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+			        }
+			        @inline(never) func __safeDI_page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values()))
 			        self.init(page: page)
 			    }
 			}
@@ -1341,48 +1378,60 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_analyticsSendableBuilder: SafeDISendableScope_Analytics.__safeDI_Builder<any Analytics>) {
-			        @inline(never) func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values())
-			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                @inline(never) func __safeDI_service() -> DefaultService {
-			                    let __safeDI_analyticsSendableBuilder_chapter_storeBuilder = __safeDI_page_serviceBuilder.chapter_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values())
-			                    @inline(never) func __safeDI_chapter() -> Chapter {
-			                        _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Chapter", declaringModule: "Core"))
-			                        @inline(never) func __safeDI_storeBuilder_Chapter_store(__safeDI_chapter_storeBuilder: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> any Store {
-			                            @inline(never) func __safeDI_store() -> DefaultStore {
-			                                let __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder = __safeDI_chapter_storeBuilder.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values())
-			                                @inline(never) func __safeDI_book() -> Book {
-			                                    _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
-			                                    @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder_Book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
-			                                        .init(pageBuilder: { __safeDI_serviceBuilder_Page(up: up.pageBuilder()) })
-			                                    }
-			                                    return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder_Book(up: __safeDI_analyticsSendableBuilder_book_serviceSendableBuilder))
-			                                }
-			                                let book: Book = __safeDI_book()
-			                                return DefaultStore(book: book)
-			                            }
-			                            let store: any Store = __safeDI_store()
-			                            return store
-			                        }
-			                        @inline(never) func __safeDI_storeBuilder_Chapter(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.__safeDI_StoreCarrier<any Store> {
-			                            .init(store: { __safeDI_storeBuilder_Chapter_store(__safeDI_chapter_storeBuilder: up.store()) })
-			                        }
-			                        return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder_Chapter(up: __safeDI_analyticsSendableBuilder_chapter_storeBuilder))
-			                    }
-			                    let chapter: Chapter = __safeDI_chapter()
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
-			                    return DefaultService(analytics: analytics, chapter: chapter)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
-			                .init(service: { __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: up.service()) })
-			            }
-			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        @inline(never) func __safeDI_serviceBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service(up: up.service()) })
 			        }
-			        let page: Page = __safeDI_page()
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter(up: up.chapter_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
+			            return DefaultService(analytics: analytics, chapter: chapter)
+			        }
+			        @inline(never) func __safeDI_chapter(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder(up: up))
+			        }
+			        @inline(never) func __safeDI_storeBuilder(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.__safeDI_StoreCarrier<any Store> {
+			            .init(store: { __safeDI_store(up: up.store()) })
+			        }
+			        @inline(never) func __safeDI_store(up: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultStore(book: book)
+			        }
+			        @inline(never) func __safeDI_book(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceSendableBuilder(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book.__safeDI_ServiceSendableCarrier<any Service> {
+			            .init(pageBuilder: { __safeDI_pageBuilder(up: up.pageBuilder()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let chapter: Chapter = __safeDI_chapter_(up: up.chapter_storeBuilder(SafeDIScope_Analytics.DefaultService_Scope.chapter_storeBuilder_Values()))
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(chapter: chapter))
+			            return DefaultService(analytics: analytics, chapter: chapter)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_chapter_(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter {
+			            _ = Chapter.__safeDI_Chapter_C2B4DD008D11C74A.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Chapter(__safeDI_storeBuilder: __safeDI_storeBuilder_(up: up))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_storeBuilder_(up: Chapter.__safeDI_StoreCarrier<SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>>) -> Chapter.__safeDI_StoreCarrier<any Store> {
+			            .init(store: { __safeDI_store_(up: up.store()) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_store_(up: SafeDIScope_Analytics.DefaultStore_Scope.__safeDI_Builder<any Analytics>) -> DefaultStore {
+			            let book: Book = __safeDI_book_(up: up.book_serviceSendableBuilder(SafeDIScope_Analytics.DefaultStore_Scope.book_serviceSendableBuilder_Values()))
+			            return DefaultStore(book: book)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_book_(up: Book.__safeDI_ServiceSendableCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Book {
+			            _ = Book.__safeDI_Book_55BCEAB8683D88DE.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Book", declaringModule: "Mid"))
+			            return Book(__safeDI_serviceSendableBuilder: __safeDI_serviceSendableBuilder(up: up))
+			        }
+			        @inline(never) func __safeDI_page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page {
+			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values()))
 			        self.init(page: page)
 			    }
 			}
@@ -1475,30 +1524,35 @@ struct SafeDIToolSeamReenteringSendableFillTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// From code you write, call the initializer above instead.
 			    public convenience init(__safeDI_analyticsSendableBuilder: SafeDISendableScope_Analytics.__safeDI_Builder<any Analytics>) {
-			        @inline(never) func __safeDI_page() -> Page {
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder = __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values())
-			            let __safeDI_analyticsSendableBuilder_page_serviceBuilder_Sendable = __safeDI_analyticsSendableBuilder.page_serviceBuilder_Sendable(SafeDISendableScope_Analytics.page_serviceBuilder_Sendable_Values())
-			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> any Service {
-			                @inline(never) func __safeDI_service() -> DefaultService {
-			                    @inline(never) @Sendable nonisolated func __safeDI_pageBuilder() -> Page {
-			                        let __safeDI_analyticsSendableBuilder_pageBuilder_serviceBuilder = __safeDI_analyticsSendableBuilder_page_serviceBuilder_Sendable.pageBuilder_serviceBuilder(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values())
-			                        _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
-			                        return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_pageBuilder_serviceBuilder))
-			                    }
-			                    let pageBuilder = SendableInstantiator<Page>(__safeDI_pageBuilder)
-			                    let analytics: any Analytics = __safeDI_page_serviceBuilder.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
-			                    return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
-			                }
-			                let service: any Service = __safeDI_service()
-			                return service
-			            }
-			            @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_Page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>) -> Page.__safeDI_ServiceCarrier<any Service> {
-			                .init(service: { __safeDI_serviceBuilder_Page_service(__safeDI_page_serviceBuilder: up.service()) })
-			            }
-			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder_Page(up: __safeDI_analyticsSendableBuilder_page_serviceBuilder))
+			        @inline(never) func __safeDI_serviceBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service(up: up.service(), up_above: up_above) })
 			        }
-			        let page: Page = __safeDI_page()
+			        @inline(never) func __safeDI_service(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let pageBuilder = SendableInstantiator<Page> {
+			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			            }
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
+			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_pageBuilder(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page {
+			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder_(up: up, up_above: up_above))
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_serviceBuilder_(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page.__safeDI_ServiceCarrier<any Service> {
+			            .init(service: { __safeDI_service_(up: up.service(), up_above: up_above) })
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_service_(up: SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> DefaultService {
+			            let pageBuilder = SendableInstantiator<Page> {
+			                __safeDI_pageBuilder(up: up_above.pageBuilder_serviceBuilder(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Values()), up_above: up_above.pageBuilder_serviceBuilder_Sendable(SafeDISendableScope_Analytics.DefaultService_Scope.pageBuilder_serviceBuilder_Sendable_Values()))
+			            }
+			            let analytics: any Analytics = up.analytics(SafeDIScope_Analytics.DefaultService_Scope.analytics_Values(pageBuilder: pageBuilder))
+			            return DefaultService(analytics: analytics, pageBuilder: pageBuilder)
+			        }
+			        @inline(never) func __safeDI_page(up: Page.__safeDI_ServiceCarrier<SafeDIScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>>, up_above: SafeDISendableScope_Analytics.DefaultService_Scope.__safeDI_Builder<any Analytics>) -> Page {
+			            _ = Page.__safeDI_Page_CC6D10F1397D8E8C.self\(MultiModuleIntegration.moduleInfo.seamCallComment(type: "Page", declaringModule: "Core"))
+			            return Page(__safeDI_serviceBuilder: __safeDI_serviceBuilder(up: up, up_above: up_above))
+			        }
+			        let page: Page = __safeDI_page(up: __safeDI_analyticsSendableBuilder.page_serviceBuilder(SafeDISendableScope_Analytics.page_serviceBuilder_Values()), up_above: __safeDI_analyticsSendableBuilder.page_serviceBuilder_Sendable(SafeDISendableScope_Analytics.page_serviceBuilder_Sendable_Values()))
 			        self.init(page: page)
 			    }
 			}

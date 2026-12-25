@@ -166,12 +166,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_screen(session: Session?) -> Screen {
+			            _ = Screen.__safeDI_Screen_23887EC7D88CECA7.self
+			            return Screen(__safeDI_session: session)
+			        }
 			        func __safeDI_featureBuilder(session: Session?) -> Feature {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_23887EC7D88CECA7.self
-			                return Screen(__safeDI_session: session)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(session: session)
 			            return Feature(session: session, screen: screen)
 			        }
 			        let featureBuilder = Instantiator<Feature> {
@@ -201,12 +201,12 @@ struct SafeDIToolSeamOnlyIfAvailableParameterTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
+			        func __safeDI_screen(session: Session?) -> Screen {
+			            _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
+			            return Screen(__safeDI_session: session)
+			        }
 			        func __safeDI_featureBuilder(session: Session?) -> Feature {
-			            func __safeDI_screen() -> Screen {
-			                _ = Screen.__safeDI_Screen_A7948F0FC398BA9B.self
-			                return Screen(__safeDI_session: session)
-			            }
-			            let screen: Screen = __safeDI_screen()
+			            let screen: Screen = __safeDI_screen(session: session)
 			            return Feature(session: session, screen: screen)
 			        }
 			        let featureBuilder = Instantiator<Feature> {

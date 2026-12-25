@@ -118,23 +118,20 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_widgetBuilder_shell = __safeDI_widgetBuilder.shell
-			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_shell_Sendable.panelBuilder()
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
 			            let part = Part()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name, part)
+			            let widget: any Widget = up.widget(name, part)
 			            return Panel(name: name, part: part, widget: widget)
 			        }
-			        @inline(never) func __safeDI_shell() -> Shell {
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetCarrier_Shell<any Widget>, up_above: __safeDI_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
 			            let part = Part()
 			            let panelBuilder = SendableInstantiator<Panel> {
-			                __safeDI_panelBuilder(name: $0)
+			                __safeDI_panelBuilder(name: $0, up: up_above.panelBuilder())
 			            }
-			            let widget: any Widget = __safeDI_widgetBuilder_shell.widget(part, panelBuilder)
+			            let widget: any Widget = up.widget(part, panelBuilder)
 			            return Shell(part: part, panelBuilder: panelBuilder, widget: widget)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetBuilder.shell, up_above: __safeDI_widgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}
@@ -219,12 +216,11 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable = __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable
-			        @inline(never) func __safeDI_shell() -> Shell {
-			            let widgetBuilder = SendableErasedInstantiator<Int, any Widget>(__safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable.widgetBuilder())
+			        @inline(never) func __safeDI_shell(up: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
+			            let widgetBuilder = SendableErasedInstantiator<Int, any Widget>(up.widgetBuilder())
 			            return Shell(widgetBuilder: widgetBuilder)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}
@@ -332,28 +328,25 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_widgetBuilder_shell = __safeDI_widgetBuilder.shell
-			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_shell_Sendable.panelBuilder()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name)
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
-			        @inline(never) func __safeDI_plainPanelBuilder(name: String, __safeDI_widgetBuilder_plainPanelBuilder: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
-			            let widget: any Widget = __safeDI_widgetBuilder_plainPanelBuilder.widget(name)
+			        @inline(never) func __safeDI_plainPanelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
-			        @inline(never) func __safeDI_shell() -> Shell {
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetSendableCarrier_Shell<any Widget>, up_above: __safeDI_WidgetCarrier_Shell<any Widget>) -> Shell {
 			            let panelBuilder = SendableInstantiator<Panel> {
-			                __safeDI_panelBuilder(name: $0)
+			                __safeDI_panelBuilder(name: $0, up: up.panelBuilder())
 			            }
-			            let __safeDI_widgetBuilder_plainPanelBuilder = __safeDI_widgetBuilder_shell.plainPanelBuilder(panelBuilder)
+			            let up_above_plainPanelBuilder = up_above.plainPanelBuilder(panelBuilder)
 			            let plainPanelBuilder = Instantiator<Panel> {
-			                __safeDI_plainPanelBuilder(name: $0, __safeDI_widgetBuilder_plainPanelBuilder: __safeDI_widgetBuilder_plainPanelBuilder)
+			                __safeDI_plainPanelBuilder(name: $0, up: up_above_plainPanelBuilder)
 			            }
 			            return Shell(panelBuilder: panelBuilder, plainPanelBuilder: plainPanelBuilder)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetSendableBuilder.shell_Sendable, up_above: __safeDI_widgetBuilder.shell)
 			        self.init(shell: shell)
 			    }
 			}
@@ -442,13 +435,12 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_theme theme: Theme, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder.panelBuilder()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name)
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
 			        let panelBuilder = SendableInstantiator<Panel> {
-			            __safeDI_panelBuilder(name: $0)
+			            __safeDI_panelBuilder(name: $0, up: __safeDI_widgetSendableBuilder.panelBuilder())
 			        }
 			        self.init(theme: theme, panelBuilder: panelBuilder)
 			    }
@@ -548,23 +540,25 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_name name: String, __safeDI_widgetBuilder: __safeDI_WidgetCarrier<any Widget>, __safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder() -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_shell_Sendable.panelBuilder()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget()
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget()
 			            return Panel(widget: widget)
 			        }
-			        @inline(never) func __safeDI_shell() -> Shell {
-			            let panelBuilder = SendableInstantiator<Panel>(__safeDI_panelBuilder)
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
+			            let panelBuilder = SendableInstantiator<Panel> {
+			                __safeDI_panelBuilder(up: up.panelBuilder())
+			            }
 			            return Shell(panelBuilder: panelBuilder)
 			        }
-			        let shell: Shell = __safeDI_shell()
-			        let __safeDI_widgetBuilder_plainPanelBuilder = __safeDI_widgetBuilder.plainPanelBuilder(name, shell)
-			        @inline(never) func __safeDI_plainPanelBuilder() -> Panel {
-			            let widget: any Widget = __safeDI_widgetBuilder_plainPanelBuilder.widget()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetSendableBuilder.shell_Sendable)
+			        @inline(never) func __safeDI_plainPanelBuilder(up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget()
 			            return Panel(widget: widget)
 			        }
-			        let plainPanelBuilder = Instantiator<Panel>(__safeDI_plainPanelBuilder)
+			        let __safeDI_widgetBuilder_plainPanelBuilder = __safeDI_widgetBuilder.plainPanelBuilder(name, shell)
+			        let plainPanelBuilder = Instantiator<Panel> {
+			            __safeDI_plainPanelBuilder(up: __safeDI_widgetBuilder_plainPanelBuilder)
+			        }
 			        self.init(name: name, shell: shell, plainPanelBuilder: plainPanelBuilder)
 			    }
 			}
@@ -674,32 +668,24 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_widgetSendableBuilder: __safeDI_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_widgetSendableBuilder_shell_Sendable = __safeDI_widgetSendableBuilder.shell_Sendable
-			        @inline(never) func __safeDI_screen(__safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_WidgetSendableCarrier_Screen<any Widget>) -> Screen {
+			        @inline(never) func __safeDI_screen(up: __safeDI_WidgetSendableCarrier_Screen<any Widget>) -> Screen {
 			            let panelBuilder = SendableInstantiator<Panel> {
-			                __safeDI_panelBuilder(name: $0, __safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_widgetSendableBuilder_screen_Sendable_)
+			                __safeDI_panelBuilder(name: $0, up: up.panelBuilder())
 			            }
 			            return Screen(panelBuilder: panelBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, __safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_WidgetSendableCarrier_Screen<any Widget>) -> Panel {
-			            let __safeDI_widgetSendableBuilder_panelBuilder = __safeDI_widgetSendableBuilder_screen_Sendable_.panelBuilder()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_panelBuilder.widget(name)
+			        @inline(never) @Sendable nonisolated func __safeDI_panelBuilder(name: String, up: __safeDI_WidgetCarrier_Panel<any Widget>) -> Panel {
+			            let widget: any Widget = up.widget(name)
 			            return Panel(name: name, widget: widget)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_screen_Sendable(name: String) -> Panel {
-			            let __safeDI_widgetSendableBuilder_screen_Sendable = __safeDI_widgetSendableBuilder_shell_Sendable.screen_Sendable()
-			            let widget: any Widget = __safeDI_widgetSendableBuilder_screen_Sendable.widget(name)
-			            return Panel(name: name, widget: widget)
-			        }
-			        @inline(never) func __safeDI_shell() -> Shell {
-			            let __safeDI_widgetSendableBuilder_screen_Sendable_ = __safeDI_widgetSendableBuilder_shell_Sendable.screen_Sendable_
-			            let screen: Screen = __safeDI_screen(__safeDI_widgetSendableBuilder_screen_Sendable_: __safeDI_widgetSendableBuilder_screen_Sendable_)
+			        @inline(never) func __safeDI_shell(up: __safeDI_WidgetSendableCarrier_Shell<any Widget>) -> Shell {
+			            let screen: Screen = __safeDI_screen(up: up.screen_Sendable_)
 			            let screen_Sendable = SendableInstantiator<Panel> {
-			                __safeDI_screen_Sendable(name: $0)
+			                __safeDI_panelBuilder(name: $0, up: up.screen_Sendable())
 			            }
 			            return Shell(screen: screen, screen_Sendable: screen_Sendable)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_widgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}
@@ -872,17 +858,17 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    public init(__safeDI_service: @autoclosure @escaping () -> Service, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let service = LazilyInstantiated<Service>(__safeDI_service)
 			        let appService = Service()
-			        let __safeDI_apiSendableBuilder_mid_Sendable = __safeDI_apiSendableBuilder.mid_Sendable
-			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-			            let __safeDI_apiSendableBuilder_screenBuilder = __safeDI_apiSendableBuilder_mid_Sendable.screenBuilder()
-			            let api: any Api = __safeDI_apiSendableBuilder_screenBuilder.api()
+			        @inline(never) @Sendable nonisolated func __safeDI_screenBuilder(up: __safeDI_ApiCarrier_Screen<any Api>) -> Screen {
+			            let api: any Api = up.api()
 			            return Screen(api: api)
 			        }
-			        @inline(never) func __safeDI_mid() -> Mid {
-			            let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+			        @inline(never) func __safeDI_mid(up: __safeDI_ApiSendableCarrier_Mid<any Api>) -> Mid {
+			            let screenBuilder = SendableInstantiator<Screen> {
+			                __safeDI_screenBuilder(up: up.screenBuilder())
+			            }
 			            return Mid(service: service.instance, screenBuilder: screenBuilder)
 			        }
-			        let mid: Mid = __safeDI_mid()
+			        let mid: Mid = __safeDI_mid(up: __safeDI_apiSendableBuilder.mid_Sendable)
 			        self.init(appService: appService, mid: mid)
 			    }
 			}
@@ -1073,30 +1059,28 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_tag: @autoclosure @escaping () -> Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
-			        let __safeDI_apiSendableBuilder_aBuilder_Sendable = __safeDI_apiSendableBuilder.aBuilder_Sendable
-			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>) -> A {
+			        @inline(never) func __safeDI_aBuilder(tag: LazilyInstantiated<Tag>, up: __safeDI_ApiSendableCarrier_A<any Api>) -> A {
 			            let reader = TagReader(tag: tag.instance)
 			            let bBuilder = Instantiator<B> {
-			                __safeDI_bBuilder(tag: $0)
+			                __safeDI_bBuilder(tag: $0, up: up)
 			            }
 			            let cBuilder = SendableInstantiator<C> {
-			                __safeDI_cBuilder(tag: $0)
+			                __safeDI_cBuilder(tag: $0, up: up.cBuilder())
 			            }
 			            return A(reader: reader, cBuilder: cBuilder, bBuilder: bBuilder)
 			        }
-			        @inline(never) func __safeDI_bBuilder(tag: Tag) -> B {
+			        @inline(never) func __safeDI_bBuilder(tag: Tag, up: __safeDI_ApiSendableCarrier_A<any Api>) -> B {
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag })
+			                __safeDI_aBuilder(tag: LazilyInstantiated<Tag> { tag }, up: up)
 			            }
 			            return B(tag: tag, aBuilder: aBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_cBuilder(tag: Tag) -> C {
-			            let __safeDI_apiSendableBuilder_cBuilder = __safeDI_apiSendableBuilder_aBuilder_Sendable.cBuilder()
-			            let api: any Api = __safeDI_apiSendableBuilder_cBuilder.api(tag)
+			        @inline(never) @Sendable nonisolated func __safeDI_cBuilder(tag: Tag, up: __safeDI_ApiCarrier_C<any Api>) -> C {
+			            let api: any Api = up.api(tag)
 			            return C(tag: tag, api: api)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(tag: tag)
+			            __safeDI_aBuilder(tag: tag, up: __safeDI_apiSendableBuilder.aBuilder_Sendable)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -1347,11 +1331,11 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_tag tag: Tag, __safeDI_apiSendableBuilder: __safeDI_ApiSendableCarrier<any Api>) {
-		        @inline(never) func __safeDI_hub() -> Hub {
+		        @inline(never) func __safeDI_hub(up: Hub.__safeDI_ApiSendableCarrier<any Api>) -> Hub {
 		            _ = Hub.__safeDI_Hub_4CD39108CC4EA7E7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: __safeDI_apiSendableBuilder.hub_Sendable)
+		            return Hub(__safeDI_tag: tag, __safeDI_apiSendableBuilder: up)
 		        }
-		        let hub: Hub = __safeDI_hub()
+		        let hub: Hub = __safeDI_hub(up: __safeDI_apiSendableBuilder.hub_Sendable)
 		        self.init(tag: tag, hub: hub)
 		    }
 		}
@@ -1510,12 +1494,11 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_defaultWidget_WidgetSendableBuilder: __safeDI_DefaultWidget_WidgetSendableCarrier<any Widget>) {
-			        let __safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable = __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable
-			        @inline(never) func __safeDI_shell() -> Shell {
-			            let widgetBuilder = SendableErasedInstantiator<Shell_Scope, any Widget>(__safeDI_defaultWidget_WidgetSendableBuilder_shell_Sendable.widgetBuilder())
+			        @inline(never) func __safeDI_shell(up: __safeDI_DefaultWidget_WidgetSendableCarrier_Shell_Scope_<any Widget>) -> Shell {
+			            let widgetBuilder = SendableErasedInstantiator<Shell_Scope, any Widget>(up.widgetBuilder())
 			            return Shell(widgetBuilder: widgetBuilder)
 			        }
-			        let shell: Shell = __safeDI_shell()
+			        let shell: Shell = __safeDI_shell(up: __safeDI_defaultWidget_WidgetSendableBuilder.shell_Sendable)
 			        self.init(shell: shell)
 			    }
 			}

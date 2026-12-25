@@ -73,16 +73,18 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
+			        @inline(never) func __safeDI_t3Builder(t1Builder: Instantiator<T1>) -> T3 {
+			            _ = T3.__safeDI_T3_637A336A650792AD.self
+			            return T3(__safeDI_t1Builder: t1Builder)
+			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			            @inline(never) func __safeDI_t3Builder() -> T3 {
-			                _ = T3.__safeDI_T3_637A336A650792AD.self
-			                return T3(__safeDI_t1Builder: t1Builder)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
+			            let t3Builder = Instantiator<T3> {
+			                __safeDI_t3Builder(t1Builder: t1Builder)
 			            }
-			            let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
 			            return T0(t1Builder: t1Builder, t3Builder: t3Builder)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
@@ -213,11 +215,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_lazyFeed() -> Feed {
+			            _ = Feed.__safeDI_Feed_76E40454FFA3D32F.self
+			            return Feed(__safeDI_lazyFeed: nil)
+			        }
 			        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-			            @Sendable nonisolated func __safeDI_lazyFeed() -> Feed {
-			                _ = Feed.__safeDI_Feed_76E40454FFA3D32F.self
-			                return Feed(__safeDI_lazyFeed: nil)
-			            }
 			            let lazyFeed = SendableLazilyInstantiated<AnyFeed> {
 			                AnyFeed(__safeDI_lazyFeed())
 			            }
@@ -225,10 +227,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return Screen(lazyFeed: lazyFeed, screenBuilder: screenBuilder)
 			        }
 			        func __safeDI_screen() -> Screen {
-			            @Sendable nonisolated func __safeDI_lazyFeed() -> Feed {
-			                _ = Feed.__safeDI_Feed_76E40454FFA3D32F.self
-			                return Feed(__safeDI_lazyFeed: nil)
-			            }
 			            let lazyFeed = SendableLazilyInstantiated<AnyFeed> {
 			                AnyFeed(__safeDI_lazyFeed())
 			            }
@@ -315,19 +313,19 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_x __safeDI_x_: @autoclosure @escaping () -> X?) {
 			        let x = LazilyInstantiated<X?>(__safeDI_x_)
-			        @inline(never) func __safeDI_aBuilder(x: X?) -> A {
+			        @inline(never) func __safeDI_aBuilder(x: LazilyInstantiated<X?>) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            return A(x: x, midBuilder: midBuilder)
+			            return A(x: x.instance, midBuilder: midBuilder)
 			        }
 			        @inline(never) func __safeDI_midBuilder() -> Mid {
 			            let x = X()
 			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
+			                __safeDI_aBuilder(x: LazilyInstantiated<X?> { x })
 			            }
 			            return Mid(x: x, aBuilder: aBuilder)
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(x: x.instance)
+			            __safeDI_aBuilder(x: x)
 			        }
 			        self.init(aBuilder: aBuilder)
 			    }
@@ -408,31 +406,35 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag, __safeDI_serviceSendableBuilder: __safeDI_ServiceSendableCarrier<any Service>) {
 		        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
-		        @inline(never) @Sendable nonisolated func __safeDI_a(tag: SendableLazilyInstantiated<Tag>) -> CycleA {
-		            let __safeDI_serviceSendableBuilder_a_Sendable = __safeDI_serviceSendableBuilder.a_Sendable
-		            let bBuilder = SendableInstantiator<CycleB> {
-		                __safeDI_bBuilder(__safeDI_serviceSendableBuilder_a_Sendable: __safeDI_serviceSendableBuilder_a_Sendable, tag: tag.instance)
-		            }
-		            return CycleA(bBuilder: bBuilder)
-		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(__safeDI_serviceSendableBuilder_a_Sendable: __safeDI_ServiceSendableCarrier_CycleA<any Service>, tag: Tag) -> CycleB {
-		            let __safeDI_serviceSendableBuilder_bBuilder = __safeDI_serviceSendableBuilder_a_Sendable.bBuilder()
-		            let reader = Reader(tag: tag)
+		        @inline(never) @Sendable nonisolated func __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceCarrier_CycleB<any Service>, up_above: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleB {
+		            let reader = Reader(tag: tag.instance)
 		            let cBuilder = SendableInstantiator<CycleC> {
-		                __safeDI_cBuilder(__safeDI_serviceSendableBuilder_a_Sendable: __safeDI_serviceSendableBuilder_a_Sendable)
+		                __safeDI_cBuilder(up: up_above)
 		            }
-		            let a: CycleA = __safeDI_a(tag: SendableLazilyInstantiated<Tag> { tag })
-		            let service: any Service = __safeDI_serviceSendableBuilder_bBuilder.service(tag, reader, cBuilder, a)
+		            let a: CycleA = __safeDI_a_(tag: tag, up: up_above)
+		            let service: any Service = up.service(tag.instance, reader, cBuilder, a)
 		            return CycleB(reader: reader, service: service, cBuilder: cBuilder, a: a)
 		        }
-		        @inline(never) @Sendable nonisolated func __safeDI_cBuilder(__safeDI_serviceSendableBuilder_a_Sendable: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleC {
+		        @inline(never) @Sendable nonisolated func __safeDI_cBuilder(up: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleC {
 		            let tag = Tag()
 		            let bBuilder = SendableInstantiator<CycleB> {
-		                __safeDI_bBuilder(__safeDI_serviceSendableBuilder_a_Sendable: __safeDI_serviceSendableBuilder_a_Sendable, tag: tag)
+		                __safeDI_bBuilder(tag: SendableLazilyInstantiated<Tag> { tag }, up: __safeDI_serviceSendableBuilder.a_Sendable.bBuilder(), up_above: up)
 		            }
 		            return CycleC(tag: tag, bBuilder: bBuilder)
 		        }
-		        let a: CycleA = __safeDI_a(tag: tag)
+		        @inline(never) @Sendable nonisolated func __safeDI_a_(tag: SendableLazilyInstantiated<Tag>, up: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleA {
+		            let bBuilder = SendableInstantiator<CycleB> {
+		                __safeDI_bBuilder(tag: tag, up: up.bBuilder(), up_above: up)
+		            }
+		            return CycleA(bBuilder: bBuilder)
+		        }
+		        @inline(never) func __safeDI_a(up: __safeDI_ServiceSendableCarrier_CycleA<any Service>) -> CycleA {
+		            let bBuilder = SendableInstantiator<CycleB> {
+		                __safeDI_bBuilder(tag: tag, up: up.bBuilder(), up_above: up)
+		            }
+		            return CycleA(bBuilder: bBuilder)
+		        }
+		        let a: CycleA = __safeDI_a(up: __safeDI_serviceSendableBuilder.a_Sendable)
 		        self.init(a: a)
 		    }
 		}
@@ -476,9 +478,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping () -> Tag) {
 			        let tag = LazilyInstantiated<Tag>(__safeDI_tag_)
-			        @inline(never) func __safeDI_a(tag: Tag) -> A {
+			        @inline(never) func __safeDI_a(tag: LazilyInstantiated<Tag>) -> A {
 			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return A(tag: tag, bBuilder: bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
 			        }
 			        @inline(never) func __safeDI_bBuilder() -> B {
 			            let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag)
@@ -486,13 +488,13 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return B(tag: tag, c: c)
 			        }
 			        @inline(never) func __safeDI_c(tag: SendableLazilyInstantiated<Tag>) -> C {
-			            let a: A = __safeDI_a(tag: tag.instance)
+			            let a: A = __safeDI_a(tag: LazilyInstantiated<Tag> { tag.instance })
 			            return C(a: a)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_tag() -> Tag {
 			            Tag()
 			        }
-			        let a: A = __safeDI_a(tag: tag.instance)
+			        let a: A = __safeDI_a(tag: tag)
 			        self.init(a: a)
 			    }
 			}
@@ -571,23 +573,27 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_tag __safeDI_tag_: @autoclosure @escaping @Sendable () -> Tag) {
 			        let tag = SendableLazilyInstantiated<Tag>(__safeDI_tag_)
-			        @inline(never) @Sendable nonisolated func __safeDI_a(tag: Tag) -> A {
-			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
-			            return A(tag: tag, bBuilder: bBuilder)
-			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_bBuilder() -> B {
 			            let tag = LazilyInstantiated<Tag>(__safeDI_tag)
 			            let c: C = __safeDI_c(tag: tag)
 			            return B(tag: tag, c: c)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_c(tag: LazilyInstantiated<Tag>) -> C {
-			            let a: A = __safeDI_a(tag: tag.instance)
+			            let a: A = __safeDI_a_(tag: tag)
 			            return C(a: a)
+			        }
+			        @inline(never) @Sendable nonisolated func __safeDI_a_(tag: LazilyInstantiated<Tag>) -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
 			        }
 			        @inline(never) @Sendable nonisolated func __safeDI_tag() -> Tag {
 			            Tag()
 			        }
-			        let a: A = __safeDI_a(tag: tag.instance)
+			        @inline(never) func __safeDI_a() -> A {
+			            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)
+			            return A(tag: tag.instance, bBuilder: bBuilder)
+			        }
+			        let a: A = __safeDI_a()
 			        self.init(a: a)
 			    }
 			}
@@ -660,11 +666,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
+			        func __safeDI_midBuilder() -> Mid {
+			            _ = Mid.__safeDI_Mid_CBF29CE484222325.self
+			            return Mid()
+			        }
 			        func __safeDI_aBuilder() -> A {
-			            func __safeDI_midBuilder() -> Mid {
-			                _ = Mid.__safeDI_Mid_CBF29CE484222325.self
-			                return Mid()
-			            }
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(renamed: nil, midBuilder: midBuilder)
 			        }
@@ -679,11 +685,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public convenience init() {
 			        let x = X(renamed: nil)
 			        let renamed: X? = x // Declared as Mid.renamed
+			        @inline(never) func __safeDI_midBuilder() -> Mid {
+			            _ = Mid.__safeDI_Mid_CBF29CE484222325.self
+			            return Mid()
+			        }
 			        @inline(never) func __safeDI_aBuilder() -> A {
-			            @inline(never) func __safeDI_midBuilder() -> Mid {
-			                _ = Mid.__safeDI_Mid_CBF29CE484222325.self
-			                return Mid()
-			            }
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(renamed: renamed, midBuilder: midBuilder)
 			        }
@@ -978,16 +984,16 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder() -> T1 {
+			        @inline(never) func __safeDI_t1Builder_() -> T1 {
 			            T1()
 			        }
+			        @inline(never) func __safeDI_t3(t1Builder: Instantiator<T1>) -> T3 {
+			            _ = T3.__safeDI_T3_637A336A650792AD.self
+			            return T3(__safeDI_t1Builder: t1Builder)
+			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
-			            @inline(never) func __safeDI_t3() -> T3 {
-			                _ = T3.__safeDI_T3_637A336A650792AD.self
-			                return T3(__safeDI_t1Builder: t1Builder)
-			            }
-			            let t3: T3 = __safeDI_t3()
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
+			            let t3: T3 = __safeDI_t3(t1Builder: t1Builder)
 			            return T0(t1Builder: t1Builder, t3: t3)
 			        }
 			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
@@ -3678,16 +3684,20 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			extension Root {
 			    public convenience init() {
 			        func __safeDI_t3Builder() -> T3 {
-			            func __safeDI_t2Builder() -> T2 {
-			                let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
-			                _ = T2.__safeDI_T2_DF24D2D69A5FE4EB.self
-			                return T2(__safeDI_t2Builder: t2Builder)
+			            func __safeDI_make_t2Builder() -> Instantiator<T2> {
+			                Instantiator<T2> {
+			                    __safeDI_t2Builder(t2Builder: __safeDI_make_t2Builder())
+			                }
 			            }
-			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			            let t2Builder = __safeDI_make_t2Builder()
 			            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
 			                AnyT3(__safeDI_t3Builder())
 			            }
 			            return T3(t2Builder: t2Builder, anyT3Builder: anyT3Builder)
+			        }
+			        func __safeDI_t2Builder(t2Builder: Instantiator<T2>) -> T2 {
+			            _ = T2.__safeDI_T2_DF24D2D69A5FE4EB.self
+			            return T2(__safeDI_t2Builder: t2Builder)
 			        }
 			        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
 			        self.init(t3Builder: t3Builder)
@@ -3935,19 +3945,18 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            Badge()
 			        }
 			        let badge = SendableLazilyInstantiated<Badge>(__safeDI_badge)
-			        @inline(never) @Sendable nonisolated func __safeDI_home(badge: Badge?) -> Home {
-			            let __safeDI_networkSendableBuilder_home = __safeDI_networkSendableBuilder.home()
+			        @inline(never) @Sendable nonisolated func __safeDI_home(badge: SendableLazilyInstantiated<Badge>, up: __safeDI_NetworkCarrier_Home<any Network>) -> Home {
 			            let feedBuilder = SendableInstantiator<Feed> {
-			                __safeDI_feedBuilder(badge: badge.map { value in SendableLazilyInstantiated<Badge>({ value }) })
+			                __safeDI_feedBuilder(badge: badge)
 			            }
-			            let network: any Network = __safeDI_networkSendableBuilder_home.network(badge, feedBuilder)
+			            let network: any Network = up.network(badge.instance, feedBuilder)
 			            return Home(network: network, feedBuilder: feedBuilder)
 			        }
-			        @inline(never) @Sendable nonisolated func __safeDI_feedBuilder(badge: SendableLazilyInstantiated<Badge>?) -> Feed {
-			            let badgeReader = BadgeReader(badge: badge?.instance)
+			        @inline(never) @Sendable nonisolated func __safeDI_feedBuilder(badge: SendableLazilyInstantiated<Badge>) -> Feed {
+			            let badgeReader = BadgeReader(badge: badge.instance)
 			            let sheetBuilder = SendableInstantiator<Sheet>(__safeDI_sheetBuilder)
 			            let home = SendableLazilyInstantiated<Home> {
-			                __safeDI_home(badge: badge?.instance)
+			                __safeDI_home(badge: badge, up: __safeDI_networkSendableBuilder.home())
 			            }
 			            return Feed(badgeReader: badgeReader, sheetBuilder: sheetBuilder, home: home)
 			        }
@@ -3959,7 +3968,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			            return Sheet(badge: badge, feedBuilder: feedBuilder)
 			        }
 			        let home = SendableLazilyInstantiated<Home> {
-			            __safeDI_home(badge: badge.instance)
+			            __safeDI_home(badge: badge, up: __safeDI_networkSendableBuilder.home())
 			        }
 			        self.init(badge: badge, home: home)
 			    }
