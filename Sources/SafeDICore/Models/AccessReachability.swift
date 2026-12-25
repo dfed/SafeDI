@@ -126,15 +126,21 @@ extension AccessLevel {
 		if instantiable.declarationType.isExtension {
 			.open
 		} else {
-			(instantiable.enclosingTypeAccess + [instantiable.access])
-				.enumerated()
-				.reduce(AccessLevel.open) { effectiveLevel, enclosingDeclaration in
-					effectiveLevel.capped(by: ownLevel(
-						of: enclosingDeclaration.element,
-						directlyInside: enclosingDeclaration.offset == 0 ? instantiable.enclosingExtensionAccess : nil,
-					))
-				}
+			effective(of: instantiable.access, enclosedBy: instantiable.enclosingTypeAccess, directlyInside: instantiable.enclosingExtensionAccess)
 		}
+	}
+
+	/// The own level (`ownLevel(of:directlyInside:)`) of a type declaration with `access`, capped by that of each of
+	/// `enclosingTypeAccess`, the type declarations enclosing it in its file, outermost first. Only the outermost of them
+	/// all can be directly inside an extension, whose access is `enclosingExtensionAccess`.
+	static func effective(of access: AccessDeclaration, enclosedBy enclosingTypeAccess: [AccessDeclaration], directlyInside enclosingExtensionAccess: AccessDeclaration?) -> AccessLevel {
+		var effectiveLevel = AccessLevel.open
+		var extensionAccess = enclosingExtensionAccess
+		for enclosingAccess in enclosingTypeAccess {
+			effectiveLevel = effectiveLevel.capped(by: ownLevel(of: enclosingAccess, directlyInside: extensionAccess))
+			extensionAccess = nil
+		}
+		return effectiveLevel.capped(by: ownLevel(of: access, directlyInside: extensionAccess))
 	}
 
 	/// The access with which code outside the declaration can use `member` – a construction initializer, an

@@ -70,8 +70,8 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_buildsNoWorldOfFactsForAppRoots_whetherOrNotModuleGeneratesLibraryType() async throws {
-		// A world hashes the values of its declarations as it is built, one world for each root: a module builds none for
-		// the roots of an app, also where it generates a library type, whose world holds that type alone.
+		// A world hashes the values of its declarations as it is built: a module builds none for the roots of an app, also
+		// where it generates a library type, whose world holds that type alone, which has no value to hash.
 		var hashedValueCounts = [Bool: Int]()
 		for generatesLibraryType in [false, true] {
 			let workTotals = GenerationWorkTotals()
@@ -87,7 +87,7 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 				hashedValueCounts[generatesLibraryType, default: 0] += work.elementCount
 			}
 		}
-		#expect(hashedValueCounts == [:])
+		#expect(hashedValueCounts == [true: 0])
 	}
 
 	@Test

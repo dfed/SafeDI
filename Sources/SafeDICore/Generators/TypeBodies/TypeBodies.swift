@@ -604,7 +604,7 @@ struct TypeBodies: Sendable {
 				} else {
 					[]
 				}
-				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded), of: library), callsWithForwarded: !forwarded.isEmpty, structOfForwarded: structOfForwarded, spot: spot))
+				body.levelUses.append(TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [builder.enumKey], forwarded: forwarded, valuesInForwardedStruct: structOfForwarded?.end ?? 0, isFunctionOfForwardedSendable: !forwarded.isEmpty && body.isSendable), of: library), callsWithForwarded: !forwarded.isEmpty, structOfForwarded: structOfForwarded, spot: spot))
 				continue
 			}
 			let level = self.index(ofLevel: LibraryLevel(key: builder.enumKey, takesPlaceBuilder: false), inCall: declaration, in: declarations, isSendable: body.isSendable || builder.enumKey.isSendable, library: body.library, pending: &pending)
@@ -1357,6 +1357,9 @@ struct TypeBodies: Sendable {
 			let level = bodies[index].levelUses[use].level
 			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, spelledAs: spelling(ofLevel: level), in: index).0
 		}
+		/// Whether some body hands on a function of a level that can't be `@Sendable`, for each level, by its index among the
+		/// values, that a body hands on a function of.
+		var functionOfLevelIsPlain = [Int32: Bool]()
 		var waysByStart = [TypeBody.LevelWays.Start: TypeBody.LevelWays]()
 		/// One entry for each level of a library's own root that a call hands on through fills, dropped when this function returns.
 		var waysThroughFillsByLevel = [SeamSignature.ScopeEnum.Key: TypeBody.Library.WaysThroughFills]()
@@ -1441,7 +1444,7 @@ struct TypeBodies: Sendable {
 				let isReturnedByClosure = level.isReturnedByClosure
 				var level = level
 				if let memberOfFillersLevel {
-					level = TypeBody.Level(keys: [memberOfFillersLevel.scopeEnum.key], forwarded: level.forwarded)
+					level = TypeBody.Level(keys: [memberOfFillersLevel.scopeEnum.key], forwarded: level.forwarded, valuesInForwardedStruct: level.valuesInForwardedStruct)
 					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: level.keys), of: library), spot: made.spot)
 				}
 				defer {
@@ -1474,7 +1477,12 @@ struct TypeBodies: Sendable {
 				}
 			}
 			if var use {
-				use.isFunctionOfForwarded = !level.forwarded.isEmpty
+				use.isFunctionOfStruct = level.valuesInForwardedStruct > 0
+				use.valuesOfFunction = use.isFunctionOfStruct ? level.valuesInForwardedStruct : level.forwarded.count
+				if use.valuesOfFunction > 0 {
+					let value = bodies[body].rows[Int(row)].value
+					functionOfLevelIsPlain[value] = functionOfLevelIsPlain[value] == true || capturesMoreThanSendableLevel(use)
+				}
 				bodies[index].levelUses.append(use)
 				answer(levelUse: bodies[index].levelUses.count - 1, in: index)
 				set(.level(Int32(bodies[index].levelUses.count - 1)), [.exists, .isNotSendableWrapper], atRow: row, ofCall: call, of: index)
@@ -1524,6 +1532,31 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(lookUps, by: .answeringReadsFromAbove)
+		// Spelled once every function handed on is known. An actor's initializer takes only a level that is `Sendable`, or that
+		// nothing else holds, and a level that captures a function is `Sendable` only if the function is.
+		for (value, isPlain) in functionOfLevelIsPlain where !isPlain {
+			spellFunctionOfLevelSendable(value)
+		}
+	}
+
+	/// Whether the function of a level that a body hands on by `use` captures more than a level that is `Sendable`: a level that
+	/// isn't, or what the library that fills the use's place is forwarded, which doesn't have to be.
+	private func capturesMoreThanSendableLevel(_ use: TypeBody.LevelUse) -> Bool {
+		if let filler = use.memberOfFillersLevel, let fields = filler.scopeEnum.cases[filler.position].values?.fields, fields.count > use.valuesOfFunction {
+			true
+		} else {
+			values[Int(use.level)].holdsPlainLevel
+		}
+	}
+
+	/// Spells the function of the level of the index `index` among the values `@Sendable`, where nothing did.
+	private mutating func spellFunctionOfLevelSendable(_ index: Int32) {
+		guard let level = values[Int(index)].level, !level.isReturnedByClosure, !level.isFunctionOfForwardedSendable else { return }
+		let value = TypeBody.ReadValue(level: level, type: .attributed(values[Int(index)].property.typeDescription, specifiers: [], attributes: ["Sendable"]))
+		values[Int(index)] = value
+		if let spelling = indexBySpelling[Spelling(value: index, type: "")] {
+			spellings[Int(spelling)] = value.property
+		}
 	}
 
 	/// What `value`, read at `spot` of `body`, finds there: `nil` where the body binds nothing that gives the value.

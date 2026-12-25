@@ -67,6 +67,12 @@ struct TypeBody: Sendable {
 		/// asks for the level of what it is forwarded itself. Empty where the library is forwarded nothing, and one struct where
 		/// it is forwarded many values (`SeamCarrierValues.run(ofValuesForwardedTo:)`).
 		var forwarded = [TypeDescription]()
+		/// How many values the one struct in `forwarded` holds, or none where the function takes the values themselves.
+		var valuesInForwardedStruct = 0
+		/// Whether a function that returns the level for `forwarded` has to be `@Sendable`: where the library's call stands in a
+		/// `@Sendable` function, which captures it. Elsewhere it is `@Sendable` too, unless some function handed there captures
+		/// what doesn't have to be (`TypeBodies.capturesMoreThanSendableLevel(_:)`).
+		var isFunctionOfForwardedSendable = false
 
 		/// Whether the places in the level are those that a library's own initializer takes, built only if available. Such a
 		/// place may hold nothing in a later round of a loop. A place of a fill's level may not: what the fill builds would
@@ -171,9 +177,12 @@ struct TypeBody: Sendable {
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
 		var fields = [Int32]()
-		/// Whether the body hands on a function in the level's place, which takes what the library that the level is of is
-		/// forwarded and hands it to the member (`Level.forwarded`).
-		var isFunctionOfForwarded = false
+		/// How many values the function takes that the body hands on in the level's place: what the library that the level is of
+		/// is forwarded, which the function hands to the member as the last it takes (`Level.forwarded`). None where the body
+		/// hands on the level.
+		var valuesOfFunction = 0
+		/// Whether that function takes the values in one struct (`Level.valuesInForwardedStruct`).
+		var isFunctionOfStruct = false
 		/// Whether what the body is handed is a function that returns the level, which the body calls with what it is forwarded
 		/// itself (`Level.forwarded`).
 		var callsWithForwarded = false
@@ -192,13 +201,13 @@ struct TypeBody: Sendable {
 
 		/// The member read of what the rest of the use reads: of the level of a library that fills the place the read is made for,
 		/// and whose own places are filled too. It takes at most what that library is forwarded, where the body hands on a
-		/// function of it (`isFunctionOfForwarded`).
+		/// function of it (`valuesOfFunction`).
 		var memberOfFillersLevel: LevelStep?
 
 		/// Whether what is read holds the level it is read from: that level itself, what is made of it, a closure that reads it,
 		/// or a level that it stores.
 		var isOfLevelItself: Bool {
-			if let member = memberOfFillersLevel ?? member, made == nil, !isMadeInClosure, !isFunctionOfForwarded {
+			if let member = memberOfFillersLevel ?? member, made == nil, !isMadeInClosure, valuesOfFunction == 0 {
 				ReservedName.seamCarrier(ofEnum: member.scopeEnum.type) != nil && member.scopeEnum.cases[member.position].isLetChildOfCarrier(inSendableEnum: member.scopeEnum.key.isSendable)
 			} else {
 				true
@@ -369,7 +378,7 @@ struct TypeBody: Sendable {
 					for place in [nil, property] {
 						let member = MemberInEnum(key: scopeEnum.key, label: label, place: place, levelReturned: levelReturned)
 						if positionByMember[member] == nil {
-							positionByMember[member] = position
+							positionByMember.setValue(position, for: member)
 						}
 					}
 					labelsHandedByLabel[scopeEnum.key.describedType, default: [:]][label, default: []].formUnion(enumCase.values?.fields.map(\.property.label) ?? [])
@@ -417,9 +426,9 @@ struct TypeBody: Sendable {
 		private var enumsOfCalledLibraries = [TypeDescription: [SeamSignature.ScopeEnum]]()
 		private var typeOfEnumOfCalledLibrary = [SeamSignature.ScopeEnum.Key: TypeDescription]()
 		/// The positions of the cases of each label of an enum.
-		private var casesByLabel = [LabelInEnum: [Int]]()
+		private var casesByLabel = TableByKey<LabelInEnum, [Int]>()
 		/// The position of the first case that each look-up of a member finds: at most two entries per case.
-		private var positionByMember = [MemberInEnum: Int]()
+		private var positionByMember = TableByKey<MemberInEnum, Int>()
 		private var builtTypeByHoleType = [SeamSignature.HoleType: TypeDescription]()
 
 		private struct LabelInEnum: Hashable {
@@ -629,7 +638,9 @@ struct TypeBody: Sendable {
 		/// The type of `level`, as the library's extension spells it.
 		func type(of level: Level) -> TypeDescription {
 			let type = typeOfHeldLevel(level)
-			return level.isReturnedByClosure || !level.forwarded.isEmpty ? .attributed(.closure(arguments: level.forwarded, isAsync: false, doesThrow: false, returnType: type), specifiers: [], attributes: ["Sendable"]) : type
+			guard level.isReturnedByClosure || !level.forwarded.isEmpty else { return type }
+			let function = TypeDescription.closure(arguments: level.forwarded, isAsync: false, doesThrow: false, returnType: type)
+			return level.isReturnedByClosure || level.isFunctionOfForwardedSendable ? .attributed(function, specifiers: [], attributes: ["Sendable"]) : function
 		}
 
 		private func typeOfHeldLevel(_ level: Level) -> TypeDescription {

@@ -37,6 +37,9 @@ import time
 # graph before its walk kept its own stack. All of them together take about ten seconds on a 4-core Linux machine.
 DEFAULT_DEPTH = 1_000
 DEFAULT_STACK_KILOBYTES = 512
+# A tree whose release takes the next level's inside its own costs some four hundred bytes of stack a level, less than a
+# walk's frame, so the graph that shows one is deeper: a thousand levels of it fit half a megabyte.
+DEPTHS = {"place beneath a chain": 3_000}
 # A module's `generate` still running after this long is stopped and counts as a graph that does not generate: on a
 # stack too small the tool is meant to crash, and one that hangs instead once held this script until its job's six hours.
 # All the graphs together take about ten seconds, so this is no measure of speed.
@@ -133,6 +136,15 @@ def graph_seam_under_seam(depth):
     return [("App", [], source)]
 
 
+def graph_place_beneath_chain(depth):
+    """A seam above a chain of `depth` features built by value, the last of which holds a place no declaration fills."""
+    source = "import SafeDI\n\npublic protocol Place {}\n" + declaration("@Instantiable(generateDependencyTree: true)", "Hub", [("@Instantiated", "feature0", "Feature0")])
+    for feature in range(depth):
+        following = ("@Instantiated", f"feature{feature + 1}", f"Feature{feature + 1}") if feature + 1 < depth else ("@Instantiated", "place", "any Place")
+        source += declaration("@Instantiable", f"Feature{feature}", [following])
+    return [("App", [], source)]
+
+
 def graph_mock_of_mock(depth):
     """A chain of `depth` features that each have a generated mock and instantiate the next, so each mock's tree is the
     mocked types beneath it."""
@@ -224,6 +236,7 @@ GRAPHS = {
     "nested builders": graph_nested_builders,
     "long cycle": graph_long_cycle,
     "seam under a seam": graph_seam_under_seam,
+    "place beneath a chain": graph_place_beneath_chain,
     "mock of a mock": graph_mock_of_mock,
     "chain beneath a Sendable builder": graph_chain_beneath_sendable_builder,
     "nested types": graph_nested_types,
@@ -242,7 +255,7 @@ def main(arguments):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("tool", nargs="?")
     parser.add_argument("directory", nargs="?")
-    parser.add_argument("--depth", type=int, default=DEFAULT_DEPTH)
+    parser.add_argument("--depth", type=int)
     parser.add_argument("--stack-kilobytes", type=int, default=DEFAULT_STACK_KILOBYTES)
     parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--headroom", action="store_true")
@@ -264,6 +277,9 @@ def main(arguments):
     directory = os.path.abspath(options.directory)
     _, hard = resource.getrlimit(resource.RLIMIT_STACK)
 
+    def depth(name):
+        return options.depth if options.depth is not None else DEPTHS.get(name, DEFAULT_DEPTH)
+
     def generated(name, graph, kilobytes):
         """Generates `graph` with every thread of the tool on `kilobytes`: the seconds it took, or the failure."""
         # The soft limit only, which every process started from here inherits; this process's own stack is already mapped.
@@ -277,7 +293,7 @@ def main(arguments):
         if sys.platform != "darwin" and not stack_limit_applies(kilobytes):
             print(f"deep-graph-check.py: a process started here does not report a stack limit of {kilobytes} KB, so the check would prove nothing", file=sys.stderr)
             sys.exit(2)
-        modules = graph(options.depth)
+        modules = graph(depth(name))
         folder = os.path.join(directory, name.replace(" ", "-"))
         shutil.rmtree(folder, ignore_errors=True)
         sources = os.path.join(folder, "sources")
@@ -298,7 +314,7 @@ def main(arguments):
         for name, graph in chosen:
             failure = generated(name, graph, limit)[1]
             if failure is not None:
-                print(f"headroom  {name}: {options.depth} levels do not generate on {limit} KB: {failure}", flush=True)
+                print(f"headroom  {name}: {depth(name)} levels do not generate on {limit} KB: {failure}", flush=True)
                 largest = None
                 continue
             # The smallest passing multiple of the step: stacks below it overflow and stacks from it on do not.
@@ -311,7 +327,7 @@ def main(arguments):
                     high = middle
             needed = high * step
             largest = None if largest is None else max(largest, needed)
-            print(f"headroom  {name}: {options.depth} levels generate on {needed} KB, {100 * (limit - needed) // limit}% of {limit} KB left", flush=True)
+            print(f"headroom  {name}: {depth(name)} levels generate on {needed} KB, {100 * (limit - needed) // limit}% of {limit} KB left", flush=True)
         if largest is None:
             print(f"deep-graph-check.py: headroom: a graph does not generate on {limit} KB", flush=True)
         else:
@@ -321,10 +337,10 @@ def main(arguments):
     for name, graph in chosen:
         seconds, failure = generated(name, graph, options.stack_kilobytes)
         if failure is None:
-            print(f"ok      {name}: {options.depth} levels generated on a {options.stack_kilobytes} KB stack in {seconds:.1f} s", flush=True)
+            print(f"ok      {name}: {depth(name)} levels generated on a {options.stack_kilobytes} KB stack in {seconds:.1f} s", flush=True)
         else:
             failures.append(name)
-            print(f"FAILED  {name}: {options.depth} levels on a {options.stack_kilobytes} KB stack: {failure}", flush=True)
+            print(f"FAILED  {name}: {depth(name)} levels on a {options.stack_kilobytes} KB stack: {failure}", flush=True)
             print(f"        A signal's exit (139 is a segmentation fault, 138 a bus error) on a graph this deep is a stack that overflowed: a walk recursed once per level. Walk with a stack of the walk's own that keeps the visiting order.", flush=True)
     if failures:
         print(f"deep-graph-check.py: {len(failures)} of the graphs failed: {', '.join(failures)}", file=sys.stderr)

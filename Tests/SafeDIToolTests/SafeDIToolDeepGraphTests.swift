@@ -102,6 +102,16 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_buildsEveryFeatureOfSeam_whenPlaceIsBeneathChainDeeperThanSmallStackReleasesNestedFor() async throws {
+		let generated = try await generatedOnSmallStack(Self.placeBeneathChain(depth: Self.releasedDepth), moduleMembershipArguments: ["--module-name", "App", "--package-name", "Shop"])
+
+		// The seam's file is thousands of lines, so the levels it builds stand in for its text.
+		#expect(Set(generated.keys) == ["Hub+SafeDI.swift"])
+		#expect(Self.levels(named: "Feature", builtIn: generated["Hub+SafeDI.swift"]) == Set(0..<Self.releasedDepth))
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_buildsEveryFeatureBeneathFirstMock_whenMockedTypesAreBeneathMockedTypesDeeperThanSmallStackRecursesFor() async throws {
 		let generated = try await generatedOnSmallStack(Self.mockOfMock(depth: Self.depth))
 
@@ -223,6 +233,10 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 	/// The steps of `loopEnteredAtTwoTypes(depth:)`. The walk that made a level per step took fewer than ten kilobytes a step in
 	/// a debug build, which a hundred steps fit in, so a debug build generates two hundred.
 	private static let loopEnteredAtTwoTypesDepth = max(depth, 200)
+
+	/// The levels of `placeBeneathChain(depth:)`. Each level of a tree that releases the next from within its own release
+	/// takes some four hundred bytes of an optimized build's stack, so it takes more levels to overflow it than a walk does.
+	private static let releasedDepth = 3_000
 
 	/// The enums of `nestedTypes(depth:)`: the types declared in the innermost nest one deeper, as deep as a type nests
 	/// in a scan's cache or a `.safedi` file (`BinaryReader.maximumNestingDepth`), which `scan` writes no cache for and
@@ -378,6 +392,16 @@ struct SafeDIToolDeepGraphTests: ~Copyable {
 			types.append(type("Seam\(seam)", attribute: "@Instantiable(generateDependencyTree: true)", [("@Received", "service", "Service")] + following))
 		}
 		types.append(type("Root", attribute: "@Instantiable(isRoot: true)", [("@Instantiated", "service", "Service"), ("@Instantiated", "seam0", "Seam0")]))
+		return types
+	}
+
+	/// A seam above a chain of `depth` features built by value, the last of which holds a place no declaration fills.
+	private static func placeBeneathChain(depth: Int) -> [String] {
+		var types = ["public protocol Place {}", type("Hub", attribute: "@Instantiable(generateDependencyTree: true)", [("@Instantiated", "feature0", "Feature0")])]
+		for feature in 0..<depth {
+			let property = feature + 1 < depth ? ("@Instantiated", "feature\(feature + 1)", "Feature\(feature + 1)") : ("@Instantiated", "place", "any Place")
+			types.append(type("Feature\(feature)", [property]))
+		}
 		return types
 	}
 

@@ -120,11 +120,17 @@ struct WaysToPlaces {
 		// one closes at the other.
 		let firstByValue = Dictionary(declarations.enumerated().map { (declarationsByValue[$1], $0) }, uniquingKeysWith: { first, _ in first })
 		let byValue = declarations.map { firstByValue[declarationsByValue[$0], default: 0] }
-		var targetsByValue = [[Int]](repeating: [], count: declarations.count)
-		for (source, targets) in targets.enumerated() {
-			targetsByValue[byValue[source]] += targets.map { byValue[$0] }
+		// Where no two declarations are one by value, both ways of telling them apart give the same dominators.
+		let dominatorsByValue: [Int]
+		if byValue.elementsEqual(declarations.indices) {
+			dominatorsByValue = dominators
+		} else {
+			var targetsByValue = [[Int]](repeating: [], count: declarations.count)
+			for (source, targets) in targets.enumerated() {
+				targetsByValue[byValue[source]] += targets.map { byValue[$0] }
+			}
+			dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue)
 		}
-		let dominatorsByValue = MockTreeNamesFromWorld.immediateDominators(count: declarations.count, root: 0, successors: targetsByValue)
 		var looksAtDominators = 0
 		func isDominated(_ declaration: Int, by dominator: Int, _ dominators: [Int]) -> Bool {
 			var current = declaration

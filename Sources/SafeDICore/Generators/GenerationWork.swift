@@ -61,6 +61,9 @@ public struct GenerationWork: Sendable {
 		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
 		/// the variants times the calls.
 		case findingCallersOfVariants
+		/// Finding the types of a module that fill the places of a library type another one calls, which decides which library
+		/// types are settled together (`DependencyTreeGenerator.seamSignatures`): each place, once per library type.
+		case findingFulfillersOfPlaces
 		/// Following each value whose type some initializer declares `@escaping` by name from a type that receives it to the
 		/// types that instantiate that type (`EscapingTypeNames.init(of:)`): one element per such value and instantiating type,
 		/// one per call of a seam or public mock and per value the call passes, and one per fill of such a call and per value
@@ -134,6 +137,10 @@ public struct GenerationWork: Sendable {
 		/// Naming the scope value each call of an inner seam hands a fill (`DependencyTreeGenerator.innerScopeNames`): each
 		/// call and builder takes the names it must avoid.
 		case namingInnerScopes
+		/// Following the path to each call that hands a fill a scope value, to the names bound along it
+		/// (`DependencyTreeGenerator.innerScopeNames`): one element per property of each path, once for each path. Looked up
+		/// prefix by prefix, a chain of n fills hashed n³ properties.
+		case findingCallPathLevels
 		/// Naming the struct each member call on the routes to a seam's places returns (`DependencyTreeGenerator.memberBindingNames`):
 		/// each binding takes the names it must avoid.
 		case namingValuesBindings
@@ -285,15 +292,17 @@ public struct GenerationWork: Sendable {
 		/// to or that leads to one, with the steps of the route where a function takes a cycle's parameters, and each label of
 		/// each way.
 		case comparingFormsOfSeamWays
-		/// Finding which properties each fill of a library type's calls binds from the struct of its place, for the library's
-		/// signature (`SeamSignatureFolds`): each property the fill binds and each it finds, never the other properties of the
-		/// library's world.
-		case findingPropertiesFillsBind
 		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
 		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
 		/// each seam. Each place that walk gives no
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
+		/// Presenting the places the calls of a seam pass up (`DependencyTreeGenerator.presentations(of:…)`): what the fills
+		/// around each call hide from a fill inside them, gathered once for the call, and each place the call passes up, with
+		/// what its own list holds of the kind and what the path to the call declares. A type that declares N calls is on the
+		/// path to each of them, so its calls read N² declarations. For a call beneath a filled library, also the declarations
+		/// on the path and the values the libraries on it are forwarded (`SeamSiteWalk.callsPassingUpPlaces`).
+		case presentingPassedUpPlaces
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
@@ -572,6 +581,14 @@ public struct GenerationWork: Sendable {
 		/// route key, so inside a cycle whose layers of builders each build both builders of the next, it grows with the
 		/// layers; visiting each build along every route to it, it grew with the routes.
 		case readingPlacesOfEveryHoleType
+		/// Walking a seam's or a public mock's tree for what its builders are shaped from (`DependencyTreeGenerator.shapedBuilders`):
+		/// each scope visited by the walks for the enums of the libraries called, for the fills a call can re-enter, for the
+		/// parameters and wrappers of each type's functions, and for the places and calls (`placesAndCalls(in:)`). Scopes that
+		/// build one type alike share its children, and each walk visits such a scope once, the last one again only on the way
+		/// to a place that holds a hole. So where each layer of a library builds both types of the next, they grow with the
+		/// layers; visiting a scope along every way to it, they doubled with each layer. The walk for places and calls counts
+		/// each child it asks whether to enter, entered or not.
+		case walkingTreeForBuilders
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.

@@ -85,11 +85,32 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect((sizes[2] - sizes[1]).isAtMostAsMuch(as: sizes[1] - sizes[0]))
 	}
 
+	/// Each layer builds both types of the next, so the ways to the last layer double with each layer. The last layer holds
+	/// the only places, so nothing on the way to them is told apart by a place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksInProportionToTheLayers_whenEachLayerBuildsBothTypesOfTheNext() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for layers in [8, 12, 16, 20] {
+			try await work.append(countedWork(of: [moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)]))
+		}
+		#expect(work.allSatisfy { $0[.walkingTreeForBuilders, default: 0] > 0 })
+		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
+			let counts = work.map { $0[step, default: 0] }
+			let growth = zip(counts.dropFirst(), counts).map { $0 - $1 }
+			return !zip(growth.dropFirst(), growth).allSatisfy { $0.isAtMostAsMuch(as: $1) }
+		}
+		// Each layer tells the labels of the layers above it, so what each adds grows with the layers, not with the ways.
+		#expect(stepsThatGrowFaster == [.comparingFormsOfSeamWays])
+		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [8, 12, 16, 20].map { 64 * $0 * $0 + 144 * $0 - 592 })
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheListedPlaces_whenFilledPlaceStandsInLoopsOfTheLibrary() async throws {
-		// Each screen builds every screen, so the library lists the one place once for each set of screens that is being built
-		// above it. The app reads what the place holds on each of those ways, which it once made again for each way.
+		// Each screen builds every screen, so the sets of screens that can be being built above the one place double with each
+		// screen. The library lists it once, with one way more that ends at it. The app asks for the ways of the place twice,
+		// and makes that one way each time, which tells of every screen but one that its declaration isn’t carried.
 		var work = [Int]()
 		var listedPlaces = [Int]()
 		for screens in 4...6 {
@@ -117,10 +138,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			listedPlaces.append(signature.holes.count)
 			work.append(workOfApp)
 		}
-		#expect(listedPlaces == [4, 8, 16])
-		// The run asks for the ways of the place twice, however many there are, and makes each but the first, with at most one
-		// declaration for each screen.
-		#expect(work == zip(4...6, listedPlaces).map { screens, places in 2 * screens * (places - 1) })
+		#expect(listedPlaces == [1, 1, 1])
+		#expect(work == [8, 10, 12])
 	}
 
 	@Test
@@ -236,8 +255,9 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 		case .underTwoLibraryTypes:
 			[.comparingFormsOfSeamWays]
 		case .leadingBackToTheFirstLayer:
-			// The walk enters a type once for each set of the loop’s types that it’s building above.
-			[.namingEntriesApart, .namingSeamBuilders, .collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType]
+			// The walk enters a type again for each form the labels of the loop’s fields take above it, and a further layer adds
+			// forms. It ends once a place’s fields are read per declaring type, not per way.
+			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .comparingFormsOfSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
 	}
 
@@ -249,8 +269,8 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 			// Each layer tells the labels of the layers above it, so what is added grows with the layers.
 			1.25
 		case .leadingBackToTheFirstLayer:
-			// Two further layers lead to each place in twice as many sets of the loop’s types, over a longer way.
-			2.75
+			// Each layer adds labels, and forms of the labels of the layers above it.
+			2.4
 		}
 	}
 
@@ -289,6 +309,26 @@ enum LayeredLibrary: CaseIterable, CustomTestStringConvertible {
 			swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Service", isFinalClass: true, declarations: [])] + libraries + screens,
 		)
 	}
+}
+
+/// A library type over `layers` layers of two types, each of which builds both types of the next layer and each of the last
+/// a place that only an app fills.
+private func moduleWhoseLayersBuildBothTypesOfTheNext(layers: Int) -> ModuleFixture {
+	let bothOfLayer = { (layer: Int) in (0..<2).map { "@Instantiated let screen\(layer)x\($0): Screen\(layer)x\($0)" } }
+	let screens = (0..<layers).flatMap { layer in
+		(0..<2).map { position in
+			seamFixtureType(
+				named: "Screen\(layer)x\(position)",
+				isFinalClass: true,
+				declarations: layer + 1 < layers ? bothOfLayer(layer + 1) : ["@Instantiated(onlyIfAvailable: true) let place: (any Place)?"],
+			)
+		}
+	}
+	return ModuleFixture(
+		name: "Lib",
+		packageName: "Shop",
+		swiftFileContent: ["public protocol Place: AnyObject {}", seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: bothOfLayer(0))] + screens,
+	)
 }
 
 extension Int {

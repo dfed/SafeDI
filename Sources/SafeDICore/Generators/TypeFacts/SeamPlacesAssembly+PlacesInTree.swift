@@ -37,11 +37,11 @@ extension SeamPlacesCaseAssembly {
 
 		let drafts: SeamPlacesDrafts
 		let cases: SeamPlacesCaseAssembly
-		private var casesByVariant = [VariantKey: [Int]]()
-		private var discoveryIndex = [VariantKey: Int]()
-		private var lowLink = [VariantKey: Int]()
+		/// The cases beneath each variant of a folded set, so a variant with an index and no entry here stands on the stack.
+		private var casesByVariant = TableByKey<VariantKey, [Int]>()
+		private var discoveryIndex = TableByKey<VariantKey, Int>()
+		private var lowLink = TableByKey<VariantKey, Int>()
 		private var stack = [VariantKey]()
-		private var onStack = Set<VariantKey>()
 
 		private struct VariantKey: Hashable {
 			let variant: VariantID
@@ -105,15 +105,15 @@ extension SeamPlacesCaseAssembly {
 					frames.removeLast()
 					foldSet(closedAt: frame.key)
 					if let parent = frames.last {
-						lowLink[parent.key] = min(lowLink[parent.key] ?? 0, lowLink[frame.key] ?? 0)
+						lowLink.setValue(min(lowLink[parent.key] ?? 0, lowLink[frame.key] ?? 0), for: parent.key)
 					}
 					continue
 				}
 				frames[frames.count - 1].edges = frame.edges.dropFirst()
 				guard let successor = self.edge(SeamPlacesLevelID(variant: frame.key.variant, edge: edge), isSendable: frame.key.isSendable).successor else { continue }
 				if let successorIndex = discoveryIndex[successor] {
-					if onStack.contains(successor) {
-						lowLink[frame.key] = min(lowLink[frame.key] ?? successorIndex, successorIndex)
+					if casesByVariant[successor] == nil {
+						lowLink.setValue(min(lowLink[frame.key] ?? successorIndex, successorIndex), for: frame.key)
 					}
 				} else {
 					enter(successor, frames: &frames)
@@ -123,10 +123,10 @@ extension SeamPlacesCaseAssembly {
 
 		/// Numbers `key` and pushes its frame.
 		private mutating func enter(_ key: VariantKey, frames: inout [(key: VariantKey, edges: Range<Int32>)]) {
-			discoveryIndex[key] = discoveryIndex.count
-			lowLink[key] = discoveryIndex[key]
+			let index = discoveryIndex.keys.count
+			discoveryIndex.setValue(index, for: key)
+			lowLink.setValue(index, for: key)
 			stack.append(key)
-			onStack.insert(key)
 			frames.append((key, edges(of: key)))
 		}
 
@@ -136,21 +136,20 @@ extension SeamPlacesCaseAssembly {
 			guard lowLink[key] == discoveryIndex[key], let start = stack.lastIndex(of: key) else { return }
 			let members = Array(stack[start...])
 			stack.removeSubrange(start...)
-			onStack.subtract(members)
-			let memberSet = Set(members)
 			var found = [Int]()
 			for member in members {
 				for edge in edges(of: member) {
 					let (local, successor) = self.edge(SeamPlacesLevelID(variant: member.variant, edge: edge), isSendable: member.isSendable)
 					found += local
-					if let successor, !memberSet.contains(successor) {
+					if let successor {
+						// A member of this set has none yet.
 						found += casesByVariant[successor] ?? []
 					}
 				}
 			}
 			let unique = found.uniqued()
 			for member in members {
-				casesByVariant[member] = unique
+				casesByVariant.setValue(unique, for: member)
 			}
 		}
 	}

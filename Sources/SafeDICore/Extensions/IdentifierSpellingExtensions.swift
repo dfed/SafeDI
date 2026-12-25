@@ -66,8 +66,11 @@ extension String {
 
 	/// This name without the backticks it was written with, as prose names it: `` `inout` `` is `inout`.
 	public var spelledWithoutBackticks: String {
-		// Most names hold no backtick, and scanning their bytes is far cheaper than rebuilding them by character.
-		utf8.contains(UInt8(ascii: "`")) ? String(filter { $0 != "`" }) : self
+		// Most names hold no backtick, and scanning their bytes is far cheaper than rebuilding them by character. The bytes are
+		// scanned in place: read one by one through `utf8`, they cost several times as much.
+		var name = self
+		let holdsBacktick = name.withUTF8 { $0.contains(UInt8(ascii: "`")) }
+		return holdsBacktick ? String(filter { $0 != "`" }) : self
 	}
 
 	/// The identifier that this text, which joins names in `spelledAsIdentifier` spelling with text such as
