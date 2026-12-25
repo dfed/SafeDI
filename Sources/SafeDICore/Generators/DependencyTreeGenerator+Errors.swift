@@ -2211,6 +2211,7 @@ extension DependencyTreeGenerator {
 				)
 			}
 		}
+
 		/// A required receive in a mock's tree, beneath or beside a required receive of its label, on a type in that tree,
 		/// in a form no one declaration provides together with it. In production both receives resolve to
 		/// the closest declaration of the label above the tree: above the mocked type for its own tree, and above the tree
