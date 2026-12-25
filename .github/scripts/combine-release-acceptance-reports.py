@@ -40,7 +40,9 @@ count of reports, which together cover CORPUS_SEED_COUNTS[corpus] seeds from the
 exactly once, and no report may be of a corpus not named; no shard may report
 a failure, a stale seed or a problem; and each corpus's graphs compared by
 value (classes B and F, both releases accepting and compiling cleanly) must
-reach its COMPARED_GRAPH_FLOORS entry. Exits non-zero otherwise.
+reach its COMPARED_GRAPH_FLOORS entry, and no more of its entries than its
+UNCALLED_ENTRY_LIMITS entry, where it has one, may go uncalled for want of a
+sample. Exits non-zero otherwise.
 """
 
 import os
@@ -94,11 +96,17 @@ if judges_whole_lists:
 # graphs of the pull-request parts, and 598, 1282 and 591 of the whole lists.
 # Cross-module landings: line 399 compared 230 graphs of the pull-request part,
 # and 1223 of the whole list.
-# Cross-module former tests: every graph, 150 of the pull-request part and 522
-# of the whole list, which leaves out what 2.4.6 rejects.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 76, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 280, "cross-module-openapp": 63, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207, "cross-module-former-tests": 135}
+# Cross-module former tests: every graph but two that hold nothing to call,
+# seeds 7 and 14, so 148 of the 150 in the pull-request part and 520 of the 522
+# in the whole list. The list leaves out what 2.4.6 rejects, so its floors allow
+# no graph less.
+COMPARED_GRAPH_FLOORS = {"base": 2400, "base-large": 2060, "seam": 560, "public-mock": 650, "loop-matrix": 500, "cross-module-filled": 76, "cross-module-fills": 270, "cross-module-connect": 790, "cross-module-above": 280, "cross-module-openapp": 63, "cross-module-types": 189, "cross-module-manual": 213, "cross-module-closures": 79, "cross-module-reentry": 93, "cross-module-recv": 180, "cross-module-formmock": 108, "cross-module-landings": 207, "cross-module-former-tests": 148}
 if judges_whole_lists:
-    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100, "cross-module-former-tests": 470})
+    COMPARED_GRAPH_FLOORS.update({"cross-module-filled": 1125, "cross-module-fills": 1800, "cross-module-connect": 2610, "cross-module-above": 2250, "cross-module-openapp": 328, "cross-module-types": 1680, "cross-module-manual": 684, "cross-module-closures": 79, "cross-module-reentry": 538, "cross-module-recv": 1154, "cross-module-formmock": 532, "cross-module-landings": 1100, "cross-module-former-tests": 520})
+# The entries of a corpus's generated files that no probe calls, since each
+# requires a value of a type without a sample (`skips no-sample=`), at most. An
+# entry left out silently would count its graph as compared.
+UNCALLED_ENTRY_LIMITS = {"cross-module-former-tests": 0}
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
@@ -209,6 +217,9 @@ for name, expected_shard_count in expected_shard_counts.items():
         problems.append(f"the {name} corpus's shards end at seed {next_seed}, not {start_seed + CORPUS_SEED_COUNTS[name]}")
     if corpus.compared_count < COMPARED_GRAPH_FLOORS[name]:
         problems.append(f"{corpus.compared_count} graphs of the {name} corpus compared by value, below the floor of {COMPARED_GRAPH_FLOORS[name]}")
+    uncalled_count = corpus.skip_counts.get("no-sample", 0)
+    if name in UNCALLED_ENTRY_LIMITS and uncalled_count > UNCALLED_ENTRY_LIMITS[name]:
+        problems.append(f"no probe calls {uncalled_count} entries of the {name} corpus, more than its limit of {UNCALLED_ENTRY_LIMITS[name]}")
 problems += findings
 
 release = ", ".join(sorted(releases)) or "unknown"

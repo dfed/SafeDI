@@ -458,6 +458,90 @@ struct SafeDIToolCrossModuleMatrixTests {
 	}
 
 	@Test
+	func formerTestsProbes_passAValueToEachPlaceOverridesOffer_whenMockTakesOverrides() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: 444).source
+		#expect(source.probes(generatedFiles: ["Root.swift": """
+		extension S444_Root {
+			struct SafeDIOverrides {
+				init(
+					aBuilder: S444_A.SafeDIMockConfiguration = .init(),
+					bBuilder: (@Sendable (SendableInstantiator<S444_A>?) -> S444_B)? = nil,
+					count: Int = 3
+				) {}
+			}
+
+			static func mock(
+				safeDIOverrides: SafeDIOverrides = .init()
+			) -> S444_Root {}
+		}
+
+		extension S444_A {
+			nonisolated struct SafeDIMockConfiguration: Sendable {
+				init(
+					_ safeDIBuilder: (@Sendable (SendableInstantiator<S444_A>, SendableInstantiator<S444_B>?) -> S444_A)? = nil
+				) {}
+			}
+		}
+		"""], seed: 444) == [
+			DifferentialValueProbe("S444_Root.mock()"),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: aBuilder.safeDIBuilder)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(aBuilder: .init({ differentialValueSample(S444_A(aBuilder: $0, bBuilder: $1), named: \"aBuilder.safeDIBuilder\", showingWhatItHolds: true) })))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: bBuilder)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(bBuilder: { differentialValueSample(S444_B(aBuilder: $0), named: \"bBuilder\", showingWhatItHolds: true) }))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: count)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(count: differentialValueNumber(named: \"count\")))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: every place)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(aBuilder: .init({ differentialValueSample(S444_A(aBuilder: $0, bBuilder: $1), named: \"aBuilder.safeDIBuilder\", showingWhatItHolds: true) }), bBuilder: { differentialValueSample(S444_B(aBuilder: $0), named: \"bBuilder\", showingWhatItHolds: true) }, count: differentialValueNumber(named: \"count\")))",
+			),
+			DifferentialValueProbe(
+				name: "S444_Root.mock(safeDIOverrides: every innermost place)",
+				expression: "S444_Root.mock(safeDIOverrides: .init(bBuilder: { differentialValueSample(S444_B(aBuilder: $0), named: \"bBuilder\", showingWhatItHolds: true) }, count: differentialValueNumber(named: \"count\")))",
+			),
+		])
+	}
+
+	/// A structure without an identity hides from the comparator that it was built anew or swapped for an equal one.
+	@Test
+	func fixtureText_givesEachInstantiableStructureOneIdentity_whenAppSetsOverrides() throws {
+		var structureCount = 0
+		var structuresWithoutOneIdentity = [String]()
+		for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.formerTests.graphCount) {
+			let app = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: seed)
+			let visitor = FixtureStructureVisitor(viewMode: .sourceAccurate)
+			for declaration in app.modules.flatMap(\.declarations) {
+				visitor.walk(Parser.parse(source: app.fixtureText(of: declaration)))
+			}
+			structureCount += visitor.identityCounts.count
+			structuresWithoutOneIdentity += visitor.identityCounts.filter { $0.count != 1 }.map { "\(seed) \($0.name)" }
+		}
+		#expect(structureCount == 3_086)
+		#expect(structuresWithoutOneIdentity == [])
+	}
+
+	@Test
+	func formerTestsSource_namesEntriesAndParametersNoProbeReaches_whenNoSampleStandsForAType() throws {
+		let source = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: 444).source
+		let generatedFiles = ["Root.swift": """
+		extension S444_Root {
+			static func mock(unknown: S444_Unknown) -> S444_Root {}
+		}
+
+		extension S444_A {
+			static func mock(unknown: S444_Unknown? = .init()) -> S444_A {}
+		}
+		"""]
+		#expect(source.entriesWithoutProbes(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock"])
+		#expect(source.parametersWithoutSamples(generatedFiles: generatedFiles, seed: 444) == ["S444_Root.mock(unknown:)"])
+	}
+
+	@Test
 	func manualSource_readsPropertiesPastThePropertyWrapper_whenAppWrapsItsProperties() throws {
 		let root = try #require(GraphFuzzerCrossModuleListedSet.manual.source(forSeed: 9).source.types.first { $0.name == "Root" })
 		#expect(root.properties.map { [$0.attribute, $0.label, $0.type] } == [
@@ -739,5 +823,17 @@ private final class FixtureClassVisitor: SyntaxVisitor {
 			inheritedNames: inheritance?.inheritedTypes.map(\.type.trimmedDescription) ?? [],
 			stampCount: members.count { $0.decl.trimmedDescription == GraphFuzzerLoopMatrixSource.creationStamp },
 		))
+	}
+}
+
+/// How many identities each `@Instantiable` structure of a text stores.
+private final class FixtureStructureVisitor: SyntaxVisitor {
+	private(set) var identityCounts = [(name: String, count: Int)]()
+
+	override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+		if node.attributes.contains(where: { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Instantiable" }) {
+			identityCounts.append((name: node.name.text, count: node.memberBlock.members.count { $0.decl.trimmedDescription == GraphFuzzerLoopMatrixSource.structureIdentity }))
+		}
+		return .visitChildren
 	}
 }

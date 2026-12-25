@@ -34,7 +34,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			case exemption = "exempted"
 			/// A graph whose probe spends even `DifferentialValueLimits.isolatedFuzzerGraph`'s traversals on both releases,
 			/// so the comparator describes none of its values beneath that node: class X, as the corpus's own known issue
-			/// lists the seed.
+			/// lists the seed; or a graph no probe compares a value of.
 			case beyondComparator = "beyond-comparator"
 			/// A defect of this tree that isn't fixed yet. The fix removes the seed from the list, and fails as stale until
 			/// it does.
@@ -213,7 +213,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			// The test matrix's connect-320 and connect-380, which the lead ruled 2.4.6's defect on 2026-12-17.
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_197, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
 			ListedSeed(corpus: .crossModuleConnect, seed: 1_241, kind: .exemption, verdictClass: .valuesDiffer, reason: usesSuppliedBuilderTheLastReleaseIgnoresReason),
-		] + loopMatrixOpenDefects + crossModuleOpenDefects).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
+		] + loopMatrixOpenDefects + crossModuleOpenDefects + crossModuleGraphsWithoutProbes).sorted { ($0.corpus.rawValue, $0.seed) < ($1.corpus.rawValue, $1.seed) },
 	]
 
 	/// The open defects the loop matrix found against 2.4.6, by class and what each graph shows. The fix that removes one
@@ -251,6 +251,20 @@ struct SafeDIToolReleaseAcceptanceTests {
 			]),
 		]
 		return defectsByReason.flatMap(\.self).sorted { $0.seed < $1.seed }
+	}()
+
+	/// The cross-module matrix's graphs both releases build of which no probe compares a value. A probe that comes to compare
+	/// one makes its seed stale.
+	static let crossModuleGraphsWithoutProbes: [ListedSeed] = {
+		let seedsByCorpus: [(corpus: GraphFuzzerReleaseAcceptanceCorpus, seeds: [UInt64], reason: String)] = [
+			(.crossModuleConnect, [838, 3_003, 3_028], requiresValueWithoutSampleReason),
+			(.crossModuleManual, [106, 376, 380, 381], requiresValueWithoutSampleReason),
+			(.crossModuleLandings, [1_122, 1_125, 1_129, 1_131, 1_134], sharesNoEntryReason),
+			(.crossModuleFormerTests, [7, 14], generatesNothingReason),
+		]
+		return seedsByCorpus.flatMap { corpus, seeds, reason in
+			seeds.map { ListedSeed(corpus: corpus, seed: $0, kind: .beyondComparator, verdictClass: .valuesNotCompared, reason: reason) }
+		}
 	}()
 
 	/// The open defects the cross-module matrix found against 2.4.6, by corpus, class and what each graph shows. The fix
@@ -629,6 +643,9 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// seam corpus's known issue of them says. Listed against 2.4.6 only once the value harness kit, whose probes walk
 	/// each value a bounded number of times, found both graphs' values and creation order equal to 2.4.5's in both of its
 	/// modes, 63 to 70 probes each.
+	static let requiresValueWithoutSampleReason = "the graph’s only root or mock requires a value no sample stands for"
+	static let sharesNoEntryReason = "the graph’s only initializer takes another parameter with each release, so no call compiles on both"
+	static let generatesNothingReason = "neither release generates a root or a mock for the graph"
 	static let beyondComparatorReason = "the comparator cannot describe the graph's values within its isolated traversal budget"
 
 	static let mockPassesNilAsProductionDoesReason = "#892, a 2.3.0 mock defect fixed and release-noted"
@@ -905,7 +922,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	@Test
 	func verdict_keepsNewGeneratedWarning_whenNewGeneratedWarningsGraphsValuesAgree() {
-		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, details: "initialization of immutable value 't7Builder' was never used")
+		let warned = GraphFuzzerReleaseVerdict(verdictClass: .currentDrawsNewGeneratedWarning, rootProbeCount: 1, details: "initialization of immutable value 't7Builder' was never used")
 		let verdict = GraphFuzzerReleaseAcceptance.verdict(warned, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
 		#expect(verdict == warned)
 	}
@@ -955,8 +972,15 @@ struct SafeDIToolReleaseAcceptanceTests {
 
 	@Test
 	func verdict_reportsValuesAgree_whenComparisonFindsNoDifference() {
+		let compared = GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree, mockProbeCount: 1)
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(compared, comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
+		#expect(verdict == compared)
+	}
+
+	@Test
+	func verdict_reportsValuesNotCompared_whenNoProbeComparedAValue() {
 		let verdict = GraphFuzzerReleaseAcceptance.verdict(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree), comparing: .success(DifferentialValueComparison(featureDescription: "", knownRightDescription: "", differences: [])))
-		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree))
+		#expect(verdict == GraphFuzzerReleaseVerdict(verdictClass: .valuesNotCompared, details: "Both releases build the graph, but no probe compares a value of it."))
 	}
 
 	@Test
@@ -1193,6 +1217,32 @@ struct SafeDIToolReleaseAcceptanceTests {
 		))
 	}
 
+	@Test(arguments: ["Int", "Double"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func verdict_reportsValuesDiffer_whenAMockSwapsTwoRequiredValuesOfOneNumberType(type: String) async throws {
+		guard compileVerificationIsEnabled else { return }
+		let fixture = Self.fixtureOfMockWithTwoRequiredValues(ofType: type)
+		let older = Self.generatedMock(ofType: type, passing: "count: count, other: other")
+		let current = Self.generatedMock(ofType: type, passing: "count: other, other: count")
+		let probes = fixture.requiredParameterMockProbes(generatedFiles: current).probes
+		let graph = try GraphFuzzerReleaseAcceptance.valueGraph(of: fixture, older: (.currentTree, older), current: (.currentTree, current), probes: probes)
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let comparisons = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete))
+		let verdict = GraphFuzzerReleaseAcceptance.verdict(GraphFuzzerReleaseVerdict(verdictClass: .valuesAgree), comparing: try #require(comparisons.first).result)
+		#expect(verdict == GraphFuzzerReleaseVerdict(
+			verdictClass: .valuesDiffer,
+			details: [
+				DifferentialValueDifference(probe: probes[0].name, path: ["<1> S9002_Screen", "count"], feature: "count: \(type) \(type == "Double" ? "479035.0" : "479035")", knownRight: "count: \(type) \(type == "Double" ? "260415.0" : "260415")"),
+				DifferentialValueDifference(probe: probes[0].name, path: ["<1> S9002_Screen", "other"], feature: "other: \(type) \(type == "Double" ? "260415.0" : "260415")", knownRight: "other: \(type) \(type == "Double" ? "479035.0" : "479035")"),
+			].map(\.description).joined(separator: "\n"),
+		))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func verdict_reportsTheOneDifferentValue_whenGeneratedFilesPassAnotherValue() async throws {
@@ -1403,6 +1453,38 @@ struct SafeDIToolReleaseAcceptanceTests {
 		}
 		""",
 	])
+
+	/// A type whose mock requires two numbers of one type, whose labels are of one length.
+	private static func fixtureOfMockWithTwoRequiredValues(ofType type: String) -> GraphFuzzerFixture {
+		GraphFuzzerFixture(seed: 9_002, swiftFileContent: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class S9002_Screen: Instantiable {
+				public init(count: \(type), other: \(type)) {
+					self.count = count
+					self.other = other
+				}
+
+				@Received let count: \(type)
+				@Received let other: \(type)
+			}
+			""",
+		])
+	}
+
+	/// The generated mock of that type, whose body hands the initializer `arguments`.
+	private static func generatedMock(ofType type: String, passing arguments: String) -> [String: String] {
+		["S9002_Screen+SafeDIMock.swift": """
+		extension S9002_Screen {
+			public static func mock(
+				count: \(type),
+				other: \(type)
+			) -> S9002_Screen {
+				S9002_Screen(\(arguments))
+			}
+		}
+		"""]
+	}
 
 	/// The generated mock of that type, whose body hands the initializer `arguments`.
 	private static func generatedMock(passing arguments: String) -> [String: String] {
