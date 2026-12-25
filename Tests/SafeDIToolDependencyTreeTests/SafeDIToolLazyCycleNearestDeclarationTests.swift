@@ -6812,6 +6812,35 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_throwsUnpassableLabelError_whenEachLapOfOuterCycleDeclaresLabelAgainOutsideTheInnerCycle() async {
+		// `Inner` is built again beneath `Step`, and builds `Outer` again, whose `Middle` declares `tag` above the next `Inner`.
+		// Only `OuterReader`, above that `Middle`, needs the instance, which `Root`'s mock takes for the first lap.
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["OuterReader.swift"]):7:5: error: @Received property `tag: Tag` is received in chain: Inner -> Outer -> OuterReader. A dependency cycle builds `Inner` again beneath `Step`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `Inner` one value of `tag`. `Inner` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.
+			\(fixtures["Step.swift"]):8:5: note: `tag: LazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Tag", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Root", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let outerReader: OuterReader", "@Instantiated let middleBuilder: Instantiator<Middle>"]),
+					seamFixtureType(named: "OuterReader", isFinalClass: true, declarations: ["@Received let tag: Tag"]),
+					seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+					seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>", "@Instantiated let innerReader: InnerReader", "@Instantiated let stepBuilder: Instantiator<Step>"]),
+					seamFixtureType(named: "InnerReader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?"]),
+					seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_throwsEachUnpassableLabelErrorOnce_whenTreesOfTwoMockedTypesShareUnpassableLabel() async {
 		// The mocks of `P` and `Q` each build `A`, whose label `x` is unpassable; `P`'s also builds `D`, whose `z` is.
 		let p = seamFixtureType(named: "P", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let dBuilder: Instantiator<D>"])
