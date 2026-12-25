@@ -239,8 +239,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	}
 
 	/// Each vault builds a lamp only if available, which nothing builds, reads one past it, and builds the next vault, so each
-	/// function is asked whether its callers hand both alike. They don’t where `Screen`’s mock also takes a lamp for `Need`,
-	/// which only the outermost call shows, so the answer goes down the chain.
+	/// function would be handed two lamps. `Screen`’s mock also takes a lamp for `Need` in one of the two modules.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_answersReadsInWorkThatGrowsWithTheTypes_whenEachTypeCannotBuildTheValueReadPastIt(takesLamp: Bool) async throws {

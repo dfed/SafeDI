@@ -1438,11 +1438,11 @@ struct TypeBodies: Sendable {
 
 	/// Joins the row of what is read past a type that instantiates a value only if available, where nothing builds it
 	/// (`TypeBody.ReadValue.passesUnprovided`), with the row of what such a type itself gets, or else the row of the value
-	/// itself, where every call of the body answers the two alike, so that a function takes the value once. A `@Sendable`
-	/// function keeps both, since a mock decides for each whether the function may capture it.
+	/// itself, so that a function takes the value once: every call of a body answers the two alike, with what the caller holds
+	/// or was handed for the label. A `@Sendable` function keeps both, since a mock decides for each whether the function may
+	/// capture it.
 	///
-	/// Two rows are alike until a call answers them differently, which each pair of rows above learns once from each it is
-	/// handed to. The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
+	/// The work grows with the bodies' rows and reads and what their calls hand, in a module that has such a row.
 	private mutating func joinRowsAnsweredAlike() {
 		var steps = 0
 		var ownRows = [RowOfBody: Int]()
@@ -1460,30 +1460,6 @@ struct TypeBodies: Sendable {
 			}
 		}
 		guard !ownRows.isEmpty else { return }
-		var rowsBeneath = [RowOfBody: [RowOfBody]]()
-		var rowsApart = [RowOfBody]()
-		for (index, body) in bodies.enumerated() {
-			for called in body.calls {
-				steps += called.answers.count
-				for row in called.answers.indices {
-					let past = RowOfBody(body: Int(called.body), row: row)
-					guard let own = ownRows[past] else { continue }
-					let handsOwnAlone = called.isRepeatedInSendableFunction && !isUnprovided(bodies[past.body].rows[own])
-					guard handsOwnAlone || called.answers[row] != called.answers[own] || called.forms[row] != called.forms[own] else { continue }
-					if !handsOwnAlone, case let .row(above) = called.answers[row], case let .row(ownAbove) = called.answers[own], ownRows[RowOfBody(body: index, row: Int(above))] == Int(ownAbove) {
-						rowsBeneath[RowOfBody(body: index, row: Int(above)), default: []].append(past)
-					} else {
-						rowsApart.append(past)
-					}
-				}
-			}
-		}
-		while let row = rowsApart.popLast() {
-			steps += 1
-			if ownRows.removeValue(forKey: row) != nil {
-				rowsApart += rowsBeneath[row] ?? []
-			}
-		}
 		func joined(_ answer: TypeBody.Answer, in index: Int) -> TypeBody.Answer {
 			if case let .row(row) = answer, let own = ownRows[RowOfBody(body: index, row: Int(row))] {
 				.row(Int32(own))
@@ -1497,6 +1473,7 @@ struct TypeBodies: Sendable {
 				bodies[index].reads[read].answer = joined(bodies[index].reads[read].answer, in: index)
 			}
 			for call in bodies[index].calls.indices {
+				steps += bodies[index].calls[call].answers.count
 				for row in bodies[index].calls[call].answers.indices {
 					bodies[index].calls[call].answers[row] = joined(bodies[index].calls[call].answers[row], in: index)
 				}
