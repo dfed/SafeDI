@@ -409,12 +409,19 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 		// A library’s `.safedi` file lists with each place what every type above it declares, in each form a way brings, and the
 		// app reads all of it, which gets longer with each layer, until the file names no way (left to the release after 2.4.7). So these
 		// steps, and no other, grow with the layers squared.
-		#expect(stepsThatGrowFaster == [.findingSeamWays, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays, .readingFillTrees, .joiningFieldsOfACase, .bindingTypeBodies])
 		let stepsThatGrowFasterThanTheSquare = GenerationWork.Step.allCases.filter { step in
 			let counts = appWork.map { $0[step, default: 0] }
 			return !(counts[3] - counts[2]).isAtMost(2, times: counts[2] - counts[1])
 		}
 		#expect(stepsThatGrowFasterThanTheSquare == [])
+		var valuesHeld = [Int]()
+		for layers in [14, 18, 22] {
+			let modules = Self.libraryOfLayers(layers)
+			let libraryWork = try await countedWork(of: Array(modules.dropLast()))
+			try await valuesHeld.append(countedWork(of: modules)[.holdingFieldsOfSeamWays, default: 0] - libraryWork[.holdingFieldsOfSeamWays, default: 0])
+		}
+		#expect(valuesHeld == [330, 722, 1_242])
 	}
 
 	/// The app may work for each way to a library's places, but never for a way once more for another: four times the ways are
@@ -440,11 +447,12 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 		}
 		#expect(Self.stepsOfLibraryCalls.filter { appWork[0][$0, default: 0] <= 0 } == [])
-		// The step that finds the ways counts what each holds of the layers above it, so its work grows with the layers squared
-		// (the test above), which over the first layers is more than the ways grow by. It counts each declaration of a place’s
-		// lists that a way copies and each label collected to tell which lists it can leave alone, not only the ways.
-		#expect(stepsThatGrowFaster == [.findingSeamWays])
+		// The steps that find the ways count what each holds of the layers above it, so their work grows with the layers squared
+		// (the test above), which over the first layers is more than the ways grow by. The first counts each declaration of a
+		// place’s lists that a way copies and each label collected to tell which lists it can leave alone, not only the ways.
+		#expect(stepsThatGrowFaster == [.findingSeamWays, .holdingFieldsOfSeamWays])
 		#expect(appWork.map { $0[.findingSeamWays, default: 0] } == [66, 394, 1_224, 2_542])
+		#expect(appWork.map { $0[.holdingFieldsOfSeamWays, default: 0] } == [4, 24, 76, 182])
 	}
 
 	/// Each way to the place of a library binds a label of its own, which the others lack. A library that hands the place on,

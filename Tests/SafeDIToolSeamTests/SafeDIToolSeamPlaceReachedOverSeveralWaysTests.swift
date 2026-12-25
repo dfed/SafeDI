@@ -582,8 +582,11 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			return nil
 		} catch let error as SafeDIToolMultiModuleTestError {
-			return "\(error.underlyingError)".split(separator: "\n").map { line in
-				line.hasPrefix("/") ? line[..<(line.range(of: ".swift:")?.lowerBound ?? line.endIndex)].lastIndex(of: "/").map { String(line[line.index(after: $0)...]) } ?? String(line) : String(line)
+			return "\(error.underlyingError)".split(separator: "\n").map { line -> String in
+				guard line.hasPrefix("/") else { return String(line) }
+				let endOfPath = line.range(of: ".swift:")?.lowerBound ?? line.endIndex
+				let lastSeparator = line[..<endOfPath].lastIndex(of: "/") ?? line.startIndex
+				return String(line[line.index(after: lastSeparator)...])
 			}.joined(separator: "\n")
 		}
 	}
