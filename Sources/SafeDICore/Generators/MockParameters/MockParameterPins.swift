@@ -303,14 +303,18 @@ struct MockParameterPins {
 	private static func findOffersBesideLoops(in rootLevels: inout [Int: RootLevel], graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool]) {
 		guard rootLevels.values.contains(where: { !$0.offeredUnread.isEmpty }) else { return }
 		let nodes = graph.nodes
-		let typesOnLoops = Set(nodes.indices.lazy.filter(graph.isOnCycle).map { nodes[$0].scope.instantiable.concreteInstantiable })
+		var typesOnLoops = Set<TypeDescription>()
 		var reachesLoopByComponent = [Bool](repeating: false, count: graph.componentCount)
-		for node in nodes.indices.sorted(by: { (graph.componentByNode[$0], $0) < (graph.componentByNode[$1], $1) }) where !reachesLoopByComponent[Int(graph.componentByNode[node])] {
-			reachesLoopByComponent[Int(graph.componentByNode[node])] = graph.isOnCycle(node) || graph.edgeIndices(from: node).contains { edge in
-				!edgeIsFill[edge] && reachesLoopByComponent[Int(graph.componentByNode[Int(graph.edgeTargets[edge])])]
+		for node in nodes.indices.sorted(by: { (graph.componentByNode[$0], $0) < (graph.componentByNode[$1], $1) }) {
+			let component = Int(graph.componentByNode[node])
+			if graph.isOnCycle(node) {
+				typesOnLoops.insert(nodes[node].scope.instantiable.concreteInstantiable)
+				reachesLoopByComponent[component] = true
+			} else {
+				reachesLoopByComponent[component] = graph.edgeIndices(from: node).contains { !edgeIsFill[$0] && reachesLoopByComponent[Int(graph.componentByNode[Int(graph.edgeTargets[$0])])] }
 			}
 		}
-		GenerationWork.record(2 * nodes.count + graph.edgeTargets.count, by: .workingOutMockParameters)
+		GenerationWork.record(nodes.count + graph.edgeTargets.count, by: .workingOutMockParameters)
 		for (root, var level) in rootLevels where !level.offeredUnread.isEmpty {
 			let mockReachesLoop = reachesLoopByComponent[Int(graph.componentByNode[root])]
 			var labels = Set<String>()
