@@ -102,6 +102,7 @@ let package = Package(
 				"SafeDICore/Models/ImportStatement.swift",
 				"SafeDICore/Models/SafeDIToolManifest.swift",
 				"SafeDICore/Models/Scope.swift",
+				"SafeDICore/Models/SeamHoleWays.swift",
 				"SafeDICore/Models/SeamPlaces.swift",
 				"SafeDICore/Models/SeamPlacesBuilder.swift",
 				"SafeDICore/Models/SeamPlacesQuery.swift",

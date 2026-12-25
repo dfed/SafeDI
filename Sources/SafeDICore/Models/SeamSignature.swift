@@ -233,8 +233,8 @@ public struct SeamSignature: Sendable {
 	/// site is its own hole, with its own builder and scope struct, never grouped with another site of the property.
 	public struct Hole: Codable, Sendable {
 		/// A value holding each stored property as given, which a module info file reads back.
-		public init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
-			storage = Storage(Fields(storing: ownerType, declaringModuleNames: declaringModuleNames, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, sitePath: sitePath, declaredSitePath: declaredSitePath, fillPropertyStack: fillPropertyStack, fillConcreteTypeStack: fillConcreteTypeStack, builderLabel: builderLabel, narrowerTierBuilderLabels: narrowerTierBuilderLabels, internalName: internalName, scopeSeamType: scopeSeamType, scopeSeamModule: scopeSeamModule, typesToOwner: typesToOwner, scopeTypeName: scopeTypeName, enumPlace: enumPlace, wrapperFunctionName: wrapperFunctionName, fields: fields, tierAccess: tierAccess, accessCause: accessCause, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: cycleReentryDeclarations, reenteringCallDeclarations: reenteringCallDeclarations, reenteringPlaceFields: reenteringPlaceFields, declarationsHiddenByFields: declarationsHiddenByFields, innerSeamType: innerSeamType, passedUpRoute: passedUpRoute, isSendable: isSendable))
+		public init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], factsOfOtherWays: [FactsOfOtherWay], innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
+			storage = Storage(Fields(storing: ownerType, declaringModuleNames: declaringModuleNames, property: property, instantiatedType: instantiatedType, declarationLocation: declarationLocation, erasedToConcreteExistential: erasedToConcreteExistential, sitePath: sitePath, declaredSitePath: declaredSitePath, fillPropertyStack: fillPropertyStack, fillConcreteTypeStack: fillConcreteTypeStack, builderLabel: builderLabel, narrowerTierBuilderLabels: narrowerTierBuilderLabels, internalName: internalName, scopeSeamType: scopeSeamType, scopeSeamModule: scopeSeamModule, typesToOwner: typesToOwner, scopeTypeName: scopeTypeName, enumPlace: enumPlace, wrapperFunctionName: wrapperFunctionName, fields: fields, tierAccess: tierAccess, accessCause: accessCause, uncarriedDeclarations: uncarriedDeclarations, cycleReentryDeclarations: cycleReentryDeclarations, reenteringCallDeclarations: reenteringCallDeclarations, reenteringPlaceFields: reenteringPlaceFields, declarationsHiddenByFields: declarationsHiddenByFields, factsOfOtherWays: factsOfOtherWays, innerSeamType: innerSeamType, passedUpRoute: passedUpRoute, isSendable: isSendable))
 		}
 
 		/// A value in scope at the site, which the scope struct the builder is handed carries.
@@ -612,7 +612,7 @@ public struct SeamSignature: Sendable {
 		/// declares the label, while the label's nearest declaration at the site is outside the function. Inline, the type
 		/// built again receives that declaration through the function's parameter; a fill, which reads the scope struct or
 		/// the caller's scope, reads the same value at every level of the cycle.
-		public struct CycleReentryDeclaration: Codable, Sendable {
+		public struct CycleReentryDeclaration: Codable, Hashable, Sendable {
 			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, parameterTakingType: TypeDescription?, closedOnProperty: Property, closedOnBuiltType: TypeDescription, closedOnDeclaringType: TypeDescription, reenteringType: TypeDescription, calledSeamType: TypeDescription? = nil, placeIsInFurtherSendableFunction: Bool = false) {
 				self.property = property
 				self.declaringType = declaringType
@@ -740,7 +740,7 @@ public struct SeamSignature: Sendable {
 		/// struct's field, nearer the place. Inline, a receive of the declaration's form beneath the place reads the declaration;
 		/// the struct carries only the field, so a fill of this place that reads that form finds no value of the declaration's
 		/// (`declarationHiddenByField`). Kept apart from `uncarriedDeclarations`, which a field of the same label lifts.
-		public struct DeclarationHiddenByField: Codable, Sendable {
+		public struct DeclarationHiddenByField: Codable, Hashable, Sendable {
 			public init(property: Property, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, calledSeam: TypeDescription, receivingSeam: TypeDescription) {
 				self.property = property
 				self.declaringType = declaringType
@@ -828,7 +828,7 @@ public struct SeamSignature: Sendable {
 		/// Every stored property of a hole, held once behind `Storage`, so that a copy of a hole retains one reference rather than
 		/// each of its many fields: shaping, emitting and storing builders copies holes many times over.
 		fileprivate struct Fields: Codable, Sendable {
-			init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
+			init(storing ownerType: TypeDescription, declaringModuleNames: [String], property: Property, instantiatedType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, erasedToConcreteExistential: Bool, sitePath: [Property], declaredSitePath: [DeclaredProperty], fillPropertyStack: [Property], fillConcreteTypeStack: [TypeDescription], builderLabel: String, narrowerTierBuilderLabels: [AccessLevel: String], internalName: String, scopeSeamType: TypeDescription, scopeSeamModule: ModuleIdentity, typesToOwner: [PathType], scopeTypeName: String, enumPlace: EnumPlace?, wrapperFunctionName: String?, fields: [Field], tierAccess: AccessLevel, accessCause: TypeAccessProof.Cause?, uncarriedDeclarations: [UncarriedDeclaration], cycleReentryDeclarations: [CycleReentryDeclaration], reenteringCallDeclarations: [ReenteringCallDeclaration], reenteringPlaceFields: [ReenteringPlaceField], declarationsHiddenByFields: [DeclarationHiddenByField], factsOfOtherWays: [FactsOfOtherWay], innerSeamType: TypeDescription?, passedUpRoute: [DeclaredProperty], isSendable: Bool) {
 				self.ownerType = ownerType
 				self.declaringModuleNames = declaringModuleNames
 				self.property = property
@@ -856,6 +856,7 @@ public struct SeamSignature: Sendable {
 				self.reenteringCallDeclarations = reenteringCallDeclarations
 				self.reenteringPlaceFields = reenteringPlaceFields
 				self.declarationsHiddenByFields = declarationsHiddenByFields
+				self.factsOfOtherWays = factsOfOtherWays
 				self.innerSeamType = innerSeamType
 				self.passedUpRoute = passedUpRoute
 				self.isSendable = isSendable
@@ -976,7 +977,7 @@ public struct SeamSignature: Sendable {
 			/// the site's path that is bound before the site, inside the innermost `@Sendable` function that builds the site where
 			/// one does. The seam's parameters are no field of a place built in a `@Sendable` function: a fill reads them from the
 			/// caller's own scope.
-			let fields: [Field]
+			var fields: [Field]
 			/// The access each tier that takes the builder must have no more than: the builder's type is as visible as the
 			/// narrowest type it names – the scope struct at the access of the seam that declares it, and the property's type
 			/// as the declarations the signature is computed from prove it (`TypeAccessProof`) – capped at the seam's type.
@@ -999,6 +1000,18 @@ public struct SeamSignature: Sendable {
 			/// The declarations on the site's path that a fill's field of their label hides (see `DeclarationHiddenByField`), each
 			/// label once, the declaration the field hides. A copy a seam passes up keeps them.
 			var declarationsHiddenByFields = [DeclarationHiddenByField]()
+			/// What the place holds of single labels on the other ways that lead to it (see `FactsOfOtherWay`). A copy a seam
+			/// passes up keeps them.
+			var factsOfOtherWays = [FactsOfOtherWay]()
+			/// The hole of the ways to the place from the seam's other root enum, plain or `Sendable`, whose builder is another
+			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`): one, or none. Made for the module that calls the seam, never stored.
+			var waysFromOtherRoot = [SeamSignature.Hole]()
+			/// The sites of the other places of the hole's case, which the hole's fill fills too
+			/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`). Made for the module that calls the seam, never stored.
+			var sitesOfOtherPlaces = [Site]()
+			/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
+			/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Made for the module that fills the place, never stored.
+			var declarationsOnOtherWays = [ScopeGenerator.BuiltDeclaration]()
 			/// The seam the tree calls that presented the hole first, when this one passes it up, or `nil` for a site of this
 			/// seam's own tree.
 			let innerSeamType: TypeDescription?
@@ -1219,8 +1232,13 @@ public struct SeamSignature: Sendable {
 		/// the site's path that is bound before the site, inside the innermost `@Sendable` function that builds the site where
 		/// one does. The seam's parameters are no field of a place built in a `@Sendable` function: a fill reads them from the
 		/// caller's own scope.
-		public var fields: [Field] {
-			storage.fields.fields
+		public internal(set) var fields: [Field] {
+			get { storage.fields.fields }
+			set {
+				var fields = storage.fields
+				fields.fields = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
 		}
 
 		/// The access each tier that takes the builder must have no more than: the builder's type is as visible as the
@@ -1289,6 +1307,56 @@ public struct SeamSignature: Sendable {
 				fields.declarationsHiddenByFields = newValue
 				storage = Storage(fields, keysOf: storage)
 			}
+		}
+
+		/// What the place holds of single labels on the other ways that lead to it, where that differs from what the hole holds
+		/// of them (see `FactsOfOtherWay`). A copy a seam passes up keeps them.
+		public internal(set) var factsOfOtherWays: [FactsOfOtherWay] {
+			get { storage.fields.factsOfOtherWays }
+			set {
+				var fields = storage.fields
+				fields.factsOfOtherWays = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The hole of the ways to the place from the seam's other root enum, plain or `Sendable`, whose builder is another
+		/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`): one, or none. Only a hole handed to a call of the seam holds it.
+		var waysFromOtherRoot: [SeamSignature.Hole] {
+			get { storage.fields.waysFromOtherRoot }
+			set {
+				var fields = storage.fields
+				fields.waysFromOtherRoot = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The sites of the other places of the hole's case, which the hole's fill fills too
+		/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`). Only a hole handed to a call of the seam holds them.
+		var sitesOfOtherPlaces: [Site] {
+			get { storage.fields.sitesOfOtherPlaces }
+			set {
+				var fields = storage.fields
+				fields.sitesOfOtherPlaces = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The declarations that stand above the place on its other ways alone and that its fill's tree may build again
+		/// (`SeamPlaceWays.declarationsOnOtherWays(to:filledBy:)`). Only a hole that a call fills holds them.
+		var declarationsOnOtherWays: [ScopeGenerator.BuiltDeclaration] {
+			get { storage.fields.declarationsOnOtherWays }
+			set {
+				var fields = storage.fields
+				fields.declarationsOnOtherWays = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
+		}
+
+		/// The declarations the place's fill is built beneath on any way to it, which a scope of the fill closes a cycle on:
+		/// those of `fillPropertyStack` and `fillConcreteTypeStack`, then those of its other ways.
+		var declarationsAboveFill: [ScopeGenerator.BuiltDeclaration] {
+			zip(fillPropertyStack, fillConcreteTypeStack).map { ScopeGenerator.BuiltDeclaration(property: $0, concreteType: $1) } + declarationsOnOtherWays
 		}
 
 		/// The seam the tree calls that presented the hole first, when this one passes it up, or `nil` for a site of this
@@ -1519,6 +1587,7 @@ public struct SeamSignature: Sendable {
 			var hole = self
 			hole.builderLabel = builderLabel(inTierAt: tier)
 			hole.narrowerTierBuilderLabels = [:]
+			hole.waysFromOtherRoot = waysFromOtherRoot.map { $0.atTier(tier) }
 			return hole
 		}
 
@@ -1663,26 +1732,32 @@ public struct SeamSignature: Sendable {
 		CasePlace.casePlaces(of: holes)
 	}
 
-	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them.
-	/// Where `onePlacePerCase` is `false`, every place, with no other list of them (`everyPlace` is `nil`).
+	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them
+	/// where `onePlacePerCase` is `false`, and otherwise one place for each case of the seam's enums (`Hole.fillCaseKey`:
+	/// the seam, the enum and the case), and the scope enums, each case of a place with that place's site alone.
 	///
-	/// Where `onePlacePerCase` is `true`, one place for each case of the seam's enums, however many paths of its tree reach
-	/// the case (`Hole.fillCaseKey`: the seam, the enum and the case): the case's first place in builder order, the one a
-	/// name made from a path is made from (`CasePlace.hole`), and in each enum's case of places only one site, that place's,
-	/// or the first of a place of another library, which the seam fills. So
-	/// what the caller does for each place it holds grows with the seam's cases, never with its paths. Choosing them is one
-	/// look at each place the signature publishes, as decoding the signature is; `everyPlace` keeps every place.
-	func placesHandedToCallers(onePlacePerCase: Bool) -> (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int], everyPlace: SeamCall.EveryPlace?) {
-		guard onePlacePerCase else { return (holes, scopeEnums, caseIndexByHole, nil) }
-		var keptCases = Set<String>()
-		let kept = holes.indices.filter { keptCases.insert(holes[$0].fillCaseKey).inserted }
-		guard kept.count < holes.count else { return (holes, scopeEnums, caseIndexByHole, nil) }
+	/// A case's place is its first in builder order, the one a name made from a path is made from (`CasePlace.hole`), with
+	/// what the case's other places hold of each label beside it (`Hole.joining(_:)`). Those of the other root enum, whose
+	/// builder is another, are joined apart from it (`Hole.waysFromOtherRoot`). A place of another library that the seam
+	/// fills is none of the seam's own: its case keeps its first site. So what the caller does for each place it holds grows
+	/// with the seam's cases. Choosing them is one look at each place the signature publishes, as decoding it is.
+	func placesHandedToCallers(onePlacePerCase: Bool) -> (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int]) {
+		guard onePlacePerCase else { return (holes, scopeEnums, caseIndexByHole) }
+		var indicesByCase = [String: [Int]]()
+		var kept = [Int]()
+		for index in holes.indices {
+			let caseKey = holes[index].fillCaseKey
+			if indicesByCase[caseKey] == nil {
+				kept.append(index)
+			}
+			indicesByCase[caseKey, default: []].append(index)
+		}
+		guard kept.count < holes.count else { return (holes, scopeEnums, caseIndexByHole) }
 		let keptSites = Set(kept.map { holes[$0].site })
 		let keptEnums = scopeEnums.map { scopeEnum in
 			var scopeEnum = scopeEnum
 			for (index, enumCase) in scopeEnum.cases.enumerated() {
 				if case let .place(sites) = enumCase.kind {
-					// A place of a library the seam calls, which the seam fills, is none of the seam's own: its case keeps its first site.
 					let keptSitesOfCase = sites.filter(keptSites.contains)
 					scopeEnum.cases[index].kind = .place(sites: keptSitesOfCase.isEmpty ? Array(sites.prefix(1)) : keptSitesOfCase)
 				}
@@ -1691,7 +1766,16 @@ public struct SeamSignature: Sendable {
 		}
 		// A signature made in a test may number no case (`caseIndexByHole` is empty), and then the call numbers none either.
 		let keptCaseIndices = caseIndexByHole.isEmpty ? [] : kept.map { caseIndexByHole[$0] }
-		return (kept.map { holes[$0] }, keptEnums, keptCaseIndices, SeamCall.EveryPlace(holes: holes, caseIndexByHole: caseIndexByHole))
+		let keptHoles = kept.map { index in
+			let first = holes[index]
+			let places = (indicesByCase[first.fillCaseKey] ?? [index]).map { holes[$0] }
+			let isOfFirstRoot = { (place: Hole) in ScopeEnum.rootKey(of: place) == ScopeEnum.rootKey(of: first) }
+			var handed = Hole.joining(places.filter(isOfFirstRoot)) ?? first
+			handed.waysFromOtherRoot = Hole.joining(places.filter { !isOfFirstRoot($0) }).map { [$0] } ?? []
+			handed.sitesOfOtherPlaces = places.dropFirst().map(\.site)
+			return handed
+		}
+		return (keptHoles, keptEnums, keptCaseIndices)
 	}
 
 	/// The builders the generated initializer takes, after every parameter and on every tier: per hole type in label order,
@@ -2632,10 +2716,9 @@ public struct SeamCall: Sendable {
 		callerPackageName: String? = nil,
 		places: SeamSignature.Places = SeamSignature.Places(levels: [], cases: []),
 		caseIndexByHole: [Int] = [],
-		everyPlace: SeamCall.EveryPlace? = nil,
 	) {
 		self.parameters = parameters
-		calledBuilders = CalledBuilders(holes: holes, builders: builders, scopeEnums: scopeEnums, places: places, caseIndexByHole: caseIndexByHole, everyPlace: everyPlace)
+		calledBuilders = CalledBuilders(holes: holes, builders: builders, scopeEnums: scopeEnums, places: places, caseIndexByHole: caseIndexByHole)
 		self.guardTypeName = guardTypeName
 		self.comment = comment
 		self.unreachableTierIsReported = unreachableTierIsReported
@@ -2691,17 +2774,6 @@ public struct SeamCall: Sendable {
 
 	/// The builders the call passes, built once with the call.
 	let calledBuilders: CalledBuilders
-
-	/// The places of a called seam, one per path, in the order of the seam's holes, each with its case: what the drawing
-	/// of the calling tree lists (`ScopeGenerator.generateDOT()`), which draws a place per path by Dan's ruling, and
-	/// nothing else reads. Memory: the signature's own two lists, shared with it, never a copy per call. Once a signature
-	/// stores one hole per case, the drawing lists a case's routes from the place graph in their place, and only a run
-	/// that draws the tree walks them.
-	public struct EveryPlace: Sendable {
-		let holes: [SeamSignature.Hole]
-		/// `SeamSignature.caseIndexByHole` of `holes`.
-		let caseIndexByHole: [Int]
-	}
 }
 
 /// The builders a call passes another module's seam or public mock: the builders, every enum they reach, and every place
@@ -2713,14 +2785,12 @@ struct CalledBuilders: Sendable {
 		scopeEnums: [SeamSignature.ScopeEnum],
 		places: SeamSignature.Places = SeamSignature.Places(levels: [], cases: []),
 		caseIndexByHole: [Int] = [],
-		everyPlace: SeamCall.EveryPlace? = nil,
 	) {
 		self.holes = holes
 		self.builders = builders
 		self.scopeEnums = scopeEnums
 		self.places = places
 		self.caseIndexByHole = caseIndexByHole
-		self.everyPlace = everyPlace
 		holeTypes = holes.map(\.holeType)
 		var holeBySite = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		for hole in holes where holeBySite[hole.site] == nil {
@@ -2754,9 +2824,6 @@ struct CalledBuilders: Sendable {
 	private let holeTypes: [SeamSignature.HoleType]
 	let builders: [SeamSignature.Builder]
 	let scopeEnums: [SeamSignature.ScopeEnum]
-	/// Every place of the called seam, where the call holds one place per case (`SeamSignature.placesHandedToCallers`),
-	/// or `nil` where `holes` is every place.
-	let everyPlace: SeamCall.EveryPlace?
 
 	/// Each enum by its key.
 	let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]

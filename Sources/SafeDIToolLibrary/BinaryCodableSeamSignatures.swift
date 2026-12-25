@@ -792,6 +792,45 @@ extension SeamSignature.Hole.DeclarationHiddenByField: BinarySchemaMember {
 	}
 }
 
+extension SeamSignature.Hole.FactsOfOtherWay: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("label", \.label),
+				BinaryLayoutField("fields", \.fields),
+				BinaryLayoutField("uncarriedDeclarations", \.uncarriedDeclarations),
+				BinaryLayoutField("cycleReentryDeclarations", \.cycleReentryDeclarations),
+				BinaryLayoutField("reenteringCallDeclarations", \.reenteringCallDeclarations),
+				BinaryLayoutField("reenteringPlaceFields", \.reenteringPlaceFields),
+				BinaryLayoutField("declarationsHiddenByFields", \.declarationsHiddenByFields),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(
+			label: reader.read(),
+			fields: reader.read(),
+			uncarriedDeclarations: reader.read(),
+			cycleReentryDeclarations: reader.read(),
+			reenteringCallDeclarations: reader.read(),
+			reenteringPlaceFields: reader.read(),
+			declarationsHiddenByFields: reader.read(),
+		)
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(label)
+		writer.write(fields)
+		writer.write(uncarriedDeclarations)
+		writer.write(cycleReentryDeclarations)
+		writer.write(reenteringCallDeclarations)
+		writer.write(reenteringPlaceFields)
+		writer.write(declarationsHiddenByFields)
+	}
+}
+
 extension SeamSignature.Hole.PathType: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(
@@ -817,6 +856,8 @@ extension SeamSignature.Hole.PathType: BinarySchemaMember {
 }
 
 extension SeamSignature.Hole: BinarySchemaMember {
+	static let writesFieldFlags = true
+
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(
 			fields: [
@@ -843,26 +884,28 @@ extension SeamSignature.Hole: BinarySchemaMember {
 				BinaryLayoutField("tierAccess", \.tierAccess),
 				BinaryLayoutField("accessCause", \.accessCause),
 				BinaryLayoutField("uncarriedDeclarations", \.uncarriedDeclarations),
-				BinaryLayoutField("cycleReentryDeclarations", \.cycleReentryDeclarations),
-				BinaryLayoutField("reenteringCallDeclarations", \.reenteringCallDeclarations),
-				BinaryLayoutField("reenteringPlaceFields", \.reenteringPlaceFields),
-				BinaryLayoutField("declarationsHiddenByFields", \.declarationsHiddenByFields),
+				BinaryLayoutField("cycleReentryDeclarations", absentWhenEmpty: \.cycleReentryDeclarations),
+				BinaryLayoutField("reenteringCallDeclarations", absentWhenEmpty: \.reenteringCallDeclarations),
+				BinaryLayoutField("reenteringPlaceFields", absentWhenEmpty: \.reenteringPlaceFields),
+				BinaryLayoutField("declarationsHiddenByFields", absentWhenEmpty: \.declarationsHiddenByFields),
+				BinaryLayoutField("factsOfOtherWays", absentWhenEmpty: \.factsOfOtherWays),
 				BinaryLayoutField("innerSeamType", \.innerSeamType),
-				BinaryLayoutField("passedUpRoute", \.passedUpRoute),
+				BinaryLayoutField("passedUpRoute", absentWhenEmpty: \.passedUpRoute),
 				BinaryLayoutField("isSendable", \.isSendable),
 			],
-			unwrittenProperties: [],
+			unwrittenProperties: ["waysFromOtherRoot", "sitesOfOtherPlaces", "declarationsOnOtherWays"],
 		)
 	}
 
 	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		var fieldFlags = try reader.readFieldFlags()
 		try self.init(
 			storing: reader.read(),
 			declaringModuleNames: reader.read(),
 			property: reader.read(),
 			instantiatedType: reader.read(),
-			declarationLocation: reader.read() as Dependency.DeclarationLocation?,
-			erasedToConcreteExistential: reader.read(),
+			declarationLocation: reader.readOptional(flaggedIn: &fieldFlags) as Dependency.DeclarationLocation?,
+			erasedToConcreteExistential: fieldFlags.next(),
 			sitePath: reader.read(),
 			declaredSitePath: reader.read(),
 			fillPropertyStack: reader.read(),
@@ -874,29 +917,33 @@ extension SeamSignature.Hole: BinarySchemaMember {
 			scopeSeamModule: reader.read(),
 			typesToOwner: reader.read(),
 			scopeTypeName: reader.read(),
-			enumPlace: reader.read() as SeamSignature.Hole.EnumPlace?,
-			wrapperFunctionName: reader.read() as String?,
+			enumPlace: reader.readOptional(flaggedIn: &fieldFlags) as SeamSignature.Hole.EnumPlace?,
+			wrapperFunctionName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
 			fields: reader.readDifference(in: .fields),
 			tierAccess: reader.read(),
-			accessCause: reader.read() as TypeAccessProof.Cause?,
+			accessCause: reader.readOptional(flaggedIn: &fieldFlags) as TypeAccessProof.Cause?,
 			uncarriedDeclarations: SeamSignature.Hole.UncarriedDeclaration.listReadAsDifference(from: &reader),
-			cycleReentryDeclarations: reader.read(),
-			reenteringCallDeclarations: reader.read(),
-			reenteringPlaceFields: reader.read(),
-			declarationsHiddenByFields: reader.read(),
-			innerSeamType: reader.read() as TypeDescription?,
-			passedUpRoute: reader.read(),
-			isSendable: reader.read(),
+			cycleReentryDeclarations: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			reenteringCallDeclarations: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			reenteringPlaceFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			declarationsHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			factsOfOtherWays: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			innerSeamType: reader.readOptional(flaggedIn: &fieldFlags) as TypeDescription?,
+			passedUpRoute: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			isSendable: fieldFlags.next(),
 		)
+		try fieldFlags.finish()
 	}
 
 	func write(to writer: inout BinaryWriter) {
+		var fieldFlags = BinaryFieldFlags()
+		let fieldsStart = writer.startFields()
 		writer.write(ownerType)
 		writer.write(declaringModuleNames)
 		writer.write(property)
 		writer.write(instantiatedType)
-		writer.write(declarationLocation)
-		writer.write(erasedToConcreteExistential)
+		writer.writeOptional(declarationLocation, flaggedIn: &fieldFlags)
+		fieldFlags.append(erasedToConcreteExistential)
 		writer.write(sitePath)
 		writer.write(declaredSitePath)
 		writer.write(fillPropertyStack)
@@ -908,19 +955,21 @@ extension SeamSignature.Hole: BinarySchemaMember {
 		writer.write(scopeSeamModule)
 		writer.write(typesToOwner)
 		writer.write(scopeTypeName)
-		writer.write(enumPlace)
-		writer.write(wrapperFunctionName)
+		writer.writeOptional(enumPlace, flaggedIn: &fieldFlags)
+		writer.writeOptional(wrapperFunctionName, flaggedIn: &fieldFlags)
 		writer.writeDifference(of: fields, in: .fields)
 		writer.write(tierAccess)
-		writer.write(accessCause)
+		writer.writeOptional(accessCause, flaggedIn: &fieldFlags)
 		SeamSignature.Hole.UncarriedDeclaration.writeAsDifference(uncarriedDeclarations, to: &writer)
-		writer.write(cycleReentryDeclarations)
-		writer.write(reenteringCallDeclarations)
-		writer.write(reenteringPlaceFields)
-		writer.write(declarationsHiddenByFields)
-		writer.write(innerSeamType)
-		writer.write(passedUpRoute)
-		writer.write(isSendable)
+		writer.writeAbsentWhenEmpty(cycleReentryDeclarations, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(reenteringCallDeclarations, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(reenteringPlaceFields, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(declarationsHiddenByFields, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(factsOfOtherWays, flaggedIn: &fieldFlags)
+		writer.writeOptional(innerSeamType, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(passedUpRoute, flaggedIn: &fieldFlags)
+		fieldFlags.append(isSendable)
+		writer.finishFields(fieldFlags, startingAt: fieldsStart)
 	}
 }
 

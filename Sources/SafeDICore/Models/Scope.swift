@@ -107,21 +107,6 @@ final class Scope: Hashable {
 	/// each place the builders it passes reach, in the order they reach them. Empty for every other scope.
 	var holeArguments = [HoleArgument]()
 
-	/// `holeArguments` for each place the called seam publishes, in the order it publishes them, where the call holds one
-	/// place per case of the seam's enums (`CalledBuilders.everyPlace`): a place is filled with what fills its case.
-	var argumentsOfEveryPlace: [HoleArgument] {
-		guard let everyPlace = calledBuilders?.everyPlace else { return holeArguments }
-		var fulfillingScopeByCaseKey = [String: Scope]()
-		for case let .fill(hole, fulfillingScope) in holeArguments {
-			fulfillingScopeByCaseKey[hole.fillCaseKey] = fulfillingScope
-		}
-		return everyPlace.holes.map { publishedPlace in
-			// The call passes each builder under the label of the tier it calls, as `holeArguments` has it.
-			let hole = seamCall.map { publishedPlace.atTier($0.tier) } ?? publishedPlace
-			return fulfillingScopeByCaseKey[hole.fillCaseKey].map { .fill(hole, $0) } ?? .passUp(hole)
-		}
-	}
-
 	/// For a scope that calls another module's public mock, by each filled place's site, what the tree of the type that
 	/// fills it receives: the forms its fill reads, which type the fill's parameters (see `parameterField(of:reading:)`).
 	/// Empty for every other scope.
@@ -467,7 +452,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// route can hand it (`ScopeGenerator.caseFields(of:)`).
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
 		for case let .fill(hole, _, _) in holeArguments where hole.enumPlace != nil {
-			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
 		}
 		// What each case's one fill binds, read over every route to the case, which the call's record found once
 		// (`ScopeRecord.caseFieldsByCaseKey`).
@@ -544,7 +529,11 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			if let functionName = functionNameByCaseKey[caseKey] {
 				fillNames[key] = functionName
-				fillsOfThisCall.append((Fill(hole: hole, key: key, functionName: functionName, fields: hole.fields, emitsCode: false, caseHoles: [hole]), fulfillingScope, fillContext))
+				// The first stands for the place with every way to it, and each further one for its way alone.
+				let ways = hole.ways
+				for (index, way) in ways.enumerated() {
+					fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: index == 0 ? ways : [way]), fulfillingScope, fillContext))
+				}
 				continue
 			}
 			let functionName = names.claim(ScopeGenerator.fillFunctionName(of: hole))
@@ -575,6 +564,10 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				}
 			}
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
+			// What the place holds on another way to it is judged as a further place of its case.
+			for way in hole.ways.dropFirst() {
+				fillsOfThisCall.append((Fill(hole: way, key: key, functionName: functionName, fields: way.fields, emitsCode: false, caseHoles: [way]), fulfillingScope, fillContext))
+			}
 		}
 		if let madeDispatchers {
 			dispatchersOfThisCall = madeDispatchers

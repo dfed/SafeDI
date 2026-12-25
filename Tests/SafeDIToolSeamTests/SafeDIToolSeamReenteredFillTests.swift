@@ -1794,6 +1794,31 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueOfOneRoute_whenTwoWaysLeadToThePlaceInsideFillBuiltAgain(longerWayIsDeclaredFirst: Bool) async throws {
+		// `DefaultSecond` leads to `gadget` directly through `Holder` and through `Left`’s `Holder`, so the place is told once with
+		// what each way holds, the call that builds `SubB` again included.
+		let fixture = Fixture(
+			xIsFinalClass: true,
+			middleTypes: [
+				seamFixtureType(named: "Holder", declarations: ["@Instantiated let gadget: any Gadget"]),
+				seamFixtureType(named: "Left", declarations: ["@Instantiated let holder: Holder"]),
+			],
+			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultSecondDeclarations: longerWayIsDeclaredFirst
+				? ["@Instantiated let left: Left", "@Instantiated let holder: Holder"]
+				: ["@Instantiated let holder: Holder", "@Instantiated let left: Left"],
+			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
+		)
+		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, fixtures in
+			"""
+			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which `DefaultFirst` declares on the path from the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) to the call by which `DefaultFirst` instantiates `SubB` again (`subB`), but that call passes the builder on as module `Middle` fills it, which cannot hand it `DefaultFirst`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Middle"]!["DefaultFirst.swift"]):10:5: note: `DefaultFirst` declares `x: X` here.
+			"""
+		}
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueOfOneRoute_whenPlaceWhoseFillBuildsSeamAgainCarriesLabelToo() async throws {
@@ -3361,6 +3386,29 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			"""
 		}) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldOfReenteringPlace_whenTwoWaysLeadToThePlaceThatCarriesLabel(longerWayIsDeclaredFirst: Bool) async throws {
+		// `SubA` binds `x` before `first`, so `gadget` carries it, on the way through `Holder` and on the one through `Left`.
+		let fixture = Fixture(
+			xIsFinalClass: true,
+			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
+			middleTypes: [
+				seamFixtureType(named: "Holder", declarations: ["@Instantiated let gadget: any Gadget"]),
+				seamFixtureType(named: "Left", declarations: ["@Instantiated let holder: Holder"]),
+			],
+			defaultSecondDeclarations: longerWayIsDeclaredFirst
+				? ["@Instantiated let left: Left", "@Instantiated let holder: Holder"]
+				: ["@Instantiated let holder: Holder", "@Instantiated let left: Left"],
+			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
+		)
+		try await expectThrowsUnlessHostFillsEveryPlace(fixture) { readerLocation, _ in
+			"""
+			\(readerLocation): error: `DefaultGadget` receives `x: X?`, which the builder for `SubA`’s `first: any First` (`first` of `firstBuilder`) carries from `SubA`, and that builder’s fill instantiates `SubB` again (`subB`). Inline, `DefaultGadget` would read `SubA`’s `x` inside that `SubB`, but the call passes the builder on as module `Middle` fills it, whose scope there does not carry `x`, so `DefaultGadget` would get `nil` or another value. Declare `@Received(onlyIfAvailable: true) let x: X?` on `SubB`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Second` in module `Feature` or a module it lists among its SafeDI dependencies.
+			"""
 		}
 	}
 
