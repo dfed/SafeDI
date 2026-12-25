@@ -1067,11 +1067,13 @@ extension DependencyTreeGenerator {
 		}
 
 		private mutating func recordMerging(_ finding: DependencyTreeGeneratorError.FillFinding) {
-			if let findings = findingsByKey[finding.key] {
-				findingsByKey[finding.key] = DependencyTreeGeneratorError.FillFinding.adding(finding, to: findings)
+			// Read once: a key prints the whole finding.
+			let key = finding.key
+			if let findings = findingsByKey[key] {
+				findingsByKey[key] = DependencyTreeGeneratorError.FillFinding.adding(finding, to: findings)
 			} else {
-				keys.append(finding.key)
-				findingsByKey[finding.key] = [finding]
+				keys.append(key)
+				findingsByKey[key] = [finding]
 			}
 		}
 
@@ -2477,20 +2479,19 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// declaration, in the order of the declaring type, then the call, then the places: which path a walk meets first
 				// follows the order of the files that declare the fills' places, so none is picked.
 				struct Clause {
+					let order: [String]
 					let declaration: SeamSignature.Hole.ReenteringCallDeclaration
 					var places: [SeamSignature.Hole.UncarriedDeclaration.PresentedPlace]
-
-					var order: [String] {
-						[declaration.declaringType.asSource, declaration.property.asSource, declaration.callingType.asSource, declaration.calledSeam.asSource, declaration.callProperty.asSource]
-					}
 				}
 				var clauses = [Clause]()
+				var clauseIndexByOrder = [[String]: Int]()
 				for hiding in hidings {
-					let clause = Clause(declaration: hiding, places: [hiding.pathPlace])
-					if let index = clauses.firstIndex(where: { $0.order == clause.order }) {
-						clauses[index].places += clause.places
+					let order = [hiding.declaringType.asSource, hiding.property.asSource, hiding.callingType.asSource, hiding.calledSeam.asSource, hiding.callProperty.asSource]
+					if let index = clauseIndexByOrder[order] {
+						clauses[index].places.append(hiding.pathPlace)
 					} else {
-						clauses.append(clause)
+						clauseIndexByOrder[order] = clauses.count
+						clauses.append(Clause(order: order, declaration: hiding, places: [hiding.pathPlace]))
 					}
 				}
 				clauses.sort { $0.order.lexicographicallyPrecedes($1.order) }
@@ -2504,9 +2505,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				// A declaration two calls hide from is noted once. Each note is a diagnostic of its own, so the notes follow where
 				// the declarations are, not the names the clauses are ordered by.
 				var notes = [SourceDiagnostic]()
+				var notesMade = Set<SourceDiagnostic>()
 				for clause in clauses {
 					let note = SourceDiagnostic(severity: .note, location: clause.declaration.declarationLocation, message: "`\(clause.declaration.declaringType.asSource)` declares `\(clause.declaration.property.asSource)` here.")
-					if !notes.contains(note) {
+					if notesMade.insert(note).inserted {
 						notes.append(note)
 					}
 				}
