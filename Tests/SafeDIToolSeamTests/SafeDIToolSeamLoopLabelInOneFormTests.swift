@@ -120,6 +120,37 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// A root builds `Hub` and `Upper`, whose library keeps a type of its own above `Hub`. No loop builds that type again, so
+	/// its name, that of a type the loop takes the label into or another, doesn't decide whether the two calls share the
+	/// functions of `Hub`'s levels.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSharedFunctionsAsForDistinctNames_whenLibraryKeepsTypeOfTheNameOfOneTheLoopBuildsAgain(isReversed: Bool) async throws {
+		var files = [String]()
+		for keptName in ["A", "Shelf"] {
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [
+				Self.featureKeepingItsLoop(isReversed: isReversed),
+				Self.module("Outer", [
+					Self.keptType(keptName, ["@Instantiated let hub: Hub"]),
+					Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(keptName)"]).replacingOccurrences(of: "public init(", with: "init("),
+				], importing: ["Feature"]),
+				Self.app(
+					root: ["@Instantiated let tag: Tag", "@Instantiated let hub: Hub", "@Instantiated let upper: Upper", "@Instantiated let panel: Panel"],
+					fill: [App.Read.instance.declaration],
+					types: [
+						Self.type("Panel", ["@Instantiated public let tag: SendableLazilyInstantiated<Tag>", "@Instantiated public let page: Page"]),
+						Self.type("Page", [App.Read.wrapper.declaration]),
+					],
+					isReversed: isReversed,
+					importing: ["Feature", "Outer"],
+				),
+			], integration: .moduleInfo, filesToDelete: &filesToDelete)
+			let file = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			files.append(file.replacing(#/_[0-9A-F]{16}(?![0-9A-Za-z])/#, with: "").replacing("Shelf", with: "A"))
+		}
+		#expect(files[0] == files[1])
+	}
+
 	/// The library keeps the types of its loop to itself, and the app declares a type of the name of one of them. The app's
 	/// run spells the library's type of that name with its module's.
 	@Test(arguments: ["A", "B", "Reader"])
