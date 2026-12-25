@@ -145,6 +145,24 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_growsWithTheTypes_whenTypesBetweenLoopsOfTwoTypesAndTheirActorDouble() async throws {
+		// Every link hands the actor at the end the builder that `Root` and `Home` each make in a loop of their own.
+		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
+			let loop = ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let link0Builder: Instantiator<Link0>"]
+			let links = (0..<size).map { link in
+				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: [link + 1 < size ? "@Instantiated let link\(link + 1): Link\(link + 1)" : "@Instantiated let cache: Cache"])
+			}
+			return [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"] + loop),
+				seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let link0Builder: Instantiator<Link0>"]),
+				Self.actor(named: "Cache", declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
+			] + links
+		}
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_growsWithTheLoops_whenLoopsInsideOneAnotherThatEachHoldAnActorDouble() async throws {
 		// Each page binds a loop of its own and builds the next page, whose functions stand inside its own function.
 		try await expectLinearWork(inSizes: (10, 20, 40)) { size in

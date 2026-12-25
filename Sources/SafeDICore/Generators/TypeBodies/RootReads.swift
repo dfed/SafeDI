@@ -64,6 +64,10 @@ struct RootReads {
 		var capturedItem: Int?
 		/// The member of a loop of builders that every call's value is, where a function that constructs an `actor` may make it.
 		var origin = Origin.notAsked
+		/// Whether a call hands a value that something else may hold too, and not one made for the call.
+		var isHandedSharedValue = false
+		/// Whether the function takes the value as `sending` (`markRowsSentToActors(of:)`).
+		var isSending = false
 		/// The member the function makes itself in place of taking a parameter (`findMembersMadeForActors()`).
 		var madeMember: LoopMember?
 		/// Whether the function only hands the value on to functions that make it themselves.
@@ -363,11 +367,18 @@ struct RootReads {
 		let constructingActors = functions.indices.dropFirst().filter { constructsActor(bodies[functions[$0].body]) }
 		guard !constructingActors.isEmpty else { return }
 		settle { reads, caller, call, row, called in
-			guard reads.rows[called].exists, reads.rows[called].origin != .other else { return false }
+			guard reads.rows[called].exists else { return false }
+			var isChanged = false
 			let origin = reads.origin(of: call.answers[row], in: caller)
-			guard origin != .notAsked, origin != reads.rows[called].origin else { return false }
-			reads.rows[called].origin = reads.rows[called].origin == .notAsked ? origin : .other
-			return true
+			if reads.rows[called].origin != .other, origin != .notAsked, origin != reads.rows[called].origin {
+				reads.rows[called].origin = reads.rows[called].origin == .notAsked ? origin : .other
+				isChanged = true
+			}
+			if !reads.rows[called].isHandedSharedValue, reads.isShared(call.answers[row], in: caller) {
+				reads.rows[called].isHandedSharedValue = true
+				isChanged = true
+			}
+			return isChanged
 		}
 		var membersMade = Set<LoopMember>()
 		var toDeclareInside = [(function: Int, place: Place)]()
@@ -388,6 +399,7 @@ struct RootReads {
 				}
 			}
 		}
+		markRowsSentToActors(of: constructingActors)
 		guard !membersMade.isEmpty else { return }
 		leaveOutUnneededRows(of: membersMade)
 		guard !toDeclareInside.isEmpty else { return }
@@ -428,6 +440,69 @@ struct RootReads {
 		case .forwarded, .field, .handed, .nothing, .notBoundYet:
 			return .other
 		}
+	}
+
+	/// Whether something other than the call that `answer` answers may hold its value.
+	private func isShared(_ answer: TypeBody.Answer, in caller: Int) -> Bool {
+		switch answer {
+		case .made, .nothing:
+			false
+		case let .row(row):
+			rows[index(ofRow: row, in: caller)].isHandedSharedValue
+		case .item, .forwarded, .field, .handed, .notBoundYet:
+			true
+		}
+	}
+
+	/// Marks as `sending` each builder that calls make in loops of several types, so that no function can make it itself, and
+	/// that the initializer of an `actor` takes, itself or in a builder or lazy value of the actor’s own, with each row above
+	/// that hands it on.
+	///
+	/// Code with a plain parameter surely doesn’t compile there, and only a value made for the call can be handed to a
+	/// `sending` parameter. Where the actor takes only something else built with the builder, such as another instance, plain
+	/// code compiles if that is `Sendable`, which SafeDI can’t know, so the parameter stays plain.
+	private mutating func markRowsSentToActors(of constructingActors: [Int]) {
+		var toVisit = constructingActors.flatMap { index in
+			let body = bodies[functions[index].body]
+			return body.rows.indices.filter { row in
+				let taken = rows[functions[index].firstRow + row]
+				return taken.isParameter && !taken.isHandedSharedValue && values[Int(body.rows[row].value)].property.propertyType.isNonSendableWrapper && isTakenByActor(row, of: body)
+			}.map { (function: index, row: Int32($0)) }
+		}
+		guard !toVisit.isEmpty else { return }
+		var callers = [[(function: Int, call: Int)]](repeating: [], count: functions.count)
+		for (caller, function) in functions.enumerated() {
+			for (index, call) in bodies[function.body].calls.enumerated() where !call.isInPlace {
+				rowSteps += 1
+				callers[self.function(ofBody: call.body)].append((caller, index))
+			}
+		}
+		while let (function, row) = toVisit.popLast() {
+			let taken = index(ofRow: row, in: function)
+			guard !rows[taken].isSending else { continue }
+			rows[taken].isSending = true
+			for (caller, call) in callers[function] {
+				rowSteps += 1
+				if case let .row(above) = bodies[functions[caller].body].calls[call].answers[Int(row)] {
+					toVisit.append((caller, above))
+				}
+			}
+		}
+	}
+
+	/// Whether the initializer of an `actor` that the function of `body` calls takes the value of the row `row` itself, or in a
+	/// builder or lazy value of the actor’s own that isn’t `Sendable`.
+	private func isTakenByActor(_ row: Int, of body: TypeBody) -> Bool {
+		let isActor = body.scope.instantiable.declarationType == .actorType
+		return (isActor && body.reads(ofRow: row).contains { Int(body.reads[Int($0)].spot) == body.items.count })
+			|| body.uses(ofRow: row).contains { use in
+				let call = body.calls[Int(use.call)]
+				return if call.isInPlace {
+					bodies[Int(call.body)].scope.instantiable.declarationType == .actorType
+				} else {
+					isActor && Int(call.spot) < body.items.count && body.items[Int(call.spot)].property.propertyType.isNonSendableWrapper
+				}
+			}
 	}
 
 	/// Marks each row of `members` that its function neither reads nor hands to a function that takes it.

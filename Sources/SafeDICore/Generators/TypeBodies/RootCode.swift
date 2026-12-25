@@ -719,7 +719,7 @@ struct RootCode {
 		} else if taken.form.contains(.mayBeNil) {
 			type = .optional(type)
 		}
-		return Property(label: rowNames[index], typeDescription: type)
+		return Property(label: rowNames[index], typeDescription: taken.isSending ? .attributed(type, specifiers: ["sending"], attributes: []) : type)
 	}
 
 	private static func wrapper(of type: TypeDescription, as taken: RootReads.Row) -> TypeDescription {
