@@ -239,6 +239,6 @@ extension UnbuiltMockRoot {
 			foreignPublicMockTypesBuiltInline: [],
 			rowsDeclaration: nil,
 			receiverModulesByLabel: receiverModulesByLabel,
-		).offeringOverridesOutsideSendableWrappers(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
+		)
 	}
 }

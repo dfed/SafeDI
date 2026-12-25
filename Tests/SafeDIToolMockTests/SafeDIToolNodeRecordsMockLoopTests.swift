@@ -1993,9 +1993,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// makes `A`'s one builder function `@Sendable` on every path, so `token` is bound to `nil` inside it and `mock()` takes
 	/// no override of it, as 2.4.5's does.
 	///
-	/// A mock written from its types’ bodies takes the override, which
-	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
-	/// from node records.
+	/// A mock written from its types’ bodies takes none either, which
+	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
 	@Test(.mocksFromNodeRecords)
 	mutating func mock_bindsUnfulfilledOnlyIfAvailableDependencyToNilWithoutOverride_whenTypeOnMixedSendableCycleIsMadeSendableByClosingCallOnEveryPath() async throws {
 		let fixture = [
@@ -2374,9 +2373,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// outside one, so its names take an override of `token`. The layout builds every `A` in `A`’s `@Sendable` builder
 	/// function, which binds `token` to `nil`, so no body reads the override and `mock()` takes none, as 2.4.5’s does.
 	///
-	/// A mock written from its types’ bodies takes the override, which
-	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
-	/// from node records.
+	/// A mock written from its types’ bodies takes none either, which
+	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
 	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeOfMixedSendableCycleBeforeTypeThatClosesItsCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["A", "S"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -2517,9 +2515,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 
 	/// The graph above, with the mock root building `S` first and `A` second: `mock()` takes no override of `token` either.
 	///
-	/// A mock written from its types’ bodies takes the override, which
-	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
-	/// from node records.
+	/// A mock written from its types’ bodies takes none either, which
+	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
 	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeThatClosesCycleBeforeTypeOfMixedSendableCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["S", "A"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -2663,9 +2660,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// with `A` instantiating a `Gadget` only if available too, which nothing fulfills either. The world’s names take an
 	/// override of each, no body reads either, and `mock()` takes neither.
 	///
-	/// A mock written from its types’ bodies takes the override, which
-	/// `mock_handsOverrideOutsideSendableFunctions_whenSomeBuildersOfLoopAreSendable` tests. This test goes with the layout
-	/// from node records.
+	/// A mock written from its types’ bodies takes none either, which
+	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
 	@Test(.mocksFromNodeRecords)
 	mutating func mock_takesNoOverrideOfEitherUnavailableDependency_whenTypeOfMixedSendableCycleBindsTwoThatNoBodyReads() async throws {
 		var fixture = Self.mixedSendableCycleFixture(rootChildren: ["A", "S"])
@@ -2835,21 +2831,20 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 
 	/// `D` and `B` build each other, `B` through a `SendableInstantiator`, and `D` builds `C`, which builds `C` and `D` again
 	/// and instantiates `token` only if available, which nothing fulfills. The world cannot tell whether a path builds `C`
-	/// outside every `@Sendable` function; the layout builds the `C` the root’s `D` reaches in plain builder functions, which
-	/// read the override `mock()` takes of `token`, and every other inside `@Sendable` ones, which bind it to `nil`. So
-	/// `mock()` takes the override, defaulting to `nil`, and every `C` a plain function builds is handed the token it is set to.
+	/// outside every `@Sendable` function, and a `@Sendable` one could not be handed an override of `token`. So `mock()`
+	/// takes none, as in 2.4.6, and every `C` is handed `nil`.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsOverrideOfUnavailableDependencyToEveryTypeBuiltOutsideSendableFunction_whenWorldCannotTellWhetherPathBuildsTypeOutsideOne() async throws {
+	mutating func mock_takesNoOverrideOfUnavailableDependency_whenWorldCannotTellWhetherPathBuildsTypeOutsideSendableFunction() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleReadingOverrideFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let set = "Root.mock(safeDIOverrides: .init(token: Token(marker: \"set\")))"
+		// The initializer’s whole name, which holds no `token`.
+		let mock = "Root.mock(safeDIOverrides: Root.SafeDIOverrides.init(bBuilder:dBuilder:)(.init(), .init()))"
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: Self.mixedSendableCycleReadingOverrideFixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
-				DifferentialValueProbe(name: "root's C", expression: "\(set).dBuilder.instantiate().cBuilder.instantiate().token?.marker"),
-				DifferentialValueProbe(name: "C's C", expression: "\(set).dBuilder.instantiate().cBuilder.instantiate().cBuilder.instantiate().token?.marker"),
-				DifferentialValueProbe(name: "C's D's C", expression: "\(set).dBuilder.instantiate().cBuilder.instantiate().dBuilder.instantiate().cBuilder.instantiate().token?.marker"),
-				DifferentialValueProbe(name: "B's C", expression: "\(set).bBuilder.instantiate().dBuilder.instantiate().cBuilder.instantiate().token?.marker"),
+				DifferentialValueProbe(name: "root's C", expression: "\(mock).dBuilder.instantiate().cBuilder.instantiate().token?.marker"),
+				DifferentialValueProbe(name: "C's C", expression: "\(mock).dBuilder.instantiate().cBuilder.instantiate().cBuilder.instantiate().token?.marker"),
+				DifferentialValueProbe(name: "B's C", expression: "\(mock).bBuilder.instantiate().dBuilder.instantiate().cBuilder.instantiate().token?.marker"),
 			],
 			filesToDelete: &filesToDelete,
 		)
@@ -2857,31 +2852,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		guard let description else { return }
 		#expect(description == """
 		probe root's C
-		String "set"
-		probe C's C
-		String "set"
-		probe C's D's C
-		String "set"
-		probe B's C
 		nil
-
-		""")
-	}
-
-	/// The graph above, called as a caller written for 2.4.5’s mock, which took no override of `token`, calls it: naming every
-	/// override that mock took, in its order. The override of `token` defaults to `nil`, so the call compiles.
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_compilesCallWrittenForMockWithoutOverride_whenMockTakesOverrideOfUnavailableDependencyOnlyUncertainVisitNames() async throws {
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleReadingOverrideFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let description = try await DifferentialValueOracle.describe(
-			DifferentialValuePath(fixtureFiles: Self.mixedSendableCycleReadingOverrideFixture, generatedFiles: #require(output.generatedFiles)),
-			probes: [DifferentialValueProbe(name: "2.4.5's call", expression: "Root.mock(safeDIOverrides: .init(bBuilder: .init(), dBuilder: .init())).dBuilder.instantiate().cBuilder.instantiate().token?.marker")],
-			filesToDelete: &filesToDelete,
-		)
-		guard let description else { return }
-		#expect(description == """
-		probe 2.4.5's call
+		probe C's C
+		nil
+		probe B's C
 		nil
 
 		""")
@@ -11890,7 +11864,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		return result
 	}
 
-	/// The graph of `mock_handsOverrideOfUnavailableDependencyToEveryTypeBuiltOutsideSendableFunction_whenWorldCannotTellWhetherPathBuildsTypeOutsideOne`,
+	/// The graph of `mock_takesNoOverrideOfUnavailableDependency_whenWorldCannotTellWhetherPathBuildsTypeOutsideSendableFunction`,
 	/// whose `Token` carries a marker.
 	private static let mixedSendableCycleReadingOverrideFixture = [
 		"Token.swift": """

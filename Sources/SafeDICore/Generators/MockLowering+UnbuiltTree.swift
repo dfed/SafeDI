@@ -112,27 +112,11 @@ struct UnbuiltMockRoot: Sendable {
 	/// This root with no override of `dropped`, properties its tree instantiates only if available that nothing fulfills,
 	/// its signature lowered again without them, so that every type that declares one binds it to `nil`.
 	func droppingOverrides(of dropped: Set<Property>, of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
+		guard !dropped.isEmpty else { return self }
 		var names = treeNames.names
 		names.unavailableDependencyProperties.removeAll { dropped.contains($0) }
 		names.unavailableDependencyPropertiesUncertainVisitsName = []
 		names.unavailableDependencyPropertiesOnlyUncertainVisitsName = []
-		var root = self
-		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
-		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)
-		return root
-	}
-
-	/// This root as the types' bodies build it (`MockTypeBodies`): with an override of each property a type built inside no
-	/// `Sendable` wrapper instantiates only if available and nothing fulfills, whichever order the types declare in. One whose
-	/// label `mock()` or its overrides already take for another type gets none, since the two would be named apart by their
-	/// types, and a test that sets the other by its label would no longer compile.
-	func offeringOverridesOutsideSendableWrappers(of instantiable: Instantiable, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> UnbuiltMockRoot {
-		var names = treeNames.names
-		guard !names.unavailableDependencyPropertiesOutsideSendableWrappers.isEmpty else { return self }
-		let labelsTaken = Set(signature.onlyIfAvailableOverrides.map(\.receivedProperty.label) + signature.flatReceivedParameters.map(\.property.label))
-		// `mock()` sorts its overrides, so the order of these is no matter.
-		names.unavailableDependencyProperties += names.unavailableDependencyPropertiesOutsideSendableWrappers.filter { !labelsTaken.contains($0.label) }.sorted { $0.precedesInMockOrder($1) }
-		names.unavailableDependencyPropertiesOutsideSendableWrappers = []
 		var root = self
 		root.treeNames = ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: treeNames.mockedTypeUncoveredProperties)
 		root.signature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: root.treeNames, inputs: inputs)

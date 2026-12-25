@@ -127,7 +127,6 @@ extension MockParameterFacts {
 		)
 		names.unavailableDependencyProperties = unavailable
 		names.unavailableDependencyPropertiesHiddenBeneath = Set(hidden.unavailable.map { reach.propertyValues[Int($0)] })
-		names.unavailableDependencyPropertiesOutsideSendableWrappers = reach.unavailableOutsideSendableWrappers(beneath: rootChildren.built).subtracting(unavailable)
 		names.rootHoleSiteProperties = rootChildren.sites
 		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
