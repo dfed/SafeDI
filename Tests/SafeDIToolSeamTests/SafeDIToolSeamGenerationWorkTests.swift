@@ -244,6 +244,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingRoutesOfFilledCalls,
 			.findingSeamReceivers,
 			.findingSeamReentrySteps,
+			.findingSeamWays,
 			.findingSendableAutoclosureExtractionNodes,
 			.findingSendableCaptures,
 			.findingSendableCloserCallSites,

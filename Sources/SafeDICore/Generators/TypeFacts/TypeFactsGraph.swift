@@ -4225,7 +4225,7 @@ struct FillsOfCall {
 			// place of the case carries (`ScopeGenerator.caseFields(of:)`).
 			var placesByCaseKey = [String: [SeamSignature.Hole]]()
 			for (_, hole) in fillEdges where hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []] += hole.ways
 			}
 			var emittedCaseKeys = Set<String>()
 			for (edge, hole) in fillEdges {
