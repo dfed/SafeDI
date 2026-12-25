@@ -315,7 +315,10 @@ struct RootReads {
 		settle { reads, caller, call, row, called in
 			guard reads.rows[called].form.contains(.isLazy), !reads.rows[called].form.contains(.isNotSendableWrapper) else { return false }
 			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called)
-			guard form.contains(.exists), !form.contains(.isLazy) || form.contains(.isNotSendableWrapper) else { return false }
+			// An instance another call hands can go into a `Sendable` wrapper: `SendableLazilyInstantiated` is declared with
+			// `T: Sendable`, so the call that has one says that the type is. A plain wrapper made in its place could be given to an
+			// actor only once: Swift 6.2 reports "sending 'configuration' risks causing data races".
+			guard form.isSuperset(of: [.isLazy, .isNotSendableWrapper]) else { return false }
 			reads.rows[called].form.insert(.isNotSendableWrapper)
 			return true
 		}

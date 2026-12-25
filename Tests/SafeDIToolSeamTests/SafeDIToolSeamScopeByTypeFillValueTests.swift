@@ -694,12 +694,12 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 			    public init() {
 			        let token = Token()
 			        func __safeDI_userServiceBuilder() -> Office.__safeDI_UserServiceCarrier<any UserService> {
-			            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: LazilyInstantiated<Token> { token }) })
+			            .init(desk: __safeDI_desk(), model: { values_desk in __safeDI_model(token: SendableLazilyInstantiated<Token> { token }) })
 			        }
 			        func __safeDI_desk() -> Office.__safeDI_UserServiceCarrier_Desk<any UserService> {
-			            .init(model: { values_token in __safeDI_model(token: LazilyInstantiated<Token> { values_token.instance }) })
+			            .init(model: { values_token in __safeDI_model(token: values_token) })
 			        }
-			        func __safeDI_model(token: LazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
+			        func __safeDI_model(token: SendableLazilyInstantiated<Token>) -> Office.__safeDI_UserServiceCarrier_Model<any UserService> {
 			            .init(userService: { DefaultUserService(token: token.instance) })
 			        }
 			        func __safeDI_office() -> Office {

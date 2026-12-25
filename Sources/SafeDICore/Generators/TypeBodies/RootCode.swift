@@ -1112,8 +1112,8 @@ struct RootCode {
 		.simple(name: isSendable(taken) ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [taken.form.contains(.mayBeNil) ? .optional(type) : type])
 	}
 
-	/// Whether the wrapper a row takes is the `Sendable` one: a `@Sendable` function captures it and no call has a plain one, or
-	/// every call has a `Sendable` one.
+	/// Whether the wrapper a row takes is the `Sendable` one: a `@Sendable` function captures it and no call has a plain one the
+	/// user declares, or every call that has a wrapper has a `Sendable` one.
 	private static func isSendable(_ taken: RootReads.Row) -> Bool {
 		taken.isCapturedAsSendable || !taken.form.contains(.isNotSendableWrapper)
 	}
