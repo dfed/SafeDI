@@ -666,9 +666,10 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_bindsNil_whenMockAlreadyTakesOverrideOfLabelAndTypeForReceive() async throws {
+	mutating func mock_handsOverrideToTypeThatDeclaresValue_whenMockedTypeReceivesItsLabelAndType() async throws {
 		// The mocked type receives `analytics` only if available, which the mock takes an override of, and `Child` beneath it
-		// instantiates the label only if available. The override is the receive's alone: `Child`'s is `nil`, as in production.
+		// instantiates the label only if available, which nothing provides. A value that a test sets reaches both. Published
+		// SafeDI 2.4.6 hands `Child` `nil`.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -738,11 +739,11 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
-		        func __safeDI_child(safeDIBuilder: (((any Analytics)?) -> Child)?) -> Child {
-		            let analytics: (any Analytics)? = nil
+		        func __safeDI_child(analytics_above: (any Analytics)?, safeDIBuilder: (((any Analytics)?) -> Child)?) -> Child {
+		            let analytics: (any Analytics)? = analytics_above
 		            return if let safeDIBuilder { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
-		        let child: Child = __safeDI_child(safeDIBuilder: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(analytics_above: analytics, safeDIBuilder: safeDIOverrides.child)
 		        return Screen(analytics: analytics, child: child)
 		    }
 		}
@@ -1754,10 +1755,10 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_analytics() -> AnyAnalytics {
-		            return AnyAnalytics(DefaultAnalytics.__safeDI_init(name: safeDIOverrides.analytics.name, safeDIBuilder: safeDIOverrides.analytics.safeDIBuilder))
+		        func __safeDI_analytics(safeDIOverrides: __safeDI_DefaultAnalytics_MockConfiguration) -> DefaultAnalytics {
+		            DefaultAnalytics.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let analytics: AnyAnalytics = __safeDI_analytics()
+		        let analytics = AnyAnalytics(__safeDI_analytics(safeDIOverrides: safeDIOverrides.analytics))
 		        return Screen(analytics: analytics)
 		    }
 		}

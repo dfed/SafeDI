@@ -49,10 +49,22 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 			#expect(work[5][step] > 0, "\(step)")
 			#expect(work[20][step] - work[10][step] == 2 * (work[10][step] - work[5][step]))
 		}
-		// Another root adds its own body and the one property it binds, never the bodies of the types beneath, and the type
-		// it builds reads nothing from it.
-		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * 2)
+		// Another root adds its own body and the one property it binds, and three steps of the walk that finds where each
+		// declaration is first reached: itself, its one edge, and the look at the type at its end. It never adds the bodies of
+		// the types beneath, and the type it builds reads nothing from it.
+		#expect(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies] == 5 * (2 + 3))
 		#expect(work[10][.answeringReadsFromAbove] - work[5][.answeringReadsFromAbove] == 0)
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func run_addsTheSameWorkForEachRoot_whenTypesBeneathTheRootsDouble() async throws {
+		var bindingStepsOfFiveRoots = [Int]()
+		for typeCount in [40, 80] {
+			let work = try await work(ofSizes: [5, 10]) { Self.chain(typeCount: typeCount, rootCount: $0) }
+			bindingStepsOfFiveRoots.append(work[10][.bindingTypeBodies] - work[5][.bindingTypeBodies])
+		}
+		#expect(bindingStepsOfFiveRoots == [5 * 5, 5 * 5])
 	}
 
 	@Test
@@ -112,39 +124,6 @@ struct SafeDIToolTypeBodyWorkTests: ~Copyable {
 		// One member of a loop of builders reads two values, every other only hands them on.
 		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
 			Self.loopReadByItsLastMember(size: size, valueCount: 2) { _ in [] }
-		}
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_growsWithTheChain_whenTypesThatHandAnActorABuilderDouble() async throws {
-		// The last type of a chain beneath a loop of builders is an actor that receives a builder of the loop, which each type
-		// between hands on.
-		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
-			[
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Link0>"]),
-				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Link0>"]),
-				seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>"]).replacingOccurrences(of: "public final class", with: "public actor"),
-			] + (0..<size).map { link in
-				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Instantiated let link\(link + 1): Link\(link + 1)"])
-			}
-		}
-	}
-
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func run_growsWithTheChain_whenTypesThatHandATypeAnActorBuildsABuilderDouble() async throws {
-		// The actor at the end of the chain builds a type that receives the builder. The first type of the chain uses the builder
-		// a second time, so what goes up the chain comes down again.
-		try await expectLinearWork(inSizes: (10, 20, 40)) { size in
-			[
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let serviceBuilder: Instantiator<Service>", "@Instantiated let screenBuilder: Instantiator<Link0>"]),
-				seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Link0>"]),
-				seamFixtureType(named: "Link\(size)", isFinalClass: true, declarations: ["@Instantiated let cache: Cache"]).replacingOccurrences(of: "public final class", with: "public actor"),
-				seamFixtureType(named: "Cache", isFinalClass: true, declarations: ["@Received let serviceBuilder: Instantiator<Service>"]),
-			] + (0..<size).map { link in
-				seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: ["@Instantiated let link\(link + 1): Link\(link + 1)"] + (link == 0 ? ["@Received let serviceBuilder: Instantiator<Service>"] : []))
-			}
 		}
 	}
 

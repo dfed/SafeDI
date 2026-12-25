@@ -308,6 +308,7 @@ extension TypeFactsGraph {
 		kinds: [TypeFactsKind],
 		constructions: [TypeFactsConstruction],
 		edgeFacts: [TypeFactsEdge],
+		nodesReorderedByPlaces: Set<Int>,
 		isCleanNode: [Bool],
 		moduleDeclarationIDs: [Int32],
 		isNodeWorldBound: (_ node: Int) -> Bool,
@@ -326,7 +327,7 @@ extension TypeFactsGraph {
 		}
 		var own = TypeFactsEdgeRows.Builder()
 		var given = TypeFactsEdgeRows.Builder()
-		var givenDeclarations = [Int32]()
+		var givenDeclarations = [TypeFactsModuleEdges.OrderedDeclaration]()
 		var pending = [Pending]()
 		pending.reserveCapacity(nodes.count)
 		// The row of `node` as this world folded it, its children by the module's declaration IDs.
@@ -335,9 +336,17 @@ extension TypeFactsGraph {
 				TypeFactsModuleEdges.Edge(child: moduleDeclarationIDs[Int(graph.edgeTargets[edge])], buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
 			}
 		}
+		// The module's key of the row of `node`: its declaration, and the order it builds its children in where a child that
+		// holds a place moved, which is the world's and not the declaration's. A child that closes a cycle in one world leads
+		// to a place in another, so two worlds build one declaration's children in two orders.
+		func orderedDeclaration(of node: Int) -> TypeFactsModuleEdges.OrderedDeclaration {
+			let buildPositionsMovedByPlace = nodesReorderedByPlaces.contains(node) ? graph.edgeIndices(from: node).map { edgeFacts[$0].buildPosition } : []
+			GenerationWork.record(buildPositionsMovedByPlace.count, by: .keyingRowsReorderedByPlaces)
+			return TypeFactsModuleEdges.OrderedDeclaration(declaration: moduleDeclarationIDs[node], buildPositionsMovedByPlace: buildPositionsMovedByPlace)
+		}
 		for node in nodes.indices {
 			if isCleanNode[node] {
-				let declaration = moduleDeclarationIDs[node]
+				let declaration = orderedDeclaration(of: node)
 				if let address = ids.changeModuleEdges(forMockGeneration: forMockGeneration, { $0.address(of: declaration, holesArePlaces: holesArePlaces) }) {
 					pending.append(.module(address))
 					if let observer {

@@ -372,6 +372,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingFormsWhereCallsMerge: Unit(of: .world, asserting: .noInteraction),
 		.orderingCycleParameters: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockRootPinColumns: Unit(of: .module, asserting: .flatInRoots),
+		.foldingReceivesBeneathOwnLabel: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockWorldColumns: Unit(of: .module, asserting: .flatInRoots),
 		.findingMockRootPins: Unit(of: .world, asserting: .noInteraction),
 		.claimingNamesBeneathHomes: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
@@ -476,7 +477,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
 		// Each mock whose module's loops build a type as two types reads the functions it writes.
 		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
+		.findingClosuresOfValues: Unit(of: .world, asserting: .boundedByOutput),
 		.recordingConfigurationsOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
+		// Each mock reads what its own `mock()` takes.
+		.readingForwardedValuesOfOverrides: Unit(of: .world, asserting: .boundedByOutput),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
@@ -486,6 +490,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The edge rows of clean declarations, held once by the module as its other columns are; a world's own rows are
 		// its dirty declarations'.
 		.holdingEdgeColumns: Unit(of: .record, asserting: .flatInRoots),
+		// A world spells a key only for the declarations its own places reorder.
+		.keyingRowsReorderedByPlaces: Unit(of: .world, asserting: .noInteraction),
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),

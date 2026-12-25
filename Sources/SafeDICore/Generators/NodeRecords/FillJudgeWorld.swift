@@ -55,8 +55,10 @@ protocol FillJudgeWorld {
 	/// fill a call inside itself takes again then reads the nearest declaration above that call, so the calls inside a fill
 	/// hide nothing from it. Otherwise such a call takes the enclosing call's functions by name.
 	var makesFillsAtEveryCall: Bool { get }
-	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`).
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
+	/// What the calls inside the fills of `call` hide from each of its own fills (`TypeFactsGraph.fillReentryHidings`), of the
+	/// labels `pathLabels`. `declarationsInsideFills` are those of the calls that pass fills themselves, as the trees of the
+	/// call's own fills meet them.
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold
 }
 
 extension FillJudgeWorld {
@@ -89,6 +91,43 @@ extension FillJudgeWorld {
 				nil
 			}
 		}
+	}
+
+	/// What each fill of `call` declares for the scopes beneath it, by the fill's key,
+	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
+	/// places' structs do not carry, each label once, then the fields it binds from its struct.
+	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
+		let scope = scope(of: call)
+		let callFills = ScopeGeneratorUnderConstruction.callFills(
+			of: scope,
+			holeArguments: holeArguments(of: call),
+			callPath: [],
+			enclosingFills: [:],
+			enclosingFillNames: .init([]),
+			enclosingCarriedInnerScopes: [:],
+			seamHoles: SeamHoles(),
+			childNearestDeclarations: NearestDeclarations(),
+			fillLabelsReadOnlyAsPlaceField: [:],
+			fillSendableWrapperReads: [:],
+			// Made once for the call's record (`callDispatchers(ofCall:)`).
+			madeDispatchers: callDispatchers(ofCall: call),
+		)
+		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
+		for (fill, _, _) in callFills.fills {
+			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
+			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+			var seenLabels = Set<String>()
+			for place in boundFill.caseHoles {
+				for declaration in place.uncarriedDeclarations where seenLabels.insert(declaration.property.label).inserted {
+					declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other))
+				}
+			}
+			for field in boundFields {
+				declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType, builtAfter: nil, reason: .other))
+			}
+			declarationsByKey[fill.key] = declarations
+		}
+		return declarationsByKey
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of its own (`NodeRecords.buildsInSendableFunction(_:in:)`).
@@ -140,7 +179,7 @@ extension TypeFactsGraph: FillJudgeWorld {
 		false
 	}
 
-	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, copyDeclarationsByKey _: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> ReentryHidingsFold {
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys _: Set<String>, declarationsInsideFills _: [DeclarationID], work: inout Int) -> ReentryHidingsFold {
 		fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: pathLabels, work: &work)
 	}
 }
@@ -244,6 +283,26 @@ struct ModuleFillJudgeWorld {
 	/// Where each declaration's parents start in `parentSources`, and the parents, one for each edge to the declaration.
 	private let parentOffsets: [Int32]
 	private let parentSources: [DeclarationID]
+	/// The types the module's code can construct, its libraries' included, where a library's own types on the way to a place
+	/// are found.
+	private var instantiables = [TypeDescription: Instantiable]()
+
+	/// The world, with `instantiables` as the types its libraries' files name.
+	func readingLibraryTypes(from instantiables: [TypeDescription: Instantiable]) -> Self {
+		var world = self
+		world.instantiables = instantiables
+		return world
+	}
+}
+
+extension [TypeDescription: Instantiable] {
+	/// The declaration of `type`, which a library's file names, or `nil` where the module that declares it isn't listed. A type
+	/// the library keeps to itself may have the name of one the module sees, and is then known by its module's name and its own.
+	func declaration(of type: SeamSignature.Hole.PathType) -> Instantiable? {
+		let named = self[type.type]
+		guard let moduleName = type.moduleName, named?.moduleName != moduleName else { return named }
+		return type.type.qualified(byModuleNamed: moduleName).flatMap { self[$0] }
+	}
 }
 
 extension ModuleFillJudgeWorld: FillJudgeWorld {
@@ -325,13 +384,65 @@ extension ModuleFillJudgeWorld: FillJudgeWorld {
 	}
 
 	/// The bodies answer a read of a fill at each call that makes it, so what lies on the way to a call that passes the fill
-	/// on hides nothing: only what that call's library leaves uncarried does.
-	func reentryHidings(ofFillsOf _: DeclarationID, enclosingKeys _: Set<String>, pathLabels _: Set<String>, ownKeys: Set<String>, copyDeclarationsByKey: [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
-		var hidings = [String: DependencyTreeGenerator.FillReentryHidings]()
-		for key in ownKeys {
-			work += 1
-			hidings[key] = copyDeclarationsByKey[key].map { .init(calledCopyDeclarations: $0) }
+	/// on hides nothing where this module makes every call on that way: only what that call's library leaves uncarried does,
+	/// and what the library itself forwards anew (`ValuesForwardedAnew`). A call inside the fills is looked at also where it
+	/// is judged for the fill itself, since its own judgement reads none of the fills it passes on a second time: what one of
+	/// those receives is read here alone, by a call that doesn't pass it.
+	func reentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>, ownKeys: Set<String>, declarationsInsideFills: [DeclarationID], work: inout Int) -> TypeFactsGraph.ReentryHidingsFold {
+		var copyDeclarationsByKey = [String: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
+		var callsByKey = [String: [DeclarationID]]()
+		var forwardedLabels = Set<String>()
+		for declaration in declarationsInsideFills {
+			for fillEdge in reentryFillEdges(of: declaration) {
+				work += 1
+				forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
+				guard ownKeys.contains(fillEdge.key) else { continue }
+				for uncarried in fillEdge.hole.uncarriedDeclarations {
+					work += 1
+					if pathLabels.contains(uncarried.property.label) {
+						copyDeclarationsByKey[fillEdge.key, default: [:]][uncarried.property.label, default: []].append(uncarried)
+					}
+				}
+				callsByKey[fillEdge.key, default: []].append(declaration)
+			}
+		}
+		let ownFills = reentryFillEdges(of: call).filter { ownKeys.contains($0.key) }
+		for fillEdge in ownFills {
+			forwardedLabels.formUnion(labelsForwardedAnew(onTheWayTo: fillEdge.hole, among: pathLabels, work: &work))
+		}
+		var hidings = copyDeclarationsByKey.mapValues { DependencyTreeGenerator.FillReentryHidings(calledCopyDeclarations: $0) }
+		guard !forwardedLabels.isEmpty else { return .hidings(hidings) }
+		var values = ValuesForwardedAnew(
+			world: self,
+			fills: ownFills,
+			keysPassedOn: enclosingKeys.union(ownKeys),
+			work: &work,
+		)
+		for (key, calls) in callsByKey {
+			for label in forwardedLabels {
+				let declarations = values.declarations(of: label, before: calls, work: &work)
+				if !declarations.isEmpty {
+					hidings[key, default: .init()].pathDeclarations[label] = declarations
+				}
+			}
 		}
 		return .hidings(hidings)
+	}
+
+	/// The labels among `labels` that a library makes a new value of on the way to `hole`, in code of its own, and doesn't
+	/// hand the place: those a type on the way forwards beneath the one this module calls.
+	private func labelsForwardedAnew(onTheWayTo hole: SeamSignature.Hole, among labels: Set<String>, work: inout Int) -> Set<String> {
+		guard hole.innerSeamType != nil else { return [] }
+		work += hole.typesToOwner.count
+		return Set(hole.typesToOwner.flatMap { type in
+			(instantiables.declaration(of: type)?.dependencies ?? []).compactMap { dependency -> String? in
+				switch dependency.source {
+				case .forwarded:
+					labels.contains(dependency.property.label) ? dependency.property.label : nil
+				case .instantiated, .aliased, .received:
+					nil
+				}
+			}
+		}).subtracting(hole.fields.map(\.property.label))
 	}
 }

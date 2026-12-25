@@ -79,11 +79,13 @@ struct TypesBuiltAsTwo: Sendable {
 ///
 /// The rules are those of `MockEnteredSlots`, asked once of the module's bodies rather than of each mock's world.
 ///
-/// Cost: three passes over the calls, and five walks that each follow a call once.
+/// Cost: four passes over the calls, and five walks that each follow a call once, all of them once per module.
 struct MockTypePlaces: Sendable {
 	/// - Parameter readsFieldBeforeNearest: Whether the mocks that enter the places build a type of their loops as two types
 	///   (`TypesBuiltAsTwo.areBuilt(inLoops:)`).
-	init(of module: TypeBodies, cycleEdges: Set<ScopeGenerator.CycleEdge>, readsFieldBeforeNearest: Bool) {
+	/// - Parameter sendableConfigurationTypeNames: The types whose configurations are `Sendable`, among them every type that
+	///   a `@Sendable` function or a builder sent to an actor builds, and all that such a type builds.
+	init(of module: TypeBodies, cycleEdges: Set<ScopeGenerator.CycleEdge>, readsFieldBeforeNearest: Bool, sendableConfigurationTypeNames: Set<String>) {
 		self.readsFieldBeforeNearest = readsFieldBeforeNearest
 		let bodies = module.bodies
 		takesPlaces = [Bool](repeating: false, count: bodies.count)
@@ -166,8 +168,9 @@ struct MockTypePlaces: Sendable {
 		for (index, body) in bodies.enumerated() where !body.isRoot {
 			takesPlaces[index] = takesPlaces[index] || body.isInLoopOfCalls || isBeneathEntry[index] && isAboveSlot[index] || mayBeLeftOut[index]
 		}
-		findBodiesHandedSendablePlaces(in: module, callers: callers)
+		findBodiesHandedSendablePlaces(in: module, callers: callers, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		GenerationWork.record(calls.reduce(bodies.count) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		use = use(in: module)
 	}
 
 	/// What a call enters.
@@ -184,6 +187,9 @@ struct MockTypePlaces: Sendable {
 
 	/// By body, then by call.
 	private(set) var calls: [[Call]]
+	/// What the functions the module declares for the places are asked, found once for every mock that enters them; `nil`
+	/// where none does.
+	private(set) var use: MockEnteredPlacesUse?
 	/// By body: whether its function takes the places entered, with its configuration.
 	private(set) var takesPlaces: [Bool]
 	/// By body: whether a call may build the type beneath one its configurations leave out, where a construction reads a
@@ -301,24 +307,33 @@ struct MockTypePlaces: Sendable {
 
 	/// Finds the bodies whose places some function captures as `Sendable`, and those that hand them theirs or are handed
 	/// them: the functions of one group hand on one value, so they take it in one form.
-	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]]) {
+	///
+	/// A body whose configuration is not `Sendable` takes plain places, which cannot be handed on as `Sendable`, and so do
+	/// those above it. It hands a `Sendable` function beneath it no place entered, which loses nothing: a place that the
+	/// function's calls could return to, or read as the nearest of its type, builds this body's type beneath it, and in the
+	/// function too, which makes this body's configuration `Sendable`.
+	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]], sendableConfigurationTypeNames: Set<String>) {
+		let hasSendableConfiguration = module.bodies.map { sendableConfigurationTypeNames.contains($0.scope.instantiable.concreteInstantiable.asSource) }
 		var pending = [Int]()
 		for (caller, body) in module.bodies.enumerated() {
 			for call in body.calls where takesPlaces[Int(call.body)] && (body.isSendable || body.sendsArgumentsToActor || call.isInSendableFunction) {
 				pending.append(Int(call.body))
-				pending.append(caller)
+				if hasSendableConfiguration[caller] {
+					pending.append(caller)
+				}
 			}
 		}
 		while let body = pending.popLast() {
 			guard takesPlaces[body], !takesSendablePlaces[body] else { continue }
 			takesSendablePlaces[body] = true
-			pending += callers[body].map(\.body) + module.bodies[body].calls.map { Int($0.body) }
+			pending += callers[body].map(\.body).filter { hasSendableConfiguration[$0] } + module.bodies[body].calls.map { Int($0.body) }
 		}
 	}
 
-	/// What the functions the module declares for the places are asked (`MockEnteredPlacesUse`).
-	func use(in module: TypeBodies) -> MockEnteredPlacesUse {
-		MockEnteredPlacesUse(
+	/// What the functions the module declares for the places are asked (`MockEnteredPlacesUse`): one look at each call.
+	private func use(in module: TypeBodies) -> MockEnteredPlacesUse {
+		GenerationWork.record(calls.reduce(0) { $0 + $1.count }, by: .findingPlacesOfMockTypes)
+		return MockEnteredPlacesUse(
 			entersNearest: calls.contains { $0.contains(where: \.entersNearestOfType) },
 			passes: module.bodies.indices.contains { caller in
 				module.bodies[caller].calls.indices.contains { call in
@@ -340,9 +355,9 @@ struct MockTypePlaces: Sendable {
 		takesSendablePlaces[index] ? .sendableBesidePlain : .plain
 	}
 
-	/// Whether each configuration handed with `Sendable` places is `Sendable`.
-	func canBeHanded(in module: TypeBodies, sendableConfigurationTypeNames: Set<String>) -> Bool {
-		module.bodies.indices.allSatisfy { !takesSendablePlaces[$0] || sendableConfigurationTypeNames.contains(module.bodies[$0].scope.instantiable.concreteInstantiable.asSource) }
+	/// Whether `call` of the body at `caller` starts the `Sendable` places of a loop: the caller's are plain.
+	func startsSendablePlaces(at call: Int, of caller: Int, in module: TypeBodies) -> Bool {
+		takesPlaces[caller] && !takesSendablePlaces[caller] && takesSendablePlaces[Int(module.bodies[caller].calls[call].body)]
 	}
 
 	/// What a path closes on: the property a call builds, as cycle validation reads it, and the type.

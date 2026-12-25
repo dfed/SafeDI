@@ -62,6 +62,41 @@ struct SafeDIToolMockDefaultMainActorIsolationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_compiles_whenNonisolatedPublicMockBuildsLoopInModuleThatDefaultsToMainActor() async throws {
+		// `mock()` is on no actor, so the helper types that hold the overrides of its loop are `nonisolated`.
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(mockAttributes: "nonisolated", generateMock: .public)
+				public nonisolated final class Note: Instantiable {
+				    public init(pageBuilder: Instantiator<Page>) {
+				        self.pageBuilder = pageBuilder
+				    }
+
+				    @Instantiated let pageBuilder: Instantiator<Page>
+				}
+				""",
+				"""
+				@Instantiable
+				public nonisolated final class Page: Instantiable {
+				    public init(title: String = "page", noteBuilder: Instantiator<Note>) {
+				        self.title = title
+				        self.noteBuilder = noteBuilder
+				    }
+
+				    let title: String
+				    @Instantiated let noteBuilder: Instantiator<Note>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_sendableInstantiatorBuilderCompiles_whenModuleDefaultsToMainActor() async throws {
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
@@ -316,7 +351,7 @@ struct SafeDIToolMockDefaultMainActorIsolationTests: ~Copyable {
 			            __safeDI_cache(safeDIOverrides: __safeDI_cache__overrides)
 			        }
 			        @Sendable nonisolated func __safeDI_pingBuilder(__safeDI_entered: __safeDI_SendableEntered<Ping.SafeDIMockConfiguration>) -> Ping {
-			            let __safeDI_pongBuilder__overrides = __safeDI_entered.configuration.pongBuilder
+			            let __safeDI_pongBuilder__overrides = __safeDI_entered.isLeftOut ? Pong.SafeDIMockConfiguration() : __safeDI_entered.configuration.pongBuilder
 			            let pongBuilder = SendableInstantiator<Pong> {
 			                __safeDI_pongBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_pongBuilder__overrides))
 			            }

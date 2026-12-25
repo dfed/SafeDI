@@ -518,25 +518,27 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Flow {
-		        func __safeDI_t4Builder() -> T4 {
-		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		        func __safeDI_t4Builder(t4Builder: Instantiator<T4>, safeDIBuilder: ((Instantiator<T4>, Instantiator<T2>?) -> T4)?) -> T4 {
 		            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
-		            return if let safeDIBuilder = safeDIOverrides.t4Builder { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
+		            return if let safeDIBuilder { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
 		        }
-		        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-		        func __safeDI_t4(safeDIOverrides: ((Instantiator<T4>, Instantiator<T2>?) -> T4)?) -> T4 {
-		            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
+		        func __safeDI_make_t4Builder() -> Instantiator<T4> {
+		            Instantiator<T4> {
+		                __safeDI_t4Builder(t4Builder: __safeDI_make_t4Builder(), safeDIBuilder: safeDIOverrides.t4Builder)
+		            }
 		        }
+		        let t4Builder = __safeDI_make_t4Builder()
 		        func __safeDI_t3(safeDIOverrides: __safeDI_Feature_T3_MockConfiguration) -> T3 {
-		            let t4: T4 = __safeDI_t4(safeDIOverrides: safeDIOverrides.t4)
+		            let t4: T4 = __safeDI_t4Builder(t4Builder: t4Builder, safeDIBuilder: safeDIOverrides.t4)
 		            return T3.__safeDI_init(t4: t4, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
 		        let t3: T3 = __safeDI_t3(safeDIOverrides: safeDIOverrides.t3)
-		        func __safeDI_t2Builder() -> T2 {
-		            if let safeDIBuilder = safeDIOverrides.t2Builder { safeDIBuilder(t3) } else { T2(t3: t3) }
+		        func __safeDI_t2Builder(safeDIBuilder: ((T3?) -> T2)?) -> T2 {
+		            if let safeDIBuilder { safeDIBuilder(t3) } else { T2(t3: t3) }
 		        }
-		        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(safeDIBuilder: safeDIOverrides.t2Builder)
+		        }
 		        return Flow(t2Builder: t2Builder, t4Builder: t4Builder, t3: t3)
 		    }
 		}
@@ -706,16 +708,22 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Flow {
-		        func __safeDI_t4Builder() -> T4 {
-		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-		            return if let safeDIBuilder = safeDIOverrides.t4Builder { safeDIBuilder(t4Builder, nil) } else { T4(t4Builder: t4Builder, t2Builder: nil) }
+		        func __safeDI_t4Builder(t4Builder: Instantiator<T4>?, safeDIBuilder: ((Instantiator<T4>?, Instantiator<T2>?) -> T4)?) -> T4 {
+		            if let safeDIBuilder { safeDIBuilder(t4Builder, nil) } else { T4(t4Builder: t4Builder, t2Builder: nil) }
 		        }
-		        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
+		        func __safeDI_make_t4Builder() -> Instantiator<T4> {
+		            Instantiator<T4> {
+		                __safeDI_t4Builder(t4Builder: __safeDI_make_t4Builder(), safeDIBuilder: safeDIOverrides.t4Builder)
+		            }
+		        }
+		        let t4Builder = __safeDI_make_t4Builder()
 		        let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder(t4Builder) } else { T3(t4Builder: t4Builder) }
-		        func __safeDI_t2Builder() -> T2 {
-		            if let safeDIBuilder = safeDIOverrides.t2Builder { safeDIBuilder(t3) } else { T2(t3: t3) }
+		        func __safeDI_t2Builder(safeDIBuilder: ((T3?) -> T2)?) -> T2 {
+		            if let safeDIBuilder { safeDIBuilder(t3) } else { T2(t3: t3) }
 		        }
-		        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(safeDIBuilder: safeDIOverrides.t2Builder)
+		        }
 		        return Flow(t2Builder: t2Builder, t4Builder: t4Builder, t3: t3)
 		    }
 		}

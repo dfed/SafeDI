@@ -57,16 +57,14 @@ struct RootReads {
 		var isCaptured = false
 		/// Whether a closure that an `actor`’s initializer takes captures the value (`TypeBody.Row.isCapturedByActor`).
 		var isCapturedByActor = false
-		/// Whether the initializer of an `actor` takes the value, from the function or from one it hands the value on to.
+		/// Whether the value is a level that the function takes as `sending` (`TypeBody.Row.isSentToActor`).
 		var isSentToActor = false
-		/// The value of the root's that every call hands, or one of the three below: the root's items, then what it forwards.
+		/// The value of the root's that every call hands, or one of the two below: the root's items, then what it forwards.
 		var rootValue = Self.noValue
 		/// No call was asked yet.
 		static let noValue: Int32 = -1
 		/// The calls hand different values, or one that is no value of the root's.
 		static let severalValues: Int32 = -2
-		/// Every call hands a member of a loop of builders that is made for the call.
-		static let madeForCall: Int32 = -3
 
 		var exists: Bool {
 			form.contains(.exists)
@@ -78,13 +76,6 @@ struct RootReads {
 		/// takes and captures that: its value stays lazy, and the compiler reports the capture.
 		var isCapturedAsSendable: Bool {
 			(isCaptured || isCapturedByActor) && !form.contains(.isDeclaredLazy)
-		}
-
-		/// Whether the function takes the value as `sending`. A parameter without it can't be handed to an actor’s initializer:
-		/// Swift 6.2 reports "sending 'serviceBuilder' risks causing data races" in the Swift 6 language mode. Only a value made
-		/// for the call can be handed to a `sending` parameter, since nothing else holds it.
-		var isSending: Bool {
-			isSentToActor && rootValue == Self.madeForCall
 		}
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
@@ -262,43 +253,12 @@ struct RootReads {
 		}
 	}
 
-	/// The values that a mock takes for types that receive them, where a type it builds declares one that nothing provides.
-	/// What the mocked type instantiates itself is an override that every type beneath it reads.
-	///
-	/// The work grows with the rows of the functions and what the root's calls hand.
-	private func valuesReceivedFromRoot() -> Set<Property> {
-		guard let root = functions.first.map({ bodies[$0.body] }), root.isRoot,
-		      functions.contains(where: { bodies[$0.body].rows.contains { $0.readers.contains(.declaring) } })
-		else { return [] }
-		var received = Set<Property>()
-		for call in root.calls {
-			received.formUnion(bodies[Int(call.body)].rows.lazy.filter { $0.readers.contains(.receiving) }.map { values[Int($0.value)].property })
-		}
-		for dependency in root.scope.instantiable.dependencies {
-			switch dependency.source {
-			case .received, .forwarded:
-				received.insert(dependency.property.asUnwrappedProperty)
-			case let .aliased(fulfillingProperty, _, _):
-				received.insert(fulfillingProperty.asUnwrappedProperty)
-			case .instantiated:
-				break
-			}
-		}
-		for dependency in root.scope.instantiable.dependencies where dependency.isInstantiated {
-			received.remove(dependency.property.asUnwrappedProperty)
-		}
-		return received
-	}
-
 	/// Joins, for each row, the forms its calls' values are in.
 	private mutating func answerRows(handsUnprovidedValues: Bool) {
-		let valuesReceivedFromRoot = valuesReceivedFromRoot()
 		settle { reads, caller, call, row, called in
 			let held = reads.bodies[Int(call.body)].rows[row]
 			let value = reads.values[Int(held.value)]
 			guard handsUnprovidedValues || !value.isUnprovidedInSendableFunction else { return false }
-			// An app gives a type `nil` for what it declares and nothing provides, whoever around it holds a value of the label.
-			guard held.readers.contains(.receiving) || !valuesReceivedFromRoot.contains(value.property) else { return false }
 			// Whether a wrapper is `Sendable` is asked once every row knows whether a wrapper holds it.
 			let form = reads.form(handedBy: call, atRow: row, in: caller, to: called).subtracting(.isNotSendableWrapper)
 			guard !reads.rows[called].form.isSuperset(of: form) else { return false }
@@ -375,10 +335,8 @@ struct RootReads {
 			case let .row(above):
 				let above = reads.rows[reads.index(ofRow: above, in: caller)]
 				// What a shared function takes is no value it makes, and a caller that has no value hands `nil`.
-				value = caller > 0 && above.exists ? above.rootValue : Row.severalValues
-			case .made:
-				value = Row.madeForCall
-			case .field, .handed, .level, .nothing, .notBoundYet:
+				value = above.exists && caller != 0 ? above.rootValue : Row.severalValues
+			case .made, .nothing, .field, .handed, .level, .notBoundYet:
 				value = Row.severalValues
 			}
 			guard value != Row.noValue, value != reads.rows[called].rootValue else { return false }
@@ -396,7 +354,7 @@ struct RootReads {
 				let value = Int(rows[row].rootValue)
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
-				let name = isForwarded ? root.name(ofForwarded: property) : root.name(of: property)
+				let name = isForwarded ? root.name(ofForwarded: property, isHandedOn: true) : root.nameHandedOn(of: property)
 				guard isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
 			}

@@ -4885,7 +4885,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        let reader: Reader = __safeDI_reader(tag: tag_lazilyInstantiated, __safeDI_entered: __safeDI_entered.passing(safeDIOverrides.reader))
 		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let tag = LazilyInstantiated<Tag> {
-		                __safeDI_tag(safeDIBuilder: __safeDI_entered.configuration.tag)
+		                __safeDI_tag(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag)
 		            }
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen))
@@ -5065,7 +5065,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		        }
 		        func __safeDI_detailBuilder(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
 		            let tag = LazilyInstantiated<Tag> {
-		                __safeDI_tag(safeDIBuilder: __safeDI_entered.configuration.tag)
+		                __safeDI_tag(safeDIBuilder: __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.tag)
 		            }
 		            let screen = LazilyInstantiated<Screen> {
 		                __safeDI_screen(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screen))
@@ -5497,7 +5497,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	/// (`session_Session`) because `Marker` receives a `session` of another type, which the root builds. `ReaderFeed` receives
 	/// the instance only if available: it is passed the wrapper's instance, as 2.4.5 passes it, never `nil` (graph fuzzer
 	/// seed 9107753).
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_passesWrapperParametersInstance_whenPublicMocksReceiveOnlyIfAvailableShareLabelWithOtherType() async throws {
 		let fixture = [
 			"""
@@ -5667,7 +5667,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	/// `Screen`'s public mock takes `client: Client? = nil` for the child it promotes, which its node reads first. `Holder`,
 	/// built before `client` because `Client`'s tree receives it, receives `client` only if available: it is passed `nil`, as
 	/// production and 2.4.5 pass it, never the parameter (graph fuzzer seed 9109793).
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_passesNilToReceiveBuiltBeforePromotedChild_whenPublicMockTakesParameterForThatChild() async throws {
 		let fixture = [
 			"""

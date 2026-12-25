@@ -207,8 +207,8 @@ extension MockLowering {
 		for argument in initializer.arguments {
 			// An argument takes the dependency of its label, whatever its type.
 			if let dependency = MockLowering.dependency(passedTo: argument, among: dependencies) {
-				// A receive only if available nothing above provides is passed `nil`, as production passes it.
-				guard dependency.source != .received(onlyIfAvailable: true) || !unavailableProperties.contains(dependency.property) else {
+				// What nothing provides, of a dependency only if available, is passed `nil`, as production passes it.
+				guard !unavailableProperties.contains(dependency.property) else {
 					parts.append("\(argument.label.spelledAsArgumentLabel): nil")
 					continue
 				}

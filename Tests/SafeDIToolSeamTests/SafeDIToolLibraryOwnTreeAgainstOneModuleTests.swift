@@ -70,6 +70,12 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(Self.app("loop-entered-plainly-with-sendable-way-around"), reversed: reversed)
 	}
 
+	@Test(arguments: valuesOfOneRoute, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueOfItsRoute_whenOnlyOneRouteToThePlaceHoldsTheValueReadOnlyIfAvailable(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(app, reversed: reversed)
+	}
+
 	@Test(arguments: labelsLikeGeneratedNames, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheLibrarysValue_whenItsLabelReadsLikeGeneratedName(app: LibraryOwnTreeApp, reversed: Bool) async throws {
@@ -203,6 +209,14 @@ struct SafeDIToolLibraryOwnTreeAgainstOneModuleTests: ~Copyable {
 	/// filled-1-739 and filled-1-686 of the fuzzer's matrix: a fill of `Top`'s `x` builds the library `S`, which reads `x`
 	/// only if available; one module hands it `nil`, since `x` is still being built there. `Main` calls `Top`.
 	private static let fillsThatBuildTheLibraryAgain = ["filled-1-739", "filled-1-686"].map { app($0) }
+
+	/// A fill of one place of a library binds `mark` and builds another library of that library again, whose own fill builds a
+	/// lamp that reads `mark` only if available: the lamp gets it there and nothing where the first library builds the other
+	/// one itself. In the second app the library that holds them all binds a `mark` too, which reaches both.
+	private static let valuesOfOneRoute = [
+		app("value-of-one-route-read-only-if-available"),
+		app("value-of-one-route-read-only-if-available-bound-above-too"),
+	]
 
 	/// The two apps of "levels in hand": a library type holds a builder beside a loop. They work today and guard the rewrite.
 	private static let levelsInHand = [
