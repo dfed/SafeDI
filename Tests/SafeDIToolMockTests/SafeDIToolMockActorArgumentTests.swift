@@ -133,12 +133,12 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+			        func __safeDI_childBuilder(safeDIOverrides: (() -> Child)?) -> Child {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Child() }
 			        }
 			        func __safeDI_worker(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
 			            let childBuilder = Instantiator<Child> {
-			                __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
+			                __safeDI_childBuilder(safeDIOverrides: safeDIOverrides.childBuilder)
 			            }
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Worker(childBuilder: childBuilder) }
 			        }
@@ -180,12 +180,10 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Worker {
-			        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+			        func __safeDI_childBuilder() -> Child {
+			            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder() } else { Child() }
 			        }
-			        let childBuilder = Instantiator<Child> {
-			            __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
-			        }
+			        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
 			        return Worker(childBuilder: childBuilder)
 			    }
 			}
@@ -403,7 +401,16 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Store {
-			        let worker: Worker = Worker.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.worker)
+			        func __safeDI_childBuilder(safeDIOverrides: (() -> Child)?) -> Child {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Child() }
+			        }
+			        func __safeDI_worker(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
+			            let childBuilder = Instantiator<Child> {
+			                __safeDI_childBuilder(safeDIOverrides: safeDIOverrides.childBuilder)
+			            }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Worker(childBuilder: childBuilder) }
+			        }
+			        let worker: Worker = __safeDI_worker(safeDIOverrides: safeDIOverrides.worker)
 			        return Store(worker: worker)
 			    }
 			}
@@ -476,12 +483,10 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Worker {
-			        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+			        func __safeDI_childBuilder() -> Child {
+			            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder() } else { Child() }
 			        }
-			        let childBuilder = Instantiator<Child> {
-			            __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
-			        }
+			        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
 			        return Worker(childBuilder: childBuilder)
 			    }
 			}
@@ -526,11 +531,11 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			#if DEBUG
 			extension Worker {
 			    static func __safeDI_mockBuilder(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
-			        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+			        func __safeDI_childBuilder(safeDIOverrides: (() -> Child)?) -> Child {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Child() }
 			        }
 			        let childBuilder = Instantiator<Child> {
-			            __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
+			            __safeDI_childBuilder(safeDIOverrides: safeDIOverrides.childBuilder)
 			        }
 			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Worker(childBuilder: childBuilder) }
 			    }
@@ -720,7 +725,16 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Store {
-			        let worker: Worker = Worker.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.worker)
+			        func __safeDI_childBuilder(safeDIOverrides: (() -> Child)?) -> Child {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Child() }
+			        }
+			        func __safeDI_worker(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
+			            let childBuilder = Instantiator<Child> {
+			                __safeDI_childBuilder(safeDIOverrides: safeDIOverrides.childBuilder)
+			            }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Worker(childBuilder: childBuilder) }
+			        }
+			        let worker: Worker = __safeDI_worker(safeDIOverrides: safeDIOverrides.worker)
 			        return Store(worker: worker)
 			    }
 			}
@@ -793,12 +807,10 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Worker {
-			        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+			        func __safeDI_childBuilder() -> Child {
+			            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder() } else { Child() }
 			        }
-			        let childBuilder = Instantiator<Child> {
-			            __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
-			        }
+			        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
 			        return Worker(childBuilder: childBuilder)
 			    }
 			}
@@ -843,11 +855,11 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			#if DEBUG
 			extension Worker {
 			    static func __safeDI_mockBuilder(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
-			        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-			            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+			        func __safeDI_childBuilder(safeDIOverrides: (() -> Child)?) -> Child {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Child() }
 			        }
 			        let childBuilder = Instantiator<Child> {
-			            __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
+			            __safeDI_childBuilder(safeDIOverrides: safeDIOverrides.childBuilder)
 			        }
 			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Worker(childBuilder: childBuilder) }
 			    }

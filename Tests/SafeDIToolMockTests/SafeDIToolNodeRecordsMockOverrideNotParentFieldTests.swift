@@ -103,24 +103,29 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
-		        func __safeDI_secondBuilder(safeDIBuilder: ((Instantiator<Thing>) -> Second)?) -> Second {
-		            if let safeDIBuilder { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		        func __safeDI_secondBuilder() -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides.secondBuilder { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
-		        let secondBuilder = Instantiator<Second> {
-		            __safeDI_secondBuilder(safeDIBuilder: safeDIOverrides.secondBuilder)
-		        }
+		        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
 		        return Root(leaf: leaf, secondBuilder: secondBuilder)
 		    }
 		}
@@ -223,15 +228,21 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -404,23 +415,29 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
-		        func __safeDI_third(safeDIBuilder: ((Thing) -> Third)?) -> Third {
+		        func __safeDI_third() -> Third {
 		            let renamed: Thing = thing_Thing // Declared as Third.renamed
-		            return if let safeDIBuilder { safeDIBuilder(renamed) } else { Third(renamed: renamed) }
+		            return if let safeDIBuilder = safeDIOverrides.third { safeDIBuilder(renamed) } else { Third(renamed: renamed) }
 		        }
-		        let third: Third = __safeDI_third(safeDIBuilder: safeDIOverrides.third)
+		        let third: Third = __safeDI_third()
 		        return Root(leaf: leaf, third: third)
 		    }
 		}
@@ -522,15 +539,21 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
@@ -609,21 +632,28 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        func __safeDI_third(safeDIOverrides: Third.SafeDIMockConfiguration) -> Third {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing_Thing, first) } else { Third(thing: thing_Thing, first: first) }
+		            let thing: Thing? = thing_Thing
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing, first) } else { Third(thing: thing, first: first) }
 		        }
 		        let third: Third = __safeDI_third(safeDIOverrides: safeDIOverrides.third)
 		        return Root(leaf: leaf, third: third)
@@ -695,20 +725,26 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        func __safeDI_third(safeDIOverrides: Third.SafeDIMockConfiguration) -> Third {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, first) } else { Third(thing: nil, first: first) }
 		        }
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
@@ -899,20 +935,24 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_token(safeDIBuilder: (() -> Token)?) -> Token {
-		            if let safeDIBuilder { safeDIBuilder() } else { Token() }
+		        func __safeDI_token_Instantiator__Token() -> Token {
+		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
 		        }
-		        let token_Instantiator__Token = Instantiator<Token> {
-		            __safeDI_token(safeDIBuilder: safeDIOverrides.token_Instantiator__Token)
-		        }
+		        let token_Instantiator__Token = Instantiator<Token>(__safeDI_token_Instantiator__Token)
 		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(nil) } else { Leaf(token: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token_Instantiator__Token, leaf) } else { Holder(token: token_Instantiator__Token, leaf: leaf) }
+		            let token_Token: Token? = nil
+		            let token: Instantiator<Token> = token_Instantiator__Token
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Holder(token: token, leaf: leaf) }
 		        }
 		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
 		        let token_Token = if let safeDIBuilder = safeDIOverrides.token_Token { safeDIBuilder() } else { Token() }
+		        func __safeDI_reader(safeDIOverrides: ((Token) -> Reader)?) -> Reader {
+		            let token: Token = token_Token
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Reader(token: token) }
+		        }
 		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
-		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token_Token) } else { Reader(token: token_Token) }
+		            let reader: Reader = __safeDI_reader(safeDIOverrides: safeDIOverrides.reader)
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader, leaf) } else { Source(reader: reader, leaf: leaf) }
 		        }
@@ -942,10 +982,10 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
-		// The mock holds `thing` in two forms, for the two types `Leaf` builds. `Third` receives the builder only if
-		// available, and the `First` it builds requires the value, so an app that builds `Third` declares the value above it
-		// and has no builder to give. So the mock passes `Third` `nil` in both places: beside the root's own `thing`, and in
-		// `Holder`, whatever builder the caller sets for `Leaf`. `Recorder` logs each type as its override builds it.
+		// The root builds `Third` after the child it promotes for the form `Third` reads, and `Holder` builds it beside no
+		// declaration of the label: the one is handed the name and the other `nil`. One function serves both, which takes
+		// the name as a parameter, and `Holder`'s function binds the name to `nil` before it calls it, where the walk writes
+		// two functions. `Recorder` logs each node as its override builds it, so the probe compares creation order too.
 		let fixture = Self.fixtureOfReceivePinnedWhereverBuilt.merging([
 			"Recorder.swift": """
 			public final class Recorder {
@@ -970,49 +1010,39 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			}
 			""",
 		]) { $1 }
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
 		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let description = try await DifferentialValueOracle.describe(
-			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
 			probes: [
-				DifferentialValueProbe(name: "third, holder.third", expression: "{ let root = Root.mock(); return [root.third.thing == nil, root.holder.third.thing == nil] }()"),
-				DifferentialValueProbe(name: "third, holder.third and leaf.second, with an override of the builder", expression: #"{ let root = Root.mock(safeDIOverrides: .init(thing_Instantiator__Thing: { marked(Thing(), "overridden") })); return [root.third.thing == nil, root.holder.third.thing == nil, root.leaf.second.thing.instantiate().marker == "overridden"] }()"#),
-				DifferentialValueProbe(name: "types in the order they are built", expression: #"""
+				DifferentialValueProbe("{ let root = Root.mock(); return root.holder.third.thing == nil && root.third.thing != nil }()"),
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(thing_Instantiator__Thing: { marked(Thing(), \"overridden\") }))"),
+				DifferentialValueProbe(#"""
 				{
 				    let recorder = Recorder()
 				    _ = Root.mock(safeDIOverrides: .init(
 				        thing_Thing: { recorder.record("thing_Thing"); return Thing() },
 				        thing_Instantiator__Thing: { recorder.record("thing_Instantiator__Thing"); return Thing() },
 				        leaf: .init(first: { recorder.record("leaf.first"); return First(thing: $0) }, second: { recorder.record("leaf.second"); return Second(thing: $0) }) { recorder.record("leaf"); return Leaf(first: $0, second: $1) },
-				        third: .init(first: { recorder.record("third.first"); return First(thing: $0) }) { recorder.record("third"); return Third(thing: $0, first: $1) },
-				        holder: .init(third: .init(first: { recorder.record("holder.third.first"); return First(thing: $0) }) { recorder.record("holder.third"); return Third(thing: $0, first: $1) }) { recorder.record("holder"); return Holder(third: $0) },
+				        third: .init(first: { recorder.record("third.first"); return First(thing: $0) }) { recorder.record("third, thing \($0 == nil ? "nil" : "built")"); return Third(thing: $0, first: $1) },
+				        holder: .init(third: .init(first: { recorder.record("holder.third.first"); return First(thing: $0) }) { recorder.record("holder.third, thing \($0 == nil ? "nil" : "built")"); return Third(thing: $0, first: $1) }) { recorder.record("holder"); return Holder(third: $0) },
 				    ))
-				    return recorder.log.joined(separator: ", ")
+				    return recorder.log
 				}()
 				"""#),
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is described where compile verification is off.
-		guard let description else { return }
-		#expect(description == """
-		probe third, holder.third
-		Array<Bool>
-		  0: Bool true
-		  1: Bool true
-		probe third, holder.third and leaf.second, with an override of the builder
-		Array<Bool>
-		  0: Bool true
-		  1: Bool true
-		  2: Bool true
-		probe types in the order they are built
-		String "thing_Thing, leaf.first, leaf.second, leaf, third.first, third, holder.third.first, holder.third, holder"
-
-		""")
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
@@ -1088,6 +1118,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			"Step.swift": seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let nextStepBuilder: Instantiator<Step>"]),
 			"Link.swift": seamFixtureType(named: "Link", isFinalClass: true, declarations: ["@Received let stepBuilder: Instantiator<Screen>"]),
 		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1095,6 +1126,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		let screen = reports.filter { $0.isMockRoot && $0.root == "Screen" }
 		#expect(screen.map(\.everyRefusal) == [[]])
 		#expect(screen.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == walkOutput.mockFiles["Screen+SafeDIMock.swift"])
 		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Screen {
@@ -1140,35 +1172,28 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_stepBuilder(__safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
-		            let nextStepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, Step.SafeDIMockConfiguration(), nearestOfType: true))
-		            }
+		            let nextStepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, Step.SafeDIMockConfiguration(), nearestOfType: true)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nextStepBuilder) } else { Step(nextStepBuilder: nextStepBuilder) }
 		        }
-		        let stepBuilder_Step = Instantiator<Step> {
-		            __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.stepBuilder_Step))
-		        }
-		        func __safeDI_stepBuilder_(linkBuilder: Instantiator<Link>, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
-		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.stepBuilder))
+		        let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.stepBuilder_Step)) }
+		        func __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Link {
+		            let stepBuilder_Screen = Instantiator<Screen> {
+		                __safeDI_stepBuilder_Screen(safeDIOverrides: __safeDI_Screen_loopConfiguration.stepBuilder_Screen, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
 		            }
+		            let stepBuilder: Instantiator<Screen> = stepBuilder_Screen
+		            return if let safeDIBuilder = safeDIOverrides.linkBuilder { safeDIBuilder(stepBuilder) } else { Link(stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_stepBuilder_Screen(safeDIOverrides: Screen.SafeDIMockConfiguration, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Screen {
+		            let linkBuilder = Instantiator<Link> {
+		                __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.stepBuilder)) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stepBuilder, linkBuilder) } else { Screen(stepBuilder: stepBuilder, linkBuilder: linkBuilder) }
 		        }
-		        func __safeDI_linkBuilder(stepBuilder: Instantiator<Screen>, safeDIBuilder: ((Instantiator<Screen>) -> Link)?) -> Link {
-		            if let safeDIBuilder { safeDIBuilder(stepBuilder) } else { Link(stepBuilder: stepBuilder) }
+		        let linkBuilder = Instantiator<Link> {
+		            __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: safeDIOverrides)
 		        }
-		        func __safeDI_make_linkBuilder() -> Instantiator<Link> {
-		            Instantiator<Link> {
-		                __safeDI_linkBuilder(stepBuilder: __safeDI_make_stepBuilder(), safeDIBuilder: safeDIOverrides.linkBuilder)
-		            }
-		        }
-		        func __safeDI_make_stepBuilder() -> Instantiator<Screen> {
-		            Instantiator<Screen> {
-		                __safeDI_stepBuilder_(linkBuilder: __safeDI_make_linkBuilder(), safeDIOverrides: safeDIOverrides.stepBuilder_Screen)
-		            }
-		        }
-		        let linkBuilder = __safeDI_make_linkBuilder()
-		        return Screen(stepBuilder: stepBuilder_Step, linkBuilder: linkBuilder)
+		        return Screen(stepBuilder: stepBuilder, linkBuilder: linkBuilder)
 		    }
 		}
 		#endif
@@ -1275,6 +1300,28 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
+		        func __safeDI_linkBuilder(safeDIOverrides: Link.SafeDIMockConfiguration, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Link {
+		            let stepBuilder_Screen = Instantiator<Screen> {
+		                __safeDI_stepBuilder_Screen(safeDIOverrides: __safeDI_Screen_loopConfiguration.stepBuilder_Screen, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder: Instantiator<Screen> = stepBuilder_Screen
+		            let linkBuilder = Instantiator<Link> {
+		                __safeDI_linkBuilder(safeDIOverrides: __safeDI_Screen_loopConfiguration.linkBuilder, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.screenBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screenBuilder, stepBuilder) } else { Link(screenBuilder: screenBuilder, stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_stepBuilder_Screen(safeDIOverrides: Screen.SafeDIMockConfiguration, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Screen {
+		            let linkBuilder = Instantiator<Link> {
+		                __safeDI_linkBuilder(safeDIOverrides: __safeDI_Screen_loopConfiguration.linkBuilder, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder = Instantiator<Step> {
+		                __safeDI_stepBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.stepBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stepBuilder) } else { Screen(stepBuilder: stepBuilder) }
+		        }
 		        func __safeDI_screenBuilder(linkBuilder: Instantiator<Link>, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
 		            let stepBuilder = Instantiator<Step> {
 		                __safeDI_stepBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.stepBuilder)
@@ -1283,34 +1330,20 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        }
 		        func __safeDI_stepBuilder(linkBuilder: Instantiator<Link>, safeDIOverrides: Step.SafeDIMockConfiguration) -> Step {
 		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(linkBuilder: linkBuilder, safeDIBuilder: safeDIOverrides.pageBuilder)
+		                __safeDI_pageBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.pageBuilder)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(pageBuilder) } else { Step(pageBuilder: pageBuilder) }
 		        }
-		        func __safeDI_pageBuilder(linkBuilder: Instantiator<Link>, safeDIBuilder: ((Instantiator<Link>) -> Page)?) -> Page {
-		            if let safeDIBuilder { safeDIBuilder(linkBuilder) } else { Page(linkBuilder: linkBuilder) }
+		        func __safeDI_pageBuilder(linkBuilder: Instantiator<Link>, safeDIOverrides: ((Instantiator<Link>) -> Page)?) -> Page {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(linkBuilder) } else { Page(linkBuilder: linkBuilder) }
 		        }
-		        func __safeDI_linkBuilder(stepBuilder: Instantiator<Screen>, linkBuilder: Instantiator<Link>, safeDIOverrides: Link.SafeDIMockConfiguration) -> Link {
-		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.screenBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(screenBuilder, stepBuilder) } else { Link(screenBuilder: screenBuilder, stepBuilder: stepBuilder) }
+		        let linkBuilder = Instantiator<Link> {
+		            __safeDI_linkBuilder(safeDIOverrides: safeDIOverrides.linkBuilder, __safeDI_Screen_loopConfiguration: safeDIOverrides)
 		        }
-		        func __safeDI_make_linkBuilder() -> Instantiator<Link> {
-		            Instantiator<Link> {
-		                __safeDI_linkBuilder(stepBuilder: __safeDI_make_stepBuilder(), linkBuilder: __safeDI_make_linkBuilder(), safeDIOverrides: safeDIOverrides.linkBuilder)
-		            }
-		        }
-		        func __safeDI_make_stepBuilder() -> Instantiator<Screen> {
-		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(linkBuilder: __safeDI_make_linkBuilder(), safeDIOverrides: safeDIOverrides.stepBuilder_Screen)
-		            }
-		        }
-		        let linkBuilder = __safeDI_make_linkBuilder()
-		        let stepBuilder_Step = Instantiator<Step> {
+		        let stepBuilder = Instantiator<Step> {
 		            __safeDI_stepBuilder(linkBuilder: linkBuilder, safeDIOverrides: safeDIOverrides.stepBuilder_Step)
 		        }
-		        return Screen(stepBuilder: stepBuilder_Step)
+		        return Screen(stepBuilder: stepBuilder)
 		    }
 		}
 		#endif
@@ -1367,6 +1400,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			"Page.swift": seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
 			"Link.swift": seamFixtureType(named: "Link", isFinalClass: true, declarations: ["@Received let stepBuilder: Instantiator<Screen>"]),
 		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1374,6 +1408,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		let screen = reports.filter { $0.isMockRoot && $0.root == "Screen" }
 		#expect(screen.map(\.everyRefusal) == [[]])
 		#expect(screen.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == walkOutput.mockFiles["Screen+SafeDIMock.swift"])
 		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Screen {
@@ -1419,41 +1454,32 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_stepBuilder(__safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
-		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(1, Page.SafeDIMockConfiguration()))
-		            }
+		            let pageBuilder = Instantiator<Page> { __safeDI_pageBuilder(__safeDI_entered: __safeDI_entered.entering(1, Page.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(pageBuilder) } else { Step(pageBuilder: pageBuilder) }
 		        }
 		        func __safeDI_pageBuilder(__safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {
-		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
-		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(stepBuilder) } else { Page(stepBuilder: stepBuilder) }
+		            let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder)) }
+		            return Page(stepBuilder: stepBuilder)
 		        }
-		        let stepBuilder_Step = Instantiator<Step> {
-		            __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.stepBuilder_Step))
-		        }
-		        func __safeDI_stepBuilder_(linkBuilder: Instantiator<Link>, safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
-		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.stepBuilder))
+		        let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.stepBuilder_Step)) }
+		        func __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Link {
+		            let stepBuilder_Screen = Instantiator<Screen> {
+		                __safeDI_stepBuilder_Screen(safeDIOverrides: __safeDI_Screen_loopConfiguration.stepBuilder_Screen, __safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
 		            }
+		            let stepBuilder: Instantiator<Screen> = stepBuilder_Screen
+		            return if let safeDIBuilder = safeDIOverrides.linkBuilder { safeDIBuilder(stepBuilder) } else { Link(stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_stepBuilder_Screen(safeDIOverrides: Screen.SafeDIMockConfiguration, __safeDI_Screen_loopConfiguration: SafeDIOverrides) -> Screen {
+		            let linkBuilder = Instantiator<Link> {
+		                __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: __safeDI_Screen_loopConfiguration)
+		            }
+		            let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.stepBuilder)) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(stepBuilder, linkBuilder) } else { Screen(stepBuilder: stepBuilder, linkBuilder: linkBuilder) }
 		        }
-		        func __safeDI_linkBuilder(stepBuilder: Instantiator<Screen>, safeDIBuilder: ((Instantiator<Screen>) -> Link)?) -> Link {
-		            if let safeDIBuilder { safeDIBuilder(stepBuilder) } else { Link(stepBuilder: stepBuilder) }
+		        let linkBuilder = Instantiator<Link> {
+		            __safeDI_linkBuilder(__safeDI_Screen_loopConfiguration: safeDIOverrides)
 		        }
-		        func __safeDI_make_linkBuilder() -> Instantiator<Link> {
-		            Instantiator<Link> {
-		                __safeDI_linkBuilder(stepBuilder: __safeDI_make_stepBuilder(), safeDIBuilder: safeDIOverrides.linkBuilder)
-		            }
-		        }
-		        func __safeDI_make_stepBuilder() -> Instantiator<Screen> {
-		            Instantiator<Screen> {
-		                __safeDI_stepBuilder_(linkBuilder: __safeDI_make_linkBuilder(), safeDIOverrides: safeDIOverrides.stepBuilder_Screen)
-		            }
-		        }
-		        let linkBuilder = __safeDI_make_linkBuilder()
-		        return Screen(stepBuilder: stepBuilder_Step, linkBuilder: linkBuilder)
+		        return Screen(stepBuilder: stepBuilder, linkBuilder: linkBuilder)
 		    }
 		}
 		#endif
@@ -1573,7 +1599,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        }
 		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 		        let x_X = if let safeDIBuilder = safeDIOverrides.x_X { safeDIBuilder() } else { X() }
-		        let a = if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(x_X) } else { A(x: x_X) }
+		        func __safeDI_a() -> A {
+		            let x: X = x_X
+		            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(x) } else { A(x: x) }
+		        }
+		        let a: A = __safeDI_a()
 		        return Root(x: x, a: a, b: b)
 		    }
 		}
@@ -1653,7 +1683,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        func __safeDI_x(safeDIOverrides: X.SafeDIMockConfiguration) -> X {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { X(stamp: safeDIOverrides.stamp) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { X(stamp: safeDIOverrides.stamp) }
 		        }
 		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
 		            let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
@@ -1661,7 +1691,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        }
 		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 		        let x_X: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x_X)
-		        let a = if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(x_X) } else { A(x: x_X) }
+		        func __safeDI_a() -> A {
+		            let x: X = x_X
+		            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(x) } else { A(x: x) }
+		        }
+		        let a: A = __safeDI_a()
 		        return Root(x: x, a: a, b: b)
 		    }
 		}
@@ -1746,7 +1780,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        }
 		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 		        let x_X = if let safeDIBuilder = safeDIOverrides.x_X { safeDIBuilder() } else { X() }
-		        let a = if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(x_X) } else { A(x: x_X) }
+		        func __safeDI_a() -> A {
+		            let x: X = x_X
+		            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(x) } else { A(x: x) }
+		        }
+		        let a: A = __safeDI_a()
 		        return Root(a: a, b: b, x: x)
 		    }
 		}
@@ -1838,19 +1876,23 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let v_V_Optional: V? = if let safeDIBuilder = safeDIOverrides.v_V_Optional { safeDIBuilder() } else { V() }
+		        let v_V_Optional = if let safeDIBuilder = safeDIOverrides.v_V_Optional { safeDIBuilder() } else { V() }
 		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
 		            let v = if let safeDIBuilder = safeDIOverrides.v { safeDIBuilder() } else { V() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v) } else { B(v: v) }
 		        }
 		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 		        func __safeDI_c(safeDIOverrides: C.SafeDIMockConfiguration) -> C {
-		            let v: V? = if let safeDIBuilder = safeDIOverrides.v { safeDIBuilder() } else { V() }
+		            let v = if let safeDIBuilder = safeDIOverrides.v { safeDIBuilder() } else { V() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v) } else { C(v: v) }
 		        }
 		        let c: C = __safeDI_c(safeDIOverrides: safeDIOverrides.c)
 		        let v_V = if let safeDIBuilder = safeDIOverrides.v_V { safeDIBuilder() } else { V() }
-		        let a = if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(v_V) } else { A(v: v_V) }
+		        func __safeDI_a() -> A {
+		            let v: V = v_V
+		            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(v) } else { A(v: v) }
+		        }
+		        let a: A = __safeDI_a()
 		        return Root(v: v_V_Optional, a: a, b: b, c: c)
 		    }
 		}
@@ -1943,22 +1985,26 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_v(safeDIOverrides: V.SafeDIMockConfiguration) -> V {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { V(stamp: safeDIOverrides.stamp) }
+		        func __safeDI_v_V_Optional(safeDIOverrides: V.SafeDIMockConfiguration) -> V {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.stamp) } else { V(stamp: safeDIOverrides.stamp) }
 		        }
-		        let v_V_Optional: V? = __safeDI_v(safeDIOverrides: safeDIOverrides.v_V_Optional)
+		        let v_V_Optional: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v_V_Optional)
 		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
-		            let v: V = __safeDI_v(safeDIOverrides: safeDIOverrides.v)
+		            let v: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v) } else { B(v: v) }
 		        }
 		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 		        func __safeDI_c(safeDIOverrides: C.SafeDIMockConfiguration) -> C {
-		            let v: V? = __safeDI_v(safeDIOverrides: safeDIOverrides.v)
+		            let v: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(v) } else { C(v: v) }
 		        }
 		        let c: C = __safeDI_c(safeDIOverrides: safeDIOverrides.c)
-		        let v_V: V = __safeDI_v(safeDIOverrides: safeDIOverrides.v_V)
-		        let a = if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(v_V) } else { A(v: v_V) }
+		        let v_V: V = __safeDI_v_V_Optional(safeDIOverrides: safeDIOverrides.v_V)
+		        func __safeDI_a() -> A {
+		            let v: V = v_V
+		            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(v) } else { A(v: v) }
+		        }
+		        let a: A = __safeDI_a()
 		        return Root(v: v_V_Optional, a: a, b: b, c: c)
 		    }
 		}
@@ -2027,21 +2073,28 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
 		        func __safeDI_upper(safeDIOverrides: Upper.SafeDIMockConfiguration) -> Upper {
+		            let thing: Thing = thing_Thing
 		            let lower = if let safeDIBuilder = safeDIOverrides.lower { safeDIBuilder(nil) } else { Lower(thing: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing_Thing, lower) } else { Upper(thing: thing_Thing, lower: lower) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing, lower) } else { Upper(thing: thing, lower: lower) }
 		        }
 		        let upper: Upper = __safeDI_upper(safeDIOverrides: safeDIOverrides.upper)
 		        return Root(leaf: leaf, upper: upper)
@@ -2120,28 +2173,36 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing = if let safeDIBuilder = safeDIOverrides.thing_Thing { safeDIBuilder() } else { Thing() }
-		        func __safeDI_thing(safeDIBuilder: (() -> Thing)?) -> Thing {
-		            if let safeDIBuilder { safeDIBuilder() } else { Thing() }
+		        func __safeDI_thing_Instantiator__Thing() -> Thing {
+		            if let safeDIBuilder = safeDIOverrides.thing_Instantiator__Thing { safeDIBuilder() } else { Thing() }
 		        }
-		        let thing_Instantiator__Thing = Instantiator<Thing> {
-		            __safeDI_thing(safeDIBuilder: safeDIOverrides.thing_Instantiator__Thing)
+		        let thing_Instantiator__Thing = Instantiator<Thing>(__safeDI_thing_Instantiator__Thing)
+		        func __safeDI_first(safeDIOverrides: ((Thing) -> First)?) -> First {
+		            let thing: Thing = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { First(thing: thing) }
+		        }
+		        func __safeDI_second(safeDIOverrides: ((Instantiator<Thing>) -> Second)?) -> Second {
+		            let thing: Instantiator<Thing> = thing_Instantiator__Thing
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(thing) } else { Second(thing: thing) }
 		        }
 		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
-		            let first = if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(thing_Thing) } else { First(thing: thing_Thing) }
-		            let second = if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(thing_Instantiator__Thing) } else { Second(thing: thing_Instantiator__Thing) }
+		            let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		            let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second) } else { Leaf(first: first, second: second) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
-		        func __safeDI_lower(thing: Instantiator<Thing>?, safeDIOverrides: Lower.SafeDIMockConfiguration) -> Lower {
+		        func __safeDI_lower(thing_Instantiator__Thing: Instantiator<Thing>?, safeDIOverrides: Lower.SafeDIMockConfiguration) -> Lower {
 		            let tail = if let safeDIBuilder = safeDIOverrides.tail { safeDIBuilder() } else { Tail() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing, tail) } else { Lower(thing: thing, tail: tail) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing_Instantiator__Thing, tail) } else { Lower(thing: thing_Instantiator__Thing, tail: tail) }
 		        }
 		        func __safeDI_upper(safeDIOverrides: Upper.SafeDIMockConfiguration) -> Upper {
-		            let lower: Lower = __safeDI_lower(thing: nil, safeDIOverrides: safeDIOverrides.lower)
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing_Thing, lower) } else { Upper(thing: thing_Thing, lower: lower) }
+		            let thing_Instantiator__Thing: Instantiator<Thing>? = nil
+		            let thing: Thing = thing_Thing
+		            let lower: Lower = __safeDI_lower(thing_Instantiator__Thing: thing_Instantiator__Thing, safeDIOverrides: safeDIOverrides.lower)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(thing, lower) } else { Upper(thing: thing, lower: lower) }
 		        }
 		        let upper: Upper = __safeDI_upper(safeDIOverrides: safeDIOverrides.upper)
-		        let lower: Lower = __safeDI_lower(thing: thing_Instantiator__Thing, safeDIOverrides: safeDIOverrides.lower)
+		        let lower: Lower = __safeDI_lower(thing_Instantiator__Thing: thing_Instantiator__Thing, safeDIOverrides: safeDIOverrides.lower)
 		        return Root(leaf: leaf, upper: upper, lower: lower)
 		    }
 		}
@@ -2570,12 +2631,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let thing_Thing: Thing? = safeDIOverrides.thing_Thing
-		        func __safeDI_lowerBuilder(safeDIBuilder: ((Thing?) -> Lower)?) -> Lower {
-		            if let safeDIBuilder { safeDIBuilder(thing_Thing) } else { Lower(thing: thing_Thing) }
+		        func __safeDI_lowerBuilder() -> Lower {
+		            let thing: Thing? = thing_Thing
+		            return if let safeDIBuilder = safeDIOverrides.lowerBuilder { safeDIBuilder(thing) } else { Lower(thing: thing) }
 		        }
-		        let lowerBuilder = Instantiator<Lower> {
-		            __safeDI_lowerBuilder(safeDIBuilder: safeDIOverrides.lowerBuilder)
-		        }
+		        let lowerBuilder = Instantiator<Lower>(__safeDI_lowerBuilder)
 		        return Root(thing: thing, lowerBuilder: lowerBuilder)
 		    }
 		}
@@ -2659,15 +2719,19 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let value_Value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
-		        let renamed: Value? = value_Value // Declared as Root.renamed
-		        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		        let value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
+		        let renamed: Value? = value // Declared as Root.renamed
+		        func __safeDI_value_Holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 		            let value = if let safeDIBuilder = safeDIOverrides.value { safeDIBuilder() } else { Value() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value) } else { Holder(value: value) }
 		        }
-		        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
-		        let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Holder) } else { Keeper(value: value_Holder) }
-		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Value, keeper) } else { Reader(value: value_Value, keeper: keeper) }
+		        let value_Holder: Holder = __safeDI_value_Holder(safeDIOverrides: safeDIOverrides.value_Holder)
+		        func __safeDI_keeper() -> Keeper {
+		            let value: Holder = value_Holder
+		            return if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value) } else { Keeper(value: value) }
+		        }
+		        let keeper: Keeper = __safeDI_keeper()
+		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value, keeper) } else { Reader(value: value, keeper: keeper) }
 		        return Root(renamed: renamed, reader: reader)
 		    }
 		}
@@ -2749,15 +2813,19 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let value_Value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
-		        let renamed: Value = value_Value // Declared as Root.renamed
-		        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		        let value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
+		        let renamed: Value = value // Declared as Root.renamed
+		        func __safeDI_value_Holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 		            let value = if let safeDIBuilder = safeDIOverrides.value { safeDIBuilder() } else { Value() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value) } else { Holder(value: value) }
 		        }
-		        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
-		        let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Holder) } else { Keeper(value: value_Holder) }
-		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Value, keeper) } else { Reader(value: value_Value, keeper: keeper) }
+		        let value_Holder: Holder = __safeDI_value_Holder(safeDIOverrides: safeDIOverrides.value_Holder)
+		        func __safeDI_keeper() -> Keeper {
+		            let value: Holder = value_Holder
+		            return if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value) } else { Keeper(value: value) }
+		        }
+		        let keeper: Keeper = __safeDI_keeper()
+		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value, keeper) } else { Reader(value: value, keeper: keeper) }
 		        return Root(renamed: renamed, reader: reader)
 		    }
 		}
@@ -2840,15 +2908,19 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let value_Value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
-		        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		        let value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
+		        func __safeDI_value_Holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 		            let value = if let safeDIBuilder = safeDIOverrides.value { safeDIBuilder() } else { Value() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value) } else { Holder(value: value) }
 		        }
-		        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
-		        let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Holder) } else { Keeper(value: value_Holder) }
-		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Value, keeper) } else { Reader(value: value_Value, keeper: keeper) }
-		        let renamed: Value? = value_Value // Declared as Root.renamed
+		        let value_Holder: Holder = __safeDI_value_Holder(safeDIOverrides: safeDIOverrides.value_Holder)
+		        func __safeDI_keeper() -> Keeper {
+		            let value: Holder = value_Holder
+		            return if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value) } else { Keeper(value: value) }
+		        }
+		        let keeper: Keeper = __safeDI_keeper()
+		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value, keeper) } else { Reader(value: value, keeper: keeper) }
+		        let renamed: Value? = value // Declared as Root.renamed
 		        return Root(renamed: renamed, reader: reader)
 		    }
 		}
@@ -2938,19 +3010,23 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let value_Value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
-		        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		        let value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
+		        func __safeDI_value_Holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 		            let value = if let safeDIBuilder = safeDIOverrides.value { safeDIBuilder() } else { Value() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value) } else { Holder(value: value) }
 		        }
-		        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
-		        let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Holder) } else { Keeper(value: value_Holder) }
-		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Value, keeper) } else { Reader(value: value_Value, keeper: keeper) }
-		        func __safeDI_middle(safeDIBuilder: ((Value?) -> Middle)?) -> Middle {
-		            let renamed: Value? = value_Value // Declared as Middle.renamed
-		            return if let safeDIBuilder { safeDIBuilder(renamed) } else { Middle(renamed: renamed) }
+		        let value_Holder: Holder = __safeDI_value_Holder(safeDIOverrides: safeDIOverrides.value_Holder)
+		        func __safeDI_keeper() -> Keeper {
+		            let value: Holder = value_Holder
+		            return if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value) } else { Keeper(value: value) }
 		        }
-		        let middle: Middle = __safeDI_middle(safeDIBuilder: safeDIOverrides.middle)
+		        let keeper: Keeper = __safeDI_keeper()
+		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value, keeper) } else { Reader(value: value, keeper: keeper) }
+		        func __safeDI_middle() -> Middle {
+		            let renamed: Value? = value // Declared as Middle.renamed
+		            return if let safeDIBuilder = safeDIOverrides.middle { safeDIBuilder(renamed) } else { Middle(renamed: renamed) }
+		        }
+		        let middle: Middle = __safeDI_middle()
 		        return Root(reader: reader, middle: middle)
 		    }
 		}
@@ -3036,13 +3112,21 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		    ) -> Root {
 		        let value_Value = if let safeDIBuilder = safeDIOverrides.value_Value { safeDIBuilder() } else { Value() }
 		        let renamed: Value? = value_Value // Declared as Root.renamed
-		        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		        func __safeDI_value_Holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
 		            let value = if let safeDIBuilder = safeDIOverrides.value { safeDIBuilder() } else { Value() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(value) } else { Holder(value: value) }
 		        }
-		        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
-		        let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Holder) } else { Keeper(value: value_Holder) }
-		        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Value, keeper) } else { Reader(value: value_Value, keeper: keeper) }
+		        let value_Holder: Holder = __safeDI_value_Holder(safeDIOverrides: safeDIOverrides.value_Holder)
+		        func __safeDI_keeper() -> Keeper {
+		            let value: Holder = value_Holder
+		            return if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value) } else { Keeper(value: value) }
+		        }
+		        let keeper: Keeper = __safeDI_keeper()
+		        func __safeDI_reader() -> Reader {
+		            let value: Value = value_Value
+		            return if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value, keeper) } else { Reader(value: value, keeper: keeper) }
+		        }
+		        let reader: Reader = __safeDI_reader()
 		        return Root(renamed: renamed, reader: reader, value: value)
 		    }
 		}
@@ -3135,11 +3219,15 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let value_Token = if let safeDIBuilder = safeDIOverrides.value_Token { safeDIBuilder() } else { Token() }
-			        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-			            let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Token) } else { Keeper(value: value_Token) }
+			        func __safeDI_keeper(safeDIOverrides: ((Token) -> Keeper)?) -> Keeper {
+			            let value: Token = value_Token
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(value) } else { Keeper(value: value) }
+			        }
+			        func __safeDI_value_Holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let keeper: Keeper = __safeDI_keeper(safeDIOverrides: safeDIOverrides.keeper)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(keeper) } else { Holder(keeper: keeper) }
 			        }
-			        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
+			        let value_Holder: Holder = __safeDI_value_Holder(safeDIOverrides: safeDIOverrides.value_Holder)
 			        let renamed: Holder = value_Holder // Declared as Root.renamed
 			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(nil) } else { Reader(value: nil) }
 			        return Root(renamed: renamed, reader: reader)
@@ -3192,11 +3280,15 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    ) -> Root {
 			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(nil) } else { Reader(value: nil) }
 			        let value_Token = if let safeDIBuilder = safeDIOverrides.value_Token { safeDIBuilder() } else { Token() }
-			        func __safeDI_value(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-			            let keeper = if let safeDIBuilder = safeDIOverrides.keeper { safeDIBuilder(value_Token) } else { Keeper(value: value_Token) }
+			        func __safeDI_keeper(safeDIOverrides: ((Token) -> Keeper)?) -> Keeper {
+			            let value: Token = value_Token
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(value) } else { Keeper(value: value) }
+			        }
+			        func __safeDI_value_Holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let keeper: Keeper = __safeDI_keeper(safeDIOverrides: safeDIOverrides.keeper)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(keeper) } else { Holder(keeper: keeper) }
 			        }
-			        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
+			        let value_Holder: Holder = __safeDI_value_Holder(safeDIOverrides: safeDIOverrides.value_Holder)
 			        let renamed: Holder = value_Holder // Declared as Root.renamed
 			        return Root(renamed: renamed, reader: reader)
 			    }

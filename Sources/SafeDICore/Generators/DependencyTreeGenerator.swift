@@ -890,7 +890,7 @@ public actor DependencyTreeGenerator {
 				for constructionScope in constructionScopes {
 					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				}
-				let declarations = typeFacts.declarations(of: constructionScopes, forMockGeneration: false)
+				let declarations = typeFacts.declarations(of: constructionScopes)
 				let bodies = try TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
 				if readsSuppliesOnly {
 					receivedValueSupplies = ReceivedValues(in: bodies, around: unfulfilledReceiveLocations).supplies()
@@ -948,7 +948,7 @@ public actor DependencyTreeGenerator {
 		var roots = [RootScopeInfo]()
 		// Made once for all the roots, which only name those they call.
 		let functionsDeclaredOnce = try Dictionary(
-			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
+			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
 			uniquingKeysWith: { first, _ in first },
 		)
 		for (index, root) in rootsToWrite.enumerated() where !refused.contains(index) {
@@ -959,7 +959,7 @@ public actor DependencyTreeGenerator {
 			if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 				throw mismatch
 			} else {
-				let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
+				let rootCode = RootCode(of: reads, in: bodies)
 				let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
 					// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 					try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
@@ -986,7 +986,7 @@ public actor DependencyTreeGenerator {
 					ownSeamRoot: root.ownSeamRoot,
 					// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder reports a capture
 					// (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
-					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
+					sendableCaptures: !namesNonSendableWrapperAndSendableBuilder ? nil : reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
 					seamTierOmissions: omissions,
 					unpassableCycleLabels: [],
 					dotGraph: dotGraph(index),

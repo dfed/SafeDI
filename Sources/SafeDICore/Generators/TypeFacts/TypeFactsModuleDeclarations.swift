@@ -26,27 +26,22 @@
 /// declarations, never with its roots times them.
 struct TypeFactsModuleDeclarations {
 	/// - Parameters:
-	///   - roots: The scopes of the module's production roots, or of its mock roots, all of one table.
-	///   - forMockGeneration: Whether the roots are mock roots.
+	///   - roots: The scopes of the module's production roots, all of one table.
 	///   - recordFacts: What each record gives its facts, and the module's tables (`TypeFactsModuleSet`).
-	init(roots: [ConstructionScope], forMockGeneration: Bool, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
-		self.forMockGeneration = forMockGeneration
+	init(roots: [ConstructionScope], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		let walk = TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFactsByRecord)
 		graph = walk.graph
 		fillJudgeWorld = ModuleFillJudgeWorld(walk: walk)
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		self.roots = rootDeclarations.compactMap(graph.index(of:))
-		// A mock root's table holds a snapshot of its own of the module's ID space, taken once what its promotion respells was
-		// interned, so only the snapshot taken last names what every root's records hold.
-		let interner = roots.map(\.interner).max { $0.internedCount < $1.internedCount } ?? .empty
-		var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
+		var ids = TypeFactsWorldIDs(interner: roots.first?.interner ?? .empty, tables: recordFactsByRecord.tables)
 		recordFactsByRecord.tables = .empty
 		let nodeProperties = graph.nodes.map { ids.id(ofPropertyOf: $0) ?? -1 }
 		let builtTypes = TypeFactsGraph.builtTypes(of: graph.nodes, ids: &ids)
 		let receives = TypeFactsGraph.receiveColumns(
 			of: walk,
-			forMockGeneration: forMockGeneration,
+			forMockGeneration: false,
 			seeds: nil,
 			mockRootPins: nil,
 			makesFillsAtEveryCall: true,
@@ -59,9 +54,9 @@ struct TypeFactsModuleDeclarations {
 		let order = TypeFactsGraph.buildOrder(
 			of: graph,
 			edgeIsFill: walk.edgeIsFill,
-			forMockGeneration: forMockGeneration,
+			forMockGeneration: false,
 			seeds: nil,
-			readsEveryRoot: !forMockGeneration,
+			readsEveryRoot: true,
 			nodeProperties: nodeProperties,
 			builtTypes: builtTypes,
 			childProperties: receives.childProperties,
@@ -92,8 +87,6 @@ struct TypeFactsModuleDeclarations {
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
-	/// Whether the roots are mock roots.
-	let forMockGeneration: Bool
 	/// The declaration of each root, in the order given.
 	let roots: [Int]
 	/// The declarations as the fill judge reads them, made once from the same walk.

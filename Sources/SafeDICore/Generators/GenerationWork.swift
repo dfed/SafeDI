@@ -593,29 +593,15 @@ public struct GenerationWork: Sendable {
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
-		/// more explicit spelling of a row, and each row whose value an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markRowsSentToActors()` and `TypeBodies.markLevelsSentToActors(_:calledBy:)`).
+		/// more explicit spelling of a row, and each row whose level an actor’s initializer takes, with each call of its body
+		/// (`TypeBodies.markLevelsSentToActors()`).
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
 		/// only through one another, each member the loop's one walk meets and each row.
 		case orderingRowsOfTypeBodies
-		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
-		/// module.
-		case findingHomesOfMockTypes
-		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
-		case findingPlacesOfMockTypes
-		/// Finding the loops one mock's functions are in, in a module whose loops build a type as two types
-		/// (`TypesBuiltAsTwo`): each function the mock writes or calls.
-		case findingLoopsOfMock
-		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
-		case recordingConfigurationsOfMockTypes
-		/// Finding which overrides of a mock written from its module's bodies a value the mocked type is forwarded stands in for
-		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
-		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes and each row a call hands on, which tells too, where an actor takes a value, which builders of a loop
-		/// hold something from outside it. It grows with what the root writes.
+		/// root writes and each row a call hands on. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.
@@ -641,6 +627,10 @@ public struct GenerationWork: Sendable {
 		/// build position and opened function. A world counts what it holds itself, once per world, and the module what each
 		/// world's build adds to its rows of clean declarations (`TypeFactsModuleEdges`).
 		case holdingEdgeColumns
+		/// Spelling the key the module holds a declaration's edge rows by where a place moves one of its children
+		/// (`TypeFactsModuleEdges.OrderedDeclaration`): each child of such a declaration, once per world whose places move one.
+		/// A declaration whose children no place moves counts nothing.
+		case keyingRowsReorderedByPlaces
 		/// Making the facts of each property of a module's tables (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`),
 		/// once per property for the module however many worlds give it an ID: each property whose facts are made.
 		case makingModulePropertyFacts

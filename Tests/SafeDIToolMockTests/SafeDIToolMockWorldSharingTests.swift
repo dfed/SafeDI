@@ -31,7 +31,6 @@ import Testing
 /// (`MockWorldSharingReport.differences`).
 ///
 /// These tests are the specification of the pre-pass: until it exists, each fails only because no report arrives.
-@Suite(.mocksFromNodeRecords)
 struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	// MARK: Initialization
 

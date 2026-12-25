@@ -6497,4 +6497,215 @@ let libraryOwnTreeAppSources: [String: String] = [
 	    @Instantiated public let lib: Lib
 	}
 	"""#,
+	"value-of-one-route-read-only-if-available": #"""
+	// module: Lib package: shop
+
+	public protocol Bow: AnyObject {}
+
+	public protocol Stern: AnyObject {}
+
+	@Instantiable
+	public final class Mark: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Front: Instantiable {
+	    public init(bow: any Bow) {
+	        self.bow = bow
+	    }
+
+	    @Instantiated public let bow: any Bow
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Back: Instantiable {
+	    public init(stern: any Stern) {
+	        self.stern = stern
+	    }
+
+	    @Instantiated public let stern: any Stern
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Hull: Instantiable {
+	    public init(front: Front, back: Back) {
+	        self.front = front
+	        self.back = back
+	    }
+
+	    @Instantiated public let front: Front
+
+	    @Instantiated public let back: Back
+	}
+
+	// module: Yard package: shop
+
+	import Lib
+
+	public protocol Lamp: AnyObject {}
+
+	@Instantiable(fulfillingAdditionalTypes: [Bow.self])
+	public final class PaintedBow: Instantiable, Bow {
+	    public init(mark: Mark, lamp: any Lamp, back: Back) {
+	        self.mark = mark
+	        self.lamp = lamp
+	        self.back = back
+	    }
+
+	    @Instantiated public let mark: Mark
+
+	    @Instantiated public let lamp: any Lamp
+
+	    @Instantiated public let back: Back
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Stern.self])
+	public final class PaintedStern: Instantiable, Stern {
+	    public init(lamp: any Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Instantiated public let lamp: any Lamp
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Lamp.self])
+	public final class OilLamp: Instantiable, Lamp {
+	    public init(mark: Mark?) {
+	        self.mark = mark
+	    }
+
+	    @Received(onlyIfAvailable: true) public let mark: Mark?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Boat: Instantiable {
+	    public init(hull: Hull) {
+	        self.hull = hull
+	    }
+
+	    @Instantiated public let hull: Hull
+	}
+
+	// module: App package: shop
+
+	import Lib
+	import Yard
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(boat: Boat) {
+	        self.boat = boat
+	    }
+
+	    @Instantiated public let boat: Boat
+	}
+	"""#,
+	"value-of-one-route-read-only-if-available-bound-above-too": #"""
+	// module: Lib package: shop
+
+	public protocol Bow: AnyObject {}
+
+	public protocol Stern: AnyObject {}
+
+	@Instantiable
+	public final class Mark: Instantiable {
+	    public init() {}
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Front: Instantiable {
+	    public init(bow: any Bow) {
+	        self.bow = bow
+	    }
+
+	    @Instantiated public let bow: any Bow
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Back: Instantiable {
+	    public init(stern: any Stern) {
+	        self.stern = stern
+	    }
+
+	    @Instantiated public let stern: any Stern
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Hull: Instantiable {
+	    public init(front: Front, back: Back) {
+	        self.front = front
+	        self.back = back
+	    }
+
+	    @Instantiated public let front: Front
+
+	    @Instantiated public let back: Back
+	}
+
+	// module: Yard package: shop
+
+	import Lib
+
+	public protocol Lamp: AnyObject {}
+
+	@Instantiable(fulfillingAdditionalTypes: [Bow.self])
+	public final class PaintedBow: Instantiable, Bow {
+	    public init(mark: Mark, lamp: any Lamp, back: Back) {
+	        self.mark = mark
+	        self.lamp = lamp
+	        self.back = back
+	    }
+
+	    @Instantiated public let mark: Mark
+
+	    @Instantiated public let lamp: any Lamp
+
+	    @Instantiated public let back: Back
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Stern.self])
+	public final class PaintedStern: Instantiable, Stern {
+	    public init(lamp: any Lamp) {
+	        self.lamp = lamp
+	    }
+
+	    @Instantiated public let lamp: any Lamp
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Lamp.self])
+	public final class OilLamp: Instantiable, Lamp {
+	    public init(mark: Mark?) {
+	        self.mark = mark
+	    }
+
+	    @Received(onlyIfAvailable: true) public let mark: Mark?
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class Boat: Instantiable {
+	    public init(mark: Mark, hull: Hull) {
+	        self.mark = mark
+	        self.hull = hull
+	    }
+
+	    @Instantiated public let mark: Mark
+
+	    @Instantiated public let hull: Hull
+	}
+
+	// module: App package: shop
+
+	import Lib
+	import Yard
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(boat: Boat) {
+	        self.boat = boat
+	    }
+
+	    @Instantiated public let boat: Boat
+	}
+	"""#,
 ]
