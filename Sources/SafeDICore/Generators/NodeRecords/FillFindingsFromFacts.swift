@@ -100,7 +100,7 @@ enum FillFindingsFromFacts {
 			var closedWays = DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.ClosedWays(placeWays: placeWays)
 			var namedByRoot = recorded.map { _ in [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]() }
 			let findings = recorded.enumerated().flatMap { root, recorded in (recorded?.findings ?? []).map { (root: root, finding: $0) } }
-			for (root, finding) in findings.sorted(by: { $0.finding.precedesInSourceOrder($1.finding) }) {
+			for (root, finding) in DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.inSourceOrder(findings, byFinding: \.finding) {
 				namedByRoot[root].append(finding.namingShortestWay(readFrom: &closedWays))
 			}
 			return zip(recorded, namedByRoot).map { recorded, findings in
@@ -133,7 +133,7 @@ enum FillFindingsFromFacts {
 	/// leave types out judges its roots once more.
 	private static func recorded(ofEach roots: [DeclarationID], waysNamedIn declaredByFills: inout DeclaredByFillsMemo, judge: (DeclarationID, inout DeclaredByFillsMemo) -> Recorded?) -> [Recorded?] {
 		let recorded = roots.map { judge($0, &declaredByFills) }
-		let findings = recorded.flatMap { $0?.findings ?? [] }.filter { WayEnds(shortenedIn: $0) != nil }.sorted { $0.precedesInSourceOrder($1) }
+		let findings = DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.inSourceOrder(recorded.flatMap { $0?.findings ?? [] }.filter { WayEnds(shortenedIn: $0) != nil })
 		for case let ends? in findings.lazy.map(WayEnds.init(shortenedIn:)) where declaredByFills.namedWays.count < SeamPlaceWays.mostSearchedClosedWays {
 			declaredByFills.namedWays.insert(ends)
 		}
