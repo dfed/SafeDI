@@ -470,7 +470,10 @@ struct TypeBodies: Sendable {
 				labelsHandedBefore.formUnion(labelsHandedByLabel[property.label] ?? [])
 			}
 			guard !handedTooEarly.isEmpty else { return children }
+			// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
+			// many as `startingLast` holds.
 			startingLast.subtract(handedTooEarly)
+			GenerationWork.record(children.count, by: .bindingTypeBodies)
 		}
 	}
 
@@ -1355,7 +1358,7 @@ struct TypeBodies: Sendable {
 			let level = bodies[index].levelUses[use].level
 			bodies[index].levelUses[use].answer = answer(level, at: bodies[index].levelUses[use].spot, isRequired: true, spelledAs: spelling(ofLevel: level), in: index).0
 		}
-		var waysByLevel = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key: [TypeBody.LevelStep]]]()
+		var waysByStart = [TypeBody.LevelWays.Start: TypeBody.LevelWays]()
 		/// Hands the row `row` of the body `body`, the level `level`, at the call `call` of the body `index`.
 		///
 		/// A type hands what the member of its own level for the call returns. A loop's closing call has no such member: the
@@ -1381,26 +1384,26 @@ struct TypeBodies: Sendable {
 					for read in firstRead..<caller.reads.count {
 						answer(read: read, in: index)
 					}
-				} else if let library = bodies[index].library, let way = libraries[library]?.way(to: level, for: item.property.label, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure), let last = way.last,
-				          bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable
+				} else if bodies[index].isRoot || item.property.propertyType.isSendable && !level.keys[0].isSendable, level.keys.count == 1,
+				          let library = bodies[index].library.flatMap({ libraries[$0] }),
+				          let way = library.wayFromHandedLevel(to: level.keys[0], for: item.property.label, onlyThroughSendable: !bodies[index].isRoot || level.isReturnedByClosure, sharing: &waysByStart), let last = way.last
 				{
 					// Beneath a loop's first type, a way around the loop needs a level that only members further around it return.
 					// A `@Sendable` function can't capture the plain level that a loop's closing call hands on, so it captures what
 					// the library is handed itself, whose members of the `Sendable` family return the level.
-					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [way[0].scopeEnum.key]), of: library), member: last, way: way.dropLast(), spot: made.spot)
+					use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [way[0].scopeEnum.key]), of: library.type), member: last, way: way.dropLast(), spot: made.spot)
 					use?.isMadeInClosure = level.isReturnedByClosure
-				} else if level.keys.count == 1, librariesMakingLevels.contains(level.keys[0].seamType), let library = bodies[index].library {
+				} else if level.keys.count == 1, librariesMakingLevels.contains(level.keys[0].seamType), let library = bodies[index].library.flatMap({ libraries[$0] }) {
 					let describedType = bodies[index].isRoot ? nil : bodies[index].scope.instantiable.concreteInstantiable
 					// A `@Sendable` function, as a closure that returns a level is, captures the type's level only in its `Sendable` family.
 					for isSendable in item.property.propertyType.isSendable || level.isReturnedByClosure ? [true] : [false, true] where use == nil {
-						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library, holeType: level.keys[0].holeType, isSendable: isSendable, describedType: describedType)
-						let ways = waysByLevel[ownKey] ?? libraries[library]?.ways(from: ownKey) ?? [:]
-						waysByLevel[ownKey] = ways
-						if let way = ways[level.keys[0]] {
-							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library), member: way.last, way: way.dropLast(), spot: made.spot)
+						let ownKey = SeamSignature.ScopeEnum.Key(seamType: library.type, holeType: level.keys[0].holeType, isSendable: isSendable, describedType: describedType)
+						let start = TypeBody.LevelWays.Start(keys: [ownKey], leadsThroughFills: false)
+						if let way = waysByStart[start, default: TypeBody.LevelWays(from: start)].way(to: level.keys[0], in: library) {
+							use = TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), member: way.last, way: way.dropLast(), spot: made.spot)
 						} else {
-							use = libraries[library]?.level(level.keys[0], madeFrom: ownKey, leadingOn: ways).map { madeLevel in
-								TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library), made: madeLevel, spot: made.spot)
+							use = library.level(level.keys[0], madeFrom: ownKey, leadingOn: &waysByStart[start, default: TypeBody.LevelWays(from: start)]).map { madeLevel in
+								TypeBody.LevelUse(level: self.index(ofLevel: TypeBody.Level(keys: [ownKey]), of: library.type), made: madeLevel, spot: made.spot)
 							}
 						}
 					}

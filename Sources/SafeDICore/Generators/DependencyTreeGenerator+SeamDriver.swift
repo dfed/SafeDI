@@ -543,26 +543,22 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The first place, in source order, of each hole type whose level the bodies of a library type's tree read where nothing
-	/// hands it to them (`TypeBodies.levelsLacking(atRoot:)`).
+	/// hands it to them (`TypeBodies.levelsLacking(atRoot:)`). A place of a library type of another module counts as reached,
+	/// and is reported, at the property of this library type's tree that leads to it (`SeamSignature.Hole.forwardingLocation`).
 	private func openPlacesNotReached(ofLibrary signature: SeamSignature, lacking levels: Set<SeamSignature.HoleType>) -> [DependencyTreeGeneratorError.UnreachableOpenPlace] {
 		guard !levels.isEmpty else { return [] }
-		var places = [SeamSignature.HoleType: SeamSignature.Hole]()
-		for hole in signature.holes where levels.contains(hole.holeType) {
-			if let first = places[hole.holeType], !Self.declarationPrecedes(hole.declarationLocation, first.declarationLocation) {
-				continue
-			} else {
-				places[hole.holeType] = hole
-			}
-		}
-		return places
-			.sorted { Self.declarationPrecedes($0.value.declarationLocation, $1.value.declarationLocation) }
-			.map { _, hole in
+		var levelsReported = Set<SeamSignature.HoleType>()
+		return signature.holes
+			.filter { levels.contains($0.holeType) }
+			.sortedByForwardingLocation
+			.filter { levelsReported.insert($0.holeType).inserted }
+			.map { hole in
 				DependencyTreeGeneratorError.UnreachableOpenPlace(
 					seamType: hole.scopeSeamType,
 					ownerType: hole.ownerType,
 					property: hole.property,
 					instantiatedType: hole.instantiatedType,
-					declarationLocation: hole.declarationLocation,
+					location: hole.forwardingLocation,
 					seamModuleName: seams.currentModule.moduleName,
 				)
 			}

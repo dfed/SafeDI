@@ -83,17 +83,18 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(elementsPerNodeAndEdge[1] <= elementsPerNodeAndEdge[0], "\(elementsPerNodeAndEdge)")
 	}
 
-	@Test
+	@Test(arguments: [1, 3], [1, 3])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_numbersModuleDeclarationsTwice_whenModuleGeneratesSeam() async throws {
+	mutating func generate_numbersModuleDeclarationsTwice_whenModuleGeneratesSeam(rootCount: Int, seamCount: Int) async throws {
 		// A module that generates a seam and calls no foreign seam with holes freezes its map twice: the base of its seams'
 		// signature passes, and the map with the final signatures, which the bodies of its types are read from. One freeze per
 		// root or per seam would grow with them.
-		let types = [
-			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let shared: Shared"]),
-			seamFixtureType(named: "Shared", declarations: []),
-		]
+		let homes = (0..<seamCount).map { "@Instantiated let home\($0): Home\($0)" }
+		let types = (0..<rootCount).map { root in
+			seamFixtureType(named: "Root\(root)", isRoot: true, declarations: homes + ["@Instantiated let shared: Shared"])
+		} + (0..<seamCount).map { seam in
+			seamFixtureType(named: "Home\(seam)", isSeam: true, declarations: ["@Instantiated let shared: Shared"])
+		} + [seamFixtureType(named: "Shared", declarations: [])]
 		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
 		_ = try await FrozenModuleDeclarationsObservation.$idOrder.withValue(TaskLocalFunction { count in
 			continuation.yield(count)
