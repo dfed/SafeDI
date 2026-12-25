@@ -44,18 +44,23 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 
 	@Test(arguments: LoopShape.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesCompilingCode_whenLibraryTypesOwnTreeHoldsALoop(shape: LoopShape) async {
+	mutating func generate_generatesCompilingCode_whenLibraryTypesOwnTreeHoldsALoop(shape: LoopShape) async throws {
 		guard compileVerificationIsEnabled else { return }
 		var files = [URL]()
 		defer { filesToDelete += files }
-		await withKnownIssue("A library type’s own tree is not written from the module’s facts yet, and names a loop’s builders and wrappers where they are not in scope (piece 3 of the generator’s rewrite).") {
+		try await withKnownIssue("A library type’s own tree is not written from the module’s facts yet, and names a loop’s builders and wrappers where they are not in scope.") {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: shape.modules, integration: .moduleInfo, filesToDelete: &files)
+		} matching: { issue in
+			issue.comments.contains { comment in
+				comment.rawValue.hasPrefix("Generated code failed to compile")
+					&& ["in scope", "before it is declared", "before its declaration"].contains { comment.rawValue.contains($0) }
+			}
 		}
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsInlineValues_whenLibraryTypesFillCallsLibraryAgainWhosePlaceTheAppFills() async {
+	mutating func generate_buildsInlineValues_whenLibraryTypesFillCallsLibraryAgainWhosePlaceTheAppFills() async throws {
 		// `Top`, a library type of `Middle`, builds `Stage`, a library type of `Loops`, and fills its `hole` with `Fill`,
 		// which builds `Stage` again. The app declares the type of `gone`, which every `Stage` reads if it is available.
 		let modules = [
@@ -67,8 +72,14 @@ struct SafeDIToolSeamOwnTreeLoopTests: ~Copyable {
 			LoopShape.appDeclaringGone,
 		]
 		guard compileVerificationIsEnabled else { return }
-		await withKnownIssue("`Top`’s own tree hands `nil` to every `Stage` its fill builds (piece 3 of the generator’s rewrite).") {
+		try await withKnownIssue("`Top`’s own tree hands `nil` to every `Stage` its fill builds.") {
 			try await expectSeamBuildsInlineValues(modules, probe: DifferentialValueProbe("Root()"))
+		} matching: { issue in
+			issue.comments.contains { comment in
+				comment.rawValue.hasPrefix("The feature path builds other values than the known-right path for probe `Root()`") && comment.rawValue.contains("> gone:")
+					// The builder that would hand the value is bound, and nothing reads it.
+					|| comment.rawValue.hasPrefix("Generated code compiled with a warning.") && comment.rawValue.contains("'__safeDI_goneOptionalBuilder_stageBuilder_passedUp' was never used")
+			}
 		}
 	}
 
