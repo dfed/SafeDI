@@ -36,6 +36,18 @@ import Testing
 /// Every type's name starts with `V<seed>_`, so that the comparator compiles many seeds' graphs into one batch, which
 /// `GraphFuzzerNilMockArgumentsOracle` judges. The draw takes a stream of its own (`randomSeedMask`), so no corpus graph
 /// changes with it.
+///
+/// Cells not drawn, each with its reason:
+/// - Declaration order: each type's order is drawn as written or reversed (`isReversed`), not every permutation. The form a
+///   mock takes the value in follows from the builders it stands beneath, whatever their order.
+/// - `outside` received optional or only if available: such a receive may be `nil`, so it is an override and not a parameter
+///   of `mock()`. `SafeDIToolMockUnprovidedValueTests` holds those shapes.
+/// - Two parents of which one provides the label: `Guest` is forwarded its own `outside`, and `Room` instantiates one
+///   beside it, which is that cell.
+/// - A loop: `SafeDIToolPublicMockReleasedValueTests` and `SafeDIToolPublicMockPassedBuilderReleasedValueTests` hold the
+///   loops of a public mock.
+/// - The integrations apart: `Kit` is a module without a dependency tree and holds only the value, so both integrations
+///   write `App` alike.
 enum GraphFuzzerUnprovidedMockValueDraw {
 	/// "Unprovid" in ASCII.
 	static let randomSeedMask: UInt64 = 0x556E70726F766964

@@ -237,7 +237,7 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 		        func __safeDI_zoneBuilder(__safeDI_entered: __safeDI_Entered<Zone.SafeDIMockConfiguration>) -> Zone {
-		            let mark = if let safeDIBuilder = __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
+		            let mark = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.mark { safeDIBuilder() } else { Mark() }
 		            let zoneBuilder = Instantiator<Zone> {
 		                __safeDI_zoneBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(0, Zone.SafeDIMockConfiguration(), ownFieldLeftOut: true))
 		            }

@@ -273,14 +273,14 @@ struct MockParameterPins {
 			let pinnableFromAboveRows = foldedOutsideFills({ node in
 				unpinnedOwnReceives(of: node).compactMap { columnByProperty[receives[Int($0)].property]?.column }
 			}, hidden: declared)
-			for var (root, level) in rootLevels where !level.passedNil.isEmpty {
+			for (root, var level) in rootLevels where !level.passedNil.isEmpty {
 				let pinnableFromAbove = Set(pinnableFromAboveRows.columns(inRow: root))
 				let read = unpinnedReadByFillsRows.columns(inRow: root) + readByFillsRows.columns(inRow: root).filter { !pinnableFromAbove.contains($0) }
 				level.passedNil.subtract(read.map { properties[Int($0)].asUnwrappedProperty })
 				rootLevels[root] = level
 			}
 		}
-		for var (root, level) in rootLevels {
+		for (root, var level) in rootLevels {
 			level.offeredUnread = level.passedNil.intersection((beneathOwnLabelRows?.columns(inRow: root) ?? []).map { properties[Int($0)].asUnwrappedProperty })
 			rootLevels[root] = level
 		}

@@ -23,6 +23,19 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// `GraphFuzzerUnprovidedMockValueDraw`'s floors and judge.
+///
+/// Tests of the draw template that this suite leaves out, each with its reason:
+/// - `draw_isTheSameGraph…`: `draw(seed:)` reads nothing but its seed's stream, and `outcomes_pass_forEverySeed` compares
+///   the names that `probePaths(of:)` works out from the same draw.
+/// - `isAccepted_accepts…`, `outcomes_judgeAtLeastTheFloor…`, `isJudged_isFalse…`: the draw has no acceptance step. Every
+///   seed is judged, so the floors of `draw_choosesBothShapes_atLeastAsOftenAsTheFloor` count judged graphs.
+/// - `outcomes_pass_forTheSeeds…`: `outcomes_pass_forEverySeed` is that test over all seeds.
+/// - `knownIssues_…`, `outcomes_failOnlyAsKnownIssues…`: the one known issue is a condition on the draw, not a list of seeds,
+///   and `withKnownIssue` fails when a graph it names passes.
+/// - `reFindingSeeds_…`: no seed was found by a corpus. The two shapes are drawn on purpose.
+/// - `outcomes_sayNoProbes…`, `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…`,
+///   `outcomes_sayValuesWereNotJudged…`: those outcomes belong to `GraphFuzzerNilMockArgumentsOracle`, which
+///   `SafeDIToolGraphFuzzerNilMockArgumentsDrawTests` tests.
 struct SafeDIToolGraphFuzzerUnprovidedMockValueDrawTests {
 	@Test
 	func draw_choosesBothShapes_atLeastAsOftenAsTheFloor() {

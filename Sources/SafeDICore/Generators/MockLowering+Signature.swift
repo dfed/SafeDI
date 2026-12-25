@@ -633,7 +633,7 @@ struct MockRootParameterInputs {
 	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
 	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
 	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads (`TypeFactsReceives.offeredUnread`).
-	var offeredUnread: Set<Property> = []
+	let offeredUnread: Set<Property>
 
 	/// Of `overrides`, those something in the tree reads, as themselves or through a wrapper of them. `mock()` binds no
 	/// other, since the compiler warns of a value nothing reads.

@@ -60,16 +60,22 @@ struct MockTypeCodeForm: TypeCodeForm {
 			return [Property(label: ReservedName.mockOverridesParameterName, typeDescription: configurationType(of: instantiable))]
 		case .overridesOfCalledMock:
 			return [Property(label: ReservedName.mockOverridesParameterName, typeDescription: body.typeOfCalledMockOverrides)]
-		case .closureInPlaceOfCall:
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(body.closureInPlaceOfCall))?"))]
-		case .closure:
-			let closure = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: body.usesHandWrittenMock)
-				.closureType(returning: (body.mockConstruction.builtAs ?? instantiable.concreteInstantiable).asSource)
-			// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
-			// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells
-			// `@Sendable` and a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
-			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: "(\(closure))?"))]
+		case .closure, .closureInPlaceOfCall:
+			return [Property(label: ReservedName.configurationBuilderPropertyName, typeDescription: .unknown(text: overrideType(ofBody: index)))]
 		}
+	}
+
+	/// The type of the closure that the function of the body of the index `index` takes in place of a configuration.
+	///
+	/// The function only calls the closure, so it takes a `@Sendable` one as any other: Swift 6.2 warns “converting
+	/// non-Sendable function value to '@Sendable () -> …' may introduce data races” where the parameter spells `@Sendable` and
+	/// a `@Sendable` closure hands it a local, in the Swift 5 language mode with main actor isolation by default.
+	private func overrideType(ofBody index: Int) -> String {
+		let body = bodies[index]
+		guard body.mockConstruction.override != .closureInPlaceOfCall else { return "(\(body.closureInPlaceOfCall))?" }
+		let closure = MockLowering.BuilderParameters(of: body.scope.instantiable, usesMockInitializer: body.usesHandWrittenMock)
+			.closureType(returning: (body.mockConstruction.builtAs ?? body.scope.instantiable.concreteInstantiable).asSource)
+		return "(\(closure))?"
 	}
 
 	func arguments(of call: TypeCodeCall) -> [TypeConstruction.Argument] {
@@ -80,6 +86,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let called = Int(bodies[call.caller].calls[Int(call.call)].body)
 		guard types.places.takesPlaces[called] else {
 			let label: String
+			var typedNil: String?
 			switch bodies[called].mockConstruction.override {
 			case .none:
 				return []
@@ -87,8 +94,11 @@ struct MockTypeCodeForm: TypeCodeForm {
 				label = ReservedName.mockOverridesParameterName
 			case .closure, .closureInPlaceOfCall:
 				label = ReservedName.configurationBuilderPropertyName
+				// Swift 6.2 reports “type of expression is ambiguous without a type annotation” for `… ? nil : …` around a
+				// `@Sendable` closure that a parameter without `@Sendable` takes, unless the `nil` has the parameter’s type.
+				typedNil = storesFieldsAsClosures(call.caller) ? "(nil as \(overrideType(ofBody: called)))" : nil
 			}
-			return [TypeConstruction.Argument(label: label, value: override(at: call))]
+			return [TypeConstruction.Argument(label: label, value: override(at: call, spellingNil: typedNil))]
 		}
 		let override = override(at: call)
 		let entered = types.places.calls[call.caller][Int(call.call)]
@@ -131,9 +141,8 @@ struct MockTypeCodeForm: TypeCodeForm {
 			lines.append("let \(localNameOfPlaces(at: call)) = \(isLeftOut) ? \(none).\(ReservedName.mockEnteredLeavingOutMemberName) : \(none)")
 		}
 		if readsOverrideFromLocal(at: call) {
-			// Plain places make a configuration where it is first read, and never where the type is left out.
-			let isMadeWhereRead = types.places.mayBeLeftOut[call.caller] && !types.places.takesSendablePlaces[call.caller]
-			lines.append("let \(localName(of: call)) = \(isMadeWhereRead ? "\(isLeftOut) ? \(memberOfNoOverrides(at: call)) : " : "")\(member(at: call))")
+			// Places make a configuration where it is first read, and never where the type is left out.
+			lines.append("let \(localName(of: call)) = \(types.places.mayBeLeftOut[call.caller] ? "\(isLeftOut) ? \(memberOfNoOverrides(at: call)) : " : "")\(member(at: call))")
 		}
 		return lines
 	}
@@ -208,12 +217,31 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	/// What overrides the type `call` builds: the caller's member for it, or nothing where the configurations leave it out.
-	func override(at call: TypeCodeCall) -> String {
+	///
+	/// Where the caller is left out, reading its configuration would make one, and evaluate its defaults, that no construction
+	/// reads: a call that reads the member itself, rather than hand a place that makes it when read, then reads no override
+	/// instead, which `typedNil` spells where the call needs it to name its type.
+	func override(at call: TypeCodeCall, spellingNil typedNil: String? = nil) -> String {
 		if types.places.calls[call.caller][Int(call.call)].isCut {
 			noOverrides(at: call)
+		} else if readsOverrideFromLocal(at: call) {
+			heldOverride(by: localName(of: call), at: call)
+		} else if readsMemberOnlyWhereNotLeftOut(at: call) {
+			"\(isLeftOut) ? \(typedNil ?? noOverrides(at: call)) : \(heldOverride(by: member(at: call), at: call))"
 		} else {
-			heldOverride(by: readsOverrideFromLocal(at: call) ? localName(of: call) : member(at: call), at: call)
+			heldOverride(by: member(at: call), at: call)
 		}
+	}
+
+	/// What overrides the type `call` builds, spelled to be compared or to have a member read of it.
+	func overrideOperand(at call: TypeCodeCall) -> String {
+		let override = override(at: call)
+		return readsMemberOnlyWhereNotLeftOut(at: call) ? "(\(override))" : override
+	}
+
+	private func readsMemberOnlyWhereNotLeftOut(at call: TypeCodeCall) -> Bool {
+		types.places.mayBeLeftOut[call.caller] && !readsOverrideFromLocal(at: call)
+			&& !types.places.calls[call.caller][Int(call.call)].isCut && !types.places.takesPlaces[Int(bodies[call.caller].calls[Int(call.call)].body)]
 	}
 
 	/// What `member`, the caller's for what `call` builds, holds of it.

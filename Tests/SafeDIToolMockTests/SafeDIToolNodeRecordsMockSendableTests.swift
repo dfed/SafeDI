@@ -5586,7 +5586,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
 		        @Sendable nonisolated func __safeDI_memberMaker(__safeDI_entered: __safeDI_SendableEntered<Member.SafeDIMockConfiguration>) -> Member {
 		            let middle: Middle = __safeDI_middle_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.middle))
-		            let __safeDI_leafBuilder__overrides = __safeDI_entered.configuration.leafBuilder
+		            let __safeDI_leafBuilder__overrides = __safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leafBuilder
 		            let leafBuilder = Instantiator<Leaf> {
 		                __safeDI_leafBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_leafBuilder__overrides))
 		            }

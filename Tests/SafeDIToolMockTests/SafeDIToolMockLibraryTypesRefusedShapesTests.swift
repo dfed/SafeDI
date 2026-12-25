@@ -332,6 +332,35 @@ struct SafeDIToolMockLibraryTypesRefusedShapesTests: ~Copyable {
 		)
 	}
 
+	/// One value `mock()` offers is read by nothing, as with 2.4.6; another reaches its reader.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsValueToItsReader_whenMockAlsoOffersValueNothingReads(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .optionalReadBesideValueNothingReads,
+			order: order,
+			printed: #"""
+			Cafe.mock: Cafe 1 name=cafe
+			  lobby: Lobby 2 name=lobby
+			    lampBuilder(): Lamp 3 bulb=nil name=lamp
+			      chair: Chair 4 name=chair table=nil
+			    lateTable(): Table 5 name=table
+			      chairBuilder(): Chair 6 name=chair table=nil
+			      menuBuilder(): Menu 7 name=menu
+			        table: Table 8 name=table
+			Cafe.mock, bulb B: Cafe 1 name=cafe
+			  lobby: Lobby 2 name=lobby
+			    lampBuilder(): Lamp 3 name=lamp
+			      bulb: Bulb 4 name=B
+			      chair: Chair 5 name=chair table=nil
+			    lateTable(): Table 6 name=table
+			      chairBuilder(): Chair 7 name=chair table=nil
+			      menuBuilder(): Menu 8 name=menu
+			        table: Table 9 name=table
+			"""#,
+		)
+	}
+
 	/// A library type’s public mock is passed a builder that a type of its loop also builds, nearer to the reader. Before, the
 	/// reader silently held the passed builder’s row.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)

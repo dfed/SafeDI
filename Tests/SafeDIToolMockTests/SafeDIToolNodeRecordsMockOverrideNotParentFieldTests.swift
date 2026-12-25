@@ -3052,15 +3052,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_passesNilToOwnChildsReceiveOnlyIfAvailable_whenMockedTypesOwnRequiredReceivePinsLabelAsAnotherType() async throws {
-		// A deliberate difference from 2.4.5, by the rule on the mocked type’s own required receives in
-		// `.claude/rules/mock-root-promotion.md`: `Root` receives `value` as a `Holder` (its rename `renamed`), so for
-		// anything `Root` builds the nearest declaration of `value` is a `Holder`, and `Reader`'s `value: Token?` has
-		// nothing to read: the mocked type's own required receive of the label as another type pins it, and the mock
-		// passes `nil` in either declaration order. 2.4.5 passes `value_Token` where the rename is declared first and
-		// `nil` where `reader` is, an answer that depends on declaration order. Production refuses this graph:
-		// `Keeper`, in the tree of the `Holder` declared as `value`, receives `value` as a `Token`. `mock()` and
-		// `SafeDIOverrides` are 2.4.5's in both orders, and the `value_Token` override still reaches `Keeper`.
+	mutating func mock_handsReceiveOnlyIfAvailableValueMockBuildsBeforeIt_whenMockedTypeRenamesLabelAsAnotherType() async throws {
+		// `Root` receives `value` as a `Holder` through its rename `renamed`, and the `Keeper` in that `Holder` requires a
+		// `Token` under the label, which the mock builds. `Reader`’s `value: Token?` reads that `Token` where the rename is
+		// declared first, so that it stands before `Reader`, and `nil` where `reader` is, as in 2.4.5 and 2.4.6. Production
+		// refuses this graph: `Keeper`, in the tree of the `Holder` declared as `value`, receives `value` as a `Token`.
 		let leaves = [
 			"Token.swift": "@Instantiable public final class Token: Instantiable { public init() {} }",
 			"Keeper.swift": "@Instantiable public final class Keeper: Instantiable { public init(value: Token) { self.value = value }; @Received let value: Token }",
@@ -3141,7 +3137,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			        }
 			        let value_Holder: Holder = __safeDI_value(safeDIOverrides: safeDIOverrides.value_Holder)
 			        let renamed: Holder = value_Holder // Declared as Root.renamed
-			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(nil) } else { Reader(value: nil) }
+			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(value_Token) } else { Reader(value: value_Token) }
 			        return Root(renamed: renamed, reader: reader)
 			    }
 			}
