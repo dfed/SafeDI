@@ -9994,7 +9994,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x962DFB81F3E11B85
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x2F92F6006196A20F
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -10108,8 +10108,17 @@ struct SafeDIToolGraphFuzzerTests {
 		),
 	]
 
-	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let publicMockKnownIssues = addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface)
+	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds, and
+	/// `cycleEdgeChosenByNameReason`'s shape for `publicMockCycleEdgeChosenByNameSeeds`.
+	static let publicMockKnownIssues = addingLaidOutMockShapes(
+		seeds: publicMockCycleEdgeChosenByNameSeeds,
+		to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface),
+	)
+
+	/// The public mock corpus's seeds whose mocks show `cycleEdgeChosenByNameReason`: in the shared-construction draw's cycle
+	/// through `ShareService` and `ShareTicker`, one naming keeps the override of `ShareTicker` and the other
+	/// `ShareService`'s. 2.4.6 leaves the same fields out under both namings.
+	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [612, 649]
 
 	/// The public mock corpus's graphs that fail each part of the builder surface today, observed from a run of the tool over
 	/// the corpus (`GraphFuzzerBuilderSurface`), each part's seeds apart: the base check (every graph with a hole the tool
