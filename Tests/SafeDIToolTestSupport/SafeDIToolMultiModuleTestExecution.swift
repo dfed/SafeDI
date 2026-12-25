@@ -492,6 +492,8 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	var outputs = [String: ModuleTestOutput]()
 	// The homes each module's mocks call, recorded with its outputs (`ExpectationRecording.homeClaims(of:among:)`).
 	var homeClaimsByModuleName = [String: [String: MockHomeClaims]]()
+	// What the files written so far say of the places above them (`StoredPlaceGraphChecks`).
+	var filesRead = StoredPlaceGraphChecks.FilesRead()
 	// What `modulesBeneath` gave for each module it was asked about, which a record's inputs hold.
 	var modulesBeneathByModuleName = [String: [String]]()
 	for module in writtenModules {
@@ -740,6 +742,8 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 				// Each seam's place graph reads back from the file as the graph the run computed (`StoredPlaceGraphChecks`), so
 				// what the oracles check of a computed graph holds of the graph a module above decodes.
 				StoredPlaceGraphChecks.expectGraphsReadBackAsComputed(ofSeamSignatures: computedSignatures, in: writtenFile, writtenByRunOfModuleNamed: moduleName, sourceLocation: sourceLocation)
+				// And each place read from the file names every label that the run found out of the place's reach.
+				StoredPlaceGraphChecks.expectPlacesNameEveryLabelOutOfReach(ofSeamSignatures: computedSignatures, in: writtenFile, writtenByRunOfModuleNamed: moduleName, filesRead: &filesRead, sourceLocation: sourceLocation)
 			}
 			if let computedPlans = generateOutput?.publicMockPlansWrittenToModuleInfo {
 				// And each public mock's, which a module whose mocks call it decodes.
@@ -1005,7 +1009,6 @@ enum UnobservedRun {
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
-		let writesMocksFromTypeBodies = NodeRecordsObservation.writesMocksFromTypeBodies
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -1030,11 +1033,6 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(writesMocksFromTypeBodies) {
 						try await generate()
 					}
 				}

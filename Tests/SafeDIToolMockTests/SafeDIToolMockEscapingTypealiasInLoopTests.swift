@@ -2170,12 +2170,10 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		        onRefresh: @escaping \(refreshType),
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Card {
-		        func __safeDI_readerBuilder(safeDIOverrides: Reader.SafeDIMockConfiguration) -> Reader {
-		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, safeDIOverrides.count) } else { Reader(onRefresh: onRefresh, count: safeDIOverrides.count) }
+		        func __safeDI_readerBuilder() -> Reader {
+		            if let safeDIBuilder = safeDIOverrides.readerBuilder.safeDIBuilder { safeDIBuilder(onRefresh, safeDIOverrides.readerBuilder.count) } else { Reader(onRefresh: onRefresh, count: safeDIOverrides.readerBuilder.count) }
 		        }
-		        let readerBuilder = Instantiator<Reader> {
-		            __safeDI_readerBuilder(safeDIOverrides: safeDIOverrides.readerBuilder)
-		        }
+		        let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
 		        return Card(readerBuilder: readerBuilder)
 		    }
 		}
@@ -2776,26 +2774,30 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh, safeDIOverrides: Row.SafeDIMockConfiguration) -> Row {
-		            let cardBuilder = SendableInstantiator<Card> {
-		                __safeDI_cardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.cardBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Row(cardBuilder: cardBuilder) }
-		        }
-		        @Sendable nonisolated func __safeDI_cardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
-		            let service: any Service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { LocalService(onRefresh: onRefresh) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Card(service: service) }
-		        }
-		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
-		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
-		            let otherCardBuilder = SendableInstantiator<Card> {
-		                __safeDI_cardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.otherCardBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, row, otherCardBuilder) } else { Feed(onRefresh: onRefresh, row: row, otherCardBuilder: otherCardBuilder) }
-		        }
 		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		            let cardBuilder = SendableInstantiator<Card> {
+		                __safeDI_cardBuilder(onRefresh: onRefresh)
+		            }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Row(cardBuilder: cardBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_cardBuilder(onRefresh: @escaping Refresh) -> Card {
+		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.cardBuilder.service { safeDIBuilder(onRefresh) } else { LocalService(onRefresh: onRefresh) }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.cardBuilder.safeDIBuilder { safeDIBuilder(service) } else { Card(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_otherCardBuilder(onRefresh: @escaping Refresh) -> Card {
+		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.otherCardBuilder.service { safeDIBuilder(onRefresh) } else { LocalService(onRefresh: onRefresh) }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.otherCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { Card(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh)
+		            let otherCardBuilder = SendableInstantiator<Card> {
+		                __safeDI_otherCardBuilder(onRefresh: onRefresh)
+		            }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.safeDIBuilder { safeDIBuilder(onRefresh, row, otherCardBuilder) } else { Feed(onRefresh: onRefresh, row: row, otherCardBuilder: otherCardBuilder) }
+		        }
 		        let feedBuilder = SendableInstantiator<Feed> {
-		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: __safeDI_feedBuilder__overrides)
+		            __safeDI_feedBuilder(onRefresh: $0)
 		        }
 		        return Home(feedBuilder: feedBuilder)
 		    }
@@ -3279,26 +3281,30 @@ struct SafeDIToolMockEscapingTypealiasInLoopTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh, safeDIOverrides: Row.SafeDIMockConfiguration) -> Row {
-		            let cardBuilder = SendableInstantiator<Card> {
-		                __safeDI_cardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.cardBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Row(cardBuilder: cardBuilder) }
-		        }
-		        @Sendable nonisolated func __safeDI_cardBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
-		            let service: any Service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Card(service: service) }
-		        }
-		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh, safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
-		            let row: Row = __safeDI_row(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.row)
-		            let otherCardBuilder = SendableInstantiator<Card> {
-		                __safeDI_cardBuilder(onRefresh: onRefresh, safeDIOverrides: safeDIOverrides.otherCardBuilder)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(onRefresh, row, otherCardBuilder) } else { Feed(onRefresh: onRefresh, row: row, otherCardBuilder: otherCardBuilder) }
-		        }
 		        let __safeDI_feedBuilder__overrides = safeDIOverrides.feedBuilder
+		        @Sendable nonisolated func __safeDI_row(onRefresh: @escaping Refresh) -> Row {
+		            let cardBuilder = SendableInstantiator<Card> {
+		                __safeDI_cardBuilder(onRefresh: onRefresh)
+		            }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.safeDIBuilder { safeDIBuilder(cardBuilder) } else { Row(cardBuilder: cardBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_cardBuilder(onRefresh: @escaping Refresh) -> Card {
+		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.cardBuilder.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.row.cardBuilder.safeDIBuilder { safeDIBuilder(service) } else { Card(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_otherCardBuilder(onRefresh: @escaping Refresh) -> Card {
+		            let service: any Service = if let safeDIBuilder = __safeDI_feedBuilder__overrides.otherCardBuilder.service { safeDIBuilder(onRefresh) } else { FakeService.mock(onRefresh: onRefresh) }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.otherCardBuilder.safeDIBuilder { safeDIBuilder(service) } else { Card(service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(onRefresh: @escaping Refresh) -> Feed {
+		            let row: Row = __safeDI_row(onRefresh: onRefresh)
+		            let otherCardBuilder = SendableInstantiator<Card> {
+		                __safeDI_otherCardBuilder(onRefresh: onRefresh)
+		            }
+		            return if let safeDIBuilder = __safeDI_feedBuilder__overrides.safeDIBuilder { safeDIBuilder(onRefresh, row, otherCardBuilder) } else { Feed(onRefresh: onRefresh, row: row, otherCardBuilder: otherCardBuilder) }
+		        }
 		        let feedBuilder = SendableInstantiator<Feed> {
-		            __safeDI_feedBuilder(onRefresh: $0, safeDIOverrides: __safeDI_feedBuilder__overrides)
+		            __safeDI_feedBuilder(onRefresh: $0)
 		        }
 		        return Home(feedBuilder: feedBuilder)
 		    }

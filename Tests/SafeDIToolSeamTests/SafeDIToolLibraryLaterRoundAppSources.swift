@@ -597,4 +597,264 @@ let libraryLaterRoundSources: [String: String] = [
 	    @Instantiated public let a: A
 	}
 	"""#,
+	"two-ways-back": #"""
+	// module: Loop package: shop
+	public protocol Gone: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class A: Instantiable, @unchecked Sendable {
+	    public init(bBuilder: Instantiator<B>) {
+	        self.bBuilder = bBuilder
+	    }
+
+	    @Instantiated public let bBuilder: Instantiator<B>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class B: Instantiable, @unchecked Sendable {
+	    public init(a: A, cBuilder: Instantiator<C>) {
+	        self.a = a
+	        self.cBuilder = cBuilder
+	    }
+
+	    @Instantiated public let a: A
+	    @Instantiated public let cBuilder: Instantiator<C>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class C: Instantiable, @unchecked Sendable {
+	    public init(a: A, aBuilder: Instantiator<A>, gone: (any Gone)?) {
+	        self.a = a
+	        self.aBuilder = aBuilder
+	        self.gone = gone
+	    }
+
+	    @Instantiated public let a: A
+	    @Instantiated public let aBuilder: Instantiator<A>
+	    @Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?
+	}
+	// module: App package: shop
+	import Loop
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Gone).self])
+	public final class LiveGone: Instantiable, Gone, @unchecked Sendable {
+	    public init() {
+	    }
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(a: A) {
+	        self.a = a
+	    }
+
+	    @Instantiated public let a: A
+	}
+	"""#,
+	"two-ways-back-and-forwarded-user": #"""
+	// module: Loop package: shop
+	public protocol Gone: Sendable {}
+
+	public struct User: Sendable {
+	    public init(number: Int) {
+	        self.number = number
+	    }
+
+	    public let number: Int
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class A: Instantiable, @unchecked Sendable {
+	    public init(bBuilder: Instantiator<B>) {
+	        self.bBuilder = bBuilder
+	    }
+
+	    @Instantiated public let bBuilder: Instantiator<B>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class B: Instantiable, @unchecked Sendable {
+	    public init(user: User, a: A, cBuilder: Instantiator<C>) {
+	        self.user = user
+	        self.a = a
+	        self.cBuilder = cBuilder
+	    }
+
+	    @Forwarded public let user: User
+	    @Instantiated public let a: A
+	    @Instantiated public let cBuilder: Instantiator<C>
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class C: Instantiable, @unchecked Sendable {
+	    public init(a: A, aBuilder: Instantiator<A>, gone: (any Gone)?) {
+	        self.a = a
+	        self.aBuilder = aBuilder
+	        self.gone = gone
+	    }
+
+	    @Instantiated public let a: A
+	    @Instantiated public let aBuilder: Instantiator<A>
+	    @Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?
+	}
+	// module: App package: shop
+	import Loop
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Gone).self])
+	public final class LiveGone: Instantiable, Gone, @unchecked Sendable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+
+	    @Received public let user: User
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(a: A) {
+	        self.a = a
+	    }
+
+	    @Instantiated public let a: A
+	}
+	"""#,
+	"two-ways-back-through-three-modules": #"""
+	// module: Base package: shop
+	public protocol AP: Sendable {}
+	public protocol Gone: Sendable {}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class C: Instantiable, @unchecked Sendable {
+	    public init(a: any AP, aBuilder: ErasedInstantiator<(), any AP>, gone: (any Gone)?) {
+	        self.a = a
+	        self.aBuilder = aBuilder
+	        self.gone = gone
+	    }
+
+	    @Instantiated public let a: any AP
+	    @Instantiated(fulfilledByType: "A") public let aBuilder: ErasedInstantiator<(), any AP>
+	    @Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?
+	}
+	// module: Middle package: shop
+	import Base
+
+	@Instantiable(generateDependencyTree: true)
+	public final class B: Instantiable, @unchecked Sendable {
+	    public init(a: any AP, cBuilder: Instantiator<C>) {
+	        self.a = a
+	        self.cBuilder = cBuilder
+	    }
+
+	    @Instantiated public let a: any AP
+	    @Instantiated public let cBuilder: Instantiator<C>
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any AP).self])
+	public final class A: Instantiable, AP, @unchecked Sendable {
+	    public init(bBuilder: Instantiator<B>) {
+	        self.bBuilder = bBuilder
+	    }
+
+	    @Instantiated public let bBuilder: Instantiator<B>
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Gone).self])
+	public final class LiveGone: Instantiable, Gone, @unchecked Sendable {
+	    public init() {
+	    }
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(a: A) {
+	        self.a = a
+	    }
+
+	    @Instantiated public let a: A
+	}
+	"""#,
+	"two-ways-back-through-three-modules-and-forwarded-user": #"""
+	// module: Base package: shop
+	public protocol AP: Sendable {}
+	public protocol Gone: Sendable {}
+
+	public struct User: Sendable {
+	    public init(number: Int) {
+	        self.number = number
+	    }
+
+	    public let number: Int
+	}
+
+	@Instantiable(generateDependencyTree: true)
+	public final class C: Instantiable, @unchecked Sendable {
+	    public init(user: User, a: any AP, aBuilder: ErasedInstantiator<(), any AP>, gone: (any Gone)?) {
+	        self.user = user
+	        self.a = a
+	        self.aBuilder = aBuilder
+	        self.gone = gone
+	    }
+
+	    @Received public let user: User
+	    @Instantiated public let a: any AP
+	    @Instantiated(fulfilledByType: "A") public let aBuilder: ErasedInstantiator<(), any AP>
+	    @Instantiated(onlyIfAvailable: true) public let gone: (any Gone)?
+	}
+	// module: Middle package: shop
+	import Base
+
+	@Instantiable(generateDependencyTree: true)
+	public final class B: Instantiable, @unchecked Sendable {
+	    public init(user: User, a: any AP, cBuilder: Instantiator<C>) {
+	        self.user = user
+	        self.a = a
+	        self.cBuilder = cBuilder
+	    }
+
+	    @Forwarded public let user: User
+	    @Instantiated public let a: any AP
+	    @Instantiated public let cBuilder: Instantiator<C>
+	}
+	// module: Upper package: shop
+	import Base
+	import Middle
+
+	@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any AP).self])
+	public final class A: Instantiable, AP, @unchecked Sendable {
+	    public init(bBuilder: Instantiator<B>) {
+	        self.bBuilder = bBuilder
+	    }
+
+	    @Instantiated public let bBuilder: Instantiator<B>
+	}
+	// module: App package: shop
+	import Base
+	import Middle
+	import Upper
+
+	@Instantiable(fulfillingAdditionalTypes: [(any Gone).self])
+	public final class LiveGone: Instantiable, Gone, @unchecked Sendable {
+	    public init(user: User) {
+	        self.user = user
+	    }
+
+	    @Received public let user: User
+	}
+
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable, @unchecked Sendable {
+	    public init(a: A) {
+	        self.a = a
+	    }
+
+	    @Instantiated public let a: A
+	}
+	"""#,
 ]

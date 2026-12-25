@@ -49,7 +49,8 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 		// Twenty-five seams in three levels: eighteen that reach no seam, six that each reach three of those, and one that
 		// reaches the six. Three and four tasks split the first level into runs of six and of four or five, and the second
 		// into runs of two or of one and two; the third level is one component, which the module's own task settles.
-		// The code of the seams and the root is written on the same number of tasks.
+		// The code of the seams and the root is written in the two runs that the module’s number of bodies gives
+		// (`BoundedConcurrency.bodiesPerRootWritingTask`), so on two tasks at most.
 		let serial = try await generated(taskCount: 1, verifiesCompilation: true)
 		for taskCount in [2, 3, 4] {
 			let parallel = try await generated(taskCount: taskCount, verifiesCompilation: false)
@@ -215,6 +216,123 @@ struct SafeDIToolSeamParallelSignatureTests: ~Copyable {
 			}
 			""", "\(taskCount) tasks")
 		}
+	}
+
+	/// `App` has sixty-four roots, each over a type of its own, which is enough for the four tasks that write roots. Each calls
+	/// two or fewer of eight library types of `Home`, whose places its functions make level by level: those that read nothing
+	/// of a root stand in `App`’s file once, before the first root.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameFileOnEveryTaskCount_whenManyRootsShareFunctionsTheFileDeclaresOnce() async throws {
+		let count = 8
+		func fulfilling(_ name: String, _ fulfilled: String, _ declarations: [String]) -> String {
+			LibraryAppType(name, .fulfilling(fulfilled), declarations).source(reversed: false, isInOneModule: false, isSendable: false)
+		}
+		func library(_ name: String, _ declarations: [String]) -> String {
+			seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: declarations)
+		}
+		let core = (0..<count).flatMap { index in
+			["public protocol Page\(index) {}", library("Core\(index)", ["@Instantiated public let page\(index): any Page\(index)"])]
+		}
+		let feature = (0..<count).flatMap { index in
+			[
+				"public protocol Card\(index) {}",
+				fulfilling("CardPage\(index)", "Page\(index)", ["@Instantiated public let card\(index): any Card\(index)"]),
+				library("Feature\(index)", ["@Instantiated public let core\(index): Core\(index)"]),
+			]
+		}
+		let home = (0..<count).flatMap { index in
+			[
+				"public protocol Badge\(index) {}",
+				fulfilling("BadgeCard\(index)", "Card\(index)", ["@Instantiated public let badge\(index): any Badge\(index)"]),
+				library("Home\(index)", ["@Instantiated public let core\(index): Core\(index)", "@Instantiated public let feature\(index): Feature\(index)"]),
+			]
+		}
+		let roots = (0..<64).flatMap { index in
+			let homes = Set([index % count, (index * 3 + 1) % count]).sorted().map { "@Instantiated let home\($0): Home\($0)" }
+			return [
+				seamFixtureType(named: "Part\(index)", declarations: []),
+				seamFixtureType(named: "Root\(index)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let part\(index): Part\(index)"] + homes),
+			]
+		}
+		let app = (0..<count).map { fulfilling("AppBadge\($0)", "Badge\($0)", []) } + roots
+		func module(_ name: String, _ sources: [String], dependencies: [String]) -> ModuleFixture {
+			ModuleFixture(name: name, packageName: "Shop", swiftFileContent: sources.map { (dependencies.map { "import \($0)\n" } + ["\n", $0]).joined() }, dependencies: dependencies)
+		}
+		let modules = [
+			module("Core", core, dependencies: []),
+			module("Feature", feature, dependencies: ["Core"]),
+			module("Home", home, dependencies: ["Core", "Feature"]),
+			module("App", app, dependencies: ["Core", "Feature", "Home"]),
+		]
+		var generatedByTaskCount = [Int: [String: String]]()
+		for taskCount in [1, 2, 4] {
+			let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: taskCount == 1 ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+			}
+			generatedByTaskCount[taskCount] = output.modules["App"]?.generatedFiles
+		}
+		let generatedOnOneTask = try #require(generatedByTaskCount[1])
+		let functionsDeclaredOnce = generatedOnOneTask.values.joined().matches(of: /\nnonisolated func (\w+)/).map { String($0.1) }
+		#expect(functionsDeclaredOnce.count == 24)
+		#expect(Set(functionsDeclaredOnce).count == 24)
+		#expect(generatedByTaskCount[2] == generatedOnOneTask)
+		#expect(generatedByTaskCount[4] == generatedOnOneTask)
+	}
+
+	/// `Deep`’s `Page` holds a place, and `App` doesn’t list `Deep` among its SafeDI dependencies. `Alone` calls `Feature`’s
+	/// library type and builds nothing that fills the place, so it passes the place on. `Beside` calls it too and builds
+	/// `Live`, which fills it. One task settles both, or each settles on a task of its own.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesPlaceOn_whenLibraryTypeSettledOnTheSameTaskBuildsWhatFillsIt() async throws {
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: ["public protocol Place {}"], dependencies: []),
+			ModuleFixture(name: "Deep", packageName: "Shop", swiftFileContent: ["import Base\n\n" + seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated public let place: any Place"])], dependencies: ["Base"]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["import Base\nimport Deep\n\n" + seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let page: Page"])], dependencies: ["Base", "Deep"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				LibraryAppType("Live", .fulfilling("Place")).source(reversed: false, isInOneModule: false, isSendable: false),
+				seamFixtureType(named: "Alone", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home"]),
+				seamFixtureType(named: "Beside", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let home: Home", "@Instantiated public let live: Live"]),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let alone: Alone", "@Instantiated public let beside: Beside"]),
+			].map { "import Base\nimport Feature\n\n" + $0 }, dependencies: ["Base", "Feature"]),
+		]
+		var generated = [[String: String]?]()
+		for taskCount in [1, 2] {
+			let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .recordingIssues, filesToDelete: &filesToDelete)
+			}
+			generated.append(output.modules["App"]?.generatedFiles)
+		}
+		let settledTogether = try #require(generated[0])
+		#expect(settledTogether == generated[1])
+		// `Root` fills the place `Alone` passes on.
+		let builderTypes = settledTogether.values.joined().matches(of: /func (\w+)\(\) -> Alone\.(\w+)</).map { "\($0.1) \($0.2)" }
+		#expect(builderTypes == ["__safeDI_placeBuilder __safeDI_PlaceCarrier"])
+	}
+
+	/// Seventy library types of one level, each over a place of its own: one task settles them in two groups
+	/// (`DependencyTreeGenerator.settledTogether`), and each of four in one.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameFile_whenLibraryTypesOfOneLevelSettleInSeveralGroups() async throws {
+		let feature = (0..<70).flatMap { index in
+			[
+				"public protocol Place\(index) {}",
+				seamFixtureType(named: "Panel\(index)", isFinalClass: true, declarations: ["@Received public let shared: Shared", "@Instantiated public let place\(index): any Place\(index)"]),
+				seamFixtureType(named: "Library\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let shared: Shared", "@Instantiated public let panel\(index)Builder: Instantiator<Panel\(index)>"]),
+			]
+		} + [seamFixtureType(named: "Shared", isFinalClass: true, declarations: [])]
+		let modules = [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature, dependencies: [])]
+		var generated = [[String: String]?]()
+		for taskCount in [1, 4] {
+			let output = try await SeamSignatureObservation.$width.withValue(taskCount) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: taskCount == 1 ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+			}
+			generated.append(output.modules["Feature"]?.generatedFiles)
+		}
+		let settledInTwoGroups = try #require(generated[0])
+		#expect(settledInTwoGroups == generated[1])
 	}
 
 	/// Which library types one task settles together follows the number of tasks, so what one says must not reach another.

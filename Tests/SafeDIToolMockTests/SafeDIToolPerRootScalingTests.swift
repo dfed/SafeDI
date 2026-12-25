@@ -109,9 +109,12 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
 		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
+			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
 			"givingWorldIDs": 9, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 9, // world values hashed per world, until the content split
 			"holdingWorldFacts": 9, // variants, outcomes and answers held per world, until they are made once per module
+			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
+			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
 		// The module's fold of what mock roots' worlds answer clears every root's capture question here, so no root's world
 		// is built whole or scanned for a capture.
@@ -294,6 +297,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingBuildersOfFilledFamilies: Unit(of: .world, asserting: .noInteraction),
 		.joiningNamesBoundBySeam: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingCallPathLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.namingValuesBindings: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.declaringLevelsOfHoleTypes: Unit(of: .seam, asserting: .noInteraction),
 		.reservingNamesOfACall: Unit(of: .seam, asserting: .noInteraction),
@@ -322,6 +326,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamReentrySteps: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.presentingPassedUpPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingPlaceWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlacesByTreeWalk: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.buildingMockRootWorld: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
@@ -477,14 +482,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The list is worked out once for the module, and each library or public mock reads its own row of it.
 		// Whether a call omits a parameter is read from each record as it comes into the table every root shares.
 		.findingSeamCallsOmittingParameters: Unit(of: .record, asserting: .flatInRoots),
-		// The functions that mocks share, the places of their loops and their configurations are the module's.
-		.findingHomesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
-		.findingPlacesOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
-		// Each mock whose module's loops build a type as two types reads the functions it writes.
-		.findingLoopsOfMock: Unit(of: .world, asserting: .boundedByOutput),
-		.recordingConfigurationsOfMockTypes: Unit(of: .record, asserting: .flatInRoots),
-		// Each mock reads what its own `mock()` takes.
-		.readingForwardedValuesOfOverrides: Unit(of: .world, asserting: .boundedByOutput),
 		.settlingReadsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.writingLoopsOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
 		.findingCapturesOfRoot: Unit(of: .productionRoot, asserting: .listedDebt),
@@ -494,6 +491,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// The edge rows of clean declarations, held once by the module as its other columns are; a world's own rows are
 		// its dirty declarations'.
 		.holdingEdgeColumns: Unit(of: .record, asserting: .flatInRoots),
+		// A world spells a key only for the declarations its own places reorder.
+		.keyingRowsReorderedByPlaces: Unit(of: .world, asserting: .noInteraction),
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),

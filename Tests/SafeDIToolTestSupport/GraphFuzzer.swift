@@ -2053,21 +2053,23 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// `ReenteredTop` binds `reenteredLabel`, which both called seams and `ReenteredGadgetImpl` receive.
 	case reenteredFillReadsValueAbove
 	/// `ReenteredFirstImpl` binds `reenteredMark` before its call, which `ReenteredGadgetImpl` receives only if available:
-	/// only the route through the call holds it, which both builds reject with `declarationBoundOnPathToReenteringCall`.
+	/// only the route through the call holds it, which the build that fills the place from the roots' module rejects with
+	/// `declarationBoundOnPathToReenteringCall`. The visible build hands each route its own value.
 	case reenteredFillReadsValueOfOneRoute
 	/// The same read where `ReenteredHost` also binds `reenteredMark` above its call of `ReenteredTop`: a field of the label
-	/// above the seam call, which both builds reject too.
+	/// above the seam call, which lifts no rejection.
 	case reenteredFillReadsValueOfOneRouteBoundAboveCall
 	/// The same read remedied: `ReenteredSubB`, the seam built again, receives `reenteredMark` only if available. Accepted.
 	case reenteredFillReadsValueOfOneRouteRemedied
 	/// `ReenteredSubA` binds `reenteredTag` before `reenteredFirst`, whose fill builds `ReenteredSubB` again, and
-	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it, which both builds reject with
-	/// `fieldOfReenteringPlace`, the roots' module through the field `ReenteredHost`'s module records on the place.
+	/// `ReenteredGadgetImpl` receives it only if available: only that place carries it, which the build that fills the
+	/// inner place from the roots' module rejects with `fieldOfReenteringPlace`, through the field `ReenteredHost`'s module
+	/// records on the place. The visible build hands each route its own value.
 	case reenteredFillReadsPlaceField
 	/// The same read where `ReenteredHost` also binds `reenteredTag` above its call of `ReenteredTop`: a field of the label
-	/// above the seam call, which both builds reject too.
+	/// above the seam call, which lifts no rejection.
 	case reenteredFillReadsPlaceFieldBoundAboveCall
-	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`: both builds reject it.
+	/// The same read required, `ReenteredHost` binding `reenteredTag` above its call of `ReenteredTop`: rejected alike.
 	case reenteredFillRequiresPlaceField
 	/// Either read remedied: `ReenteredSubB`, the seam built again, receives `reenteredTag` as the reader does. Accepted.
 	case reenteredFillReadsPlaceFieldRemedied
@@ -2148,9 +2150,9 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// `addingWrapperMixShapes`, `addingPlacesOfOneCaseShapes`, `addingSeamRingShapes` or `addingNestedCycleHoleShapes` draws this shape of a fixed
 	/// generator defect, whose count in accepted graphs the seam corpus pins (`acceptedDrawFeatureCounts`), at least ten
 	/// each: every shape but those the tool rejects by design – `passingUpCopiesHideLabel`, which the renamings judge, and
-	/// the unremedied reads of a value one route holds, which `toolRuns_rejectBothBuildsWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied` judges,
+	/// the unremedied reads of a value one route holds, which `toolRuns_rejectRootsModulesFillWithDeclarationBoundOnPathToReenteringCall_whenFillReadsValueOnlyOneRouteHoldsUnremedied` judges,
 	/// and the unremedied reads of a field only the place whose fill builds the seam again carries, which
-	/// `toolRuns_rejectBothBuildsWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
+	/// `toolRuns_rejectRootsModulesFillWithFieldOfReenteringPlace_whenCallerFillsPlaceInsideFillBuiltAgainUnremedied` judges, and
 	/// the optional wrapper a carried level's fill reads beside a plain memo, whether `CarriedOuter` declares, receives or
 	/// passes on the wrapper, which
 	/// `toolRuns_rejectBothBuildsWithEachDeferringSeamsTwoForms_whenCarriedLevelsFillReadsOptionalSendableWrapper` judges,
@@ -12033,7 +12035,8 @@ enum GraphFuzzerGenerator {
 		/// function was called without `up:` (`SafeDIToolSeamReenteredFillTests`). Rolls: `ReenteredTop` binds
 		/// `reenteredLabel`, which both called seams and `ReenteredGadgetImpl` receive; `ReenteredFirstImpl` binds
 		/// `reenteredMark` before its call, which `ReenteredGadgetImpl` receives only if available, so only the route
-		/// through the call holds it: rejected in both builds with `declarationBoundOnPathToReenteringCall`, also where
+		/// through the call holds it: rejected in the build that fills the place from the roots' module with
+		/// `declarationBoundOnPathToReenteringCall`, also where
 		/// `ReenteredHost` binds the label above its call of `ReenteredTop`, and accepted where `ReenteredSubB`, the seam built
 		/// again, receives it only if available, the error's remedy; `ReenteredFirstImpl` holds a place of `ReenteredGadget` of its own; `ReenteredSecondImpl`
 		/// calls `ReenteredSubB` again through an instantiator, re-entering the fill that encloses it; the call is made
@@ -12048,7 +12051,7 @@ enum GraphFuzzerGenerator {
 		/// holds is always the remedied one: the tool rejects the other two by design, which would throw away the hole graph
 		/// the rest of the draw has it accept. On a generator of its own, `reenteredPlaceFieldRandom`, `ReenteredSubA` binds
 		/// `reenteredTag` before `reenteredFirst`, and `ReenteredGadgetImpl` reads it only if available or required, so only
-		/// the place whose fill builds `ReenteredSubB` again carries it: rejected in both builds with `fieldOfReenteringPlace`,
+		/// the place whose fill builds `ReenteredSubB` again carries it: rejected in the same build with `fieldOfReenteringPlace`,
 		/// also where `ReenteredHost` binds the label above its call of `ReenteredTop` (always, for a required read), and
 		/// accepted where `ReenteredSubB` receives it as the reader does, the error's remedy, or where `ReenteredSecondImpl`
 		/// declares it above the place. In a graph with a hole, the rolls that draw the two rejected reads of `reenteredTag`
@@ -17133,9 +17136,8 @@ enum GraphFuzzerToolOutcome: Equatable {
 			if renaming != nil {
 				let (files, homes) = GraphFuzzerHostedHomes.separatingHomesOfTypesWithNoMock(from: acceptedFiles, reduce: reduce)
 				let (otherFiles, otherHomes) = GraphFuzzerHostedHomes.separatingHomesOfTypesWithNoMock(from: otherAcceptedFiles, reduce: reduce)
-				// The numbers of the places a mock's loops enter follow the order of type names too.
-				generatedFiles = files.mapValues(GraphFuzzerRestoredHomes.numberingPlacesAsFirstEntered)
-				otherGeneratedFiles = otherFiles.mapValues(GraphFuzzerRestoredHomes.numberingPlacesAsFirstEntered)
+				generatedFiles = files
+				otherGeneratedFiles = otherFiles
 				for module in Set(homes.keys).union(otherHomes.keys).sorted() where homes[module] != otherHomes[module] {
 					differences.append(GraphFuzzerOutcomeDifference(aspect: .mockCode, fileName: module.isEmpty ? "the homes written for types with no mock of their own" : "the homes module \(module) writes for types with no mock of their own"))
 				}
@@ -19665,7 +19667,7 @@ enum GraphFuzzerOracle {
 
 	/// The keys, as `nilArgumentCounts(in:typeNamePrefix:excluding:)` keys them, that the code in `generatedFiles` passes a
 	/// `nil` to in a shared builder function (`SharedBuilderFunctions`), literally or through a call that hands the
-	/// function a `nil`, as `nilArgumentCountsThroughBuilderFunctions(in:typeNamePrefix:excluding:)` follows one, and on
+	/// function a `nil` or a lazy wrapper that makes one, as `nilArgumentCountsThroughBuilderFunctions(in:typeNamePrefix:excluding:)` follows one, and on
 	/// through each function that function hands it to by the same label. Such code stands for
 	/// as many places as reach it, which its text does not show, so its count is no count of places. The oracle's own seam
 	/// callers are not generated code and are skipped.
@@ -19682,7 +19684,7 @@ enum GraphFuzzerOracle {
 			// such call to the constructions at its end.
 			let builderCallExpression = #"(?<![A-Za-z0-9_.])(__safeDI_[A-Za-z0-9_]+)\("#
 			var pending = calls(in: contents, calleeExpression: builderCallExpression).compactMap { call -> (callee: String, location: Int, labels: Set<String>)? in
-				let labels = Set(call.arguments.filter { $0.value == "nil" }.map(\.label))
+				let labels = Set(call.arguments.filter { handsNil($0.value) }.map(\.label))
 				return labels.isEmpty ? nil : (call.callee, call.location, labels)
 			}
 			var visited = Set<String>()
@@ -19787,9 +19789,16 @@ enum GraphFuzzerOracle {
 	}
 
 	/// Whether an argument whose value is `value` hands on the parameter `label` a builder function takes: by name, or,
-	/// for a lazy cycle's optional wrapper, by the instance it holds, `label?.instance`.
+	/// for a lazy cycle's wrapper, by the instance it holds, `label?.instance` of an optional wrapper and `label.instance`
+	/// of a wrapper of an optional.
 	private static func handsOn(_ value: String, _ label: String) -> Bool {
-		value == label || value == label + "?.instance"
+		value == label || value == label + "?.instance" || value == label + ".instance"
+	}
+
+	/// Whether an argument whose value is `value` hands a builder function no value: a literal `nil`, or a wrapper that makes
+	/// `nil`, `LazilyInstantiated<Token?> { nil }`.
+	private static func handsNil(_ value: String) -> Bool {
+		value == "nil" || value.range(of: #"^(?:Sendable)?LazilyInstantiated<[^{}]+> \{ nil \}$"#, options: .regularExpression) != nil
 	}
 
 	/// The expression whose first capture is the callee of a construction of a type whose name begins with
@@ -20434,7 +20443,9 @@ enum GraphFuzzerOracle {
 	/// combined output's header and imports: each type's extensions, `<Type>+SafeDI.swift`; each type's mock, the
 	/// conditional block declaring `mock()`, `<Type>+SafeDIMock.swift`; and the mock configurations, the conditional block
 	/// declaring none, `SafeDIMockConfiguration.swift`, which a public mock's module-level configurations open with their
-	/// documentation. A combined output declares its files' extensions in the files' path order, which a file-name
+	/// documentation. A function a module declares once at file scope goes, as the tool writes it into one file of several,
+	/// to the file of the first extension after it, and to no other: a module that held it twice would not compile.
+	/// A combined output declares its files' extensions in the files' path order, which a file-name
 	/// reversal reverses; one file per type compares, compiles, and is probed as the per-file outputs of a graph in one
 	/// module are.
 	static func decomposingCombinedOutput(_ contents: String) -> [String: String] {
@@ -20445,6 +20456,7 @@ enum GraphFuzzerOracle {
 			lines[index].hasPrefix("extension ")
 				|| beginsPublicConfigurationDeclaration(at: index)
 				|| declaresTypeOfItsModule(lines[index])
+				|| declaresFunctionOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
 					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ") || declaresTypeOfItsModule(firstLine)
 				} == true
@@ -20453,7 +20465,11 @@ enum GraphFuzzerOracle {
 		/// such as the plain form of the places a mock's cycles enter (`__safeDI_Place`): it belongs to the configurations'
 		/// file, whether or not the module has a configuration of its own to declare before it.
 		func declaresTypeOfItsModule(_ line: Substring) -> Bool {
-			line.range(of: #"^(?:nonisolated )?(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
+			line.range(of: #"^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
+		}
+		/// Whether `line` begins a function SafeDI declares once for the module at file scope.
+		func declaresFunctionOfItsModule(_ line: Substring) -> Bool {
+			functionOfItsModuleStarts.contains(where: line.hasPrefix)
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -20462,6 +20478,7 @@ enum GraphFuzzerOracle {
 		guard let firstBlock = lines.indices.first(where: beginsBlock(at:)) else { return ["Combined.swift": contents] }
 		let header = lines[..<firstBlock].joined(separator: "\n")
 		var blocksByFileName = [String: [String]]()
+		var functionsBeforeTheirFile = [String]()
 		var index = firstBlock
 		while index < lines.count {
 			guard beginsBlock(at: index) else {
@@ -20472,6 +20489,11 @@ enum GraphFuzzerOracle {
 			let isForwarder = lines[index].hasPrefix("@usableFromInline ")
 			let end = isForwarder ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
 			let block = lines[index...end]
+			guard !declaresFunctionOfItsModule(lines[index]) else {
+				functionsBeforeTheirFile.append(block.joined(separator: "\n"))
+				index = end + 1
+				continue
+			}
 			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
 			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
@@ -20482,7 +20504,8 @@ enum GraphFuzzerOracle {
 			} else {
 				"SafeDIMockConfiguration.swift"
 			}
-			blocksByFileName[fileName, default: []].append(block.joined(separator: "\n"))
+			blocksByFileName[fileName, default: []] += functionsBeforeTheirFile + [block.joined(separator: "\n")]
+			functionsBeforeTheirFile = []
 			index = end + 1
 		}
 		return blocksByFileName.mapValues { header + "\n" + $0.joined(separator: "\n\n") + "\n" }
@@ -20585,8 +20608,13 @@ enum GraphFuzzerOracle {
 	static let compileTimeAssertionErrorPrefix = "#error(\"SafeDI scanned this module assuming `#if "
 
 	/// How each line that begins a block `integrationComparedBlocks(of:)` compares begins: an extension, a conditional
-	/// block, a public mock's module-level configuration or a forwarder of a default, or an import.
-	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "]
+	/// block, a public mock's module-level configuration or a forwarder of a default, a function the module declares once,
+	/// or an import.
+	static let integrationComparedBlockStarts = ["extension ", "#if ", "/// Configuration for how ", "@usableFromInline ", "import "] + functionOfItsModuleStarts
+
+	/// How the first line of a function SafeDI declares once for a module, at file scope, begins: the function of a library's
+	/// level that reads nothing around it, plain or `@Sendable`.
+	static let functionOfItsModuleStarts = ["nonisolated func __safeDI_", "@Sendable nonisolated func __safeDI_"]
 
 	/// The lines every generated file opens with, in order.
 	static let generatedFileHeaderLines = [
@@ -21140,7 +21168,7 @@ enum GraphFuzzerOracle {
 	/// Whether any of `generatedFiles` declares a type at file scope whose name starts `__safeDI_`, which SafeDI declares
 	/// once for the module and no graph's prefix names.
 	static func declaresTypeOfItsModuleAtFileScope(_ generatedFiles: some Sequence<String>) -> Bool {
-		generatedFiles.contains { $0.range(of: #"(?m)^(?:nonisolated )?(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil }
+		generatedFiles.contains { $0.range(of: #"(?m)^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil }
 	}
 
 	/// Compiles each graph's fixture, with the generated code when the tool accepted it, and returns the failure

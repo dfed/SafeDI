@@ -83,44 +83,30 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    ) -> Ring0 {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_ring1Builder(__safeDI_entered: __safeDI_Entered<Ring1.SafeDIMockConfiguration>) -> Ring1 {
-		            let ring2Builder = Instantiator<Ring2> {
-		                __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder))
-		            }
+		            let ring2Builder = Instantiator<Ring2> { __safeDI_ring2Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.ring2Builder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring2Builder) } else { Ring1(ring2Builder: ring2Builder) }
 		        }
 		        func __safeDI_ring2Builder(__safeDI_entered: __safeDI_Entered<Ring2.SafeDIMockConfiguration>) -> Ring2 {
-		            let ring3Builder = Instantiator<Ring3> {
-		                __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder))
-		            }
+		            let ring3Builder = Instantiator<Ring3> { __safeDI_ring3Builder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.ring3Builder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring3Builder) } else { Ring2(ring3Builder: ring3Builder) }
 		        }
 		        func __safeDI_ring3Builder(__safeDI_entered: __safeDI_Entered<Ring3.SafeDIMockConfiguration>) -> Ring3 {
-		            let ring4Builder = Instantiator<Ring4> {
-		                __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder))
-		            }
+		            let ring4Builder = Instantiator<Ring4> { __safeDI_ring4Builder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.ring4Builder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring4Builder) } else { Ring3(ring4Builder: ring4Builder) }
 		        }
 		        func __safeDI_ring4Builder(__safeDI_entered: __safeDI_Entered<Ring4.SafeDIMockConfiguration>) -> Ring4 {
-		            let ring5Builder = Instantiator<Ring5> {
-		                __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder))
-		            }
+		            let ring5Builder = Instantiator<Ring5> { __safeDI_ring5Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.ring5Builder)) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring5Builder) } else { Ring4(ring5Builder: ring5Builder) }
 		        }
 		        func __safeDI_ring5Builder(__safeDI_entered: __safeDI_Entered<Ring5.SafeDIMockConfiguration>) -> Ring5 {
-		            let ring0Builder = Instantiator<Ring0> {
-		                __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration()))
-		            }
+		            let ring0Builder = Instantiator<Ring0> { __safeDI_ring0Builder(__safeDI_entered: __safeDI_entered.entering(5, Ring0.SafeDIMockConfiguration())) }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring0Builder) } else { Ring5(ring0Builder: ring0Builder) }
 		        }
 		        func __safeDI_ring0Builder(__safeDI_entered: __safeDI_Entered<Ring0.SafeDIMockConfiguration>) -> Ring0 {
-		            let ring1Builder = Instantiator<Ring1> {
-		                __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder))
-		            }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(ring1Builder) } else { Ring0(ring1Builder: ring1Builder) }
+		            let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.ring1Builder)) }
+		            return Ring0(ring1Builder: ring1Builder)
 		        }
-		        let ring1Builder = Instantiator<Ring1> {
-		            __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder))
-		        }
+		        let ring1Builder = Instantiator<Ring1> { __safeDI_ring1Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.ring1Builder)) }
 		        return Ring0(ring1Builder: ring1Builder)
 		    }
 		}
@@ -1734,9 +1720,80 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			""",
 		)
-		#expect(messages.count == 2)
-		#expect(messages.first == "SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `panel: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `service` (Screen -> panel -> Panel -> service -> DefaultService -> panel). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`; declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies; or give `panel` on `DefaultService` another label, so the cycle closes at `service` itself.")
-		#expect(messages.last?.hasSuffix("/Screen.swift:13:5: note: `Screen` instantiates `panel: Instantiator<Panel>` here.") == true)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `panel: Instantiator<Panel>`, which `Screen`’s tree is building where it builds `service` (Screen -> panel -> Panel -> service -> DefaultService -> panel). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Panel` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Panel` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`; declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies; or give `panel` on `DefaultService` another label, so the cycle closes at `service` itself.",
+			"note: `Screen` instantiates `panel: Instantiator<Panel>` here.",
+		])
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_namesTheShorterWayBeneathTheFill_whenTheFillsTreeBuildsTheTypeThatClosesTheCycleTwice(anotherRootReachesTheFill: Bool) async {
+		// `DefaultService` closes the cycle where it fills `Panel`'s `service` and again beneath `Helper`, which the mock of
+		// `DefaultService` builds outside the fill too. Both are one finding, whose text names one way.
+		let otherRoot = """
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		"""
+		let messages = await errorMessagesGenerating(
+			feed: """
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Instantiator<Panel>, screenBuilder: Instantiator<Screen>) {
+			        self.panel = panel
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let panel: Instantiator<Panel>
+			    @Received let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: true)
+			public final class DefaultService: Service, Instantiable {
+			    public init(helperBuilder: Instantiator<Helper>, screenBuilder: Instantiator<Screen>) {
+			        self.helperBuilder = helperBuilder
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let helperBuilder: Instantiator<Helper>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(serviceBuilder: Instantiator<DefaultService>) {
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated let serviceBuilder: Instantiator<DefaultService>
+			}
+
+			""" + (anotherRootReachesTheFill ? otherRoot : ""),
+		)
+		#expect(messages == [
+			"SafeDI cannot fill the builder for `Panel`’s `service: Service` (`service` of `serviceBuilder`) in `Screen`’s dependency tree: `DefaultService`, which fills it, instantiates `screenBuilder: Instantiator<Screen>`, which `Screen`’s tree is building where it builds `service` (Screen -> screenBuilder -> Screen -> panel -> Panel -> service -> DefaultService -> screenBuilder). Code generated outside module `Feed` cannot refer to the function `Screen`’s initializer builds `Screen` with, and building it again would hand it other values than `Screen`’s tree holds. Instantiate `Screen` where `DefaultService` builds `Screen` (`@Instantiated let screenBuilder: Instantiator<Screen>`), so the cycle re-enters through the initializer SafeDI generates for `Screen`, or declare an @Instantiable type that fulfills `Service` in module `Feed` or a module it lists among its SafeDI dependencies.",
+			"note: `Screen` instantiates `screenBuilder: Instantiator<Screen>` here.",
+		])
 	}
 
 	@Test
@@ -6622,8 +6679,14 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 			return []
 		} catch {
+			// An error’s text alone, and a note’s with its kind, without the path either stands at.
 			return "\(error)".split(separator: "\n").map { line in
-				line.components(separatedBy: ": error: ").last ?? String(line)
+				let parts = line.components(separatedBy: ": note: ")
+				if parts.count == 2 {
+					return "note: \(parts[1])"
+				} else {
+					return line.components(separatedBy: ": error: ").last ?? String(line)
+				}
 			}
 		}
 	}

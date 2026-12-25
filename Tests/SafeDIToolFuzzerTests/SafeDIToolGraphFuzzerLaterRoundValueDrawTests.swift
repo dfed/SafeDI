@@ -27,6 +27,10 @@ import Testing
 ///
 /// The template's tests this suite does without:
 /// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: the draw has no graph the tool refuses and
+///   no known issue; `outcomes_pass_inTheFloorsSeeds` expects every seed to pass.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test expects all of the
+///   floor's seeds to pass, the `reFindingSeeds` among them, and only a judged graph passes.
 /// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
 ///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
 ///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
@@ -52,6 +56,7 @@ struct SafeDIToolGraphFuzzerLaterRoundValueDrawTests {
 				#expect(draws.contains { $0.opener == opener && $0.openerIsSendable == isDrawn }, "\(opener) `Sendable` \(isDrawn)")
 				#expect(draws.contains { $0.opener == opener && $0.holderReads == isDrawn }, "\(opener) holder \(isDrawn)")
 				#expect(draws.contains { $0.opener == opener && $0.userIsDeclaredFirst == isDrawn }, "\(opener) first \(isDrawn)")
+				#expect(draws.contains { $0.opener == opener && ($0.forwardedBeside.count >= 8) == isDrawn }, "\(opener) more than eight forwarded values \(isDrawn)")
 			}
 		}
 		for readIsOnlyIfAvailable in [false, true] {

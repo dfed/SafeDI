@@ -54,11 +54,15 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 			let counts = work.map { $0[step, default: 0] }
 			return !(counts[2] - counts[1]).isAtMostAsMuch(as: counts[1] - counts[0])
 		}
-		withKnownIssue("Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields take above it, and a further layer adds forms.") {
-			#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == [])
-		} when: {
-			library == .leadingBackToTheFirstLayer
+		// Where layers lead back to the first, a library’s walk enters a scope again for each form the labels of the loop’s fields
+		// take above it, and a further layer adds forms. It ends once a place’s fields are read per declaring type, not per way.
+		let stepsThatCountForms: [GenerationWork.Step] = switch library {
+		case .underTwoLibraryTypes:
+			[]
+		case .leadingBackToTheFirstLayer:
+			[.collectingCycleReentriesFromFacts, .findingSeamReentrySteps, .findingSeamWays, .findingSeamRouteChildren, .readingPlacesOfEveryHoleType, .walkingTreeForBuilders]
 		}
+		#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == stepsThatCountForms)
 		// The library’s file is checked against each label above a place, the layers’, once for each level that holds the place:
 		// the labels times the levels.
 		let listing = work.map { $0[.listingLabelsOutOfReach, default: 0] }
@@ -95,6 +99,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		for layers in [8, 12, 16, 20] {
 			try await work.append(countedWork(of: [moduleWhoseLayersBuildBothTypesOfTheNext(layers: layers)]))
 		}
+		#expect(work.allSatisfy { $0[.walkingTreeForBuilders, default: 0] > 0 })
 		let stepsThatGrowFaster = GenerationWork.Step.allCases.filter { step in
 			let counts = work.map { $0[step, default: 0] }
 			let growth = zip(counts.dropFirst(), counts).map { $0 - $1 }
@@ -144,6 +149,49 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(listedPlaces == [1, 1, 1])
 		#expect(searches == [0, 0, 0])
 		#expect(reading == [179, 347, 603])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_worksAndWritesInProportionToTheSiblings_whenSiblingsOfOneTypeLeadToOnePlace() async throws {
+		// On the way through one screen, the screens before it are built already and those after it aren't yet, so each way
+		// tells the others' labels in another combination, and the declarations it lacks as built after another sibling.
+		var workOfApps = [Int]()
+		var factsOfOtherWays = [Int]()
+		var moduleInfoBytes = [Int]()
+		for screens in [8, 16, 32] {
+			let library = ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: [
+					"public protocol Place: AnyObject {}",
+					seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: (0..<screens).map { "@Instantiated let screen\($0): Screen\($0)" }),
+					seamFixtureType(named: "Panel", isFinalClass: true, declarations: ["@Instantiated let place: any Place"]),
+				] + (0..<screens).map { seamFixtureType(named: "Screen\($0)", isFinalClass: true, declarations: ["@Instantiated let panel: Panel"]) },
+			)
+			let app = ModuleFixture(
+				name: "App",
+				packageName: "Shop",
+				swiftFileContent: [
+					"import Feature\n\n" + LibraryAppType("LivePlace", .fulfilling("Place"), []).source(reversed: false, isInOneModule: false, isSendable: false),
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"]),
+				],
+				dependencies: ["Feature"],
+			)
+			let workOfLibrary = try await countedWork(of: [library])[.findingSeamWays, default: 0]
+			try await workOfApps.append(countedWork(of: [library, app])[.findingSeamWays, default: 0] - workOfLibrary)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: [library], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
+			#expect(signature.holes.count == 1)
+			factsOfOtherWays.append(signature.holes.reduce(0) { $0 + $1.factsOfOtherWays.count })
+			try await moduleInfoBytes.append(outputSize(of: library).moduleInfoBytes)
+		}
+		// The app's run makes a hole of the place for each way, since each way declares `panel` in another type, but copies
+		// what a way holds of the other screens for one of them alone.
+		#expect(workOfApps.allSatisfy { $0 > 0 })
+		#expect(workOfApps[2] - workOfApps[1] <= 2 * (workOfApps[1] - workOfApps[0]))
+		#expect(factsOfOtherWays[2] - factsOfOtherWays[1] <= 2 * (factsOfOtherWays[1] - factsOfOtherWays[0]))
+		#expect((moduleInfoBytes[2] - moduleInfoBytes[1]).isAtMostAsMuch(as: 2 * (moduleInfoBytes[1] - moduleInfoBytes[0])))
 	}
 
 	// MARK: Private

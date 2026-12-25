@@ -30,11 +30,11 @@ struct SeamPlaceWays {
 	///     places of the library's own tree from the properties the library builds.
 	init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], signatures: [SeamSignature]) {
 		self.instantiables = instantiables
-		var placesByLibrary = [TypeDescription: Set<Place>]()
+		var holesByPlaceByLibrary = [TypeDescription: [Place: [SeamSignature.Hole]]]()
 		for signature in signatures {
-			placesByLibrary[signature.seamType] = Set(signature.holes.map(Place.init))
+			holesByPlaceByLibrary[signature.seamType] = Dictionary(grouping: signature.holes, by: Place.init)
 		}
-		self.placesByLibrary = placesByLibrary
+		self.holesByPlaceByLibrary = holesByPlaceByLibrary
 		var viewInstantiableByType = [TypeDescription: Instantiable]()
 		for instantiable in viewInstantiablesByModuleName.sorted(by: { $0.key < $1.key }).flatMap(\.value) where !instantiable.mockOnly {
 			for type in instantiable.instantiableTypes where viewInstantiableByType[type] == nil {
@@ -146,6 +146,53 @@ struct SeamPlaceWays {
 			closedOnDeclarations: closedOn + others.declarations,
 			moreDeclarationsCount: others.moreCount,
 		)
+	}
+
+	/// The properties of `type`, a type of the tree of `place`'s library, that lead to the place or are it, in declaration
+	/// order; none where the types the module reads don't lead from `type` there. One that leads there only through `type`
+	/// again, or through a call that builds the library again, is on none of its ways. Work: each type once.
+	func properties(of type: TypeDescription, leadingTo place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace) -> [SeamSignature.Hole.DeclaredProperty] {
+		let library = Stop(type: place.seamType, seamType: place.seamType)
+		let start = Stop(type: type, seamType: place.seamType)
+		let end = Place(owner: Stop(type: place.ownerType, seamType: place.seamType), property: place.property)
+		let ownSteps = steps(from: start, inTreeOf: library.type)
+		var stopsLeadingTo = [Stop: [Stop]]()
+		var leading = [Stop]()
+		var visited: Set = [start, library]
+		var pending = ownSteps.compactMap { $0.isPlace ? nil : $0.stop }.filter { visited.insert($0).inserted }
+		while let stop = pending.popLast() {
+			let steps = steps(from: stop, inTreeOf: library.type)
+			GenerationWork.record(steps.count, by: .findingPlaceWays)
+			for step in steps {
+				if step.isPlace {
+					if step.place == end {
+						leading.append(stop)
+					}
+				} else if let next = step.stop {
+					stopsLeadingTo[next, default: []].append(stop)
+					if visited.insert(next).inserted {
+						pending.append(next)
+					}
+				}
+			}
+		}
+		var leadingToPlace = Set(leading)
+		while let stop = leading.popLast() {
+			leading.append(contentsOf: (stopsLeadingTo[stop] ?? []).filter { leadingToPlace.insert($0).inserted })
+		}
+		return ownSteps.filter { step in
+			step.isPlace ? step.place == end : step.stop.map(leadingToPlace.contains) == true
+		}.map(\.declared)
+	}
+
+	/// The place that `declaredPath`, a way to the place of `hole`, leads to. A property that some ways reach inside a
+	/// `@Sendable` function and others outside one is a place in each of the library's two scope enums, under one owner and
+	/// label: the one an error names is of the enum its way leads through. `hole` where the library has no other.
+	func place(_ declaredPath: [SeamSignature.Hole.DeclaredProperty], leadsTo hole: SeamSignature.Hole) -> SeamSignature.Hole {
+		// The place's own property is the way's last, and is not on the way to itself.
+		let isBuiltBySendableBuilder = declaredPath.dropLast().contains { $0.property.propertyType.isSendable }
+		guard let enumPlace = hole.enumPlace, enumPlace.isBuiltBySendableBuilder != isBuiltBySendableBuilder else { return hole }
+		return holesByPlaceByLibrary[hole.scopeSeamType]?[Place(hole)]?.first { $0.enumPlace?.isBuiltBySendableBuilder == isBuiltBySendableBuilder } ?? hole
 	}
 
 	/// What stands above each place that a call fills on the place's other ways, where the fill's tree may build it again.
@@ -355,7 +402,8 @@ struct SeamPlaceWays {
 	}
 
 	private let instantiables: [TypeDescription: Instantiable]
-	private let placesByLibrary: [TypeDescription: Set<Place>]
+	/// The holes of each library, of which one place can have several: one in each of its two scope enums.
+	private let holesByPlaceByLibrary: [TypeDescription: [Place: [SeamSignature.Hole]]]
 	private let viewInstantiableByType: [TypeDescription: Instantiable]
 
 	private func instantiable(fulfilling type: TypeDescription) -> Instantiable? {
@@ -366,13 +414,13 @@ struct SeamPlaceWays {
 	/// nowhere, or in every tree where it is `nil`. A place of a library that `library` calls and that is none of its own is
 	/// one it fills, with a type it builds itself.
 	private func steps(from stop: Stop, inTreeOf library: TypeDescription?) -> [Step] {
-		let placesOfTree = library.flatMap { placesByLibrary[$0] } ?? []
-		let placesOfStop = placesByLibrary[stop.seamType] ?? []
+		let placesOfTree = library.flatMap { holesByPlaceByLibrary[$0] } ?? [:]
+		let placesOfStop = holesByPlaceByLibrary[stop.seamType] ?? [:]
 		return (instantiable(fulfilling: stop.type)?.dependencies ?? []).compactMap { dependency in
 			guard case .instantiated = dependency.source else { return nil }
 			let place = Place(owner: stop, property: dependency.property)
-			let isPlace = placesOfTree.contains(place)
-			let builderOfFulfilling = if !isPlace, let library, placesOfStop.contains(place) {
+			let isPlace = placesOfTree[place] != nil
+			let builderOfFulfilling = if !isPlace, let library, placesOfStop[place] != nil {
 				library
 			} else {
 				stop.seamType

@@ -364,7 +364,7 @@ private struct LevelsRecordReader {
 	mutating func holes() -> [SeamSignature.Hole] {
 		let reached = reachedFromBuilders()
 		var holes = [SeamSignature.Hole]()
-		for index in reached.levels.indices {
+		for index in reached.levels.indices where !reached.levels[index].isInsideOwnLoop {
 			let level = record.levels[reached.levels[index].opening.level]
 			GenerationWork.record(level.members.count, by: .readingLevelsRecords)
 			let formsInLevel = withholding(labelsOfLevelAt: reached.levels[index].opening.level, from: reached.levels[index].forms)
@@ -408,7 +408,7 @@ private struct LevelsRecordReader {
 	mutating func labelsNotSaid(of labels: [String: LevelsRecord.LabelsOutOfReach]) -> [String: LevelsRecord.LabelsOutOfReach] {
 		var remaining = labels
 		let reached = reachedFromBuilders()
-		for reachedLevel in reached.levels {
+		for reachedLevel in reached.levels where !reachedLevel.isInsideOwnLoop {
 			let level = record.levels[reachedLevel.opening.level]
 			let formsInLevel = withholding(labelsOfLevelAt: reachedLevel.opening.level, from: reachedLevel.forms)
 			for (position, member) in level.members.enumerated() {
@@ -487,6 +487,9 @@ private struct LevelsRecordReader {
 		var hasOtherWay = false
 		/// Whether the shortest way leads through a fill, whose type may be forwarded a value that it hands up with a place.
 		let isBeneathFill: Bool
+		/// Whether every way leads through the library itself again, whose places a walk of its tree lists where it meets them
+		/// first: beneath another builder of the library's, a loop makes no further place.
+		var isInsideOwnLoop = false
 		/// The forms of each label some way hands on.
 		var forms: FormsByLabel
 		/// Those above the root level of the library the level is one of, which the values it takes as parameters come from.
@@ -632,11 +635,14 @@ private struct LevelsRecordReader {
 
 		/// The forms beneath a call by which a library hands up the place of the library it calls. The place carries only what
 		/// its own library hands it: what the calling library's levels bind is out of its reach, and a parameter of the calling
-		/// library is what `formsAboveLibrary`, those above its root level, hand on.
-		func handingUpPlaces(formsAboveLibrary: Self) -> Self {
+		/// library is what `formsAboveLibrary`, those above its root level, hand on. What `library`, the one called, is forwarded
+		/// reaches the place inside that library, so of such a label only what `formsAboveCall`, those of the calling level, say.
+		func handingUpPlaces(of library: TypeDescription, formsAboveCall: Self, formsAboveLibrary: Self) -> Self {
 			var beneath = self
-			for (number, var ofLabel) in found(where: \.holdsFields) where !ofLabel.fields.isEmpty {
+			for (number, formsOfCall) in found(where: \.holdsFields) where !formsOfCall.fields.isEmpty {
 				GenerationWork.record(1, by: .readingLevelsRecords)
+				let isForwarded = formsOfCall.fields.contains { $0.declaringType == library && !$0.isSeamParameter }
+				var ofLabel = isForwarded ? formsAboveCall[number] ?? .passed : formsOfCall
 				let fields = ofLabel.fields
 				ofLabel.fields = []
 				ofLabel.isHidden = ofLabel.isHidden || fields.contains { !$0.isSeamParameter }
@@ -894,6 +900,7 @@ private struct LevelsRecordReader {
 	private mutating func levelsReached(from starts: [Opening]) -> ReachedLevels {
 		var reached = ReachedLevels()
 		var indexByOpening = [Int: Int]()
+		let levelsOfStarts = Set(starts.map(\.level))
 		func number(of opening: Opening) -> Int {
 			opening.level * 2 + (opening.isSendable ? 1 : 0)
 		}
@@ -923,7 +930,7 @@ private struct LevelsRecordReader {
 					}
 				}
 				if reached.levels[index].handsUpPlaces(ofCallBy: member) {
-					forms = forms.handingUpPlaces(formsAboveLibrary: reached.levels[index].formsAboveLibrary)
+					forms = forms.handingUpPlaces(of: key.seamType, formsAboveCall: formsInLevel, formsAboveLibrary: reached.levels[index].formsAboveLibrary)
 				}
 				let formsAboveLibrary = if case .inner = member.kind {
 					forms
@@ -936,8 +943,15 @@ private struct LevelsRecordReader {
 					opening.isSendable
 				}
 				let held = Opening(level: level, isSendable: isSendable, builder: opening.builder)
+				let isInsideOwnLoop = reached.levels[index].isInsideOwnLoop || levelsOfStarts.contains(level)
 				if let known = indexByOpening[number(of: held)] {
-					if reached.levels[known].parent != nil, reached.levels[known].add(forms, aboveLibrary: formsAboveLibrary, from: (index, position)), !isPending[known] {
+					guard reached.levels[known].parent != nil else { continue }
+					let addsForms = reached.levels[known].add(forms, aboveLibrary: formsAboveLibrary, from: (index, position))
+					let leavesOwnLoop = reached.levels[known].isInsideOwnLoop && !isInsideOwnLoop
+					if leavesOwnLoop {
+						reached.levels[known].isInsideOwnLoop = false
+					}
+					if addsForms || leavesOwnLoop, !isPending[known] {
 						isPending[known] = true
 						pending.append(known)
 					}
@@ -945,7 +959,7 @@ private struct LevelsRecordReader {
 					indexByOpening[number(of: held)] = reached.levels.count
 					pending.append(reached.levels.count)
 					isPending.append(true)
-					reached.levels.append(ReachedLevel(opening: held, parent: (index, position), isBeneathFill: reached.levels[index].isBeneathFill || member.kind.isFill, forms: forms, formsAboveLibrary: formsAboveLibrary))
+					reached.levels.append(ReachedLevel(opening: held, parent: (index, position), isBeneathFill: reached.levels[index].isBeneathFill || member.kind.isFill, isInsideOwnLoop: isInsideOwnLoop, forms: forms, formsAboveLibrary: formsAboveLibrary))
 				}
 			}
 		}

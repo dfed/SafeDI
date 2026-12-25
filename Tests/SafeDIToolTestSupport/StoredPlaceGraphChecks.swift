@@ -18,9 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import SafeDICore
 import SafeDIToolLibrary
 import Testing
+@testable import SafeDICore
 
 /// What every run of the multi-module harness checks of the records of library types and the place graphs of public mocks a
 /// module info file holds.
@@ -65,6 +65,58 @@ enum StoredPlaceGraphChecks {
 		} catch {
 			Issue.record("The seam signatures the run of module `\(moduleName)` wrote do not decode: \(error)", sourceLocation: sourceLocation)
 		}
+	}
+
+	/// What the files that a test's modules wrote so far say of the labels out of a place's reach, as a run of a module above
+	/// reads them.
+	struct FilesRead {
+		fileprivate var libraries = LibrariesBeneath()
+	}
+
+	/// Records an issue for each label that the run of the module named `moduleName` found out of the reach of one of its
+	/// libraries' places, and that the place as `file` tells it doesn't name: a fill that reads the label would then lose
+	/// its error. The other way round is allowed, as a label too many costs a second run and no error. Adds what `file`
+	/// says to `filesRead`, which holds the files of the modules beneath.
+	static func expectPlacesNameEveryLabelOutOfReach(ofSeamSignatures computedSignatures: [StoredSeamSignature], in file: ModuleInfoFile, writtenByRunOfModuleNamed moduleName: String, filesRead: inout FilesRead, sourceLocation: SourceLocation) {
+		do {
+			let computedBySeam = Dictionary(computedSignatures.compactMap { stored in stored.signature.map { (stored.seamType, $0) } }, uniquingKeysWith: { first, _ in first })
+			for stored in try file.seamSignaturesReadBack {
+				guard let signature = stored.signature else { continue }
+				let record = signature.levelsRecord
+				// A library whose file the test left out is computed again by the modules above.
+				guard (record.librariesCalled + record.librariesBeneath).allSatisfy(filesRead.libraries.holds) else { continue }
+				let read = GenerationWork.unobserved {
+					filesRead.libraries.add(record, of: LevelsRecord.Library(moduleName: moduleName, type: stored.seamType))
+					return signature.reading(librariesBeneath: filesRead.libraries)
+				}
+				guard let computed = computedBySeam[stored.seamType] else { continue }
+				let labelsRead = GenerationWork.unobserved { labelsOutOfReach(ofPlacesOf: read) }
+				for (place, labels) in GenerationWork.unobserved({ labelsOutOfReach(ofPlacesOf: computed) }).sorted(by: { $0.key < $1.key }) {
+					let missing = labels.subtracting(labelsRead[place] ?? [])
+					if !missing.isEmpty {
+						Issue.record("The file of module `\(moduleName)` doesn’t say that the place `\(place)` of `\(stored.seamType.asSource)` cannot read \(missing.sorted())", sourceLocation: sourceLocation)
+					}
+				}
+			}
+		} catch {
+			Issue.record("The seam signatures the run of module `\(moduleName)` wrote do not decode: \(error)", sourceLocation: sourceLocation)
+		}
+	}
+
+	/// The labels that a fill of each place of `signature` cannot read from the place on some way to it, by the case of the
+	/// place.
+	private static func labelsOutOfReach(ofPlacesOf signature: SeamSignature) -> [String: Set<String>] {
+		var labels = [String: Set<String>]()
+		for hole in signature.holes {
+			for way in hole.ways {
+				let fieldByLabel = Dictionary(way.fields.map { ($0.property.label, $0.property) }, uniquingKeysWith: { first, _ in first })
+				labels[hole.fillCaseKey, default: []].formUnion(way.uncarriedDeclarations.map(\.property).filter { fieldByLabel[$0.label] != $0 }.map(\.label))
+				labels[hole.fillCaseKey, default: []].formUnion(way.cycleReentryDeclarations.map(\.property.label))
+				labels[hole.fillCaseKey, default: []].formUnion(way.reenteringCallDeclarations.map(\.property.label))
+				labels[hole.fillCaseKey, default: []].formUnion(way.reenteringPlaceFields.map(\.carried.field.property.label))
+			}
+		}
+		return labels
 	}
 
 	/// Records an issue for each public mock whose place graph `file`, the module info file the run of the module named

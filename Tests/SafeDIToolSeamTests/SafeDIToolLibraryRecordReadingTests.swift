@@ -290,7 +290,7 @@ struct SafeDIToolLibraryRecordReadingTests: ~Copyable {
 					"import Library\n\n" + seamFixtureType(named: "\(name)Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let frame: \(name)Frame"]),
 				], dependencies: ["Library"])
 			}
-			try await executeSafeDIToolMultiModuleTest(
+			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: [
 					ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: [
 						"public protocol Gadget: AnyObject {}",

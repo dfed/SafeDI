@@ -47,13 +47,19 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLayers_whenManyWaysLeadToThePlacesOfTheLibrarysOwnModule() async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		for layers in [8, 10, 12] {
+		for layers in [8, 10, 12, 14] {
 			try await work.append(countedWork(of: [Self.libraryOfLayers(layers)]))
 		}
-		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(work)
-		withKnownIssue("A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more labels, until the list of places is written once per type (piece 3’s landing 4b).") {
-			#expect(stepsThatGrowFaster == [])
-		}
+		let stepsThatGrowFaster = Self.stepsGrowingFasterThanEqualSteps(Array(work.prefix(3)))
+		// A library’s walk goes down to a type again wherever a label reaches it in a new form, and each layer brings more
+		// labels, as long as a place’s fields are read per way and not per declaring type.
+		#expect(stepsThatGrowFaster.filter { $0 != .listingLabelsOutOfReach } == [.findingSeamWays])
+		// The library’s file is checked against each label above a place, the layers’, once for each level that holds the place:
+		// the labels times the levels. So what further layers add grows by as much each time.
+		let listing = work.map { $0[.listingLabelsOutOfReach, default: 0] }
+		let added = zip(listing, listing.dropFirst()).map { $1 - $0 }
+		let listingGrowsNoFasterThanTheSquare = (added[2] - added[1]).isAtMost(1, times: added[1] - added[0])
+		#expect(listingGrowsNoFasterThanTheSquare)
 	}
 
 	@Test
@@ -96,12 +102,12 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// Library types that stand on the same chain, which holds a place, each add the same work. They settle in groups of 64
-	/// (`DependencyTreeGenerator.settledTogether`), so each size is a whole number of groups on the one task that settles them.
-	@Test
+	/// (`DependencyTreeGenerator.settledTogether`) on the one task that settles them: the first sizes grow inside one group, the
+	/// others are whole groups.
+	@Test(arguments: [[16, 32, 64], [64, 128, 256]])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace() async throws {
+	mutating func generate_addsTheSameWorkForEachLibraryType_whenLibraryTypesShareAChainThatHoldsAPlace(counts: [Int]) async throws {
 		var work = [[GenerationWork.Step: Int]]()
-		let counts = [64, 128, 256]
 		for count in counts {
 			try await work.append(SeamSignatureObservation.$width.withValue(1) {
 				try await countedWork(of: [Self.placeBeneathChain(libraryTypes: count, depth: 20)])
@@ -130,8 +136,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		// A place’s hole lists the labels above it that the place cannot read, and the library’s file is checked against each:
 		// the places times the labels.
 		let stepsOfLabels: Set<GenerationWork.Step> = [.listingLabelsOutOfReach, .readingLevelsRecords]
-		#expect(stepsThatGrowFaster.filter { !stepsOfLabels.contains($0) } == [])
+		#expect(stepsThatGrowFaster.filter { !stepsOfLabels.contains($0) } == [.presentingPassedUpPlaces])
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: placeCounts.map { $0 * $0 }).filter(stepsOfLabels.contains) == [])
+		// `Home` calls each room, on a path that declares all the rooms.
+		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [840, 3_280, 12_960])
 	}
 
 	/// The library type builds itself again behind a `SendableInstantiator`, and what fills its places builds it once more. The
@@ -158,8 +166,10 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for count in libraryCounts {
 			try await work.append(countedWork(of: Self.libraryFillingPlacesOfOtherLibraries(count: count)))
 		}
-		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts) == [])
+		#expect(work.allSatisfy { $0[.readingFillTrees, default: 0] > 0 })
+		// The path to a fill’s call holds each type of the binary tree above it, one more in each doubling.
+		#expect(work.map { $0[.findingCallPathLevels] } == [80, 192, 448])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels } == [])
 	}
 
 	/// A loop of library types, each of which builds the next behind a `SendableInstantiator`, and a type that fills a place
@@ -184,30 +194,18 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// The same loop, whose first type builds the second plainly, entered by one fill at the second type and by another at the
-	/// first. What only the caller builds can’t reach the second round, and finding that out takes the bodies of `App`’s
-	/// module the same work for each type of the loop. The checks that run before any body is made
-	/// count more than that, and are not this test’s.
+	/// first. The first round hands the second no level of the place the caller fills, so `Theater`’s own tree reads it of
+	/// another member, and finding that member takes the bodies of `App`’s module the same work for each type of the loop. The
+	/// checks that run before any body is made count more than that, and are not this test’s.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_refusesInProportionToTheLoop_whenTwoFillsEnterLoopOfLibraryTypesThatIsPlainOnOneWay() async throws {
+	mutating func generate_readsLevelInProportionToTheLoop_whenTwoFillsEnterLoopOfLibraryTypesThatIsPlainOnOneWay() async throws {
 		var work = [[GenerationWork.Step: Int]]()
 		let sizes = [4, 8, 16]
-		var files = [URL]()
-		defer { filesToDelete += files }
 		for size in sizes {
 			let modules = Self.loopOfLibraryBuildersEnteredByTwoFills(size: size)
 			let workOfLoop = try await countedWork(of: Array(modules.prefix(1)))
-			let totals = GenerationWorkTotals()
-			await GenerationWork.$observer.withValue(totals.observer) {
-				await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-					"""
-					\(fixtures["App"]!["Walker.swift"]):11:5: error: SafeDI cannot hand every `Walker` in `Theater`’s dependency tree what the caller of `Theater` builds for `glow: (any Glow)?`: the tree builds `Walker` again inside a `@Sendable` function, which cannot read it. To fix this, declare an @Instantiable type that fulfills `Glow` in module `App` or a module it lists among its SafeDI dependencies, so `Theater`’s tree builds it.
-					"""
-				}) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
-				}
-			}
-			work.append(totals.recorded.reduce(into: [:]) { $0[$1.step] = $1.elementCount }.merging(workOfLoop, uniquingKeysWith: -))
+			try await work.append(countedWork(of: modules).merging(workOfLoop, uniquingKeysWith: -))
 		}
 		let stepsOfBodies: [GenerationWork.Step] = [.bindingTypeBodies, .answeringReadsFromAbove, .settlingReadsOfRoot, .orderingRowsOfTypeBodies]
 		#expect(work.allSatisfy { counts in stepsOfBodies.allSatisfy { counts[$0, default: 0] > 0 } })

@@ -307,7 +307,7 @@ extension SeamSiteWalk {
 				switch step.kind {
 				case let .fill(fill, _):
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
-					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenByFill[fill] ?? DependencyTreeGenerator.FillReentryHidings(), fillHole: filledHole, declaredLabels: declaredBeneath))
+					fillContexts.append(DependencyTreeGenerator.FillContext(hidden: hiddenByFill[fill] ?? DependencyTreeGenerator.FillReentryHidings(), fillHole: filledHole, declaredLabels: declaredBeneath, fill: fill))
 					for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
 						declaredBeneath.insert(property.label)
 					}
@@ -348,21 +348,31 @@ extension SeamSiteWalk {
 			// nearest declaration on the path, which the type built inline reads.
 			var handedOn = [DependencyTreeGenerator.CallPassingUpPlaces.HandedOn]()
 			if fulfillersHaveLevels {
+				var forwarded = [DependencyTreeGenerator.CallPassingUpPlaces.HandedOn]()
 				var stepAfter: SeamSiteWalkStep?
 				for step in met.route.reversed() {
 					if step.kind == .filled, case .fill = stepAfter?.kind {
 						let library = instantiable(of: step.callee)
 						for dependency in library.dependencies where dependency.source == .forwarded {
-							guard let nearest = pathDeclarations.last(where: { $0.property.label == dependency.property.label }),
-							      nearest.property == dependency.property,
-							      nearest.declaringType == library.concreteInstantiable,
-							      !handedOn.contains(where: { $0.dependency.property.label == dependency.property.label })
-							else { continue }
-							handedOn.append(DependencyTreeGenerator.CallPassingUpPlaces.HandedOn(dependency: dependency, library: library))
+							forwarded.append(DependencyTreeGenerator.CallPassingUpPlaces.HandedOn(dependency: dependency, library: library))
 						}
 					}
 					guard !step.opensSendableFunction else { break }
 					stepAfter = step
+				}
+				if !forwarded.isEmpty {
+					let nearestByLabel = Dictionary(pathDeclarations.map { ($0.property.label, $0) }, uniquingKeysWith: { _, nearer in nearer })
+					var labelsHandedOn = Set<String>()
+					for value in forwarded {
+						let property = value.dependency.property
+						guard let nearest = nearestByLabel[property.label],
+						      nearest.property == property,
+						      nearest.declaringType == value.library.concreteInstantiable,
+						      labelsHandedOn.insert(property.label).inserted
+						else { continue }
+						handedOn.append(value)
+					}
+					GenerationWork.record(pathDeclarations.count + forwarded.count, by: .presentingPassedUpPlaces)
 				}
 			}
 

@@ -306,12 +306,10 @@ struct SafeDIToolGeneratedAttributesTests: ~Copyable {
 		    @MainActor static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_childBuilder(safeDIBuilder: (() -> Child)?) -> Child {
-		            if let safeDIBuilder { safeDIBuilder() } else { Child() }
+		        func __safeDI_childBuilder() -> Child {
+		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder() } else { Child() }
 		        }
-		        let childBuilder = Instantiator<Child> {
-		            __safeDI_childBuilder(safeDIBuilder: safeDIOverrides.childBuilder)
-		        }
+		        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
 		        return Parent(childBuilder: childBuilder)
 		    }
 		}

@@ -137,29 +137,46 @@ extension LevelsRecord {
 		private(set) var replaced = Set<String>()
 		private(set) var wrappersHiddenByFields = Set<Property>()
 
-		/// Adds what every way to `hole` says.
+		/// Adds what every way to `hole` says, a place of the library's own signature. Work: the facts the hole holds, each once:
+		/// a label's facts on one way depend on no other label's, so no way is put together (`SeamSignature.Hole.ways`).
 		mutating func add(_ hole: SeamSignature.Hole) {
-			for way in hole.ways {
-				let carriedFields = Dictionary(way.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
-				let carried = carriedFields.mapValues(\.property)
-				for declaration in way.uncarriedDeclarations {
-					if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: way) {
-						replaced.insert(declaration.property.label)
-					} else if carried[declaration.property.label] != declaration.property {
-						withheldByType[declaration.declaringType, default: []].insert(declaration.property.label)
-						if carried[declaration.property.label] == nil {
-							withheldWithoutField.insert(declaration.property.label)
-						}
-						if case .boundByPassingUpSeam = declaration.reason, carriedFields[declaration.property.label]?.isSeamParameter == true {
-							addHidden(declaration.property)
-						}
+			let factsOfFirstWay = SeamSignature.Hole.FactsOfOtherWay(
+				label: "",
+				fields: hole.fields,
+				uncarriedDeclarations: hole.uncarriedDeclarations,
+				cycleReentryDeclarations: hole.cycleReentryDeclarations,
+				reenteringCallDeclarations: hole.reenteringCallDeclarations,
+				reenteringPlaceFields: hole.reenteringPlaceFields,
+				declarationsHiddenByFields: hole.declarationsHiddenByFields,
+			)
+			add(factsOfFirstWay, of: hole)
+			for facts in hole.factsOfOtherWays {
+				add(facts, of: hole)
+			}
+		}
+
+		/// Adds `facts`, which a way to `hole` holds, each with every fact of its label there.
+		private mutating func add(_ facts: SeamSignature.Hole.FactsOfOtherWay, of hole: SeamSignature.Hole) {
+			let carriedFields = Dictionary(facts.fields.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+			for declaration in facts.uncarriedDeclarations {
+				let label = declaration.property.label
+				let field = carriedFields[label]
+				if case let .boundByPassingUpSeam(_, _, place) = declaration.reason, !place.isPresentation(of: hole) {
+					replaced.insert(label)
+				} else if field?.property != declaration.property {
+					withheldByType[declaration.declaringType, default: []].insert(label)
+					if field == nil {
+						withheldWithoutField.insert(label)
+					}
+					if case .boundByPassingUpSeam = declaration.reason, field?.isSeamParameter == true {
+						addHidden(declaration.property)
 					}
 				}
-				replaced.formUnion(way.cycleReentryDeclarations.map(\.property.label))
-				replaced.formUnion(way.reenteringCallDeclarations.map(\.property.label))
-				replaced.formUnion(way.reenteringPlaceFields.map(\.carried.field.property.label))
-				way.declarationsHiddenByFields.map(\.property).forEach { addHidden($0) }
 			}
+			replaced.formUnion(facts.cycleReentryDeclarations.map(\.property.label))
+			replaced.formUnion(facts.reenteringCallDeclarations.map(\.property.label))
+			replaced.formUnion(facts.reenteringPlaceFields.map(\.carried.field.property.label))
+			facts.declarationsHiddenByFields.map(\.property).forEach { addHidden($0) }
 		}
 
 		/// Adds `property`, whose declaration a parameter of the library that opens the place hides, where it is a wrapper: a

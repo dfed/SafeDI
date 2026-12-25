@@ -109,12 +109,14 @@ struct SeamSiteWays {
 	}
 
 	/// The declaration a level binds a label by, as far as a place beneath tells two apart: one bound before the next
-	/// property is the same before every property.
+	/// property is the same before every property, and one bound after it for the same reason is the same after every
+	/// property. Which property that is, only an error's remedy names (`SeamSignature.Hole.joining(_:)`): told apart by it,
+	/// each property of a type that leads to a shared scope would bring every label built after it in a form of its own.
 	private struct BoundDeclaration: Hashable {
 		let list: Int
 		let declaration: Int
-		/// The level, for a declaration bound after the level's next property, whose reason that property decides.
-		let level: Int
+		/// Why the declaration is bound after the level's next property, or `nil` where it's bound before it.
+		let reasonBoundLater: SeamSignature.Hole.UncarriedDeclaration.Reason?
 	}
 
 	/// What a cycle that closes on a scope declares of one label.
@@ -217,6 +219,9 @@ struct SeamSiteWays {
 		/// The graph's scopes, then those only a later visit's route builds.
 		private(set) var numberByScope: [SeamRouteScope: Int]
 		private(set) var visitsByScope: [[Int]]
+		/// By scope, what its visits after the first bring that the first does not, kept so that routes met later compare no
+		/// earlier visit again.
+		private var broughtByScope = [Int: Set<Brought>]()
 		/// Whether several routes lead to a scope beneath each scope, itself included: only then are the forms its labels take
 		/// on the way to it compared.
 		private let leadsToSharedScope: [Bool]
@@ -376,24 +381,28 @@ struct SeamSiteWays {
 					candidates.append(arriving)
 				}
 			}
-			let earlierVisits = visitsByScope[scope]
 			if let first {
 				_ = enter(first, of: &walk)
 			}
 			guard !candidates.isEmpty else { return }
 			let firstVisit = visits[firstVisitByScope[scope]]
-			let broughtEarlier = earlierVisits.dropFirst().reduce(into: Set<Brought>()) { $0.formUnion(broughtUnlike(firstVisit, by: visits[$1])) }
+			// Taken out while it grows, so that it is changed in place.
+			var broughtBefore = broughtByScope.removeValue(forKey: scope) ?? []
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
-			var remaining = candidates.map { (candidate: $0, brings: broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtEarlier)) }
+			var remaining = candidates.map { (candidate: $0, brings: broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtBefore)) }
 			remaining.removeAll { $0.brings.isEmpty }
 			while let count = remaining.map(\.brings.count).max(), let next = remaining.firstIndex(where: { $0.brings.count == count }) {
 				let (candidate, brought) = remaining.remove(at: next)
 				_ = enter(candidate, of: &walk)
+				broughtBefore.formUnion(brought)
 				for index in remaining.indices {
 					remaining[index].brings.subtract(brought)
 				}
 				remaining.removeAll { $0.brings.isEmpty }
+			}
+			if !broughtBefore.isEmpty {
+				broughtByScope[scope] = broughtBefore
 			}
 		}
 
@@ -488,7 +497,7 @@ struct SeamSiteWays {
 				let bound = places.places.declarations(ofLevel: level).enumerated().map { index, declaration in
 					(
 						label: declaration.field.property.label,
-						declaration: boundDeclarations.number(of: BoundDeclaration(list: list, declaration: index, level: declaration.isBoundBeforeNextProperty ? Form.none : level)),
+						declaration: boundDeclarations.number(of: BoundDeclaration(list: list, declaration: index, reasonBoundLater: declaration.isBoundBeforeNextProperty ? nil : declaration.reason)),
 						isCycleParameter: declaration.isCycleParameter,
 						hides: declaration.fillFieldHiding != nil,
 					)

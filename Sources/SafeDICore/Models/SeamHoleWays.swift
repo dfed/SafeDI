@@ -49,23 +49,49 @@ extension SeamSignature.Hole {
 		public fileprivate(set) var reenteringCallDeclarations: [ReenteringCallDeclaration]
 		public fileprivate(set) var reenteringPlaceFields: [ReenteringPlaceField]
 		public fileprivate(set) var declarationsHiddenByFields: [DeclarationHiddenByField]
+
+		/// The facts with no sibling named that a declaration is built after.
+		fileprivate var namingNoSiblingBuiltBefore: Self {
+			guard uncarriedDeclarations.contains(where: { $0.builtAfter != nil }) else { return self }
+			var facts = self
+			facts.uncarriedDeclarations = uncarriedDeclarations.map { declaration in
+				UncarriedDeclaration(
+					storing: declaration.property,
+					declaringType: declaration.declaringType,
+					declarationLocation: declaration.declarationLocation,
+					parameterTakingType: declaration.parameterTakingType,
+					builtAfter: nil,
+					reason: declaration.reason,
+					isBoundFromCallersArgument: declaration.isBoundFromCallersArgument,
+					isBuildableAboveSeam: declaration.isBuildableAboveSeam,
+					labelsHeldAboveSeam: declaration.labelsHeldAboveSeam,
+					placesInTree: declaration.placesInTree,
+					holdsPlaceFilledElsewhere: declaration.holdsPlaceFilledElsewhere,
+				)
+			}
+			return facts
+		}
 	}
 
 	/// The hole of a place whose ways hold what `ways` do: the first of them, with the facts of each label the others tell
 	/// differently, each once, in the order the ways and their lists give them. One look at each way's lists. Each of `ways`
 	/// may stand for several ways itself.
+	///
+	/// Two ways that differ only in the sibling a declaration is built after (`UncarriedDeclaration.builtAfter`), which one
+	/// remedy of an error names, tell it alike, and the first way's sibling stands for both. Ways through each property of
+	/// one type tell a label in three forms at most then: built before the way's property, built after it, or on the way.
 	static func joining(_ ways: [Self]) -> Self? {
 		let ways = ways.flatMap(\.ways)
 		guard var joined = ways.first else { return nil }
 		guard ways.count > 1 else { return joined }
 		let (firstLabels, firstFacts) = joined.factsByLabel()
-		var known = firstFacts.mapValues { Set([$0]) }
+		var known = firstFacts.mapValues { Set([$0.namingNoSiblingBuiltBefore]) }
 		var factsOfOtherWays = [FactsOfOtherWay]()
 		for way in ways.dropFirst() {
 			let (labels, facts) = way.factsByLabel()
 			for label in labels {
 				guard let ofLabel = facts[label] else { continue }
-				if known[label, default: [FactsOfOtherWay(label: label)]].insert(ofLabel).inserted {
+				if known[label, default: [FactsOfOtherWay(label: label)]].insert(ofLabel.namingNoSiblingBuiltBefore).inserted {
 					factsOfOtherWays.append(ofLabel)
 				}
 			}
@@ -82,7 +108,8 @@ extension SeamSignature.Hole {
 
 	/// The hole as ways to its place hold it, together every fact the hole holds of each label: the hole's own way first,
 	/// then as many as the label told in the most forms needs. A reader that judges what a fill reads label by label reads
-	/// these as it would read the hole of every way; two labels' facts beside one another say nothing of one real way.
+	/// these as it would read the hole of every way; two labels' facts beside one another say nothing of one real way, and
+	/// facts told already may stand in a further way for a label it says nothing new of.
 	/// Those from the seam's other root enum come last, told of the hole that holds them.
 	var ways: [Self] {
 		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [self] }
@@ -100,8 +127,33 @@ extension SeamSignature.Hole {
 				factsByWay[way].append(facts)
 			}
 		}
-		GenerationWork.record(factsByWay.count, by: .findingSeamWays)
-		return [first] + factsByWay.map(first.telling) + waysFromOtherRoot.flatMap(\.ways)
+		let furtherFactsByWay = factsByWay.dropFirst()
+		var otherWays = factsByWay.prefix(1).map(first.telling)
+		if !furtherFactsByWay.isEmpty {
+			otherWays += furtherFactsByWay.map(first.telling(leastUncarriedFacts()).telling)
+		}
+		GenerationWork.record(otherWays.reduce(0) { $0 + 1 + $1.uncarriedDeclarations.count }, by: .findingSeamWays)
+		return [first] + otherWays + waysFromOtherRoot.flatMap(\.ways)
+	}
+
+	/// Of each label another way tells differently, the facts that leave the fewest declarations uncarried, where the hole's
+	/// own leave more. Every way after the second repeats some facts of each label it says nothing new of, and a list of
+	/// uncarried declarations is the largest thing a hole holds: with the hole's own repeated, a place that many siblings lead
+	/// to held each sibling's declaration once more for every one of them.
+	private func leastUncarriedFacts() -> [FactsOfOtherWay] {
+		var countByLabel = [String: Int]()
+		for declaration in uncarriedDeclarations {
+			countByLabel[declaration.property.label, default: 0] += 1
+		}
+		var labels = [String]()
+		var factsByLabel = [String: FactsOfOtherWay]()
+		for facts in factsOfOtherWays where facts.uncarriedDeclarations.count < countByLabel[facts.label, default: 0] {
+			if factsByLabel.updateValue(facts, forKey: facts.label) == nil {
+				labels.append(facts.label)
+			}
+			countByLabel[facts.label] = facts.uncarriedDeclarations.count
+		}
+		return labels.compactMap { factsByLabel[$0] }
 	}
 
 	/// The fields the place carries on any way to it: the hole's own, then those its other ways tell differently.
@@ -150,6 +202,8 @@ extension SeamSignature.Hole {
 	private func telling(_ facts: [FactsOfOtherWay]) -> Self {
 		let factsByLabel = Dictionary(facts.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
 		func told<Fact>(_ own: [Fact], _ list: KeyPath<FactsOfOtherWay, [Fact]>, label: (Fact) -> String) -> [Fact] {
+			// A list that holds none of the labels, on either way, stays the hole's own, not a copy for every way.
+			guard own.contains(where: { factsByLabel[label($0)] != nil }) || facts.contains(where: { !$0[keyPath: list].isEmpty }) else { return own }
 			var placed = Set<String>()
 			var told = [Fact]()
 			for fact in own {

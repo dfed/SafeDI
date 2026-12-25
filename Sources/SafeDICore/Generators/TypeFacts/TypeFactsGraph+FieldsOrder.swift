@@ -29,6 +29,9 @@ extension TypeFactsGraph {
 		/// after its siblings (`ScopeGenerator.inlineOrdered(_:property:)`), which orders a mock's overrides and its
 		/// configurations' fields. The build order where no sibling holds a place.
 		let inlinePositions: [Int32]
+		/// The nodes whose build order isn't their inline order: a child that holds a place starts after a sibling it would
+		/// start before without the place.
+		let nodesReorderedByPlaces: Set<Int>
 		let loops: [Int32]
 		let madeAgainByEdge: [[LoopTarget]]
 		let hasLoop: Bool
@@ -83,6 +86,7 @@ extension TypeFactsGraph {
 		// The order each scope builds its children in, and the loops of builders among them.
 		var positions = [Int32](repeating: -1, count: graph.edgeCount)
 		var inlinePositions = [Int32](repeating: -1, count: graph.edgeCount)
+		var nodesReorderedByPlaces = Set<Int>()
 		var loops = [Int32](repeating: -1, count: graph.edgeCount)
 		// What each edge's member makes again as a member of its parent's loop of builders: a set per edge, never per node, so
 		// one node that two parents' loops make different members again (or that one parent builds off its loop) is made
@@ -112,6 +116,9 @@ extension TypeFactsGraph {
 			if let inlineOrderedIndices = order.inlineOrderedIndices {
 				for (position, child) in inlineOrderedIndices.enumerated() {
 					inlinePositions[childEdges[child]] = Int32(position)
+				}
+				if inlineOrderedIndices != order.orderedIndices {
+					nodesReorderedByPlaces.insert(index)
 				}
 			}
 			// A loop is named by its first member's position, which a member ordered before it does not know yet.
@@ -176,7 +183,7 @@ extension TypeFactsGraph {
 		for edge in inlinePositions.indices where inlinePositions[edge] < 0 {
 			inlinePositions[edge] = positions[edge]
 		}
-		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
+		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, nodesReorderedByPlaces: nodesReorderedByPlaces, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
 	}
 
 	/// The labels of the children `edges` build, in `order`, for an observer: a loop's members in brackets.

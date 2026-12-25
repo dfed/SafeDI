@@ -49,6 +49,12 @@ struct SafeDIToolGraphFuzzerFillFilledItselfDrawTests {
 			#expect(draws.contains { $0.valueIsDeclaredFirst == isDrawn }, "first \(isDrawn)")
 			#expect(draws.contains { $0.readIsOnlyIfAvailable == isDrawn }, "only if available \(isDrawn)")
 			#expect(draws.contains { $0.secondReadsValue == isDrawn }, "second reads \(isDrawn)")
+			for wrapper in GraphFuzzerFillFilledItselfDraw.Wrapper.allCases {
+				#expect(draws.contains { $0.secondBuildsOuterAgain == isDrawn && $0.secondWrapper == wrapper }, "loop \(isDrawn) second \(wrapper)")
+			}
+			for firstBuilderIsSendable in [false, true] {
+				#expect(draws.contains { $0.secondForwardsTag == isDrawn && $0.place == .sendableInstantiator && $0.firstBuilderIsSendable == firstBuilderIsSendable }, "second forwards \(isDrawn) Sendable first \(firstBuilderIsSendable)")
+			}
 			for callerIsBetween in [false, true] {
 				#expect(draws.contains { $0.firstBuilderIsSendable == isDrawn && $0.callerIsBetween == callerIsBetween }, "Sendable first \(isDrawn) caller \(callerIsBetween)")
 			}

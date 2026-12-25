@@ -120,6 +120,73 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		}
 	}
 
+	/// The library keeps the types of its loop to itself, and the app declares a type of the name of one of them. The app's
+	/// run spells the library's type of that name with its module's.
+	@Test(arguments: ["A", "B", "Reader"])
+	mutating func generate_throwsUnpassableCycleLabel_whenAppDeclaresTypeOfTheNameOfOneTheLibrarysLoopKeeps(name: String) async {
+		let modules = [
+			Self.featureKeepingItsLoop(isReversed: false),
+			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let own: \(name)", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration], types: [Self.type(name)]),
+		]
+		let (a, b) = (name == "A" ? "Feature.A" : "A", name == "B" ? "Feature.B" : "B")
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: \(a) -> LiveApi. A dependency cycle builds `\(a)` again beneath `\(b)`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `\(a)` one value of `tag`. `\(a)` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+			\(fixtures["Feature"]!["B.swift"]):8:5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The library keeps the types of its loop to itself, and so does the library above it, whose type of one of their names
+	/// builds `Hub`. The library's file says which type takes the label for a place, and not in which module, so SafeDI finds
+	/// each type of that name on the way.
+	@Test(arguments: ["A", "B", "Reader", "Shelf"], [false, true])
+	mutating func generate_throwsUnpassableCycleLabel_whenLibraryAboveKeepsTypeOfTheNameOfOneTheLibrarysLoopKeeps(name: String, isReversed: Bool) async {
+		let modules = [
+			Self.featureKeepingItsLoop(isReversed: isReversed),
+			Self.module("Shell", [
+				Self.keptType(name, ["@Instantiated let hub: Hub"]),
+				Self.type("Upper", isSeam: true, ["@Instantiated let kept: \(name)"]).replacingOccurrences(of: "public init(", with: "init("),
+			], importing: ["Feature"]),
+			Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let upper: Upper"], fill: [App.Read.wrapper.declaration], isReversed: isReversed, importing: ["Feature", "Shell"]),
+		]
+		let (a, b) = (name == "A" ? "Feature.A" : "A", name == "B" ? "Feature.B" : "B")
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):10:5: error: @Received property `tag: SendableLazilyInstantiated<Tag>` is received in chain: \(a) -> LiveApi. A dependency cycle builds `\(a)` again beneath `\(b)`, which declares `tag: SendableLazilyInstantiated<Tag>` with the same label, and SafeDI hands each `\(a)` one value of `tag`. `\(a)` and the types it builds receive `tag` as `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag`, which one value cannot carry together. Receive `tag: SendableLazilyInstantiated<Tag>` and `tag: Tag` under different labels to fix.
+			\(fixtures["Feature"]!["B.swift"]):\(isReversed ? 9 : 8):5: note: `tag: SendableLazilyInstantiated<Tag>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The type a loop takes a label for is looked up among the types on the way to a place, once for each place.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksOnceAtEachTypeOnTheWay_whenLibrarysLoopHoldsItsPlaceBeneathOtherTypes() async {
+		var steps = [Int]()
+		for typesOnTheWay in [10, 20, 40] {
+			let modules = [
+				Self.module("Feature", [
+					"public protocol Api: AnyObject, Sendable {}",
+					Self.type("Tag"),
+					Self.type("Reader", ["@Received let tag: Tag"]),
+					Self.type("A", ["@Instantiated let link0: Link0", "@Instantiated let reader: Reader", "@Instantiated let bBuilder: SendableInstantiator<B>"]),
+					Self.type("B", ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let aBuilder: SendableInstantiator<A>"]),
+					Self.type("Hub", isSeam: true, ["@Instantiated let aBuilder: SendableInstantiator<A>"]),
+				] + (0..<typesOnTheWay).map { index in
+					Self.type("Link\(index)", [index + 1 < typesOnTheWay ? "@Instantiated let link\(index + 1): Link\(index + 1)" : "@Instantiated let api: any Api"])
+				}),
+				Self.app(root: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let hub: Hub"], fill: [App.Read.wrapper.declaration]),
+			]
+			await steps.append(stepsAnsweringReads(of: modules, countedAs: .comparingLibraryLevels))
+		}
+		#expect(steps == [90, 150, 270])
+	}
+
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksAtNoTypeOutsideTheLoop_whenLibraryHoldsTypesTheLoopDoesNotBuild() async {
@@ -237,11 +304,23 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		] + types)
 	}
 
-	private static func app(root: [String], fill: [String], types: [String] = [], isReversed: Bool = false) -> ModuleFixture {
+	/// The library with a loop of types that only it names.
+	private static func featureKeepingItsLoop(isReversed: Bool) -> ModuleFixture {
+		module("Feature", [
+			"public protocol Api: AnyObject, Sendable {}",
+			type("Tag"),
+			keptType("Reader", ["@Received let tag: Tag"]),
+			keptType("A", ["@Instantiated let api: any Api", "@Instantiated let reader: Reader", "@Instantiated let bBuilder: SendableInstantiator<B>"], isReversed: isReversed),
+			keptType("B", ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let aBuilder: SendableInstantiator<A>"], isReversed: isReversed),
+			type("Hub", isSeam: true, ["@Instantiated let aBuilder: SendableInstantiator<A>"]).replacingOccurrences(of: "public init(", with: "init("),
+		])
+	}
+
+	private static func app(root: [String], fill: [String], types: [String] = [], isReversed: Bool = false, importing libraries: [String] = ["Feature"]) -> ModuleFixture {
 		module("App", types + [
 			LibraryAppType("LiveApi", .fulfilling("Api"), fill).source(reversed: isReversed, isInOneModule: false, isSendable: true),
 			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: isReversed ? root.reversed() : root, conformances: ", @unchecked Sendable"),
-		], importing: ["Feature"])
+		], importing: libraries)
 	}
 
 	private static func loop(ofPlaces count: Int) -> [ModuleFixture] {
@@ -270,6 +349,11 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 		seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: isReversed ? declarations.reversed() : declarations, conformances: ", @unchecked Sendable")
 	}
 
+	/// A type that only its own module names.
+	private static func keptType(_ name: String, _ declarations: [String], isReversed: Bool = false) -> String {
+		type(name, declarations, isReversed: isReversed).replacingOccurrences(of: "public ", with: "")
+	}
+
 	private static func module(_ name: String, _ types: [String], importing dependencies: [String] = []) -> ModuleFixture {
 		let imports = dependencies.map { "import \($0)\n" }.joined()
 		return ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { imports.isEmpty ? $0 : "\(imports)\n\($0)" }, dependencies: dependencies)
@@ -281,7 +365,7 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 
 	/// The steps SafeDI takes to answer the reads of the bodies of `modules`’ types, which it refuses.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func stepsAnsweringReads(of modules: [ModuleFixture]) async -> Int {
+	private mutating func stepsAnsweringReads(of modules: [ModuleFixture], countedAs step: GenerationWork.Step = .answeringReadsFromAbove) async -> Int {
 		let work = GenerationWorkTotals()
 		var files = [URL]()
 		defer { filesToDelete += files }
@@ -290,6 +374,6 @@ struct SafeDIToolSeamLoopLabelInOneFormTests: ~Copyable {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
 			}
 		}
-		return work.recorded.filter { $0.step == .answeringReadsFromAbove }.reduce(0) { $0 + $1.elementCount }
+		return work.recorded.filter { $0.step == step }.reduce(0) { $0 + $1.elementCount }
 	}
 }

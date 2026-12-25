@@ -568,13 +568,12 @@ extension DependencyTreeGenerator {
 		}
 		// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
 		// The module's declarations judge every root's fills at once.
-		let judgements = FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames)
+		let judgements = FillFindingsFromFacts.Recorded.namingShortestWays(in: FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames), readFrom: placeWays)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
-		var closedWays = DependencyTreeGeneratorError.FillFinding.ClosedWays(placeWays: placeWays)
 		for (index, root) in roots.enumerated() {
 			guard let recorded = judgements[index] else { continue }
-			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded.namingShortestWays(readFrom: &closedWays)))
+			fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: index - refused.count, typeDescription: root.typeDescription, recorded: recorded))
 			refused.insert(index)
 		}
 		let rootScopeGenerators = try await rootTrees(
@@ -1017,11 +1016,19 @@ extension DependencyTreeGenerator {
 	private static func groups(of inputs: [SeamComponentInput], context: SeamComponentContext) -> [[SeamComponentInput]] {
 		var groups = [[SeamComponentInput]]()
 		var group = [SeamComponentInput]()
+		// The types that fill the places of each library type reached, found once for all the components that reach it.
+		var fulfillersBySeamType = [TypeDescription: [Instantiable]]()
 		for input in inputs {
 			let passesOnWhatAnotherFills = input.plan.reachedSeamTypes.contains { seamType in
-				(input.knownSeamRoots[seamType] ?? nil)?.signature.holes.contains { hole in
-					fulfillingInstantiable(of: hole, in: context.instantiables).map { input.plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) } ?? false
-				} ?? false
+				let fulfillers = fulfillersBySeamType[seamType] ?? {
+					var typesMet = Set<TypeDescription>()
+					let holes = (input.knownSeamRoots[seamType] ?? nil)?.signature.holes ?? []
+					let fulfillers = holes.compactMap { fulfillingInstantiable(of: $0, in: context.instantiables) }
+						.filter { typesMet.insert($0.concreteInstantiable).inserted }
+					fulfillersBySeamType[seamType] = fulfillers
+					return fulfillers
+				}()
+				return fulfillers.contains { input.plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
 			}
 			if passesOnWhatAnotherFills {
 				groups.append([input])
@@ -1672,7 +1679,7 @@ extension DependencyTreeGenerator {
 	/// - Parameter bindings: What each root's initializer binds before its tree, in the roots' order.
 	private func moduleBodies(of roots: [Scope], boundBy bindings: [TypeBody.RootBindings], in scopeMap: [TypeDescription: Scope], typeFacts: inout TypeFactsModuleSet) throws -> ModuleBodies {
 		let rootScopes = frozen(roots, in: scopeMap)
-		let declarations = typeFacts.declarations(of: rootScopes, forMockGeneration: false)
+		let declarations = typeFacts.declarations(of: rootScopes)
 		return try ModuleBodies(
 			bodies: TypeBodies(of: declarations, boundByRoots: bindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
 			fillJudgeWorld: declarations.fillJudgeWorld,

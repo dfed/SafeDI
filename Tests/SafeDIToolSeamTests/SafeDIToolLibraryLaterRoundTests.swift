@@ -48,6 +48,12 @@ struct SafeDIToolLibraryLaterRoundTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
 	}
 
+	@Test(arguments: loopsWithTwoWaysBack, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsThePlaceOnEveryWayAround_whenSecondAndThirdLibraryOfLoopAlsoBuildTheFirstDirectly(app: LibraryOwnTreeApp, reversed: Bool) async throws {
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: app.probe, filesToDelete: &filesToDelete)
+	}
+
 	// MARK: Apps
 
 	/// `A` leads to `B` of the first module, whose place `c` is filled with `C`, whose builder leads back to `A`. `C` holds
@@ -62,6 +68,48 @@ struct SafeDIToolLibraryLaterRoundTests: ~Copyable {
 		app("lazy-library-and-second-optional-place", readingC: "$0.b.instance.c", alsoHolding: "$0.gone"),
 		app("lazy-place", readingC: "$0.b.c.instance"),
 	]
+
+	/// `A` builds `B`, `B` builds `C` and `C` builds `A`, each behind a builder, and `B` and `C` build `A` directly too, so
+	/// types of the loop are missing above a scope only together with others. `C` holds the place `gone`. In the last app `C`
+	/// receives the user as well: across three modules SafeDI asks for that.
+	private static let loopsWithTwoWaysBack = [
+		appWithTwoWaysBack("two-ways-back", forwardsUser: false),
+		appWithTwoWaysBack("two-ways-back-and-forwarded-user", forwardsUser: true),
+		appWithTwoWaysBack("two-ways-back-through-three-modules", forwardsUser: false),
+		appWithTwoWaysBack("two-ways-back-through-three-modules-and-forwarded-user", forwardsUser: true),
+	]
+
+	/// Compares each `C` of four rounds, on every way through the `A` of each round’s `B`, the `A` of its `C` and one that
+	/// `C`’s builder makes.
+	///
+	/// - Parameter forwardsUser: Whether `B` is forwarded a user, which `gone` receives. Each `B` takes one of its own.
+	private static func appWithTwoWaysBack(_ name: String, forwardsUser: Bool) -> LibraryOwnTreeApp {
+		LibraryOwnTreeApp(
+			name: name,
+			text: libraryLaterRoundSources[name]!,
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: """
+			{
+				var firstTypes = [Root().a]
+				var places = [(any Gone)?]()
+				for _ in 0..<4 {
+					var nextFirstTypes = [A]()
+					for a in firstTypes {
+						let b = a.bBuilder.instantiate(\(forwardsUser ? "User(number: places.count)" : ""))
+						let c = b.cBuilder.instantiate()
+						places.append(c.gone)
+						nextFirstTypes += [b.a as! A, c.a as! A, c.aBuilder.instantiate() as! A]
+					}
+					firstTypes = nextFirstTypes
+				}
+				return places
+			}()
+			""",
+		)
+	}
 
 	/// - Parameters:
 	///   - placeOfC: The `C` of the round whose `A` is `$0`.

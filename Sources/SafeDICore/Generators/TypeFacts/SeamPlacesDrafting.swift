@@ -731,9 +731,9 @@ struct SeamPlacesDrafts: Sendable {
 			var everyFill: Set<CycleID>?
 			/// The fills that a call above every route takes beneath one of its fills: a call there that takes one of them
 			/// takes the fill the call above built, which it enters again, never builds (`nil` before any route arrives).
-			var fillsTakenAbove: Set<DeclarationID>?
+			var fillsTakenAbove: Set<TypeFactsTakenFill>?
 
-			mutating func meet(some: Set<CycleID>, every: Set<CycleID>, someFills: Set<CycleID>, everyFill: Set<CycleID>, fillsTakenAbove: Set<DeclarationID>) -> Bool {
+			mutating func meet(some: Set<CycleID>, every: Set<CycleID>, someFills: Set<CycleID>, everyFill: Set<CycleID>, fillsTakenAbove: Set<TypeFactsTakenFill>) -> Bool {
 				let before = self
 				self.some.formUnion(some)
 				self.every = self.every.map { $0.intersection(every) } ?? every
@@ -748,6 +748,10 @@ struct SeamPlacesDrafts: Sendable {
 		var closesCycle = TypeFactsTreeColumn(repeating: false, for: tree.calls)
 		var arrivals = TypeFactsTreeColumn<SeamPlacesRouteArrival?>(repeating: nil, for: tree.calls)
 		var above = TypeFactsTreeColumn(repeating: Above(), for: tree.variants)
+		let takenFillByEdge = Dictionary(tree.fills.ids.map { index in
+			let fill = world.fills[Int(index)]
+			return (Int(fill.edge), world.takenFill(fill))
+		}, uniquingKeysWith: { first, _ in first })
 		let rootVariant = tree.rootVariant
 		_ = above[Int(rootVariant)].meet(some: [], every: [], someFills: [], everyFill: [], fillsTakenAbove: [])
 		var pending = [rootVariant]
@@ -762,10 +766,13 @@ struct SeamPlacesDrafts: Sendable {
 			let fillsTakenAbove = state.fillsTakenAbove ?? []
 			// The fills this variant takes, which the routes beneath any of them take above.
 			var fillsTakenBeneathFills = fillsTakenAbove
-			for (edge, callee) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)) where edge.isFill {
-				fillsTakenBeneathFills.insert(world.declaration(of: callee))
+			let edgeOffset = world.graph.edgeOffset(of: Int(declaration))
+			for (index, edge) in world.edgeFacts(from: declaration).enumerated() where edge.isFill {
+				if let fill = takenFillByEdge[edgeOffset + index] {
+					fillsTakenBeneathFills.insert(fill)
+				}
 			}
-			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)).enumerated() where !(edge.isFill && fillsTakenAbove.contains(world.declaration(of: callee))) {
+			for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: variant)).enumerated() where !(edge.isFill && takenFillByEdge[edgeOffset + index].map(fillsTakenAbove.contains) == true) {
 				// What the callee has above it on the routes through this call.
 				let (some, every, someFills, everyFill): (Set<CycleID>, Set<CycleID>, Set<CycleID>, Set<CycleID>)
 				if edge.isFill {

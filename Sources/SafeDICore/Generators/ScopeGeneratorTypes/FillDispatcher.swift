@@ -676,9 +676,7 @@ struct FillDispatcher: Sendable {
 			}
 			// A seam's enum of a seam the called seam calls carries the deferred parameters that call passed.
 			let carriesDeferredFields = !decidesPerRoute && !calledSeamTypes.contains(key.seamType)
-			// The enum's level among its seam's carriers' levels, found once for the enum, the first time a case carries values.
 			let carrierValues = calledBuilders.carrierValuesBySeam[key.seamType]
-			var carrierLevel: String??
 			var dispatcher = FillDispatcher(
 				key: dispatcherKey,
 				functionName: dispatcherNames[dispatcherKey] ?? "",
@@ -693,9 +691,7 @@ struct FillDispatcher: Sendable {
 					dispatcherCase.carriesDeferredFields = carriesDeferredFields
 					// As `calledBuilders.carrierUse(ofEnum:fields:)` finds it.
 					if let fields = dispatcherCase.values, !fields.isEmpty, let carrierValues {
-						let level = carrierLevel ?? SeamCarrierValues.level(ofEnum: scopeEnum.type)
-						carrierLevel = level
-						dispatcherCase.carrierUse = level.map { carrierValues.use(ofLevel: $0, fields: fields) }
+						dispatcherCase.carrierUse = carrierValues.use(ofEnum: scopeEnum.type, fields: fields)
 					}
 					return dispatcherCase
 				},
