@@ -451,14 +451,23 @@ extension DependencyTreeGenerator {
 		typeFacts: inout TypeFactsModuleSet,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace]) {
 		let seamRoots = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
-		var world = try judgedSeamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: [:], typeFacts: &typeFacts)
-		let placesLeftNil = placesLeftNil(for: world.judgements, of: seamRoots)
-		if !placesLeftNil.isEmpty {
-			// Judged again with those places left out, a run reports only what stays an error. No further place can come to
-			// be refused, since each fill left is judged as it was.
-			world = try judgedSeamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNil, typeFacts: &typeFacts)
+		// Every call holds one place per case of each library level, which the module's bodies are made from.
+		let placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, signatures: seamRoots.values.compactMap { $0?.signature })
+		var world = try judgedSeamWorld(of: seamRoots, placeWays: placeWays, unreadTypeComment: unreadTypeComment, leavingNil: PlacesLeftNil(), typeFacts: &typeFacts)
+		// The judge reads the module's declarations alone, so the bodies are made once, whatever is left `nil`.
+		if world.erasedInstantiatorMismatch == nil {
+			let placesLeftNil = placesLeftNil(for: world.judgements, of: seamRoots)
+			if !placesLeftNil.reasonsByCase.isEmpty {
+				// Judged again with those places left out, a run reports only what stays an error. No further place can come to
+				// be refused, since each fill left is judged as it was.
+				world = try judgedSeamWorld(of: seamRoots, placeWays: placeWays, unreadTypeComment: unreadTypeComment, leavingNil: placesLeftNil, typeFacts: &typeFacts)
+			}
 		}
-		let (generatedSeams, rootScopesToGenerate, moduleBodies, rootTypes, roots, judgements, placeWays) = (world.generatedSeams, world.rootScopesToGenerate, world.moduleBodies, world.rootTypes, world.roots, world.judgements, world.placeWays)
+		let bodies = try TypeBodies(of: world.declarations, boundByRoots: world.rootBindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
+		if let error = world.erasedInstantiatorMismatch {
+			throw error
+		}
+		let (generatedSeams, rootScopesToGenerate, rootTypes, roots, judgements) = (world.generatedSeams, world.rootScopesToGenerate, world.rootTypes, world.roots, world.judgements)
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var refused = Set<Int>()
 		for (index, root) in roots.enumerated() {
@@ -468,7 +477,7 @@ extension DependencyTreeGenerator {
 		}
 		let rootScopeGenerators = try await rootTrees(
 			of: roots,
-			bodies: moduleBodies.bodies,
+			bodies: bodies,
 			leavingOut: refused,
 			dotGraph: { index in
 				drawsTrees ? TypeFactsDOT(graph: TypeFactsGraph(root: roots[index].scope, forMockGeneration: false), placeWays: placeWays).unfolded : nil
@@ -484,26 +493,34 @@ extension DependencyTreeGenerator {
 		}
 		var unreachableOpenPlaces = [DependencyTreeGeneratorError.UnreachableOpenPlace]()
 		for (index, generated) in generatedSeams.enumerated() where !refused.contains(rootTypes.count - generatedSeams.count + index) {
-			unreachableOpenPlaces += openPlacesNotReached(ofLibrary: generated.seamRoot.signature, lacking: moduleBodies.bodies.levelsLacking(atRoot: rootTypes.count - generatedSeams.count + index))
+			unreachableOpenPlaces += openPlacesNotReached(ofLibrary: generated.seamRoot.signature, lacking: bodies.levelsLacking(atRoot: rootTypes.count - generatedSeams.count + index))
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, moduleBodies.bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, bodies.loopLabelsHandedInOneForm(callerModuleName: seams.currentModule.moduleName), unreachableOpenPlaces)
 	}
 
 	/// Why each call of a library type hands `nil` at a case that a type of the module would fill, by the type called and the
 	/// case (`SeamCall.reasonsLeftNil`).
-	private typealias PlacesLeftNil = [TypeDescription: [String: SeamCall.ReasonLeftNil]]
+	private struct PlacesLeftNil {
+		var reasonsByCase = [TypeDescription: [String: SeamCall.ReasonLeftNil]]()
+		/// Whether every finding is about such places alone, so that nothing is left to find once they are left out.
+		var answersEveryFinding = true
+	}
 
-	/// The bodies of a module's roots and library types, with what the judge of their fills found.
+	/// The declarations of a module's roots and library types, with what the judge of their fills found.
 	private struct JudgedSeamWorld {
 		let generatedSeams: [(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: Scope)]
 		let rootScopesToGenerate: (rootScopes: [(typeDescription: TypeDescription, scope: Scope)], rootsOfOtherModules: [Instantiable])
-		let moduleBodies: ModuleBodies
+		let declarations: TypeFactsModuleDeclarations
+		/// What each root's initializer binds before its tree, in the roots' order.
+		let rootBindings: [TypeBody.RootBindings]
 		let rootTypes: [TypeDescription]
 		let roots: [RootToWrite]
 		/// The findings of the fills of each of `roots`, or `nil` for a root without findings.
 		let judgements: [FillFindingsFromFacts.Recorded?]
 		/// The ways to the places of the library types called.
-		let placeWays: SeamPlaceWays
+		/// The error of a place whose erased instantiator doesn't forward its fill's properties, thrown before any finding of a
+		/// fill.
+		let erasedInstantiatorMismatch: (any Error)?
 	}
 
 	/// The places that the calls of library types hand `nil`, since filling them is an error of `judgements`: those built only
@@ -517,38 +534,45 @@ extension DependencyTreeGenerator {
 		for finding in judgements.lazy.compactMap(\.self).flatMap(\.findings) {
 			// The message names every place the finding holds for, so it is written once for all of them.
 			var reason: SeamCall.ReasonLeftNil?
-			for hole in [finding.hole] + finding.holesOfMergedFindings where hole.builtType.isOptional {
+			// Of the findings of one cycle only one is recorded, and another can be about a place of another type called.
+			if finding.closer != nil {
+				placesLeftNil.answersEveryFinding = false
+			}
+			for hole in [finding.hole] + finding.holesOfMergedFindings {
 				let calledType = hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType
-				guard placesLeftNil[calledType]?[hole.fillCaseKey] == nil,
-				      let signature = (seamRoots[calledType] ?? nil)?.signature
-				else { continue }
+				guard hole.builtType.isOptional, let signature = (seamRoots[calledType] ?? nil)?.signature else {
+					placesLeftNil.answersEveryFinding = false
+					continue
+				}
+				guard placesLeftNil.reasonsByCase[calledType]?[hole.fillCaseKey] == nil else { continue }
 				let sitesOfCalledType = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels { typeDescriptionToFulfillingInstantiableMap[$0]?.generatesDependencyTree == true }
 				sitesAskedForBefore[calledType] = sitesOfCalledType
-				guard !sitesOfCalledType.contains(hole.site) else { continue }
+				guard !sitesOfCalledType.contains(hole.site) else {
+					placesLeftNil.answersEveryFinding = false
+					continue
+				}
 				let reasonOfFinding = reason ?? SeamCall.ReasonLeftNil(index: reasonCount, message: finding.sourceDiagnostics.prefix(1).map(\.message).joined())
 				if reason == nil {
 					reason = reasonOfFinding
 					reasonCount += 1
 				}
-				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = reasonOfFinding
+				placesLeftNil.reasonsByCase[calledType, default: [:]][hole.fillCaseKey] = reasonOfFinding
 			}
 		}
 		return placesLeftNil
 	}
 
-	/// The bodies of the module's roots and library types, whose calls hand `nil` at `placesLeftNil`, and the findings of their
-	/// fills.
+	/// The declarations of the module's roots and library types, whose calls hand `nil` at `placesLeftNil`, and the findings of
+	/// their fills.
 	private func judgedSeamWorld(
 		of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
+		placeWays: SeamPlaceWays,
 		unreadTypeComment: UnreadTypeComment?,
 		leavingNil placesLeftNil: PlacesLeftNil,
 		typeFacts: inout TypeFactsModuleSet,
 	) throws -> JudgedSeamWorld {
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
-		// Every call holds one place per case of each library level, which the module's bodies are made from
-		// (`moduleBodies(of:libraries:in:typeFacts:)`).
-		let placeWays = SeamPlaceWays(instantiables: typeDescriptionToFulfillingInstantiableMap, viewInstantiablesByModuleName: viewInstantiablesByModuleName, signatures: seamRoots.values.compactMap { $0?.signature })
 		let seamScopeMap = makeSeamScopeMap(reachableTypeDescriptions: reachableTypeDescriptions, seamRoots: seamRoots, placeWays: placeWays, leavingNil: placesLeftNil)
 		// A root that calls a seam whose builder it cannot fill is reported before any tree is generated.
 		try Self.validateRootsFillEveryHole(
@@ -581,34 +605,35 @@ extension DependencyTreeGenerator {
 			},
 			checkingSeamTrees: generatedSeams.map { (instantiable: $0.seam, scope: $0.rootScope) },
 		)
-		let moduleBodies = try moduleBodies(
-			of: rootScopesToGenerate.rootScopes.map(\.scope) + generatedSeams.map(\.rootScope),
-			boundBy: [TypeBody.RootBindings](repeating: TypeBody.RootBindings(), count: rootScopesToGenerate.rootScopes.count) + generatedSeams.map { Self.rootBindings(of: $0.seam, seamRoot: $0.seamRoot) },
-			in: seamScopeMap,
-			typeFacts: &typeFacts,
-		)
+		// The roots' scopes, frozen together, and the module's declarations, made once for all of them, from the scopes in which
+		// each call of a seam holds one place per case of the seam's enums (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`),
+		// so that nothing made for the calls grows with the paths of a seam's tree.
+		let constructionScopes = frozen(rootScopesToGenerate.rootScopes.map(\.scope) + generatedSeams.map(\.rootScope), in: seamScopeMap)
+		let declarations = typeFacts.declarations(of: constructionScopes)
+		let fillJudgeWorld = declarations.fillJudgeWorld
 		let rootTypes = rootScopesToGenerate.rootScopes.map(\.typeDescription) + generatedSeams.map(\.seam.concreteInstantiable)
-		let roots = zip(rootTypes, moduleBodies.rootScopes).enumerated().map { index, root in
+		let roots = zip(rootTypes, constructionScopes).enumerated().map { index, root in
 			TypeFactsReportObservation.observe(root: root.1, forMockGeneration: false)
 			let library = index - rootScopesToGenerate.rootScopes.count
 			return RootToWrite(typeDescription: root.0, scope: root.1, ownSeamRoot: library < 0 ? nil : generatedSeams[library].seamRoot)
 		}
 		// A place's erased instantiator that does not forward its fill's properties throws first, as each root's world
 		// throws it before judging any fill.
-		if let error = Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(of: moduleBodies.fillJudgeWorld.fillHoles, in: moduleBodies.fillJudgeWorld.graph, declaredTypeNames: declaredTypeNames) {
-			throw error
-		}
+		let erasedInstantiatorMismatch = Self.erasedInstantiatorForwardedPropertiesMismatchAtHole(of: fillJudgeWorld.fillHoles, in: fillJudgeWorld.graph, declaredTypeNames: declaredTypeNames)
 		// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
 		// The module's declarations judge every root's fills at once.
-		let judgements = FillFindingsFromFacts.Recorded.namingShortestWays(in: FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames), readFrom: placeWays)
+		let judgements: [FillFindingsFromFacts.Recorded?] = erasedInstantiatorMismatch != nil || (!placesLeftNil.reasonsByCase.isEmpty && placesLeftNil.answersEveryFinding)
+			? [FillFindingsFromFacts.Recorded?](repeating: nil, count: roots.count)
+			: FillFindingsFromFacts.Recorded.namingShortestWays(in: FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: declarations.roots.map(DeclarationID.init), in: fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames), readFrom: placeWays)
 		return JudgedSeamWorld(
 			generatedSeams: generatedSeams,
 			rootScopesToGenerate: rootScopesToGenerate,
-			moduleBodies: moduleBodies,
+			declarations: declarations,
+			rootBindings: [TypeBody.RootBindings](repeating: TypeBody.RootBindings(), count: rootScopesToGenerate.rootScopes.count) + generatedSeams.map { Self.rootBindings(of: $0.seam, seamRoot: $0.seamRoot) },
 			rootTypes: rootTypes,
 			roots: roots,
 			judgements: judgements,
-			placeWays: placeWays,
+			erasedInstantiatorMismatch: erasedInstantiatorMismatch,
 		)
 	}
 
@@ -1716,31 +1741,6 @@ extension DependencyTreeGenerator {
 		return bindings
 	}
 
-	/// The bodies of the types that `roots`, the roots of a module that knows of a seam, build, made once for all of them
-	/// (`TypeBodies`): from `scopeMap`, in which each call of a seam holds one place per case of the seam's enums
-	/// (`SeamSignature.placesHandedToCallers(onePlacePerCase:)`), so that nothing made for the calls grows with the paths of
-	/// a seam's tree.
-	/// - Parameter bindings: What each root's initializer binds before its tree, in the roots' order.
-	private func moduleBodies(of roots: [Scope], boundBy bindings: [TypeBody.RootBindings], in scopeMap: [TypeDescription: Scope], typeFacts: inout TypeFactsModuleSet) throws -> ModuleBodies {
-		let rootScopes = frozen(roots, in: scopeMap)
-		let declarations = typeFacts.declarations(of: rootScopes)
-		return try ModuleBodies(
-			bodies: TypeBodies(of: declarations, boundByRoots: bindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
-			fillJudgeWorld: declarations.fillJudgeWorld,
-			rootDeclarations: declarations.roots,
-			rootScopes: rootScopes,
-		)
-	}
-
-	/// The bodies of a module's types, and its declarations as the fill judge reads them (`ModuleFillJudgeWorld`), with the
-	/// declaration and the frozen scope of each root, in the roots' order.
-	private struct ModuleBodies {
-		let bodies: TypeBodies
-		let fillJudgeWorld: ModuleFillJudgeWorld
-		let rootDeclarations: [Int]
-		let rootScopes: [ConstructionScope]
-	}
-
 	/// `roots`, frozen together from `scopeMap`, so that a type several of them build has one record.
 	private func frozen(_ roots: [Scope], in scopeMap: [TypeDescription: Scope]) -> [ConstructionScope] {
 		let frozenScopeMap = FrozenScopeMap(freezing: scopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: EscapingTypeNames(of: Set(scopeMap.values)))
@@ -1797,7 +1797,7 @@ extension DependencyTreeGenerator {
 		checkingModule: EmittingModule?,
 		builtInlineSeamComment: (Instantiable) -> String?,
 		placeWays: SeamPlaceWays?,
-		leavingNil placesLeftNil: PlacesLeftNil = [:],
+		leavingNil placesLeftNil: PlacesLeftNil = PlacesLeftNil(),
 	) -> [TypeDescription: Scope] {
 		var typeDescriptionToScopeMap = [TypeDescription: Scope]()
 		var scopes = [Scope]()
@@ -1857,7 +1857,7 @@ extension DependencyTreeGenerator {
 					places: signature.places,
 					caseIndexByHole: handed.caseIndexByHole,
 				)
-				seamCall.reasonsLeftNil = placesLeftNil[instantiable.concreteInstantiable] ?? [:]
+				seamCall.reasonsLeftNil = placesLeftNil.reasonsByCase[instantiable.concreteInstantiable] ?? [:]
 				scope = Scope(instantiable: leafInstantiable, builtInlineSeamComment: builtInlineSeamComment(leafInstantiable), seamCall: seamCall)
 			} else {
 				scope = Scope(instantiable: instantiable, builtInlineSeamComment: builtInlineSeamComment(instantiable))

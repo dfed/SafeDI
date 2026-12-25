@@ -675,7 +675,7 @@ public struct GenerationWork: Sendable {
 		/// Finding whether a level that a type hands on to its own next round, through a library that it calls, holds a value
 		/// that something on the way round makes anew (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's
 		/// levels for each label its level holds, and each body on such a way with its calls, once, and each read there for
-		/// each label. No step where a library has no such loop.
+		/// each label its body binds. No step where a library has no such loop.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels(isLibraryType:)`):
 		/// each of its levels and their cases, once a module for each library type called, and only where a type that would fill
