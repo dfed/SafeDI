@@ -106,7 +106,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsFieldFormsDiffer_whenOneWayDeclaresValueLazilyAndTheOtherLazilyAsSendable(reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app("lazy-value-beside-sendable-lazy-value"), reversed: reversed)
 		#expect(diagnostics == """
-		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: SendableLazilyInstantiated<Session>` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: SendableLazilyInstantiated<Session>` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
 		Feature.swift:\(reversed ? 36 : 35):5: note: `Settings` declares `session: SendableLazilyInstantiated<Session>` here.
 		""")
 	}
@@ -116,7 +116,7 @@ struct SafeDIToolSeamPlaceReachedOverSeveralWaysTests: ~Copyable {
 	mutating func generate_throwsFieldFormsDiffer_whenFillReadsOnlyIfAvailableTheValueWaysDeclareLazilyAndPlainly(reversed: Bool) async throws {
 		let diagnostics = try await diagnostics(of: Self.app("lazy-value-beside-plain-value-read-only-if-available"), reversed: reversed)
 		#expect(diagnostics == """
-		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+		Feature.swift:\(reversed ? 25 : 24):5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types above those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`) and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
 		Feature.swift:\(reversed ? 36 : 35):5: note: `Settings` declares `session: Session` here.
 		""")
 	}
