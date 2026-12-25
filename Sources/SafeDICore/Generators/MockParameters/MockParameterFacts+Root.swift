@@ -161,33 +161,39 @@ extension MockParameterFacts {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: node)
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
 		let omittedInFills = readByFills.isEmpty ? [] : propertiesOmittedByEveryPublicMockCall(beneath: node)
-		let required = values(receives.required)
+		// What a fill requires is required, though a type beneath the root receives it only if available.
+		let required = values(receives.required).union(values(receives.requiredIncludingFills))
 		let allReceived = values(receives.received)
 		// What the mock passes `nil` wherever it is received leaves nothing to `mock()`.
 		let offeredUnread = pins.rootLevels[node]?.offeredUnread ?? []
 		let receivedAsNil = (pins.rootLevels[node]?.passedNil ?? []).subtracting(offeredUnread)
+		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: node) ?? []
+		// An alias received only if available reads the optional form that the mocked type forwards, so promotion binds nothing
+		// for the property it names. The mock still offers an override of it, unless only such calls receive it.
+		let propertiesReceivedOnlyByCalls = forwarded.isEmpty ? [] : Set(receivedOnlyByCalls.map { properties[Int($0)] })
+		func isReadAsForwardedOptional(_ property: Property) -> Bool {
+			forwarded.contains(property.asOptionalProperty) && !propertiesReceivedOnlyByCalls.contains(property)
+		}
 		for property in allReceived.filter({ required.contains($0) || !receivedAsNil.contains($0.asUnwrappedProperty) }).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				received.insert(bound[index])
 			} else {
 				received.insert(property)
-				if !readByFills.contains(property) || omittedInFills.contains(property.asUnwrappedProperty), !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty) {
+				if !readByFills.contains(property) || omittedInFills.contains(property.asUnwrappedProperty), !forwarded.contains(property), !forwarded.contains(property.asUnwrappedProperty), !isReadAsForwardedOptional(property) {
 					omittedByEveryPublicMockCall.insert(property)
 				}
 			}
 		}
-		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: node) ?? []
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: node, receivedOnlyByCalls: receivedOnlyByCalls) ?? []
 		// A public mock takes such a value as a parameter, which a function captures; only an internal mock leaves it out.
 		let passedInside = instantiable.generateMock == .public ? [] : receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: node, passedByCalls: passedByCalls) ?? []
 		return MockRootParameterInputs(
 			receivedProperties: received,
-			requiredReceivedProperties: required.union(readOnlyByFills.required),
+			requiredReceivedProperties: required,
 			onlyIfAvailableUnwrappedReceivedProperties: values(receives.onlyIfAvailableUnwrapped)
 				.subtracting(receivedAsNil)
 				.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
 				// What anything requires is required, though a fill reads it only if available.
-				.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
 				.subtracting(required.map(\.asUnwrappedProperty)),
 			typesDeclaredEscaping: typesDeclaredEscaping(beneath: node),
 			propertiesToDeclare: graph.nodes[node].scope.propertiesToDeclare,

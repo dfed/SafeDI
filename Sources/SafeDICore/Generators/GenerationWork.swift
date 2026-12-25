@@ -614,12 +614,13 @@ public struct GenerationWork: Sendable {
 		case bindingTypeBodies
 		/// Finding which levels of the libraries a module calls are made of the same facts, so that one function forms them,
 		/// once for each call (`TypeBodies.groupLevels(of:at:in:library:places:)`): each case of each level the called library's file lists,
-		/// each value handed at it, and each value in reach of each of its places.
+		/// each value handed at it, and each value in reach of each of its places. And putting the calls in an order
+		/// (`TypeBodies.positionsAsFirstReached(in:)`): each place the called library's file lists.
 		case comparingLibraryLevels
 		/// Finding what answers each read of a module's bodies, and what each reads from above, once for the module
 		/// (`TypeBodies`): each look-up a read, or a row of a body called, makes in the body around it, each call that is handed a
 		/// more explicit spelling of a row, and each row whose value an actor’s initializer takes, with each call of its body
-		/// (`TypeBodies.markRowsSentToActors()` and `TypeBodies.markLevelsSentToActors(_:calledBy:)`).
+		/// (`TypeBodies.markRowsSentToActors()` and `TypeBodies.markLevelsSentToActors(_:ofActors:calledBy:)`).
 		case answeringReadsFromAbove
 		/// Ordering the rows of a module's bodies as their functions take them, once for the module (`TypeBodies`): each read
 		/// and each call of a body, each row a call out of the body's loop hands on, and, for a loop whose types read something
@@ -641,8 +642,12 @@ public struct GenerationWork: Sendable {
 		case findingClosuresOfValues
 		/// The visits that record the configurations of a module's mocks (`MockTypeConfigurations`), at most two of a body.
 		case recordingConfigurationsOfMockTypes
+		/// Finding which overrides of a mock written from its module's bodies a value the mocked type is forwarded stands in for
+		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
+		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes and each row a call hands on. It grows with what the root writes.
+		/// root writes and each row a call hands on, which tells too, where an actor takes a value, which builders of a loop
+		/// hold something from outside it. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.

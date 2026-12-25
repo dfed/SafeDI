@@ -123,17 +123,16 @@ struct MockTypeConfigurations: Sendable {
 			guard !places.calls[index][call].isCut else { return nil }
 			let built = module.bodies[Int(called.body)]
 			let property = body.items[Int(called.spot)].property
-			let requiresSendable = body.requiresSendableOverride(at: Int32(call))
 			switch built.mockConstruction.override {
 			case .closure, .configuration:
 				break
 			case .none, .overridesOfCalledMock, .closureInPlaceOfCall:
-				return built.memberOverridingCall(named: body.name(of: property), isSendable: requiresSendable).map { .spelled($0) }
+				return built.memberOverridingCall(named: body.name(of: property), isSendable: body.requiresSendableOverride(ofMockCalledAt: Int32(call))).map { .spelled($0) }
 			}
 			return .built(
 				bindingName: body.name(of: property),
 				hasConfiguration: built.mockConstruction.hasConfiguration,
-				requiresSendable: requiresSendable,
+				requiresSendable: body.requiresSendableOverride(at: Int32(call)),
 				concreteType: built.scope.instantiable.concreteInstantiable,
 				builderParameters: MockLowering.BuilderParameters(of: built.scope.instantiable, usesMockInitializer: built.usesHandWrittenMock),
 				propertyType: property.typeDescription,

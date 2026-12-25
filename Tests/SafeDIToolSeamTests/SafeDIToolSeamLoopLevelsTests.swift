@@ -1152,34 +1152,38 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			        serviceBuilder: (() -> any Service)? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIMockConfiguration) -> Outer {
-			            func __safeDI_inner() -> Inner {
-			                func __safeDI_serviceBuilder_Inner_service() -> any Service {
-			                    func __safeDI_service() -> DefaultService {
-			                        func __safeDI_aBuilder() -> LoopA {
-			                            let bBuilder = Instantiator<LoopB>(__safeDI_bBuilder)
-			                            let gadget: any Gadget = LiveGadget()
-			                            return LoopA(gadget: gadget, bBuilder: bBuilder)
-			                        }
-			                        let aBuilder = Instantiator<LoopA>(__safeDI_aBuilder)
-			                        func __safeDI_bBuilder() -> LoopB {
-			                            let aBuilder = Instantiator<LoopA>(__safeDI_aBuilder)
-			                            let gadget: any Gadget = LiveGadget()
-			                            return LoopB(gadget: gadget, aBuilder: aBuilder)
-			                        }
-			                        let bBuilder = Instantiator<LoopB>(__safeDI_bBuilder)
-			                        return DefaultService(aBuilder: aBuilder, bBuilder: bBuilder)
-			                    }
-			                    let service: any Service = __safeDI_service()
-			                    return service
+			        func __safeDI_inner(safeDIBuilder: ((@escaping () -> any Service) -> Inner)?) -> Inner {
+			            _ = Inner.__safeDI_Inner_mock_E789692848368FB8.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
+			            return if let safeDIBuilder { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_service() } }) } else { Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder()) }
+			        }
+			        func __safeDI_serviceBuilder() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+			            .init(service: { _ in __safeDI_service() })
+			        }
+			        func __safeDI_service() -> DefaultService {
+			            func __safeDI_make_aBuilder() -> Instantiator<LoopA> {
+			                Instantiator<LoopA> {
+			                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder())
 			                }
-			                func __safeDI_serviceBuilder_Inner() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-			                    .init(service: { _ in __safeDI_serviceBuilder_Inner_service() })
-			                }
-			                _ = Inner.__safeDI_Inner_mock_E789692848368FB8.self // If this line does not compile, add the SafeDI plugin to the target that declares Inner.
-			                return if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder({ if let serviceBuilder { serviceBuilder() } else { __safeDI_serviceBuilder_Inner_service() } }) } else { Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner()) }
 			            }
-			            let inner: Inner = __safeDI_inner()
+			            func __safeDI_make_bBuilder() -> Instantiator<LoopB> {
+			                Instantiator<LoopB> {
+			                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder())
+			                }
+			            }
+			            let aBuilder = __safeDI_make_aBuilder()
+			            let bBuilder = __safeDI_make_bBuilder()
+			            return DefaultService(aBuilder: aBuilder, bBuilder: bBuilder)
+			        }
+			        func __safeDI_aBuilder(bBuilder: Instantiator<LoopB>) -> LoopA {
+			            let gadget: any Gadget = LiveGadget()
+			            return LoopA(gadget: gadget, bBuilder: bBuilder)
+			        }
+			        func __safeDI_bBuilder(aBuilder: Instantiator<LoopA>) -> LoopB {
+			            let gadget: any Gadget = LiveGadget()
+			            return LoopB(gadget: gadget, aBuilder: aBuilder)
+			        }
+			        func __safeDI_outer(safeDIOverrides: Outer.SafeDIMockConfiguration) -> Outer {
+			            let inner: Inner = __safeDI_inner(safeDIBuilder: safeDIOverrides.inner)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Outer(inner: inner) }
 			        }
 			        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)

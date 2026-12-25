@@ -646,6 +646,168 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// What fills the place of another module’s `Shelf` requires an optional `ink` under another name, which `Home` and `Card`
+	/// receive only if available, so `mock()` takes it without a default.
+	static let fillRequiresUnderAnotherNameWhatOthersReadOnlyIfAvailable = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Ink { public let color: String }
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(card: Card, ink: Ink?, shelf: Shelf) {
+			        self.card = card
+			        self.ink = ink
+			        self.shelf = shelf
+			    }
+			    @Instantiated let card: Card
+			    @Received(onlyIfAvailable: true) let ink: Ink?
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(ink: Ink?) {
+			        self.ink = ink
+			    }
+			    @Received(onlyIfAvailable: true) let ink: Ink?
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(color: Ink?, text: String = "tag") {
+			        self.color = color
+			        self.text = text
+			    }
+			    @Received(fulfilledByDependencyNamed: "ink", ofType: Ink?.self) let color: Ink?
+			    let text: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock, no ink", Home.mock(ink: nil), rounds: 1)
+		describe("Home.mock, ink red", Home.mock(ink: Ink(color: "red")), rounds: 1)
+		"""# },
+	)
+
+	/// What fills the place of another module’s `Shelf` receives an `ink` only if available, and `Home` does too. `Card`
+	/// beside it requires an `ink` of another type, for which `Home` gets `nil`, as in an app. The fill still gets the one
+	/// `mock()` offers.
+	static let fillReadsOnlyIfAvailableBesideOneThatRequiresAnotherForm = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public struct Ink { public let color: String }
+			public struct Gloss { public let shine: String }
+
+			@Instantiable(generateMock: .public)
+			public final class Home: Instantiable {
+			    public init(card: Card, ink: Gloss?, shelf: Shelf) {
+			        self.card = card
+			        self.ink = ink
+			        self.shelf = shelf
+			    }
+			    @Instantiated let card: Card
+			    @Received(onlyIfAvailable: true) let ink: Gloss?
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(ink: Ink) {
+			        self.ink = ink
+			    }
+			    @Received let ink: Ink
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(ink: Gloss?, text: String = "tag") {
+			        self.ink = ink
+			        self.text = text
+			    }
+			    @Received(onlyIfAvailable: true) let ink: Gloss?
+			    let text: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock, ink red", Home.mock(ink_Ink: Ink(color: "red")), rounds: 1)
+		describe("Home.mock, ink red and gloss", Home.mock(ink_Ink: Ink(color: "red"), ink: Gloss(shine: "high")), rounds: 1)
+		"""# },
+	)
+
+	/// The actor `Home` hands its initializer what another module’s public mock builds. The override of that mock, and one
+	/// for the place it holds, count in a class that is not `Sendable`, so neither entry may ask for a `@Sendable` closure.
+	static let actorTakesWhatPublicMockBuilds = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled: Sendable {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable, Sendable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			public final class Counter { public var count = 0 }
+
+			@Instantiable(generateMock: true)
+			public actor Home: Instantiable {
+			    public init(shelf: Shelf) {
+			        self.shelf = shelf
+			    }
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(text: String = "tag") {
+			        self.text = text
+			    }
+			    let text: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let counter = Counter()
+		describe("Home.mock, shelf", Home.mock(safeDIOverrides: .init(shelf: { labelBuilder in
+		    counter.count += 1
+		    return Shelf.mock(labeledBuilder: { Tag(text: "shelf \(counter.count)") })
+		})), rounds: 1)
+		"""# },
+	)
+
 	/// `Home` calls the public mock of another module’s `Shelf` and builds that of its `Crate` inline, and one type fills the
 	/// places of both. The builder that `mock()` takes for `Shelf`’s place builds those of `Crate` and of the `Lid` beneath
 	/// it too, and not that of the `Lid` that `Home` holds itself. Random apps 100611 and 200410 have this shape.
@@ -1740,6 +1902,272 @@ extension MockLibraryTypesApplication {
 		program: { _ in #"""
 		describe("Home.mock", Home.mock(), rounds: 1)
 		describe("Home.mock, volume", Home.mock(safeDIOverrides: .init(volume: 2.5)), rounds: 1)
+		"""# },
+	)
+
+	/// The public mock of `Monitor` publishes the place of `Cache`, and its `Router` is in a loop through the call of
+	/// `Engine`’s public mock, whose place `Router` fills. Random app 131525 has this shape.
+	static let publicMockPublishesPlaceOfTypeThatFillsPlaceOfCallInLoop = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Vending: AnyObject {}
+			public protocol Detecting {}
+			public final class Beacon: Detecting { public init() {} }
+
+			@Instantiable(generateMock: .public)
+			public final class Engine: Instantiable {
+			    init(vendingBuilder: ErasedInstantiator<(), any Vending>, name: String = "engine") {
+			        self.vendingBuilder = vendingBuilder
+			        self.name = name
+			    }
+			    @Instantiated(fulfilledByType: "Router") let vendingBuilder: ErasedInstantiator<(), any Vending>
+			    let name: String
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: .public)
+			public final class Monitor: Instantiable {
+			    init(router: Router) {
+			        self.router = router
+			    }
+			    @Instantiated let router: Router
+			}
+
+			@Instantiable
+			public final class Router: Instantiable, Vending {
+			    public init(engineBuilder: Instantiator<Engine>, spareEngineBuilder: Instantiator<Engine>, cacheBuilder: Instantiator<Cache>) {
+			        self.engineBuilder = engineBuilder
+			        self.spareEngineBuilder = spareEngineBuilder
+			        self.cacheBuilder = cacheBuilder
+			    }
+			    @Instantiated let engineBuilder: Instantiator<Engine>
+			    @Instantiated let spareEngineBuilder: Instantiator<Engine>
+			    @Instantiated let cacheBuilder: Instantiator<Cache>
+			}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init(detecting: any Detecting, name: String = "cache") {
+			        self.detecting = detecting
+			        self.name = name
+			    }
+			    @Instantiated let detecting: any Detecting
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Monitor.mock", Monitor.mock(detectingBuilder: { Beacon() }), rounds: 2)
+		"""# },
+	)
+
+	/// A public mock takes the builder of its own type, erased, for the type in its loop that receives it, and the mocked type
+	/// has a hand-written mock and holds that type plainly and lazily. Random app 100224 has this shape.
+	static let publicMockIsPassedErasedBuilderOfItsOwnType = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Rowing: Sendable {}
+
+			public struct AnyRowing: Sendable {
+			    public init(_ value: any Rowing) {
+			        self.value = value
+			    }
+			    let value: any Rowing
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Rowing).self], generateMock: .public, customMockName: "customMock")
+			public final class Parser: Rowing, Instantiable, @unchecked Sendable {
+			    init(store: Store, laterStore: LazilyInstantiated<Store>, name: String = "parser") {
+			        self.store = store
+			        self.laterStore = laterStore
+			        self.name = name
+			    }
+			    public static func customMock(store: Store, laterStore: LazilyInstantiated<Store>) -> Parser {
+			        Parser(store: store, laterStore: laterStore)
+			    }
+			    @Instantiated let store: Store
+			    @Instantiated let laterStore: LazilyInstantiated<Store>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Store: Instantiable {
+			    public init(rowingBuilder: SendableErasedInstantiator<(), AnyRowing>, parserBuilder: Instantiator<Parser>, name: String = "store") {
+			        self.rowingBuilder = rowingBuilder
+			        self.parserBuilder = parserBuilder
+			        self.name = name
+			    }
+			    @Received let rowingBuilder: SendableErasedInstantiator<(), AnyRowing>
+			    @Instantiated let parserBuilder: Instantiator<Parser>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Page: Instantiable {
+			    public init(rowingBuilder: SendableErasedInstantiator<(), AnyRowing>, parser: Parser) {
+			        self.rowingBuilder = rowingBuilder
+			        self.parser = parser
+			    }
+			    @Instantiated(fulfilledByType: "Parser", erasedToConcreteExistential: true) let rowingBuilder: SendableErasedInstantiator<(), AnyRowing>
+			    @Instantiated let parser: Parser
+			}
+			"""#),
+		],
+		program: { order in #"""
+		struct Guest: Rowing {}
+		func name(_ rowing: AnyRowing) -> String {
+		    guard let parser = rowing.value as? Parser else { return "passed" }
+		    return "\(parser.name) \(parser.store.name) \(parser.laterStore.instance.name)"
+		}
+		func names(_ parser: Parser) -> String {
+		    [parser, parser.store.parserBuilder.instantiate(), parser.laterStore.instance.parserBuilder.instantiate()]
+		        .flatMap { [$0.store, $0.laterStore.instance] }
+		        .map { "\($0.name)(\(name($0.rowingBuilder.instantiate())))" }
+		        .joined(separator: ", ")
+		}
+		let guest = SendableErasedInstantiator<(), AnyRowing> { AnyRowing(Guest()) }
+		let entries = Parser.SafeDIOverrides(
+		    rowingBuilder: .init(\#(order.arranged(#"store: .init(name: "a")"#, #"laterStore: .init(name: "b")"#)), { Parser(store: $0, laterStore: $1, name: "own") }),
+		    \#(order.arranged(#"store: .init(name: "c")"#, #"laterStore: .init(name: "d")"#))
+		)
+		print("Parser.mock:", names(.mock()))
+		print("Parser.mock, passed:", names(.mock(rowingBuilder: guest)))
+		print("Parser.mock, entries:", names(.mock(safeDIOverrides: entries)))
+		print("Parser.mock, passed, entries:", names(.mock(rowingBuilder: guest, safeDIOverrides: entries)))
+		"""# },
+	)
+
+	/// A public mock takes the builder of its own type, which a type beneath its other builder declares again. Random app
+	/// 100909 has this shape.
+	static let publicMockIsPassedBuilderDeclaredAgainBeneathSibling = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			@Instantiable(generateMock: .public)
+			public struct Index: Instantiable, @unchecked Sendable {
+			    init(indexBuilder: SendableInstantiator<Index>, storeBuilder: SendableInstantiator<Store>, name: String = "index") {
+			        self.indexBuilder = indexBuilder
+			        self.storeBuilder = storeBuilder
+			        self.name = name
+			    }
+			    @Received let indexBuilder: SendableInstantiator<Index>
+			    @Received let storeBuilder: SendableInstantiator<Store>
+			    let name: String
+			}
+
+			@Instantiable
+			public final class Store: Instantiable, @unchecked Sendable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable
+			public struct Service: Instantiable, @unchecked Sendable {
+			    init(storeBuilder: SendableInstantiator<Store>, indexBuilder: SendableInstantiator<Index>) {
+			        self.storeBuilder = storeBuilder
+			        self.indexBuilder = indexBuilder
+			    }
+			    @Received let storeBuilder: SendableInstantiator<Store>
+			    @Instantiated let indexBuilder: SendableInstantiator<Index>
+			}
+
+			@Instantiable
+			public struct Page: Instantiable {
+			    init(storeBuilder: SendableInstantiator<Store>) {
+			        self.storeBuilder = storeBuilder
+			    }
+			    @Instantiated let storeBuilder: SendableInstantiator<Store>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func names(_ index: Index) -> String {
+		    let service = index.storeBuilder.instantiate().service
+		    let beneath = [service, service.storeBuilder.instantiate().service].map { $0.indexBuilder.instantiate() }
+		    return ([index.indexBuilder.instantiate().name] + beneath.map { "\($0.name)(\($0.indexBuilder.instantiate().name))" }).joined(separator: ", ")
+		}
+		let passed = SendableInstantiator<Index> { Index(indexBuilder: SendableInstantiator { fatalError() }, storeBuilder: SendableInstantiator { fatalError() }, name: "passed") }
+		let entries = Index.SafeDIOverrides(storeBuilder: .init(service: .init(indexBuilder: .init(name: "beneath"))), indexBuilder: .init(name: "own"))
+		print("Index.mock:", names(.mock()))
+		print("Index.mock, passed:", names(.mock(indexBuilder: passed)))
+		print("Index.mock, entries:", names(.mock(safeDIOverrides: entries)))
+		print("Index.mock, passed, entries:", names(.mock(indexBuilder: passed, safeDIOverrides: entries)))
+		"""# },
+	)
+
+	/// `Home` receives a `brand` of its own type under the label that what fills the place of another module’s `Shelf` reads
+	/// as a `Brand` only if available. `Cellar` builds a `Brand` and calls the public mock again.
+	static let mockedTypeReceivesLabelFillReadsInAnotherForm = Self(
+		modules: [
+			Module(name: "Kit", dependencies: [], types: #"""
+			public protocol Labeled {}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Shelf: Instantiable {
+			    init(label: any Labeled) {
+			        self.label = label
+			    }
+			    @Instantiated let label: any Labeled
+			}
+			"""#),
+			Module(name: "Feature", dependencies: ["Kit"], types: #"""
+			import Kit
+
+			@Instantiable(generateMock: true)
+			public final class Home: Instantiable {
+			    public init(shelf: Shelf, brand: String, cellar: Cellar) {
+			        self.shelf = shelf
+			        self.brand = brand
+			        self.cellar = cellar
+			    }
+			    @Instantiated let shelf: Shelf
+			    @Received let brand: String
+			    @Instantiated let cellar: Cellar
+			}
+
+			@Instantiable
+			public final class Cellar: Instantiable {
+			    public init(brand: Brand, shelf: Shelf) {
+			        self.brand = brand
+			        self.shelf = shelf
+			    }
+			    @Instantiated let brand: Brand
+			    @Instantiated let shelf: Shelf
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Labeled.self])
+			public final class Tag: Instantiable, Labeled {
+			    public init(brand: Brand?, ink: Ink) {
+			        self.brand = brand
+			        self.ink = ink
+			    }
+			    @Received(onlyIfAvailable: true) let brand: Brand?
+			    @Instantiated let ink: Ink
+			}
+
+			@Instantiable
+			public final class Ink: Instantiable {
+			    public init(brand: Brand?) {
+			        self.brand = brand
+			    }
+			    @Received(onlyIfAvailable: true) let brand: Brand?
+			}
+
+			@Instantiable
+			public final class Brand: Instantiable {
+			    public init(name: String = "own") {
+			        self.name = name
+			    }
+			    let name: String
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Home.mock", Home.mock(brand_String: "home"), rounds: 1)
+		describe("Home.mock, brand set", Home.mock(brand_String: "home", safeDIOverrides: .init(brand: Brand(name: "set"))), rounds: 1)
 		"""# },
 	)
 }

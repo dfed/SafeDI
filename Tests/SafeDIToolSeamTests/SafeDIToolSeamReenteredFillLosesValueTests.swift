@@ -585,40 +585,27 @@ struct SafeDIToolSeamReenteredFillLosesValueTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
 			        let cart: Cart? = safeDIOverrides.cart
-			        func __safeDI_checkout() -> Checkout {
-			            func __safeDI_paymentsBuilder_Checkout_payments(_ scope: Checkout.SafeDIMockScope_Payments.payments_Values, cart: Cart?) -> any Payments {
-			                func __safeDI_payments() -> LivePayments {
-			                    func __safeDI_retryBuilder() -> Checkout {
-			                        Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder_Checkout(cart: cart))
-			                    }
-			                    let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                    return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			                }
-			                let payments: any Payments = __safeDI_payments()
-			                return payments
-			            }
-			            func __safeDI_paymentsBuilder_Checkout_CartScreen_Scope_payments(_ scope: Checkout.SafeDIMockScope_Payments.CartScreen_Scope.payments_Values) -> any Payments {
-			                let cart = scope.cart
-			                func __safeDI_payments() -> LivePayments {
-			                    func __safeDI_retryBuilder() -> Checkout {
-			                        Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder_Checkout(cart: cart))
-			                    }
-			                    let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
-			                    return LivePayments(cart: cart, retryBuilder: retryBuilder)
-			                }
-			                let payments: any Payments = __safeDI_payments()
-			                return payments
-			            }
-			            func __safeDI_paymentsBuilder_Checkout(cart: Cart?) -> Checkout.SafeDIMockScope_Payments.__safeDI_Builder<any Payments> {
-			                .init(payments: { scope in __safeDI_paymentsBuilder_Checkout_payments(scope, cart: cart) }, cartScreenBuilder: { _ in __safeDI_paymentsBuilder_Checkout_CartScreen_Scope() })
-			            }
-			            func __safeDI_paymentsBuilder_Checkout_CartScreen_Scope() -> Checkout.SafeDIMockScope_Payments.CartScreen_Scope.__safeDI_Builder<any Payments> {
-			                .init(payments: { scope in __safeDI_paymentsBuilder_Checkout_CartScreen_Scope_payments(scope) })
-			            }
-			            _ = Checkout.__safeDI_Checkout_mock_359E532F0A5DC74B.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            return Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder_Checkout(cart: cart), safeDIOverrides: safeDIOverrides.checkout)
+			        func __safeDI_paymentsBuilder(cart: Cart?) -> Checkout.SafeDIMockScope_Payments.__safeDI_Builder<any Payments> {
+			            .init(payments: { _ in __safeDI_payments(cart: cart) }, cartScreenBuilder: { values in __safeDI_cartScreenBuilder() })
 			        }
-			        let checkout: Checkout = __safeDI_checkout()
+			        func __safeDI_payments(cart: Cart?) -> LivePayments {
+			            let retryBuilder = Instantiator<Checkout> {
+			                __safeDI_retryBuilder(cart: cart)
+			            }
+			            return LivePayments(cart: cart, retryBuilder: retryBuilder)
+			        }
+			        func __safeDI_retryBuilder(cart: Cart?) -> Checkout {
+			            _ = Checkout.__safeDI_Checkout_mock_359E532F0A5DC74B.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder(cart: cart))
+			        }
+			        func __safeDI_cartScreenBuilder() -> Checkout.SafeDIMockScope_Payments.CartScreen_Scope.__safeDI_Builder<any Payments> {
+			            .init(payments: { values in __safeDI_payments(cart: values.cart) })
+			        }
+			        func __safeDI_checkout(safeDIOverrides: Checkout.SafeDIOverrides) -> Checkout {
+			            _ = Checkout.__safeDI_Checkout_mock_359E532F0A5DC74B.self // If this line does not compile, compile the code SafeDI generates for module Shared into Shared: under Bazel, add Shared’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Checkout.__safeDI_mock(paymentsBuilder: paymentsBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_paymentsBuilder(cart: cart), safeDIOverrides: safeDIOverrides)
+			        }
+			        let checkout: Checkout = __safeDI_checkout(safeDIOverrides: safeDIOverrides.checkout)
 			        return Holder(checkout: checkout)
 			    }
 			}

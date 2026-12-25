@@ -347,7 +347,14 @@ struct MockTypeBodies: Sendable {
 				let wrapper = Property(label: label, typeDescription: type)
 				// A public mock takes the wrapper itself where its tree reads the instance through one, bound above.
 				guard labelsOfWrappersTaken.contains(label) && bound.contains(wrapper) || bind(wrapper, as: name) else { return nil }
+				// A wrapper around an override is that override in the form a type reads it lazily in.
+				if bindings.overridesOfOnlyIfAvailable.contains(wrapper.asValidatedForDependencyCycles) {
+					bindings.overridesOfOnlyIfAvailable.insert(wrapper)
+				}
 			}
+		}
+		for (position, (property, place)) in zip(root.childrenInBuildOrder, zip(root.loopsOfChildren, root.inlinePositionsOfChildren)).enumerated() {
+			bindings.placesOfChildren[property] = TypeBody.ChildPlace(position: position, loop: place.0, inlinePosition: place.1)
 		}
 		let levelNames = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		for (label, namesByType) in levelNames.namesApart {

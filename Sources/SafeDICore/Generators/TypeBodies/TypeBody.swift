@@ -48,6 +48,16 @@ struct TypeBody: Sendable {
 		/// What the value is where it is a level of a library's own tree, for a type of the tree that leads to an open place:
 		/// what holds the places beneath the type, handed by the type's caller. No declaration gives it.
 		var level: Level?
+
+		/// Whether the value is a level that isn’t `Sendable`. One that is can be handed to any initializer, and so can the
+		/// `@Sendable` closure that returns a level.
+		var holdsPlainLevel: Bool {
+			if let level {
+				!level.isReturnedByClosure && level.keys.last?.isSendable == false
+			} else {
+				false
+			}
+		}
 	}
 
 	/// A level of the library whose own tree is built, as a function takes it: the level `keys` ends in, which each level
@@ -178,7 +188,7 @@ struct TypeBody: Sendable {
 	}
 
 	/// What a read finds where it is made.
-	enum Answer: Hashable, Sendable {
+	enum Answer: Equatable, Sendable {
 		/// The body's item of the index, bound before the read.
 		case item(Int32)
 		/// The loop member of the index, made again at the read.
@@ -261,6 +271,8 @@ struct TypeBody: Sendable {
 		static let declaring = Readers(rawValue: 1 << 0)
 		/// One receives the value, and no type that it is built beneath in the body declares it.
 		static let receiving = Readers(rawValue: 1 << 1)
+		/// One that receives the value fills no place of another module's library type, nor is built beneath such a fill.
+		static let receivingOutsideFills = Readers(rawValue: 1 << 2)
 	}
 
 	/// What the body, or a body it calls, reads and no item of the body answers.
@@ -279,6 +291,9 @@ struct TypeBody: Sendable {
 		/// Whether the initializer of an `actor`, the body's own or one beneath it, takes the value, itself or inside what is
 		/// built of it (`TypeBodies.markRowsSentToActors()`).
 		var isSentToActor = false
+		/// Whether that initializer takes the value only inside instances of types that are `Sendable` by what their declarations
+		/// say, so that a value something else holds too can stay where it is.
+		var isSentOnlyInsideSendable = false
 	}
 
 	/// A row's use by one call of the body: the call's index, and the called body's row it answers.
@@ -309,6 +324,19 @@ struct TypeBody: Sendable {
 		var handedOnFirst = Set<Property>()
 		/// The library whose own tree the root is, whose initializer takes what the root reads from above.
 		var library: Library?
+		/// The place of each child of the root among its children, empty where the declarations' own order holds. A mock passes
+		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
+		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
+		var placesOfChildren = [Property: ChildPlace]()
+	}
+
+	/// Where a root builds one of its children.
+	struct ChildPlace: Sendable {
+		let position: Int
+		/// The loop of builders the child is a member of, or -1.
+		let loop: Int32
+		/// Its position in a tree without places, in which `SafeDIOverrides` lists it.
+		let inlinePosition: Int32
 	}
 
 	/// A library type whose own tree a root builds, as its signature describes it.
@@ -737,6 +765,7 @@ struct TypeBody: Sendable {
 		overridesOfOnlyIfAvailable = boundByRoot.overridesOfOnlyIfAvailable
 		valuesDeclaredByType = boundByRoot.declaredByType
 		parametersOfItems = boundByRoot.parametersOfItems
+		placesOfChildren = boundByRoot.placesOfChildren
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
@@ -753,7 +782,7 @@ struct TypeBody: Sendable {
 	/// The type the name of a level's function names beside the level (`CallsOfLibraryLevelGroup.narrowest`): the scope's own for
 	/// any other body.
 	var namingType: TypeDescription
-	let kind: Kind
+	var kind: Kind
 	/// The library whose own tree the body is built in, where the body leads to an open place of it.
 	let library: TypeDescription?
 	/// For a library's own root, the labels of the values it takes in a wrapper the library makes around what its caller
@@ -799,6 +828,8 @@ struct TypeBody: Sendable {
 	let valuesDeclaredByType: Set<Property>
 	/// Those of a root's `forwarded` that it takes for an item it otherwise builds (`RootBindings.parametersOfItems`).
 	let parametersOfItems: Set<Property>
+	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
+	let placesOfChildren: [Property: ChildPlace]
 	/// The names a root binds properties under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
 	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).

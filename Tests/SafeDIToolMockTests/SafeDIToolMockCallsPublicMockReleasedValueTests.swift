@@ -360,6 +360,67 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A value that a fill of a called public mock requires under another name is a required parameter of the mock, though every other type receives it only if it is available.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_requiresValue_whenOnlyFillRequiresItUnderAnotherName(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillRequiresUnderAnotherNameWhatOthersReadOnlyIfAvailable,
+			order: order,
+			printed: #"""
+			Home.mock, no ink: Home 1 ink=nil
+			  card: Card 2 ink=nil
+			  shelf: Shelf 3
+			    label: Tag 4 color=nil text=tag
+			Home.mock, ink red: Home 1
+			  card: Card 2
+			    ink: Ink 3 color=red
+			  ink: Ink 4 color=red
+			  shelf: Shelf 5
+			    label: Tag 6 text=tag
+			      color: Ink 7 color=red
+			"""#,
+		)
+	}
+
+	/// A fill of a called public mock gets the value passed for the form it reads, though a type beside it requires another form of the label.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_offersFormFillReads_whenTypeBesideItRequiresAnotherForm(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .fillReadsOnlyIfAvailableBesideOneThatRequiresAnotherForm,
+			order: order,
+			printed: #"""
+			Home.mock, ink red: Home 1 ink=nil
+			  card: Card 2
+			    ink: Ink 3 color=red
+			  shelf: Shelf 4
+			    label: Tag 5 ink=nil text=tag
+			Home.mock, ink red and gloss: Home 1 ink=nil
+			  card: Card 2
+			    ink: Ink 3 color=red
+			  shelf: Shelf 4
+			    label: Tag 5 text=tag
+			      ink: Gloss 6 shine=high
+			"""#,
+		)
+	}
+
+	/// The override of a called public mock takes a closure that captures what is not `Sendable`, though an actor takes what the mock builds.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_takesOverrideThatIsNotSendable_whenActorTakesWhatCalledPublicMockBuilds(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .actorTakesWhatPublicMockBuilds,
+			order: order,
+			printed: #"""
+			Home.mock, shelf: Home 1
+			  shelf: Shelf 2
+			    label: Tag 3 text=shelf 1
+			"""#,
+		)
+	}
+
 	/// A builder passed to `mock()` builds the places of a public mock that is built inline, and of the types beneath it, and nothing else.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -460,6 +521,62 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// The function that builds a value labeled `isBeneathPublicMock` is named apart from the parameter that tells a function
+	/// whether a public mock stands above what it builds.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_buildsValue_whenItsLabelIsSpelledLikeTheParameterOfItsFunctions(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockBuildsPublicMockInlineBesideCall.relabeling("label", as: "isBeneathPublicMock"),
+			order: order,
+			printed: #"""
+			Yard.mock: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 text=tag
+			      ink: Ink 3 again
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=tag
+			    labelBuilder(): Tag 12 ink=nil text=tag
+			Yard.mock, builder: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			Yard.mock, builder and override: Yard 1
+			  crate: Crate 2
+			    ink: Ink 3
+			    isBeneathPublicMock: Tag 4 text=tag
+			      ink: Ink 3 again
+			    labelBuilder(): Tag 5 ink=nil text=erased
+			    lid: Lid 6
+			      isBeneathPublicMock: Tag 7 text=tag
+			        ink: Ink 3 again
+			  lid: Lid 8
+			    isBeneathPublicMock: Tag 9 ink=nil text=tag
+			  shelf: Shelf 10
+			    isBeneathPublicMock: Tag 11 ink=nil text=passed
+			    labelBuilder(): Tag 12 ink=nil text=erased
+			"""#,
+		)
+	}
+
 	/// A type that fills a place of a called public mock gets what nothing fulfills from the builders the mock takes.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -549,6 +666,38 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			Feed.mock, entries: entry entry, entry entry
 			Feed.mock, sorter passed, entries: entry passed, entry passed
 			Feed.mock, passed, entries: passed passed, passed passed
+			"""#,
+		)
+	}
+
+	/// A builder that a test passes to a public mock reaches every reader in its loop, where the mocked type is what it builds, and comes before the entries for it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_handsPassedBuilderToEveryReader_whenItBuildsTheMockedTypeErased(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockIsPassedErasedBuilderOfItsOwnType,
+			order: order,
+			printed: #"""
+			Parser.mock: store(parser store store), store(parser store store), store(parser store store), store(parser store store), store(parser store store), store(parser store store)
+			Parser.mock, passed: store(passed), store(passed), store(passed), store(passed), store(passed), store(passed)
+			Parser.mock, entries: c(own a b), d(own a b), c(own a b), c(own a b), d(own a b), d(own a b)
+			Parser.mock, passed, entries: c(passed), d(passed), c(passed), c(passed), d(passed), d(passed)
+			"""#,
+		)
+	}
+
+	/// A builder that a test passes to a public mock stops where a type beneath declares its label again.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_stopsPassedBuilderAtTypeThatDeclaresItAgain_whenTypeStandsBeneathAnotherOfItsBuilders(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockIsPassedBuilderDeclaredAgainBeneathSibling,
+			order: order,
+			printed: #"""
+			Index.mock: index, index(index), index(index)
+			Index.mock, passed: passed, index(index), index(index)
+			Index.mock, entries: own, beneath(beneath), beneath(beneath)
+			Index.mock, passed, entries: passed, beneath(beneath), beneath(beneath)
 			"""#,
 		)
 	}
@@ -1014,6 +1163,64 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			      knob: Knob 4 name=knob
 			        volume: Double 5
 			      player: Player 6 name=player volume=nil
+			"""#,
+		)
+	}
+
+	/// A public mock that publishes a place of a type in a loop, and fills the place of the public mock it calls in that loop,
+	/// builds each type as often as the loop comes to it.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMock_fillsPlaceOfEachCall_whenTypeOfItsLoopFillsPlaceAndMockPublishesPlaceOfItsOwn(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .publicMockPublishesPlaceOfTypeThatFillsPlaceOfCallInLoop,
+			order: order,
+			printed: #"""
+			Monitor.mock: Monitor 1
+			  router: Router 2
+			    cacheBuilder(): Cache 3 name=cache
+			      detecting: Beacon 4
+			    engineBuilder(): Engine 5 name=engine
+			      vendingBuilder(): Router 6
+			    spareEngineBuilder(): Engine 7 name=engine
+			      vendingBuilder(): Router 8
+			"""#,
+		)
+	}
+
+	/// `Home` receives `brand` as a `String`, and what fills the place of the public mock it calls reads `brand` as a `Brand`
+	/// only if available: the `Brand` a test sets arrives there, and `Cellar` hands on its own.
+	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToFill_whenMockedTypeReceivesItsLabelInAnotherForm(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: .mockedTypeReceivesLabelFillReadsInAnotherForm,
+			order: order,
+			printed: #"""
+			Home.mock: Home 1 brand=home
+			  cellar: Cellar 2
+			    brand: Brand 3 name=own
+			    shelf: Shelf 4
+			      label: Tag 5
+			        brand: Brand 3 again
+			        ink: Ink 6
+			          brand: Brand 3 again
+			  shelf: Shelf 7
+			    label: Tag 8 brand=nil
+			      ink: Ink 9 brand=nil
+			Home.mock, brand set: Home 1 brand=home
+			  cellar: Cellar 2
+			    brand: Brand 3 name=own
+			    shelf: Shelf 4
+			      label: Tag 5
+			        brand: Brand 3 again
+			        ink: Ink 6
+			          brand: Brand 3 again
+			  shelf: Shelf 7
+			    label: Tag 8
+			      brand: Brand 9 name=set
+			      ink: Ink 10
+			        brand: Brand 9 again
 			"""#,
 		)
 	}

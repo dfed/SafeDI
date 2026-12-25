@@ -3844,11 +3844,6 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		let access = caller == .public ? "public " : ""
 		let logArgument = calledMockTakesLog ? "log: log.instance, " : ""
 		let sendable = wrapper == .sendableLazilyInstantiated ? "@Sendable " : ""
-		var logBinding = "        func __safeDI_log() -> Log {\n            if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }\n        }\n"
-		if wrapper == .sendableLazilyInstantiated {
-			logBinding = "        let __safeDI_log__safeDIBuilder = safeDIOverrides.log\n        @Sendable nonisolated func __safeDI_log() -> Log {\n            if let safeDIBuilder = __safeDI_log__safeDIBuilder { safeDIBuilder() } else { Log() }\n        }\n"
-		}
-		logBinding += "        let log = \(wrapper.name)<Log>(__safeDI_log)\n"
 		let label = call.label
 		let type = call.type
 		var section = "#if DEBUG\nextension Root {\n"
@@ -3909,16 +3904,17 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 			for builder in builders {
 				section += "        let __safeDI_\(builder.label) = \(builder.label)\n"
 			}
-			section += logBinding
-			section += "        \(guardLine(calledType: guards.calledType, call: call))\n"
-			section += "        func __safeDI_\(label)() -> \(type) {\n"
-			for builder in builders {
-				section += "            let \(builder.label): \(builder.readableType) = __safeDI_\(builder.label)\n"
+			section += "        \(sendable.isEmpty ? "" : "@Sendable nonisolated ")func __safeDI_log(safeDIBuilder: (() -> Log)?) -> Log {\n            if let safeDIBuilder { safeDIBuilder() } else { Log() }\n        }\n"
+			if !sendable.isEmpty {
+				section += "        let __safeDI_log__overrides = safeDIOverrides.log\n"
 			}
-			let arguments = builders.map { "\($0.label): .init(__safeDI_noScope: \($0.label))" }.joined(separator: ", ")
-			section += "            return \(type).__safeDI_mock(\(arguments), \(logArgument)safeDIOverrides: safeDIOverrides.\(label))\n"
+			section += "        let log = \(wrapper.name)<Log> {\n            __safeDI_log(safeDIBuilder: \(sendable.isEmpty ? "safeDIOverrides.log" : "__safeDI_log__overrides"))\n        }\n"
+			section += "        func __safeDI_\(label)(safeDIOverrides: \(type).SafeDIOverrides) -> \(type) {\n"
+			section += "            \(guardLine(calledType: guards.calledType, call: call))\n"
+			let arguments = builders.map { "\($0.label): .init(__safeDI_noScope: __safeDI_\($0.label))" }.joined(separator: ", ")
+			section += "            return \(type).__safeDI_mock(\(arguments), \(logArgument)safeDIOverrides: safeDIOverrides)\n"
 			section += "        }\n"
-			section += "        let \(label): \(type) = __safeDI_\(label)()\n"
+			section += "        let \(label): \(type) = __safeDI_\(label)(safeDIOverrides: safeDIOverrides.\(label))\n"
 			section += "        return Root(log: log, \(label): \(label))\n"
 			section += "    }\n"
 			section += "}\n"
@@ -3933,6 +3929,11 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 			}
 			section += "        safeDIOverrides: SafeDIOverrides = .init()\n"
 			section += "    ) -> Root {\n"
+			var logBinding = "        func __safeDI_log() -> Log {\n            if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }\n        }\n"
+			if wrapper == .sendableLazilyInstantiated {
+				logBinding = "        let __safeDI_log__safeDIBuilder = safeDIOverrides.log\n        @Sendable nonisolated func __safeDI_log() -> Log {\n            if let safeDIBuilder = __safeDI_log__safeDIBuilder { safeDIBuilder() } else { Log() }\n        }\n"
+			}
+			logBinding += "        let log = \(wrapper.name)<Log>(__safeDI_log)\n"
 			section += logBinding
 			section += "        \(guardLine(calledType: guards.calledType, call: call))\n"
 			let arguments = builders.map { builder in

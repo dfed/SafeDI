@@ -475,8 +475,11 @@ struct SafeDIToolMockForwardedOptionalOverrideTests: ~Copyable {
 		        lamp: Lamp?,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Room {
-		        _ = Alcove.__safeDI_Alcove_mock_269484EB8362AA3F.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let alcove = Alcove.__safeDI_mock(lamp: lamp, safeDIOverrides: safeDIOverrides.alcove)
+		        func __safeDI_alcove(safeDIOverrides: Alcove.SafeDIOverrides) -> Alcove {
+		            _ = Alcove.__safeDI_Alcove_mock_269484EB8362AA3F.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Alcove.__safeDI_mock(lamp: lamp, safeDIOverrides: safeDIOverrides)
+		        }
+		        let alcove: Alcove = __safeDI_alcove(safeDIOverrides: safeDIOverrides.alcove)
 		        return Room(lamp: lamp, alcove: alcove)
 		    }
 		}

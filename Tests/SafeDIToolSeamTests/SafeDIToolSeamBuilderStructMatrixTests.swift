@@ -1894,23 +1894,20 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		        serviceBuilder: (() -> any Service)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_inner() -> Inner {
-		            func __safeDI_serviceBuilder_Inner() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
-		                .init(innermost: { _ in __safeDI_serviceBuilder_Inner_Innermost_Scope() })
-		            }
-		            func __safeDI_serviceBuilder_Inner_Innermost_Scope() -> Inner.SafeDIMockScope_Service.Innermost_Scope.__safeDI_Builder<any Service> {
-		                .init(detailBuilder: { values in __safeDI_serviceBuilder_Inner_Detail_Scope(logger: values.logger) })
-		            }
-		            func __safeDI_serviceBuilder_Inner_Detail_Scope(logger: Logger) -> Inner.SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<any Service> {
-		                .init(service: { _ in
-		                    let service: any Service = DefaultService(logger: logger)
-		                    return service
-		                })
-		            }
-		            _ = Inner.__safeDI_Inner_mock_DA6A3DB1524E7958.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Inner(), safeDIOverrides: safeDIOverrides.inner)
+		        func __safeDI_serviceBuilder() -> Inner.SafeDIMockScope_Service.__safeDI_Builder<any Service> {
+		            .init(innermost: { values in __safeDI_innermost() })
 		        }
-		        let inner: Inner = __safeDI_inner()
+		        func __safeDI_innermost() -> Inner.SafeDIMockScope_Service.Innermost_Scope.__safeDI_Builder<any Service> {
+		            .init(detailBuilder: { values in __safeDI_detailBuilder(logger: values.logger) })
+		        }
+		        func __safeDI_detailBuilder(logger: Logger) -> Inner.SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<any Service> {
+		            .init(service: { _ in DefaultService(logger: logger) })
+		        }
+		        func __safeDI_inner(safeDIOverrides: Inner.SafeDIOverrides) -> Inner {
+		            _ = Inner.__safeDI_Inner_mock_DA6A3DB1524E7958.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Inner.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
 		        return Screen(inner: inner)
 		    }
 		}
