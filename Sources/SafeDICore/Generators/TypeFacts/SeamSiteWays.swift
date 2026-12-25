@@ -312,9 +312,6 @@ struct SeamSiteWays {
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
-		/// By level, what it binds: each label, its declaration's number and whether it is a cycle parameter or a fill's field
-		/// that hides a declaration.
-		private var boundByLevel = [Int: [(label: String, declaration: Int, isCycleParameter: Bool, hides: Bool)]]()
 
 		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
 			self.graph = graph

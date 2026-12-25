@@ -91,44 +91,6 @@ extension FillJudgeWorld {
 		}
 	}
 
-	/// What each fill of `call` declares for the scopes beneath it, by the fill's key,
-	/// as the tree's fill generator binds it (`declarationsBound(by:…)` in `SeamBuilderParameters`): the declarations its
-	/// places' structs do not carry, each label once, then the fields it binds from its struct.
-	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
-		let scope = scope(of: call)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: holeArguments(of: call),
-			callPath: [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
-			// Made once for the call's record (`callDispatchers(ofCall:)`).
-			madeDispatchers: callDispatchers(ofCall: call),
-		)
-		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
-		// A place's first fill stands for every way to it.
-		for (fill, _, _) in callFills.fills where declarationsByKey[fill.key] == nil {
-			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
-			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
-			var seenLabels = Set<String>()
-			for place in boundFill.caseHoles {
-				for declaration in place.uncarriedDeclarations where seenLabels.insert(declaration.property.label).inserted {
-					declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: declaration.property, declaringType: declaration.declaringType, declarationLocation: declaration.declarationLocation, parameterTakingType: declaration.parameterTakingType, builtAfter: nil, reason: .other))
-				}
-			}
-			for field in boundFields {
-				declarations.append(SeamSignature.Hole.UncarriedDeclaration(property: field.property, declaringType: field.declaringType, declarationLocation: field.declarationLocation, parameterTakingType: field.parameterTakingType, builtAfter: nil, reason: .other))
-			}
-			declarationsByKey[fill.key] = declarations
-		}
-		return declarationsByKey
-	}
-
 	/// Whether `declaration` is built in a `@Sendable` function of its own (`NodeRecords.buildsInSendableFunction(_:in:)`).
 	func isBuiltInSendableFunctionOfItsOwn(_ declaration: DeclarationID) -> Bool {
 		switch kind(of: declaration) {
