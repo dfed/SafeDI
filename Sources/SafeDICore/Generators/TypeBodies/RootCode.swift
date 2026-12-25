@@ -279,7 +279,7 @@ struct RootCode {
 		}
 		for (index, item) in body.items.enumerated() where item.property.propertyType.isConstant {
 			switch item.kind {
-			case .evaluated, .unavailable, .place:
+			case .unavailable, .place:
 				break
 			case let .alias(_, read, _, _),
 			     let .evaluated(_, read, _):
