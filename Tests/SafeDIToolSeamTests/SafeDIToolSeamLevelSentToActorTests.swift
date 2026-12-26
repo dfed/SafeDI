@@ -650,6 +650,33 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content), inModule: "Social", reversed: reversed)
 	}
 
+	/// The actor holds what fills its place in a `LazilyInstantiated`, whose closure asks the level for it when the actor reads it.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorHoldsItsPlaceLazilyAndWouldShareTheLedgerOfTheRoot(throughSecondLibrary: Bool, reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(Self.appWhoseActorHoldsItsPlaceLazily(throughSecondLibrary: throughSecondLibrary, isLedgerSendable: false), reversed: reversed)
+	}
+
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsPinTheLedgerOfTheRoot_whenActorHoldsItsPlaceLazilyAndLedgerIsSendable(throughSecondLibrary: Bool, reversed: Bool) async throws {
+		try await expectSameValuesAsInOneModule(Self.appWhoseActorHoldsItsPlaceLazily(throughSecondLibrary: throughSecondLibrary, isLedgerSendable: true), reversed: reversed)
+	}
+
+	/// `Pin` and the root are on the main actor, so the actor would make its `Pin` off it, where the first check of the main actor
+	/// stops the app.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorHoldsItsPlaceLazilyAndWouldMakeTypeOfTheMainActor(throughSecondLibrary: Bool, reversed: Bool) async throws {
+		let app = Self.appWhoseActorHoldsItsPlaceLazily(throughSecondLibrary: throughSecondLibrary, isLedgerSendable: true, isAppOnMainActor: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "App")
+		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+	}
+
 	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, inModule refusedModule: String = "App", reversed: Bool) async throws {
 		for (modules, refusedModule) in [(app.modules(reversed: reversed), refusedModule), (app.oneModule(reversed: reversed), "App")] {
 			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -2022,6 +2049,67 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			rejection: nil,
 			reversedRejection: nil,
 			openedValues: "[]",
+		)
+	}
+
+	/// A library whose actor `Sheet` holds its place in a `LazilyInstantiated` and reads the note of its page, and an app whose
+	/// `Pin` fills the place and reads the root’s ledger. A second library, `Street`, stands between them where `throughSecondLibrary`.
+	private static func appWhoseActorHoldsItsPlaceLazily(throughSecondLibrary: Bool, isLedgerSendable: Bool, isAppOnMainActor: Bool = false) -> LibraryOwnTreeApp {
+		let (library, label) = throughSecondLibrary ? ("Street", "street") : ("Page", "page")
+		let isolation = isAppOnMainActor ? "@MainActor " : ""
+		return LibraryOwnTreeApp(
+			name: "actor-that-holds-its-place-lazily",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			@Instantiable
+			public final class Note: Instantiable, Sendable {
+				public init() {}
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(note: Note, badge: LazilyInstantiated<any Badge>) { self.note = note; self.badge = badge }
+				@Received public let note: Note
+				@Instantiated(fulfilledByType: "Pin") public let badge: LazilyInstantiated<any Badge>
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(note: Note, sheet: Sheet) { self.note = note; self.sheet = sheet }
+				@Instantiated public let note: Note
+				@Instantiated public let sheet: Sheet
+			}
+			// module: Streets package: Shop
+			import Pages
+			@Instantiable(generateDependencyTree: true)
+			public final class Street: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
+			}
+			// module: App package: Shop
+			import Pages
+			import Streets
+			@Instantiable
+			public final class Ledger: Instantiable\(isLedgerSendable ? ", @unchecked Sendable" : "") {
+				public init() {}
+				public var count = 0
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			\(isolation)public final class Pin: Instantiable, Badge {
+				public init(ledger: Ledger) { self.ledger = ledger }
+				@Received public let ledger: Ledger
+			}
+			@Instantiable(isRoot: true\(isAppOnMainActor ? ", generatedInitializerAttributes: \"@MainActor\"" : ""))
+			\(isolation)public final class Root: Instantiable {
+				public init(ledger: Ledger, \(label): \(library)) { self.ledger = ledger; self.\(label) = \(label) }
+				@Instantiated public let ledger: Ledger
+				@Instantiated public let \(label): \(library)
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
 		)
 	}
 

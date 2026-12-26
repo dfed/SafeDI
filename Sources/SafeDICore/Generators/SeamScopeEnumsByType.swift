@@ -168,8 +168,9 @@ extension DependencyTreeGenerator {
 	/// Marks each case of a plain level that holds a level an actor keeps (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`).
 	///
 	/// An actor keeps the level it is built from where a library’s initializer takes the level, or where a builder or a lazy
-	/// wrapper that the actor holds, itself or in an instance of its own, reads a further level later. An actor whose places
-	/// are all built before it is keeps no level, only what fills them, as on 2.4.6.
+	/// wrapper that the actor holds, itself or in an instance of its own, reads a further level later, or a lazy wrapper asks
+	/// the level for what fills a place. An actor whose places are all built before it is keeps no level, only what fills them,
+	/// as on 2.4.6. A builder in a place keeps the level too and isn’t counted: 2.4.6 builds such an app.
 	///
 	/// It reads each case of the levels twice, and each level once more for each case that holds it.
 	private static func markLevelsKeptByActors(in enums: inout [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]) {
@@ -186,7 +187,9 @@ extension DependencyTreeGenerator {
 				steps += 1
 				switch enumCase.kind {
 				case .place:
-					break
+					if enumCase.property?.propertyType == .lazilyInstantiated {
+						toVisit.append(scopeEnum.key)
+					}
 				case let .nested(enumKey, _, _):
 					if enumCase.property?.propertyType.isConstant == true {
 						holders[enumKey, default: []].append(scopeEnum.key)
