@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import Synchronization
 import Testing
 @testable import SafeDICore
 @testable import SafeDIToolTestSupport
@@ -107,6 +108,26 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		#expect(generatedFiles[2] == generatedFiles[0])
 	}
 
+	/// A level gets a further task for every 64 steps its library types have to go through, up to one for each processor: too
+	/// few tasks and a large library waits for one processor, too many and a small one pays for tables it hardly fills.
+	@Test(arguments: LevelOfLibraryTypes.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_settlesLevelOnTaskForEverySixtyFourSteps_whenProcessorsAreLeft(level: LevelOfLibraryTypes) async throws {
+		var taskCounts = [Int]()
+		for processorCount in [1, 4, 10] {
+			let levels = Mutex([SeamSignatureLevel]())
+			var files = [URL]()
+			defer { filesToDelete += files }
+			_ = try await SeamSignatureObservation.$processorCount.withValue(processorCount) {
+				try await SeamSignatureObservation.$observesLevels.withValue(TaskLocalFunction { settled in levels.withLock { $0.append(settled) } }) {
+					try await executeSafeDIToolMultiModuleTest(modules: level.modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+				}
+			}
+			taskCounts += levels.withLock { $0 }.filter { $0.componentCount == level.libraryTypeCount }.map(\.taskCount)
+		}
+		#expect(taskCounts == level.taskCounts)
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSameValuesAsOneModule_whenPlaceIsPassedUpThroughTwoLibraries(fillsInTopLibrary: Bool, reversed: Bool) async throws {
@@ -128,6 +149,8 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		case fewTypesEachPassingThePlaceUp
 		/// Fifty that each build one tree of 100 types.
 		case manyTypesEach
+		/// Sixteen that each build one tree of 40 types.
+		case fewOverOneTree
 
 		var testDescription: String {
 			rawValue
@@ -135,11 +158,30 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 
 		/// How many percent of one task's steps ten tasks may take on top. Fifty library types over one shared tree keep a task
 		/// for each processor, since that takes a third off the time they take, and each task goes through the shared tree’s
-		/// names, types and properties once: at most the number of tasks times the shared tree.
+		/// names, types and properties once: at most the number of tasks times the shared tree. So sixteen over one tree pay a
+		/// larger share: 5.3% on four tasks, 15.9% on ten.
 		var percentOnTop: Int {
 			switch self {
 			case .fewTypesEach, .fewTypesEachPassingThePlaceUp: 3
 			case .manyTypesEach: 6
+			case .fewOverOneTree: 16
+			}
+		}
+
+		/// How many library types the level holds.
+		var libraryTypeCount: Int {
+			switch self {
+			case .fewTypesEach, .fewTypesEachPassingThePlaceUp, .fewOverOneTree: 16
+			case .manyTypesEach: 50
+			}
+		}
+
+		/// How many tasks settle the level where the machine has one, four and ten processors.
+		var taskCounts: [Int] {
+			switch self {
+			case .fewTypesEach: [1, 2, 2]
+			case .fewTypesEachPassingThePlaceUp: [1, 1, 1]
+			case .manyTypesEach, .fewOverOneTree: [1, 4, 10]
 			}
 		}
 
@@ -147,20 +189,28 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		var modules: [ModuleFixture] {
 			switch self {
 			case .fewTypesEach:
-				return SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: true).modules(reversed: false)
+				SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: true).modules(reversed: false)
 			case .fewTypesEachPassingThePlaceUp:
-				return SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: false).modules(reversed: false)
+				SafeDIToolStackedLibrariesTests.app(topLibraryTypeCount: 16, fillsInTopLibrary: false).modules(reversed: false)
 			case .manyTypesEach:
-				let parts = (0..<100).map { (part: Int) -> String in
-					let children = ((2 * part + 1)...(2 * part + 2)).filter { child in child < 100 }
-					let declarations = children.map { child in "@Instantiated let part\(child): Part\(child)" }
-					return seamFixtureType(named: "Part\(part)", isFinalClass: true, declarations: declarations)
-				}
-				let libraryTypes = (0..<50).map { (number: Int) -> String in
-					seamFixtureType(named: "Shelf\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let part0: Part0"])
-				}
-				return [ModuleFixture(name: "Shelves", packageName: "Shop", swiftFileContent: parts + libraryTypes, dependencies: [])]
+				Self.libraryTypes(libraryTypeCount, overOneTreeOf: 100)
+			case .fewOverOneTree:
+				Self.libraryTypes(libraryTypeCount, overOneTreeOf: 40)
 			}
+		}
+
+		/// A module of `libraryTypeCount` library types that each build the same tree of `partCount` types, where each type
+		/// builds the next two.
+		private static func libraryTypes(_ libraryTypeCount: Int, overOneTreeOf partCount: Int) -> [ModuleFixture] {
+			let parts = (0..<partCount).map { (part: Int) -> String in
+				let children = ((2 * part + 1)...(2 * part + 2)).filter { child in child < partCount }
+				let declarations = children.map { child in "@Instantiated let part\(child): Part\(child)" }
+				return seamFixtureType(named: "Part\(part)", isFinalClass: true, declarations: declarations)
+			}
+			let libraryTypes = (0..<libraryTypeCount).map { (number: Int) -> String in
+				seamFixtureType(named: "Shelf\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let part0: Part0"])
+			}
+			return [ModuleFixture(name: "Shelves", packageName: "Shop", swiftFileContent: parts + libraryTypes, dependencies: [])]
 		}
 	}
 
