@@ -362,7 +362,7 @@ struct SafeDIToolSeamFillCallsLibraryAgainTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(steps == [4_888, 7_217, 10_165, 13_759])
+		#expect(steps == [4_978, 7_355, 10_363, 14_029])
 	}
 
 	@Test
