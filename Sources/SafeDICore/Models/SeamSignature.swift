@@ -3205,9 +3205,11 @@ struct CalledBuilders: Sendable {
 					builtBitsBySeamFamily[SeamFamily(seamType: hole.scopeSeamType, isBuiltBySendableBuilder: enumPlace.isBuiltBySendableBuilder), default: SiteBits(count: sites.count)].insert(siteNumberByHoleIndex[index])
 				}
 			}
-			offRoutesBitsBySeamFamily = Dictionary(uniqueKeysWithValues: builtBitsBySeamFamily.map { family, builtBits in
-				(family, builtBits.subtracting(builtBitsBySeamFamily[family.other] ?? noSites))
-			})
+			var offRoutesBitsBySeamFamily = [SeamFamily: SiteBits](minimumCapacity: builtBitsBySeamFamily.count)
+			for (family, builtBits) in builtBitsBySeamFamily {
+				offRoutesBitsBySeamFamily[family] = builtBits.subtracting(builtBitsBySeamFamily[family.other] ?? noSites)
+			}
+			self.offRoutesBitsBySeamFamily = offRoutesBitsBySeamFamily
 			self.builtBitsBySeamFamily = builtBitsBySeamFamily
 		}
 
