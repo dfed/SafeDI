@@ -146,7 +146,7 @@ If your session started outside the worktree you are editing, nothing loads on i
 | a mock root laid out from node records, its tree names compared with its world's, a root that builds no tree | `.claude/rules/mock-node-records-layout.md` |
 | a production or seam root laid out from node records, what forces a root's tree | `.claude/rules/node-records-layout.md` |
 | `LazilyInstantiated` anywhere | `.claude/rules/lazily-instantiated.md` |
-| `generateMock: .public`, generated attributes; a public mock's or a seam's own mock's builders that take nothing | `.claude/rules/public-mocks.md`, `public-mock-builders.md`, `calling-mock-hole-builders.md` |
+| `generateMock: .public`, generated attributes; a public or a seam's mock's builders that take nothing | `.claude/rules/public-mocks.md`, `public-mock-builders.md`, `calling-mock-hole-builders.md`, `calling-mock-bodies.md`, `public-mock-shared-world.md` |
 | `generateDependencyTree: true` (seams) | `.claude/rules/seams.md`, `seam-access-proof.md`, `seam-generation.md`, `seam-builder-structs.md`, `seam-nested-fills.md`, `seam-carriers.md`, `seam-holes.md`, `seam-hole-fills.md`, `seam-signature-passes.md` |
 | a seam's or public mock's design: the contract, retention, hand-written builders | `.claude/rules/seam-and-mock-contract.md` |
 | a generator's design: type spelling, cost, captures, parallel work, runtime safety | `.claude/rules/generator-design.md` |
