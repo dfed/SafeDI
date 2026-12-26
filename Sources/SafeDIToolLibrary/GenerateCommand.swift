@@ -303,8 +303,8 @@ public struct Generate: AsyncParsableCommand {
 		// other build reads the signatures. Warnings come from the inlined trees, which read no signature.
 		// A run that read a module's projection in place of its file, which holds only the declarations other modules can
 		// name, runs again reading the files where it needs more of such a module (`ModuleProjectionInsufficiency`), still
-		// reading the stored blocks, and, like a run that read a stored block, where it throws anything else, since an
-		// error can name a declaration only the file holds. Where the selection of the modules beneath needs more, the run
+		// reading the stored blocks, and, like a run that read a stored block, where it or that second run throws anything
+		// else, since an error can name a declaration only the file holds. Where the selection of the modules beneath needs more, the run
 		// goes on with the files itself, with all it parsed and read (`moduleInfoFilesIncludingThoseBeneath`).
 		var readStoredSeamSignatures = false
 		var readModuleProjections = false
@@ -318,7 +318,7 @@ public struct Generate: AsyncParsableCommand {
 				output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
 				output.followsDiscardedRunThatReadProjections = true
 				return output
-			} catch where readStoredSeamSignatures {
+			} catch {
 				return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
 			}
 		} catch where readStoredSeamSignatures || readModuleProjections {
