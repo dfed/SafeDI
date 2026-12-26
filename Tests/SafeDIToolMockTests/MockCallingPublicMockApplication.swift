@@ -4322,4 +4322,85 @@ extension MockLibraryTypesApplication {
 		describe("Fair.mock", Fair.mock(lampSendableBuilder: { Lamp(title: "sendable") }), rounds: 2)
 		"""# },
 	)
+
+	/// The public mock of `Kiosk` leaves its `engine` open and builds `Kiosk` again through a builder. Beneath it `Gauge` reads
+	/// `leaf` as a `Label` only if available, as `Motor`, which fills the place, does, and `Shelf` requires the label as a `Leaf`.
+	/// `Kiosk` reads `leaf` itself as `Gauge` does where `kioskReadsLeaf` is true.
+	/// Where `motorRequiresLeaf` is true, `Motor` requires the label as `Shelf` does, and the program sets nothing.
+	static func publicMockInLoopHandsPlaceValueTypeBeneathRequiresInAnotherForm(builder: String, kioskReadsLeaf: Bool, motorRequiresLeaf: Bool = false) -> Self {
+		Self(
+			modules: [
+				Module(name: "Feature", dependencies: [], types: """
+				public protocol Engine: Sendable {}
+
+				public protocol Label: Sendable {}
+
+				public protocol Leaf: Sendable {}
+
+				@Instantiable
+				public final class Shelf: Instantiable, @unchecked Sendable {
+				    public init(leaf: any Leaf) { self.leaf = leaf }
+				    @Received public let leaf: any Leaf
+				}
+
+				@Instantiable
+				public final class Gauge: Instantiable, @unchecked Sendable {
+				    public init(leaf: (any Label)?) { self.leaf = leaf }
+				    @Received(onlyIfAvailable: true) public let leaf: (any Label)?
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Kiosk: Instantiable, @unchecked Sendable {
+				    init(engine: any Engine, \(kioskReadsLeaf ? "leaf: (any Label)?, " : "")shelf: Shelf, gauge: Gauge, kioskBuilder: \(builder)<Kiosk>) {
+				        self.engine = engine
+				        self.leaf = \(kioskReadsLeaf ? "leaf" : "nil")
+				        self.shelf = shelf
+				        self.gauge = gauge
+				        self.kioskBuilder = kioskBuilder
+				    }
+				    @Instantiated public let engine: any Engine
+				    \(kioskReadsLeaf ? "@Received(onlyIfAvailable: true) " : "")public let leaf: (any Label)?
+				    @Instantiated public let shelf: Shelf
+				    @Instantiated public let gauge: Gauge
+				    @Instantiated public let kioskBuilder: \(builder)<Kiosk>
+				}
+				"""),
+				Module(name: "App", dependencies: ["Feature"], types: """
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Engine.self])
+				public final class Motor: Instantiable, Engine, @unchecked Sendable {
+				    public init(leaf: \(motorRequiresLeaf ? "any Leaf" : "(any Label)?")) { self.leaf = leaf }
+				    \(motorRequiresLeaf ? "@Received public let leaf: any Leaf" : "@Received(onlyIfAvailable: true) public let leaf: (any Label)?")
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Leaf.self])
+				public final class Oak: Instantiable, Leaf, @unchecked Sendable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: true)
+				public final class Home: Instantiable, @unchecked Sendable {
+				    public init(kiosk: Kiosk) { self.kiosk = kiosk }
+				    @Instantiated public let kiosk: Kiosk
+				}
+				"""),
+			],
+			program: { _ in
+				#"""
+				struct SetLabel: Label {}
+				func printLeaves(of home: Home, named name: String) {
+				    func read(_ leaf: Any?) -> String { leaf.map { "\(type(of: $0))" } ?? "nil" }
+				    var kiosk = home.kiosk
+				    for round in 1...3 {
+				        print("\(name), round \(round): engine \(read((kiosk.engine as! Motor).leaf)), gauge \(read(kiosk.gauge.leaf)), kiosk \(read(kiosk.leaf))")
+				        kiosk = kiosk.kioskBuilder.instantiate()
+				    }
+				}
+				printLeaves(of: Home.mock(), named: "Home.mock")
+
+				"""# + (motorRequiresLeaf ? "" : #"printLeaves(of: Home.mock(safeDIOverrides: .init(leaf: SetLabel())), named: "Home.mock, leaf set")"#)
+			},
+		)
+	}
 }

@@ -352,7 +352,7 @@ struct TypeBodies: Sendable {
 				guard case let .row(above) = bodies[answer.body].calls[answer.call].answers[answer.row] else { return nil }
 				return RowOfBody(body: answer.body, row: Int(above))
 			}
-			let secondRows = splitRows(withoutValue.rowsReadBeneath, exceptFor: withoutValue.rowsHidden)
+			let secondRows = splitRows(withoutValue.rowsReadBeneath, exceptFor: withoutValue.rowsHidden, placesReadSecondRow: true)
 			for (body, call, row, isForAllBeneath) in withoutValue.answers {
 				let called = RowOfBody(body: Int(bodies[body].calls[call].body), row: row)
 				for row in [row] + (isForAllBeneath ? secondRows[called].map { [Int($0)] } ?? [] : []) {
@@ -2765,7 +2765,7 @@ struct TypeBodies: Sendable {
 		}
 		guard !rowsLeftOut.isEmpty else { return [:] }
 		let rowsHidden = rowsHidden(optionalRowsByBody: optionalRowsByBody)
-		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden)
+		return splitRows(rowsReadBeneath(rowsLeftOut, rowsHidden: rowsHidden), exceptFor: rowsHidden, placesReadSecondRow: true)
 	}
 
 	/// Splits each row of a type in a loop of `loops` that both a reader outside the loop, or the type itself, reads and the
@@ -2810,16 +2810,17 @@ struct TypeBodies: Sendable {
 			rowsReadBeside.formUnion(calledRows.lazy.filter { rows.contains($0.row) }.map(\.called))
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
-		return splitRows(rowsByBody, exceptFor: rowsReadBeside)
+		return splitRows(rowsByBody, exceptFor: rowsReadBeside, placesReadSecondRow: false)
 	}
 
 	/// Splits each of `rowsByBody`, which a caller answers with `nil` though not every type beneath the body gets `nil`, in
 	/// two: the row itself, which the body’s type reads and hands to each of `rowsHidden`, which get the `nil` too, and a
-	/// second one of the same value, which every other type beneath reads. Each caller answers both alike.
+	/// second one of the same value, which every other type beneath reads, and what fills the type’s open places where
+	/// `placesReadSecondRow` is true. Each caller answers both alike.
 	///
 	/// The work grows with the bodies' rows and what their calls hand, in a module that has such a row.
 	/// - Returns: The second row of each row split.
-	private mutating func splitRows(_ rowsByBody: [Int: [Int]], exceptFor rowsHidden: Set<RowOfBody>) -> [RowOfBody: Int32] {
+	private mutating func splitRows(_ rowsByBody: [Int: [Int]], exceptFor rowsHidden: Set<RowOfBody>, placesReadSecondRow: Bool) -> [RowOfBody: Int32] {
 		guard !rowsByBody.isEmpty else { return [:] }
 		var secondRows = [RowOfBody: Int32]()
 		for (body, rows) in rowsByBody {
@@ -2827,6 +2828,12 @@ struct TypeBodies: Sendable {
 				secondRows[RowOfBody(body: body, row: row)] = Int32(bodies[body].rows.count)
 				bodies[body].rows.append(bodies[body].rows[row])
 				bodies[body].rows[bodies[body].rows.count - 1].isReadOnlyBeneath = true
+			}
+		}
+		for body in rowsByBody.keys where placesReadSecondRow {
+			for read in readsForPlaces(of: bodies[body]) {
+				guard case let .row(row) = bodies[body].reads[Int(read)].answer, let second = secondRows[RowOfBody(body: body, row: Int(row))] else { continue }
+				bodies[body].reads[Int(read)].answer = .row(second)
 			}
 		}
 		var steps = 0

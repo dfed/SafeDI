@@ -591,7 +591,12 @@ extension TypeFactsGraph {
 						guard label != labelBeingBuilt else { return false }
 						return (firstPositions[label] ?? Int.max) >= placement.count || callerReads(label)
 					}
-					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
+					// A field in another form than a required read's gives the read nothing, so the read is the caller's too, and the
+					// caller builds the value before the call.
+					func readsCallerPastAnotherForm(_ property: Int32) -> Bool {
+						propertyFactsOfNodes.labels[Int(property)] != labelBeingBuilt && receives.fillRows?.bound.contains(property, inRow: Int(edge)) == false
+					}
+					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) || readsCallerPastAnotherForm(property) {
 						fillCallerRequired[source].append(property)
 					}
 					for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
