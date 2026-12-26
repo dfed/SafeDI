@@ -148,7 +148,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
 				// the place, so each loop adds a line for each loop before it.
 				[
-					.answeringReadsFromAbove: [598, 1_642, 5_074],
+					.answeringReadsFromAbove: [599, 1_643, 5_075],
 					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
 					.findingSeamWays: [336, 1_056, 3_648],
 					.holdingFieldsOfSeamWays: [48, 224, 960],
