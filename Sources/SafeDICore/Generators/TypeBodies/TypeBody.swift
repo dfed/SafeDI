@@ -1002,6 +1002,9 @@ struct TypeBody: Sendable {
 		/// The value each field wraps, where the field is a lazy wrapper a library makes around a value its caller hands it, by
 		/// the field's index: no type declares the wrapper.
 		let handedWrappers: [HandedWrapper?]
+		/// Whether a public mock's root binds each field before its tree, by the field's index: no type above the place need
+		/// declare the label then (`SeamSignature.Hole.Field.isBoundByPublicMockRoot`).
+		let boundByPublicMockRoot: [Bool]
 		/// Where each field is declared: above the case's first place, then above each other place of the case that declares
 		/// its label, in the order the library lists its places, each once. A remedy that changes the field's type names them
 		/// all.
