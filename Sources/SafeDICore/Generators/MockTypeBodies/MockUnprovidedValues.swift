@@ -230,8 +230,12 @@ struct MockUnprovidedValues: Sendable {
 	}
 
 	/// The work grows with the functions the root writes and their calls, as `RootReads` does, in a mock that takes an
-	/// override of what is received only if available.
-	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write, where the walk ends.
+	/// override of what is received only if available. Where a `@Sendable` function that the root writes builds a type that
+	/// declares such a value, the types beneath the functions it calls count as well: one of them can build a type that the
+	/// root’s own functions build too, and only then do several calls build it. Only there does the work grow with every type
+	/// beneath the root.
+	/// - Parameter isShared: Whether the root calls a function for the body that it doesn’t write. Neither that body nor one
+	///   beneath it declares such a value (`MockTypeHomes`).
 	func areHanded(bySendableFunctionsOf root: Int, in module: TypeBodies, isShared: (_ body: Int) -> Bool) -> Bool {
 		guard module.bodies[root].offersOverridesOfOnlyIfAvailable, !rootsBuildingActorBesideField.contains(root), !rootsReadingValueAnsweredApart.contains(root) else { return false }
 		func built(by call: TypeBody.Call, of body: Int) -> Built {
@@ -247,22 +251,34 @@ struct MockUnprovidedValues: Sendable {
 		var callersByBuilt = [Built: Set<ObjectIdentifier>]()
 		var builtInSendableFunctions = [(built: Built, body: Int)]()
 		var buildsLoop = false
-		var pending = [root]
-		while let body = pending.popLast() {
-			buildsLoop = buildsLoop || module.bodies[body].isInLoopOfCalls
-			for call in module.bodies[body].calls {
-				let built = built(by: call, of: body)
-				if callersByBuilt[built] == nil {
-					formsByRecord[built.record, default: FormsBuilt()].add(built.property)
-					if built.property.propertyType.isSendable {
-						builtInSendableFunctions.append((built, Int(call.body)))
+		func walk(from start: [Int], entering isEntered: (_ body: Int) -> Bool) {
+			var pending = start
+			while let body = pending.popLast() {
+				buildsLoop = buildsLoop || module.bodies[body].isInLoopOfCalls
+				for call in module.bodies[body].calls {
+					let built = built(by: call, of: body)
+					if callersByBuilt[built] == nil {
+						formsByRecord[built.record, default: FormsBuilt()].add(built.property)
+						if built.property.propertyType.isSendable {
+							builtInSendableFunctions.append((built, Int(call.body)))
+						}
+					}
+					callersByBuilt[built, default: []].insert(ObjectIdentifier(module.bodies[body].scope.identity))
+					if isEntered(Int(call.body)), visitedBodies.insert(Int(call.body)).inserted {
+						pending.append(Int(call.body))
 					}
 				}
-				callersByBuilt[built, default: []].insert(ObjectIdentifier(module.bodies[body].scope.identity))
-				if !isShared(Int(call.body)), visitedBodies.insert(Int(call.body)).inserted {
-					pending.append(Int(call.body))
-				}
 			}
+		}
+		var sharedBodies = [Int]()
+		walk(from: [root]) { body in
+			guard isShared(body) else { return true }
+			sharedBodies.append(body)
+			return false
+		}
+		let isAskedOfSharedFunctions = visitedBodies.contains { module.bodies[$0].isSendable && module.bodies[$0].declaresUnprovidedValue }
+		if isAskedOfSharedFunctions {
+			walk(from: sharedBodies.filter { visitedBodies.insert($0).inserted }) { _ in true }
 		}
 		GenerationWork.record(visitedBodies.count + callersByBuilt.count, by: .settlingReadsOfMock)
 		// Only a `@Sendable` function is asked what it is handed.

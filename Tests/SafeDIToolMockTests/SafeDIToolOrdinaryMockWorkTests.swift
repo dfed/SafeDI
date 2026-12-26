@@ -170,7 +170,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(onceForTheModule[0] > 0)
 		#expect(onceForTheModule[1] - onceForTheModule[0] == onceForTheModule[2] - onceForTheModule[1], "\(onceForTheModule)")
 		#expect(onceForTheModule[2] - onceForTheModule[1] == onceForTheModule[3] - onceForTheModule[2], "\(onceForTheModule)")
-		let onceForEachMock = costs.map { $0.work[.settlingReadsOfRoot, default: 0] }
+		let onceForEachMock = costs.map { $0.work[.settlingReadsOfMock, default: 0] }
 		#expect(onceForEachMock[0] > 0)
 		// The square of the length, and no higher power, has equal second differences.
 		#expect(onceForEachMock[3] - 2 * onceForEachMock[2] + onceForEachMock[1] == onceForEachMock[2] - 2 * onceForEachMock[1] + onceForEachMock[0], "\(onceForEachMock)")
@@ -205,6 +205,33 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		}
 		#expect(slopes[1] > slopes[0], "\(slopes)")
 		#expect(slopes[2] - slopes[1] == slopes[1] - slopes[0], "\(slopes)")
+	}
+
+	/// The mocks share the functions of a chain of types. Only a mock with a thread-safe builder of a type that declares a value
+	/// nothing provides asks which types the shared functions build, once for each type of the chain. Without one the work of
+	/// each mock is the same however long the chain is.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsTypesOfSharedFunctionsOnceForEachMockWithThreadSafeBuilderOfUnprovidedValue_whenMocksShareChain(hasThreadSafeBuilder: Bool) async throws {
+		func work(mockCount: Int, chainLength: Int) async throws -> Int {
+			let mocks = (0..<mockCount).map {
+				Self.type(
+					"Screen\($0)",
+					["@Instantiated plain: Leaf", "@Instantiated link0: Link0"] + (hasThreadSafeBuilder ? ["@Instantiated leafBuilder: SendableInstantiator<Leaf>"] : []),
+					hasMock: true,
+				)
+			}
+			let chain = (0..<chainLength).map { Self.type("Link\($0)", $0 + 1 < chainLength ? ["@Instantiated link\($0 + 1): Link\($0 + 1)"] : [], hasMock: true) }
+			let leaf = Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])
+			return try await cost(ofFiles: ["Screens.swift": Self.file(mocks + chain + [leaf])]).work[.settlingReadsOfMock, default: 0]
+		}
+		let few = try await work(mockCount: 4, chainLength: 40) - work(mockCount: 4, chainLength: 20)
+		let more = try await work(mockCount: 8, chainLength: 40) - work(mockCount: 8, chainLength: 20)
+		let most = try await work(mockCount: 12, chainLength: 40) - work(mockCount: 12, chainLength: 20)
+		#expect(few > 0)
+		#expect(most - more == more - few)
+		// Two steps for each type: the type, and the call that builds it.
+		#expect(more - few == (hasThreadSafeBuilder ? 4 * 20 * 2 : 0), "\([few, more, most])")
 	}
 
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
