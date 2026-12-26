@@ -518,6 +518,9 @@ extension TypeFactsGraph {
 			// makes its own fills, that fill reads the nearest declaration above the call, which is built before it.
 			for (edge, hole) in fillHoles where makesFillsAtEveryCall || !graph.isReentered(Int(edge)) {
 				let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
+				// The type that owns the place declares what the fill builds, nearer than any declaration of the caller, so a read of
+				// it in the fill's tree is never the caller's. A place that is a builder is read by a type the fill opens, once it is built.
+				let labelBeingBuilt = ScopeGenerator.isBuilder(hole.property) ? nil : propertyFactsOfNodes.labels[Int(nodeProperties[Int(graph.edgeTargets[Int(edge)])])]
 				// A public mock call's fill counts every label of its run's prefix as bound, but a label it binds without hiding the
 				// fill's read of it from the caller (`TypeFactsReceives.hiddenFromCaller(atEdge:)`): a route to its place where a
 				// level of the called mock takes the caller's value, as a seam call's fill leaves such a label out
@@ -548,6 +551,7 @@ extension TypeFactsGraph {
 					}
 					func readsCaller(_ property: Int32) -> Bool {
 						let label = propertyFactsOfNodes.labels[Int(property)]
+						guard label != labelBeingBuilt else { return false }
 						return (firstPositions[label] ?? Int.max) >= placement.count || callerReads(label)
 					}
 					for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where readsCaller(property) {
@@ -563,7 +567,10 @@ extension TypeFactsGraph {
 					// (`Scope.callerReads(of:child:)`'s `callerReadLabels`).
 					let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
 					let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
-					var boundLabels = Set<Int32>(minimumCapacity: hole.fields.count)
+					var boundLabels = Set<Int32>(minimumCapacity: hole.fields.count + 1)
+					if let labelBeingBuilt {
+						boundLabels.insert(labelBeingBuilt)
+					}
 					for field in hole.fields where (!field.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains(field.property.label) {
 						boundLabels.insert(ids.id(ofLabel: field.property.label))
 					}
