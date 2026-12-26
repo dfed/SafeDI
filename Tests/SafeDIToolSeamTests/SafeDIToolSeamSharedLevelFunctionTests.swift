@@ -874,7 +874,7 @@ struct SafeDIToolSeamSharedLevelFunctionTests: ~Copyable {
 		        let __safeDI_engineSendableBuilder_twin_Sendable = __safeDI_engineSendableBuilder.twin_Sendable
 		        @inline(never) @Sendable nonisolated func __safeDI_make_twin() -> SendableInstantiator<Leaf> {
 		            SendableInstantiator<Leaf> {
-		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin_Sendable.aBuilder_Sendable().b_Sendable().leaf(), up_above: __safeDI_engineSendableBuilder_twin_Sendable)
+		                __safeDI_twin(twin: __safeDI_make_twin(), leaf: leaf, up: __safeDI_engineSendableBuilder.twin(), up_above: __safeDI_engineSendableBuilder_twin_Sendable)
 		            }
 		        }
 		        let twin = __safeDI_make_twin()
