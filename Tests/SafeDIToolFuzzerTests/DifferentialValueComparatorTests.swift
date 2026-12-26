@@ -159,6 +159,20 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsASecondRoot_whenOnePathTakesTheValueFromTheFirst() async throws {
+		let differences = try await Self.loopDifferences(
+			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
+			probe: Self.probeOfALoopTakenFromItsRoot(besideTheRoot: "_ = Root(); "),
+			filesToDelete: &filesToDelete,
+		)
+		// The second `Root`, and the `A` and the `T1` it holds.
+		#expect(differences == [
+			DifferentialValueDifference(probe: "T1", path: ["instances not met"], feature: "instances not met: 0", knownRight: "instances not met: 3"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_rejectsDifferentDefaultValue_whenFeaturePathPassesAnotherValueForTheStoredDefault() async throws {
 		#expect(try await Self.differences(betweenKnownRightGraphAnd: Self.graphGeneratedCode(replacing: ["title: \"default\"": "title: \"other\""]), filesToDelete: &filesToDelete) == [
 			DifferentialValueDifference(probe: "Root()", path: ["<1> Root", "title"], feature: "title: String \"other\"", knownRight: "title: String \"default\""),
