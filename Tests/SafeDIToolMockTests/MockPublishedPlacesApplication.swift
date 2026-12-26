@@ -728,6 +728,156 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A mocked type is in thread-safe loops with a type it builds by value, with that type’s child, which holds a place, and with
+	/// another type beside them.
+	static let publishedPlaceTwoTypesBeneathMockedTypeInThreadSafeLoop = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class House: Instantiable {
+			    public init(hall: Hall, wing: Wing) {
+			        self.hall = hall
+			        self.wing = wing
+			    }
+			    @Instantiated public let hall: Hall
+			    @Instantiated public let wing: Wing
+			}
+
+			@Instantiable
+			public final class Hall: Instantiable {
+			    public init(room: Room, tourBuilder: SendableInstantiator<Tour>) {
+			        self.room = room
+			        self.tourBuilder = tourBuilder
+			    }
+			    @Instantiated public let room: Room
+			    @Instantiated public let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(badge: Badge?, tourBuilder: SendableInstantiator<Tour>) {
+			        self.badge = badge
+			        self.tourBuilder = tourBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) public let badge: Badge?
+			    @Instantiated public let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Wing: Instantiable {
+			    public init(tourBuilder: SendableInstantiator<Tour>) { self.tourBuilder = tourBuilder }
+			    @Instantiated public let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Tour: Instantiable {
+			    public init(house: House) { self.house = house }
+			    @Instantiated public let house: House
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func rounds(_ house: House) -> String {
+		    var names = [String]()
+		    var round = house
+		    for _ in 0..<3 {
+		        names.append(round.hall.room.badge?.name ?? "nil")
+		        round = round.hall.tourBuilder.instantiate().house
+		    }
+		    return names.joined(separator: " ")
+		}
+		let plain = { Badge(name: "plain") }
+		let threadSafe: @Sendable () -> Badge? = { Badge(name: "thread-safe") }
+		print("neither:", rounds(.mock()))
+		print("plain alone:", rounds(.mock(badgeOptionalBuilder: plain)))
+		print("thread-safe alone:", rounds(.mock(badgeOptionalSendableBuilder: threadSafe)))
+		print("both:", rounds(.mock(badgeOptionalBuilder: plain, badgeOptionalSendableBuilder: threadSafe)))
+		"""# },
+	)
+
+	/// A mocked type opens the type whose child holds a place by a thread-safe builder alone. The loop leads back to the mocked
+	/// type by value, by a plain builder and, beside them, by a thread-safe one.
+	static let publishedPlaceInTypeReachedByThreadSafeBuilderAlone = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Badge: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class House: Instantiable {
+			    public init(hallBuilder: SendableInstantiator<Hall>, wing: Wing) {
+			        self.hallBuilder = hallBuilder
+			        self.wing = wing
+			    }
+			    @Instantiated public let hallBuilder: SendableInstantiator<Hall>
+			    @Instantiated public let wing: Wing
+			}
+
+			@Instantiable
+			public final class Hall: Instantiable {
+			    public init(room: Room, porch: Porch) {
+			        self.room = room
+			        self.porch = porch
+			    }
+			    @Instantiated public let room: Room
+			    @Instantiated public let porch: Porch
+			}
+
+			@Instantiable
+			public final class Room: Instantiable {
+			    public init(badge: Badge?, tour: Tour) {
+			        self.badge = badge
+			        self.tour = tour
+			    }
+			    @Instantiated(onlyIfAvailable: true) public let badge: Badge?
+			    @Instantiated public let tour: Tour
+			}
+
+			@Instantiable
+			public final class Porch: Instantiable {
+			    public init(tourBuilder: Instantiator<Tour>) { self.tourBuilder = tourBuilder }
+			    @Instantiated public let tourBuilder: Instantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Wing: Instantiable {
+			    public init(tourBuilder: SendableInstantiator<Tour>) { self.tourBuilder = tourBuilder }
+			    @Instantiated public let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Tour: Instantiable {
+			    public init(house: House) { self.house = house }
+			    @Instantiated public let house: House
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		func rounds(_ house: House) -> String {
+		    var names = [String]()
+		    var round = house
+		    for _ in 0..<3 {
+		        names.append(round.hallBuilder.instantiate().room.badge?.name ?? "nil")
+		        round = round.wing.tourBuilder.instantiate().house
+		    }
+		    return names.joined(separator: " ")
+		}
+		let plain = { Badge(name: "plain") }
+		let threadSafe: @Sendable () -> Badge? = { Badge(name: "thread-safe") }
+		print("neither:", rounds(.mock()))
+		print("plain alone:", rounds(.mock(badgeOptionalBuilder: plain)))
+		print("thread-safe alone:", rounds(.mock(badgeOptionalSendableBuilder: threadSafe)))
+		print("both:", rounds(.mock(badgeOptionalBuilder: plain, badgeOptionalSendableBuilder: threadSafe)))
+		"""# },
+	)
+
 	/// As `publishedPlaceInPlainLoopBesideThreadSafeBuilder`, with a type between the mocked type and the loop, so that what
 	/// the place of the loop's type is handed beneath that type is a value of the type's own.
 	static let publishedPlaceInPlainLoopBeneathTypeBesideThreadSafeBuilder = Self(
