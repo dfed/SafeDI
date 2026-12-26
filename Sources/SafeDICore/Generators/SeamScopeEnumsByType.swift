@@ -168,9 +168,12 @@ extension DependencyTreeGenerator {
 	/// Marks each case of a plain level that holds a level an actor keeps (`SeamSignature.ScopeEnum.Case.isLevelSentToActor`).
 	///
 	/// An actor keeps the level it is built from where a library’s initializer takes the level, or where a builder or a lazy
-	/// wrapper that the actor holds, itself or in an instance of its own, reads a further level later, or a lazy wrapper asks
-	/// the level for what fills a place. An actor whose places are all built before it is keeps no level, only what fills them,
-	/// as on 2.4.6. A builder in a place keeps the level too and isn’t counted: 2.4.6 builds such an app.
+	/// wrapper that the actor holds, itself or in an instance of its own, reads a further level later. A lazy wrapper in a place
+	/// asks its level for what fills the place, so that level is kept too, and with it the level of whatever holds the
+	/// wrapper’s owner, unless that level’s member takes a value: the actor’s own function then calls the member before it
+	/// builds the actor, and the actor keeps only what the member returned. An actor whose places are all built before it is
+	/// keeps no level, only what fills them. A builder in a place keeps the level too and isn’t counted. All of it is what
+	/// 2.4.6 refuses or builds.
 	///
 	/// It reads each case of the levels twice, and each level once more for each case that holds it.
 	private static func markLevelsKeptByActors(in enums: inout [SeamSignature.ScopeEnum], instantiables: [TypeDescription: Instantiable]) {
@@ -181,18 +184,24 @@ extension DependencyTreeGenerator {
 		// The levels that something keeps, and the levels whose own instance holds one built with it.
 		var kept = Set<SeamSignature.ScopeEnum.Key>()
 		var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+		// The levels among those that hold the instance’s own level as a `let`: one read from a member is new to its holder.
+		var holdersOfLet = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
 		var toVisit = [SeamSignature.ScopeEnum.Key]()
+		var keptForPlace = [SeamSignature.ScopeEnum.Key]()
 		for scopeEnum in enums where !scopeEnum.key.isSendable {
 			for enumCase in scopeEnum.cases {
 				steps += 1
 				switch enumCase.kind {
 				case .place:
 					if enumCase.property?.propertyType == .lazilyInstantiated {
-						toVisit.append(scopeEnum.key)
+						keptForPlace.append(scopeEnum.key)
 					}
 				case let .nested(enumKey, _, _):
 					if enumCase.property?.propertyType.isConstant == true {
 						holders[enumKey, default: []].append(scopeEnum.key)
+						if enumCase.isLetChildOfCarrier(inSendableEnum: false) {
+							holdersOfLet[enumKey, default: []].append(scopeEnum.key)
+						}
 					} else {
 						toVisit.append(scopeEnum.key)
 					}
@@ -205,6 +214,11 @@ extension DependencyTreeGenerator {
 			guard kept.insert(key).inserted else { continue }
 			steps += 1
 			toVisit += holders[key, default: []]
+		}
+		while let key = keptForPlace.popLast() {
+			guard kept.insert(key).inserted else { continue }
+			steps += 1
+			keptForPlace += holdersOfLet[key, default: []]
 		}
 		for index in enums.indices where !enums[index].key.isSendable {
 			for position in enums[index].cases.indices {

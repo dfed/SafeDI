@@ -677,6 +677,31 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
 	}
 
+	/// The actor holds a class with the place, whose level is part of the actor’s own.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenClassOfActorHoldsItsPlaceLazilyAndWouldMakeTypeOfTheMainActor() async throws {
+		let app = Self.appWhoseActorHoldsClassWithLazyPlace(isBadgeBuiltBeforeTray: false, isPinOnMainActor: true)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "App")
+		#expect(failure.standardError.contains("isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+	}
+
+	/// The member that returns the class’s level is handed the `Badge` built before the class, so the actor’s function calls it
+	/// before it builds the actor, which keeps only what the member returned: Swift takes the app, whose `Pin` shares nothing.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftTakes_whenClassOfActorHoldsItsPlaceLazilyAndIsBuiltAfterAnotherPlace() async throws {
+		let app = Self.appWhoseActorHoldsClassWithLazyPlace(isBadgeBuiltBeforeTray: true, isPinOnMainActor: false)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: app.modules(reversed: false), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		guard compileVerificationIsEnabled else { return }
+		#expect(output.compilation?.failure == nil)
+	}
+
 	private mutating func expectSwiftRefusesApp(_ app: LibraryOwnTreeApp, inModule refusedModule: String = "App", reversed: Bool) async throws {
 		for (modules, refusedModule) in [(app.modules(reversed: reversed), refusedModule), (app.oneModule(reversed: reversed), "App")] {
 			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
@@ -2103,6 +2128,68 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				public init(ledger: Ledger, \(label): \(library)) { self.ledger = ledger; self.\(label) = \(label) }
 				@Instantiated public let ledger: Ledger
 				@Instantiated public let \(label): \(library)
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "Root()",
+		)
+	}
+
+	/// A library whose actor `Sheet` holds a `Badge` of the app and a `Tray`, a class with a place in a `LazilyInstantiated`, and
+	/// an app with its root on the main actor whose `Pin` fills the place and makes its own `Ink`. The `Sheet`
+	/// declares its `Badge` before its `Tray` where `isBadgeBuiltBeforeTray`.
+	private static func appWhoseActorHoldsClassWithLazyPlace(isBadgeBuiltBeforeTray: Bool, isPinOnMainActor: Bool) -> LibraryOwnTreeApp {
+		let badge = "@Instantiated(fulfilledByType: \"Seal\") public let badge: any Badge"
+		let tray = "@Instantiated public let tray: Tray"
+		return LibraryOwnTreeApp(
+			name: "actor-that-holds-a-class-with-a-lazy-place",
+			text: """
+			// module: Pages package: Shop
+			public protocol Badge {}
+			public protocol Cover {}
+			@Instantiable
+			public final class Note: Instantiable, Sendable {
+				public init() {}
+			}
+			@Instantiable
+			public final class Tray: Instantiable {
+				public init(cover: LazilyInstantiated<any Cover>) { self.cover = cover }
+				@Instantiated(fulfilledByType: "Pin") public let cover: LazilyInstantiated<any Cover>
+			}
+			@Instantiable
+			public actor Sheet: Instantiable {
+				public init(note: Note, badge: any Badge, tray: Tray) { self.note = note; self.badge = badge; self.tray = tray }
+				@Received public let note: Note
+				\(isBadgeBuiltBeforeTray ? "\(badge)\n\t\(tray)" : "\(tray)\n\t\(badge)")
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(note: Note, sheet: Sheet) { self.note = note; self.sheet = sheet }
+				@Instantiated public let note: Note
+				@Instantiated public let sheet: Sheet
+			}
+			// module: App package: Shop
+			import Pages
+			@Instantiable
+			public final class Ink: Instantiable {
+				public init() {}
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Cover).self])
+			\(isPinOnMainActor ? "@MainActor " : "")public final class Pin: Instantiable, Cover {
+				public init(ink: Ink) { self.ink = ink }
+				@Instantiated public let ink: Ink
+			}
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Seal: Instantiable, Badge {
+				public init() {}
+			}
+			@Instantiable(isRoot: true, generatedInitializerAttributes: "@MainActor")
+			@MainActor public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
+				@Instantiated public let page: Page
 			}
 			""",
 			openAsWrittenUntil: nil,
