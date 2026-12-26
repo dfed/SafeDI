@@ -135,8 +135,10 @@ extension MockLowering {
 extension MockLowering {
 	/// The mocked type's `@Instantiated` dependencies the mock cannot build, each a parameter of `mock()`.
 	static func mockedTypeUncoveredProperties(of instantiable: Instantiable, signature: RootSignature) -> [Property] {
-		instantiable.dependencies.compactMap { dependency -> Property? in
-			guard case .instantiated = dependency.source, signature.uncoveredProperties.contains(dependency.property) else { return nil }
+		// Read once: `mock()` can take as many values as the type has dependencies, and each read makes the whole set.
+		let uncoveredProperties = signature.uncoveredProperties
+		return instantiable.dependencies.compactMap { dependency -> Property? in
+			guard case .instantiated = dependency.source, uncoveredProperties.contains(dependency.property) else { return nil }
 			return dependency.property
 		}
 	}
@@ -233,9 +235,14 @@ extension MockLowering {
 		var rootReceivesBoundAgain = [Property]()
 		for dependency in instantiable.dependencies where dependency.source.isReceived {
 			guard let names = signature.renamesByLabelAndType[dependency.property.label],
-			      let name = names[dependency.property.typeDescription] ?? names[dependency.property.asUnwrappedProperty.typeDescription],
-			      !rootLevelBindingNames.contains(dependency.property.label)
+			      let name = names[dependency.property.typeDescription] ?? names[dependency.property.asUnwrappedProperty.typeDescription]
 			else { continue }
+			guard !rootLevelBindingNames.contains(dependency.property.label) else {
+				// The override may be of the property itself, where an alias beneath names it, though the mocked type receives its
+				// optional form.
+				rootRenames[dependency.property.label, default: [:]].merge([dependency.property.typeDescription: name]) { named, _ in named }
+				continue
+			}
 			rootReceiverBindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.asSource) = \(name)")
 			rootReceivesBoundAgain.append(dependency.property)
 			rootRenames[dependency.property.label]?[dependency.property.typeDescription] = nil

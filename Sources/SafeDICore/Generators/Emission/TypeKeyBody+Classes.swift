@@ -27,7 +27,7 @@ extension TypeKeyLayout {
 		case .none:
 			nil
 		case let .statement(body, index):
-			property(of: bodies[body].statements[index], label: readLabel)?.typeDescription
+			property(declaredAt: index, inBody: body, label: readLabel)?.typeDescription
 		case let .forwarded(body, label):
 			parameterProperties(ofBody: body).first(where: { $0.label == label })?.typeDescription
 		case let .cycleParameter(body, label):

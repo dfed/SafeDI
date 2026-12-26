@@ -99,6 +99,13 @@ extension ScopeGenerator {
 		// A public mock takes each property received only if available as a parameter, so only the tree's nodes make a
 		// `SafeDIOverrides`.
 		let hasOverrides = surface.buildsPropertyNode
+		// What a caller passes comes after some overrides, but what a test passes to `mock()` itself comes before them.
+		let membersByPassedParameter = Dictionary(
+			surface.publicOverridesMembers.compactMap { member in
+				member.propertyBeforePassedValue.flatMap { plan.promotedParameterNames[$0] }.map { ($0, member.name) }
+			},
+			uniquingKeysWith: { first, _ in first },
+		)
 		var lines = ["extension \(typeName) {"]
 		if !plan.providerDeclarations.isEmpty {
 			// The providers of the type's own optional-typed defaults, which the parameters default to.
@@ -126,6 +133,7 @@ extension ScopeGenerator {
 		if hasOverrides {
 			lines.append(MockLowering.publicOverridesStruct(
 				members: surface.publicOverridesMembers,
+				leavingOut: plan.parameters.compactMap { membersByPassedParameter[$0.name] },
 				mockedTypeModuleName: instantiable.moduleName,
 				context: publicMockContext,
 				indent: indent,
@@ -146,6 +154,7 @@ extension ScopeGenerator {
 			returnType: MockLowering.rootReturnType(of: instantiable),
 			attributesPrefix: mockAttributesPrefix,
 			narrowestBody: body,
+			membersByPassedParameter: membersByPassedParameter,
 			unreadTypeComment: publicMockContext.unreadTypeComment,
 		))
 		lines.append("}")
