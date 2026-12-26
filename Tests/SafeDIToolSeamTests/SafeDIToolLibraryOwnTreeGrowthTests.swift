@@ -235,6 +235,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: libraryCounts).filter { $0 != .findingCallPathLevels } == [])
 	}
 
+	/// Each `Room` holds a builder of one library type that its function makes again, and one type fills that library type’s
+	/// place for all of them. What that type’s level carries is read once for each builder.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksTheTreeForBuildersInProportionToThem_whenOneTypeFillsThePlaceThatEachMakesAgain() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let roomCounts = [8, 16, 32]
+		for count in roomCounts {
+			try await work.append(countedWork(of: Self.buildersOfOneLibraryType(count: count)))
+		}
+		#expect(work.allSatisfy { $0[.walkingTreeForBuilders, default: 0] > 0 })
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: roomCounts).contains(.walkingTreeForBuilders))
+	}
+
 	/// A loop of library types, each of which builds the next behind a `SendableInstantiator`, and a type that fills a place
 	/// of the first and builds that one again. Each type of the loop adds the same work: a level never holds itself, so none
 	/// asks for one level more in each round. Only the work of `App`’s module counts: in the loop’s own module each library
@@ -403,6 +417,20 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: core),
 			ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: session.map { "import Core\n\n" + $0 }, dependencies: ["Core"]),
+		]
+	}
+
+	/// `count` types of one library, each with a builder of `Hall`, whose place one type fills that reads the builder.
+	private static func buildersOfOneLibraryType(count: Int) -> [ModuleFixture] {
+		let brick = finalClass("Brick", ["@Received(onlyIfAvailable: true) let hallBuilder: Instantiator<Hall>?", "@Instantiated let window: any Window"], conformances: ", Wall")
+		let rooms = (0..<count).map { finalClass("Room\($0)", ["@Instantiated let hallBuilder: Instantiator<Hall>"]) }
+		return [
+			ModuleFixture(name: "Halls", packageName: "Shop", swiftFileContent: [placeProtocol("Wall"), seamFixtureType(named: "Hall", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let wall: any Wall"])]),
+			ModuleFixture(name: "Houses", packageName: "Shop", swiftFileContent: ([
+				placeProtocol("Window"),
+				brick.replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Wall.self])"),
+				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: (0..<count).map { "@Instantiated let room\($0): Room\($0)" }),
+			] + rooms).map { "import Halls\n\n" + $0 }, dependencies: ["Halls"]),
 		]
 	}
 

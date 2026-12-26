@@ -956,8 +956,17 @@ extension DependencyTreeGenerator {
 	/// the type's tree receives, and so reads inline. Where every receiver in the type's tree receives the label only if
 	/// available, the field takes the optional form: a build whose function does not rebind it can bind the label from an
 	/// optional declaration, and a wrapper converts to the optional form.
+	///
+	/// A library type the tree calls has no level here, so each type that fills one of its places carries what its builder
+	/// function rebinds, unless the type forwards the label. That adds a field for each such label and fill. The field is
+	/// optional where the type is also built beneath no such function, and left out where two calls rebind the label to
+	/// different types.
 	static func reboundPropertiesOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [Property]] {
 		var propertiesByType = [TypeDescription: [Property]]()
+		var reboundByCallsByFillType = [TypeDescription: ReboundByCalls]()
+		// The types that fill a place, in the order the walk meets them.
+		var fillTypes = [TypeDescription]()
+		var typesBuiltOutsideCalls = Set<TypeDescription>()
 		var generatorsToVisit = [root]
 		// Scopes that build one type alike share its children, so each is visited once, whatever ways lead to it.
 		var generatorsMet = Set<ObjectIdentifier>()
@@ -974,24 +983,72 @@ extension DependencyTreeGenerator {
 				}
 				guard let type = child.builtInstantiable?.concreteInstantiable else { continue }
 				generatorsToVisit.append(child)
-				guard !child.reboundProperties.isEmpty else { continue }
+				if generator.fillHole == nil {
+					typesBuiltOutsideCalls.insert(type)
+				}
 				var properties = propertiesByType[type, default: []]
 				for property in child.reboundProperties where !properties.contains(where: { $0.label == property.label }) {
 					properties.append(child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
 				}
-				propertiesByType[type] = properties
-				// A called library type has no level here, so the types that fill its places carry what its builder function binds.
+				if !properties.isEmpty {
+					propertiesByType[type] = properties
+				}
 				for fill in child.children.filter({ $0.fillHole != nil && $0.fillEmitsCode }).flatMap(\.children) {
 					guard fill.fillHole == nil, fill.holeSite == nil, let fillType = fill.builtInstantiable else { continue }
-					for property in properties where !fillType.dependencies.contains(where: { $0.property.label == property.label && $0.source == .forwarded })
-						&& !propertiesByType[fillType.concreteInstantiable, default: []].contains(where: { $0.label == property.label })
-					{
-						propertiesByType[fillType.concreteInstantiable, default: []].append(property)
+					if reboundByCallsByFillType[fillType.concreteInstantiable] == nil {
+						fillTypes.append(fillType.concreteInstantiable)
 					}
+					let forwardedLabels = Set(fillType.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
+					reboundByCallsByFillType[fillType.concreteInstantiable, default: ReboundByCalls()].add(child.reboundProperties.filter { !forwardedLabels.contains($0.label) })
+					GenerationWork.record(child.reboundProperties.count, by: .walkingTreeForBuilders)
 				}
 			}
 		}
+		for type in fillTypes {
+			guard let reboundByCalls = reboundByCallsByFillType[type] else { continue }
+			let own = propertiesByType[type, default: []]
+			let ownLabels = Set(own.map(\.label))
+			let carried = reboundByCalls.properties(isBuiltOutsideCalls: typesBuiltOutsideCalls.contains(type)).filter { !ownLabels.contains($0.label) }
+			if !carried.isEmpty {
+				propertiesByType[type] = own + carried
+			}
+		}
 		return propertiesByType
+	}
+
+	/// What the builder functions of the library calls whose places one type fills rebind above it.
+	private struct ReboundByCalls {
+		/// Adds what one more call rebinds.
+		mutating func add(_ properties: [Property]) {
+			calls += 1
+			for property in properties {
+				if let known = reboundByLabel[property.label] {
+					reboundByLabel[property.label] = Rebound(property: known.property, calls: known.calls + 1, hasOneType: known.hasOneType && known.property == property)
+				} else {
+					labels.append(property.label)
+					reboundByLabel[property.label] = Rebound(property: property, calls: 1, hasOneType: true)
+				}
+			}
+		}
+
+		/// The properties that the type’s level carries: optional where some build of the type stands beneath no such property,
+		/// and none of a label that two calls rebind to different types, as one field holds one of them.
+		func properties(isBuiltOutsideCalls: Bool) -> [Property] {
+			labels.compactMap { reboundByLabel[$0] }.filter(\.hasOneType).map { rebound in
+				isBuiltOutsideCalls || rebound.calls < calls ? rebound.property.asOptionalProperty : rebound.property
+			}
+		}
+
+		private struct Rebound {
+			let property: Property
+			/// How many calls rebind the label.
+			let calls: Int
+			let hasOneType: Bool
+		}
+
+		private var calls = 0
+		private var labels = [String]()
+		private var reboundByLabel = [String: Rebound]()
 	}
 
 	/// The received properties a public mock binds again (`mockBindsAgain(receiving:beneath:)`) in any build of each type
