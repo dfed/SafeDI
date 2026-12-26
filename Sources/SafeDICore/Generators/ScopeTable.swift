@@ -120,11 +120,14 @@ final class ScopeRecord: Sendable {
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
-	/// The labels that leave a place `nil` where the tree of its fill reads one, by the place's site: those no fill of the
-	/// place is handed on some way to it (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`). Only a place built only if
-	/// available that SafeDI 2.4.6 never asked for has an entry (`SeamSignature.sitesReachedBesideFulfillersLevels()`): any
-	/// other fill that reads such a label is an error. Found once, when the record of a library type's call is made.
-	let labelsLeavingPlaceNilBySite: [SeamSignature.Hole.Site: Set<String>]
+	/// The labels no fill of a place that the call of a library type fills is handed on some way to it
+	/// (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`), by the place's site; a place of none is absent. A fill whose tree
+	/// reads one is an error. Found once, when the call's record is made.
+	let labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>]
+	/// The sites of the places that the call of a library type fills and SafeDI 2.4.6 gave `nil`, built only if available and
+	/// never asked for (`SeamSignature.sitesReachedBesideFulfillersLevels()`): those that may stay `nil` (`PlacesLeftNil`).
+	/// Found once, when the call's record is made.
+	let sitesThatMayStayNil: Set<SeamSignature.Hole.Site>
 	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct
 	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:)`), in the order of the
 	/// call's fill arguments, which is the order of its fill edges, and empty for any other scope. A public mock's caller
@@ -218,7 +221,8 @@ final class ScopeRecord: Sendable {
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
-		labelsLeavingPlaceNilBySite = [:]
+		labelsNotHandedToFillBySite = [:]
+		sitesThatMayStayNil = []
 		publicMockCallFillStructBindingIDs = []
 		fillReceivedProperties = [:]
 		fillLabelsReadOnlyIfAvailable = [:]
@@ -308,21 +312,22 @@ final class ScopeRecord: Sendable {
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
-		var labelsLeavingPlaceNilBySite = [SeamSignature.Hole.Site: Set<String>]()
-		if scope.publicMockCall == nil {
-			for hole in filledPlaces where hole.builtType.isOptional {
+		var labelsNotHandedToFillBySite = [SeamSignature.Hole.Site: Set<String>]()
+		var sitesThatMayStayNil = Set<SeamSignature.Hole.Site>()
+		if scope.publicMockCall == nil, let calledBuilders {
+			for hole in filledPlaces {
 				let labels = hole.labelsNoFillIsHandedOnSomeWay
 				if !labels.isEmpty {
-					labelsLeavingPlaceNilBySite[hole.site] = labels
+					labelsNotHandedToFillBySite[hole.site] = labels
 				}
 			}
-			if !labelsLeavingPlaceNilBySite.isEmpty, let calledBuilders {
-				for site in SeamSignature.sitesReachedBesideFulfillersLevels(from: calledBuilders.builders, enumsByKey: calledBuilders.enumsByKey) {
-					labelsLeavingPlaceNilBySite[site] = nil
-				}
+			let optionalPlaces = filledPlaces.filter(\.builtType.isOptional)
+			if !optionalPlaces.isEmpty {
+				sitesThatMayStayNil = Set(optionalPlaces.map(\.site)).subtracting(SeamSignature.sitesReachedBesideFulfillersLevels(from: calledBuilders.builders, enumsByKey: calledBuilders.enumsByKey))
 			}
 		}
-		self.labelsLeavingPlaceNilBySite = labelsLeavingPlaceNilBySite
+		self.labelsNotHandedToFillBySite = labelsNotHandedToFillBySite
+		self.sitesThatMayStayNil = sitesThatMayStayNil
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
 		if scope.publicMockCall != nil {
 			for hole in filledPlaces {

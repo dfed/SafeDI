@@ -452,7 +452,7 @@ extension DependencyTreeGenerator {
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], loopLabelsHandedInOneForm: [UnpassableCycleLabel], unreachableOpenPlaces: [DependencyTreeGeneratorError.UnreachableOpenPlace]) {
 		let seamRoots = try await computeSeamRoots(validationPassed: validationPassed, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof)
 		var world = try judgedSeamWorld(of: seamRoots, unreadTypeComment: unreadTypeComment, leavingNil: [:], typeFacts: &typeFacts)
-		let placesLeftNil = placesLeftNil(for: world.judgements, of: seamRoots)
+		let placesLeftNil = placesLeftNil(for: world.judgements, in: world.scopes, of: seamRoots)
 		if !placesLeftNil.isEmpty {
 			// Judged again with those places left out, a run reports only what stays an error. No further place can come to
 			// be refused, since each fill left is judged as it was.
@@ -490,7 +490,7 @@ extension DependencyTreeGenerator {
 
 	/// Why each call of a library type hands `nil` at a case that a type of the module would fill, by the type called and the
 	/// case (`SeamCall.reasonsLeftNil`).
-	private typealias PlacesLeftNil = [TypeDescription: [String: String]]
+	private typealias PlacesLeftNilByType = [TypeDescription: [String: String]]
 
 	/// The bodies of a module's roots and library types, with what the judge of their fills found.
 	private struct JudgedSeamWorld {
@@ -503,28 +503,63 @@ extension DependencyTreeGenerator {
 		let judgements: [FillFindingsFromFacts.Recorded?]
 		/// The ways to the places of the library types called.
 		let placeWays: SeamPlaceWays
+		/// Each scope that the bodies are made from, a library type's as its call, under every type it fulfills.
+		let scopes: [TypeDescription: Scope]
 	}
 
-	/// The places that the calls of library types hand `nil`, since filling them is an error of `judgements`: those built only
-	/// if available that SafeDI 2.4.6 never asked for, and gave `nil` in an app it built. Each is named by the type called, so
-	/// another library type's place of the same type is filled.
-	private func placesLeftNil(for judgements: [FillFindingsFromFacts.Recorded?], of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> PlacesLeftNil {
-		var placesLeftNil = PlacesLeftNil()
+	/// The places that the calls of library types hand `nil`, since filling them is an error of `judgements` or leads to one:
+	/// those built only if available that SafeDI 2.4.6 never asked for, and gave `nil` in an app it built (`PlacesLeftNil`). Each
+	/// is named by the type called, so another library type's place of the same type is filled.
+	private func placesLeftNil(for judgements: [FillFindingsFromFacts.Recorded?], in scopes: [TypeDescription: Scope], of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> PlacesLeftNilByType {
+		let findings = judgements.lazy.compactMap(\.self).flatMap(\.findings)
+		guard !findings.isEmpty else { return [:] }
+		// Each step from a scope to one it builds: to the scope of a property, or to the fill of a place of the call it is.
+		var steps = [(source: Int, place: (calledType: TypeDescription, hole: SeamSignature.Hole)?)]()
+		var stepsByTarget = [Int: [Int]]()
+		var stepByPlace = [TypeDescription: [String: Int]]()
+		let scopesInOrder = scopes.filter { $0.key == $0.value.instantiable.concreteInstantiable }.sorted { $0.key < $1.key }
+		let indexByType = Dictionary(uniqueKeysWithValues: scopesInOrder.enumerated().map { ($0.element.key, $0.offset) })
+		func addStep(from source: Int, to target: Scope, filling place: (calledType: TypeDescription, hole: SeamSignature.Hole)?) {
+			indexByType[target.instantiable.concreteInstantiable].map { stepsByTarget[$0, default: []].append(steps.count) }
+			steps.append((source, place))
+		}
+		for (index, (type, scope)) in scopesInOrder.enumerated() {
+			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) {
+				addStep(from: index, to: builtScope, filling: nil)
+			}
+			for case let .fill(hole, fill) in scope.holeArguments {
+				stepByPlace[type, default: [:]][hole.fillCaseKey] = steps.count
+				addStep(from: index, to: fill, filling: (type, hole))
+			}
+		}
 		// The sites SafeDI 2.4.6 asked for, of each type called, found once.
 		var sitesAskedForBefore = [TypeDescription: Set<SeamSignature.Hole.Site>]()
-		for finding in judgements.lazy.compactMap(\.self).flatMap(\.findings) {
-			let optionalPlaces = finding.optionalPlaces
-			GenerationWork.record(optionalPlaces.count, by: .findingPlacesLeftNil)
-			for place in optionalPlaces {
-				let hole = place.hole
-				let calledType = hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType
-				guard placesLeftNil[calledType]?[hole.fillCaseKey] == nil,
-				      let signature = (seamRoots[calledType] ?? nil)?.signature
-				else { continue }
-				let sitesOfCalledType = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels()
-				sitesAskedForBefore[calledType] = sitesOfCalledType
-				guard !sitesOfCalledType.contains(hole.site) else { continue }
-				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = finding.message(naming: place)
+		func mayStayNil(_ step: Int) -> Bool {
+			guard let (calledType, hole) = steps[step].place, hole.builtType.isOptional,
+			      let signature = (seamRoots[calledType] ?? nil)?.signature
+			else { return false }
+			let sites = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels()
+			sitesAskedForBefore[calledType] = sites
+			return !sites.contains(hole.site)
+		}
+		// Each fill that is an error, by its step, with what the first finding of it says.
+		var refused = [Int]()
+		var messageByRefusedStep = [Int: () -> String]()
+		for finding in findings {
+			let filledPlaces = finding.filledPlaces
+			GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
+			for place in filledPlaces {
+				let calledType = place.hole.passedUpRoute.first?.declaringType ?? place.hole.scopeSeamType
+				if let step = stepByPlace[calledType]?[place.hole.fillCaseKey], messageByRefusedStep[step] == nil {
+					refused.append(step)
+					messageByRefusedStep[step] = { finding.message(naming: place) }
+				}
+			}
+		}
+		var placesLeftNil = PlacesLeftNilByType()
+		for (step, refusedStep) in PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, mayStayNil: mayStayNil) {
+			if let (calledType, hole) = steps[step].place, let message = messageByRefusedStep[refusedStep]?() {
+				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = step == refusedStep ? message : "what fulfills it leads to a place that nothing can fill. \(message)"
 			}
 		}
 		return placesLeftNil
@@ -535,7 +570,7 @@ extension DependencyTreeGenerator {
 	private func judgedSeamWorld(
 		of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		unreadTypeComment: UnreadTypeComment?,
-		leavingNil placesLeftNil: PlacesLeftNil,
+		leavingNil placesLeftNil: PlacesLeftNilByType,
 		typeFacts: inout TypeFactsModuleSet,
 	) throws -> JudgedSeamWorld {
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
@@ -603,6 +638,7 @@ extension DependencyTreeGenerator {
 			roots: roots,
 			judgements: judgements,
 			placeWays: placeWays,
+			scopes: seamScopeMap,
 		)
 	}
 
@@ -1749,7 +1785,7 @@ extension DependencyTreeGenerator {
 		reachableTypeDescriptions: Set<TypeDescription>,
 		seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 		placeWays: SeamPlaceWays,
-		leavingNil placesLeftNil: PlacesLeftNil,
+		leavingNil placesLeftNil: PlacesLeftNilByType,
 	) -> [TypeDescription: Scope] {
 		Self.createSeamScopeMapping(
 			in: typeDescriptionToFulfillingInstantiableMap,
@@ -1792,7 +1828,7 @@ extension DependencyTreeGenerator {
 		checkingModule: EmittingModule?,
 		builtInlineSeamComment: (Instantiable) -> String?,
 		placeWays: SeamPlaceWays?,
-		leavingNil placesLeftNil: PlacesLeftNil = [:],
+		leavingNil placesLeftNil: PlacesLeftNilByType = [:],
 	) -> [TypeDescription: Scope] {
 		var typeDescriptionToScopeMap = [TypeDescription: Scope]()
 		var scopes = [Scope]()

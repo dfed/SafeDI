@@ -91,9 +91,14 @@ struct ConstructionScope: Sendable {
 		record.labelsSomeInnerRouteLacksBySite
 	}
 
-	/// See `ScopeRecord.labelsLeavingPlaceNilBySite`.
-	var labelsLeavingPlaceNilBySite: [SeamSignature.Hole.Site: Set<String>] {
-		record.labelsLeavingPlaceNilBySite
+	/// See `ScopeRecord.labelsNotHandedToFillBySite`.
+	var labelsNotHandedToFillBySite: [SeamSignature.Hole.Site: Set<String>] {
+		record.labelsNotHandedToFillBySite
+	}
+
+	/// See `ScopeRecord.sitesThatMayStayNil`.
+	var sitesThatMayStayNil: Set<SeamSignature.Hole.Site> {
+		record.sitesThatMayStayNil
 	}
 
 	/// See `ScopeRecord.publicMockCallFillStructBindingIDs`.

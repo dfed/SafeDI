@@ -1770,7 +1770,7 @@ public struct SeamSignature: Sendable {
 
 	/// `sitesReachedBesideFulfillersLevels()` of the signature whose builders and scope enums a call holds
 	/// (`CalledBuilders`): one rule for the driver, which leaves a refused fill out, and for the facts, which then ask the
-	/// caller for nothing the fill reads (`ScopeRecord.labelsLeavingPlaceNilBySite`).
+	/// caller for nothing the fill reads (`ScopeRecord.sitesThatMayStayNil`).
 	static func sitesReachedBesideFulfillersLevels(from builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> Set<Hole.Site> {
 		var sites = Set<Hole.Site>()
 		var visitedKeys = Set<ScopeEnum.Key>()
