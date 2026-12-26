@@ -720,6 +720,9 @@ public struct GenerationWork: Sendable {
 		/// also each place of a finding: once where it is recorded, if its fill closes a cycle, and once where its call is told to
 		/// hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`).
 		case findingPlacesLeftNil
+		/// Settling the signatures of library types that call one another (`DependencyTreeGenerator.settleLoop`): each type of the
+		/// loop, once each time that it is read. The number of times doesn't grow with the loop.
+		case settlingLoopsOfLibraryTypes
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.

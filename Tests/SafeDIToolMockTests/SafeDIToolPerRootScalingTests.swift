@@ -300,6 +300,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingMembersOfFillersLevels: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesAskedForBefore: Unit(of: .seam, asserting: .noInteraction),
 		.findingPlacesLeftNil: Unit(of: .tree, asserting: .noInteraction),
+		.settlingLoopsOfLibraryTypes: Unit(of: .seam, asserting: .noInteraction),
 		.findingValuesMadeAnew: Unit(of: .seam, asserting: .noInteraction),
 		.namingMembersOfLevels: Unit(of: .seam, asserting: .noInteraction),
 		.listingPlacesLeftNil: Unit(of: .seam, asserting: .noInteraction),
