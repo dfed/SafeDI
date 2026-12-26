@@ -861,6 +861,7 @@ extension DependencyTreeGenerator {
 				reachedSeamTypes: reachedSeamTypes,
 			))
 		}
+		var placeFulfillers = PlaceFulfillers(instantiables: instantiables)
 		let context = SeamComponentContext(
 			construction: construction,
 			instantiables: instantiables,
@@ -878,7 +879,7 @@ extension DependencyTreeGenerator {
 			// calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
 			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(
 				ofRecordsOf: baseFrozenScopeMap.table,
-				forKeys: Self.typesBuilt(beneath: ownSeamTypes, calling: fixedSignatures, in: instantiables),
+				forKeys: Self.typesBuilt(beneath: ownSeamTypes, calling: fixedSignatures, findingFulfillersIn: &placeFulfillers),
 			) { record in
 				record.seamCall == nil && !ownSeamTypes.contains(record.instantiable.concreteInstantiable)
 			},
@@ -888,8 +889,6 @@ extension DependencyTreeGenerator {
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?
 		var settledComponents = [Int: SettledSeamComponent]()
-		// The types that fill the places of each library type settled so far, found once for all the components that reach it.
-		var fulfillersBySeamType = [TypeDescription: [Instantiable]]()
 		// Every level holds a component: one is in a level after the first only for a component it reaches in the level
 		// before. A component's computation throws only an error no pass reports, which no input is known to reach (every
 		// error a pass meets is a `SourceLocatedError`, which the pass reports); the level's earliest such component in
@@ -907,17 +906,7 @@ extension DependencyTreeGenerator {
 				let passesOnWhatAnotherFills = plan.reachedSeamTypes.contains { seamType in
 					// A library type of the component itself has only its first root yet, which lists no place.
 					guard componentIndexBySeamType[seamType] != plan.index, let holes = (knownSeamRoots[seamType] ?? nil)?.signature.holes else { return false }
-					let fulfillers = fulfillersBySeamType[seamType] ?? {
-						GenerationWork.record(holes.count, by: .findingFulfillersOfPlaces)
-						var typesMet = Set<TypeDescription>()
-						let fulfillers = holes.compactMap { Self.fulfillingInstantiable(of: $0, in: instantiables) }
-							.filter { typesMet.insert($0.concreteInstantiable).inserted }
-						fulfillersBySeamType[seamType] = fulfillers
-						return fulfillers
-					}()
-					// Each library type that calls this one goes over the types found.
-					GenerationWork.record(fulfillers.count, by: .findingFulfillersOfPlaces)
-					return fulfillers.contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
+					return placeFulfillers.fulfillers(ofPlacesOf: seamType, listed: holes).contains { plan.reachableTypeDescriptions.isDisjoint(with: $0.instantiableTypes) }
 				}
 				return SeamComponentInput(plan: plan, knownSeamRoots: reachedSeamRoots, ownScopeEnums: reachedScopeEnums, passesOnWhatAnotherFills: passesOnWhatAnotherFills)
 			}
@@ -1667,20 +1656,47 @@ extension DependencyTreeGenerator {
 		return reachableTypeDescriptions
 	}
 
+	/// The types that fill the places of the library types a module calls, found once per library type for everything that
+	/// asks: what the module's own trees build (`typesBuilt(beneath:calling:findingFulfillersIn:)`), and which of its library
+	/// types pass a place on that another one fills.
+	private struct PlaceFulfillers {
+		let instantiables: [TypeDescription: Instantiable]
+		private var fulfillersBySeamType = [TypeDescription: [Instantiable]]()
+
+		init(instantiables: [TypeDescription: Instantiable]) {
+			self.instantiables = instantiables
+		}
+
+		/// The types that fill `places`, those of the settled library type `seamType`, each once, in the places' order.
+		mutating func fulfillers(ofPlacesOf seamType: TypeDescription, listed places: [SeamSignature.Hole]) -> [Instantiable] {
+			let fulfillers: [Instantiable]
+			if let found = fulfillersBySeamType[seamType] {
+				fulfillers = found
+			} else {
+				GenerationWork.record(places.count, by: .findingFulfillersOfPlaces)
+				var typesMet = Set<TypeDescription>()
+				fulfillers = places.compactMap { DependencyTreeGenerator.fulfillingInstantiable(of: $0, in: instantiables) }
+					.filter { typesMet.insert($0.concreteInstantiable).inserted }
+				fulfillersBySeamType[seamType] = fulfillers
+			}
+			// Whoever asks goes over the types found.
+			GenerationWork.record(fulfillers.count, by: .findingFulfillersOfPlaces)
+			return fulfillers
+		}
+	}
+
 	/// The types the trees rooted at `roots`, a module's own seams, build in that module: those they reach without entering
-	/// a seam of `calledSeams`, the other modules' seams, and those that fill the places of each such seam they reach. A
-	/// stack of modules whose seams each call the next one's reads the types of one module here, not of every module beneath.
-	private static func typesBuilt(beneath roots: Set<TypeDescription>, calling calledSeams: [TypeDescription: ScopeGenerator.SeamRoot], in instantiables: [TypeDescription: Instantiable]) -> Set<TypeDescription> {
+	/// a seam of `calledSeams`, the other modules' seams, and those that fill the places of each such seam they reach. In a
+	/// stack of modules whose seams each call the next one's, that is what each module's seams build themselves. A type of
+	/// another module that isn't a seam is built by each module that reaches it, so a run that computes the signatures of
+	/// several modules (the SwiftPM plugin's) reads it once for each of them.
+	private static func typesBuilt(beneath roots: Set<TypeDescription>, calling calledSeams: [TypeDescription: ScopeGenerator.SeamRoot], findingFulfillersIn placeFulfillers: inout PlaceFulfillers) -> Set<TypeDescription> {
 		var builtTypes = Set<TypeDescription>()
 		var typesToVisit = Array(roots)
 		while let type = typesToVisit.popLast() {
-			guard builtTypes.insert(type).inserted, let instantiable = instantiables[type] else { continue }
+			guard builtTypes.insert(type).inserted, let instantiable = placeFulfillers.instantiables[type] else { continue }
 			if let calledSeam = calledSeams[instantiable.concreteInstantiable] {
-				for hole in calledSeam.signature.holes {
-					if let fulfiller = fulfillingInstantiable(of: hole, in: instantiables) {
-						typesToVisit.append(fulfiller.concreteInstantiable)
-					}
-				}
+				typesToVisit += placeFulfillers.fulfillers(ofPlacesOf: instantiable.concreteInstantiable, listed: calledSeam.signature.holes).map(\.concreteInstantiable)
 			} else {
 				for dependency in instantiable.dependencies where dependency.isInstantiated {
 					typesToVisit.append(dependency.asInstantiatedType)

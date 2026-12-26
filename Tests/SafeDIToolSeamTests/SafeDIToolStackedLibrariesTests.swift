@@ -107,6 +107,57 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		#expect(generatedFiles[2] == generatedFiles[0])
 	}
 
+	/// Each library of the stack holds a place of its own that nothing fills, which every library above passes up. A module
+	/// looks up who fills the places of the library type it calls once, for its own trees and for its library types alike:
+	/// one place for each library beneath it. Under the SwiftPM plugin the top module's run does so for each library beneath
+	/// it too, whose signature lists as many places.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_looksUpEachPlaceOfCalledLibraryTypeOnce_whenEveryLibraryOfStackHoldsPlace(integration: MultiModuleIntegration) async throws {
+		var placesLookedUpForTheTop = [Int]()
+		for depth in [6, 12, 24] {
+			let forAll = try await elementCount(of: [.findingFulfillersOfPlaces], for: Self.stackedLibraries(depth: depth, eachHoldsPlace: true), integration: integration)
+			let forThoseBeneath = try await elementCount(of: [.findingFulfillersOfPlaces], for: Self.stackedLibraries(depth: depth - 1, eachHoldsPlace: true), integration: integration)
+			placesLookedUpForTheTop.append(forAll - forThoseBeneath)
+		}
+		switch integration {
+		case .moduleInfo:
+			#expect(placesLookedUpForTheTop == [5, 11, 23])
+		case .swiftPackagePlugin:
+			#expect(placesLookedUpForTheTop == [15, 66, 276])
+		}
+	}
+
+	/// Every library type builds the same tree of a module they share, which declares no library type. Under the SwiftPM
+	/// plugin the app's run computes the signature of each library, and makes the facts of the shared types for each.
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesFactsOfSharedTypesOncePerLibrary_whenManyLibrariesBuildTypesOfOneModule(integration: MultiModuleIntegration) async throws {
+		var factsMadeForTheApp = [Int]()
+		for libraryCount in [4, 8, 16] {
+			let factsMadeForAll = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: true), integration: integration)
+			let factsMadeForThoseBeneath = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: false), integration: integration)
+			factsMadeForTheApp.append(factsMadeForAll - factsMadeForThoseBeneath)
+		}
+		switch integration {
+		case .moduleInfo:
+			#expect(factsMadeForTheApp == [0, 0, 0])
+		case .swiftPackagePlugin:
+			#expect(factsMadeForTheApp == [44, 88, 176])
+		}
+	}
+
+	/// The SwiftPM plugin's run reads the libraries' source files where Bazel's reads their module info, and writes the same
+	/// code for each module.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSameCodeUnderBothIntegrations_whenPlaceIsPassedUpThroughTwoLibraries(fillsInTopLibrary: Bool) async throws {
+		let modules = Self.app(topLibraryTypeCount: 1, fillsInTopLibrary: fillsInTopLibrary).modules(reversed: false)
+		let withModuleInfo = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let withPlugin = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		#expect(withPlugin.modules.mapValues { Array($0.generatedFiles.values) } == withModuleInfo.modules.mapValues { Array($0.generatedFiles.values) })
+	}
+
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSameValuesAsOneModule_whenPlaceIsPassedUpThroughTwoLibraries(fillsInTopLibrary: Bool, reversed: Bool) async throws {
@@ -171,7 +222,13 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 	/// How many scope records' facts the runs of `modules` make.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func factsMade(for modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> Int {
-		let count = GenerationWorkCount(of: [.makingRecordFacts, .makingRecordFactsMissingFromModule])
+		try await elementCount(of: [.makingRecordFacts, .makingRecordFactsMissingFromModule], for: modules, integration: integration)
+	}
+
+	/// How many elements of `steps` the runs of `modules` record.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func elementCount(of steps: Set<GenerationWork.Step>, for modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> Int {
+		let count = GenerationWorkCount(of: steps)
 		var files = [URL]()
 		defer { filesToDelete += files }
 		_ = try await GenerationWork.$observer.withValue(count.observer) {
@@ -180,23 +237,41 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		return count.elementCount
 	}
 
-	/// `depth` modules, each with a library type that builds three types of its own and the library type of the module beneath.
-	private static func stackedLibraries(depth: Int) -> [ModuleFixture] {
+	/// `depth` modules, each with a library type that builds three types of its own and the library type of the module beneath,
+	/// and, where `eachHoldsPlace`, a place of its own for a protocol nothing fulfills.
+	private static func stackedLibraries(depth: Int, eachHoldsPlace: Bool = false) -> [ModuleFixture] {
 		(0..<depth).map { level in
 			let parts = (0..<3).map { "Part\(level)x\($0)" }
 			let entry = seamFixtureType(
 				named: "Entry\(level)",
 				isSeam: true,
 				isFinalClass: true,
-				declarations: parts.map { "@Instantiated let \($0.lowercased()): \($0)" } + (level == 0 ? [] : ["@Instantiated let entry\(level - 1)Builder: Instantiator<Entry\(level - 1)>"]),
+				declarations: parts.map { "@Instantiated let \($0.lowercased()): \($0)" } + (eachHoldsPlace ? ["@Instantiated let paint\(level): any Paint\(level)"] : []) + (level == 0 ? [] : ["@Instantiated let entry\(level - 1)Builder: Instantiator<Entry\(level - 1)>"]),
 			)
 			return ModuleFixture(
 				name: "Library\(level)",
 				packageName: "Shop",
-				swiftFileContent: [(level == 0 ? "" : "import Library\(level - 1)\n") + entry] + parts.map { seamFixtureType(named: $0, isFinalClass: true, declarations: []) },
+				swiftFileContent: [(level == 0 ? "" : "import Library\(level - 1)\n") + (eachHoldsPlace ? "public protocol Paint\(level): AnyObject {}\n" : "") + entry] + parts.map { seamFixtureType(named: $0, isFinalClass: true, declarations: []) },
 				dependencies: level == 0 ? [] : ["Library\(level - 1)"],
 			)
 		}
+	}
+
+	/// A module `Shared` with a chain of `sharedTypeCount` types, `libraryCount` modules over it, each with one library type that
+	/// builds the chain, and, where `withApp`, an app whose root builds every library type.
+	private static func librariesOverOneModule(_ libraryCount: Int, sharedTypeCount: Int, withApp: Bool) -> [ModuleFixture] {
+		func module(_ name: String, importing dependencies: [String] = [], _ types: [String]) -> ModuleFixture {
+			ModuleFixture(name: name, packageName: "Shop", swiftFileContent: types.map { dependencies.map { "import \($0)\n" }.joined() + $0 }, dependencies: dependencies)
+		}
+		let shared = (0..<sharedTypeCount).map { number in
+			seamFixtureType(named: "Part\(number)", isFinalClass: true, declarations: number + 1 < sharedTypeCount ? ["@Instantiated public let part\(number + 1): Part\(number + 1)"] : [])
+		}
+		let libraries = (0..<libraryCount).map { number in
+			module("Library\(number)", importing: ["Shared"], [seamFixtureType(named: "Entry\(number)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let part0: Part0"])])
+		}
+		let root = seamFixtureType(named: "Root", isFinalClass: true, declarations: (0..<libraryCount).map { "@Instantiated public let entry\($0): Entry\($0)" })
+			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(isRoot: true)\n")
+		return [module("Shared", shared)] + libraries + (withApp ? [module("App", importing: libraries.map(\.name), [root])] : [])
 	}
 
 	/// `Canvas` of the lowest library declares a place for a `Paint`, which `Board` of the middle library passes up. The top
