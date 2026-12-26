@@ -1,0 +1,248 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+
+/// A draw from the template (`GraphFuzzerTemplateDraw`) of a library type that fills another library’s place with a type that
+/// opens that place again, the shape of a fault where the fill’s function stayed plain though a `Sendable` builder beneath it
+/// opened it again: from the second round on the fill’s own place got `nil`, or SafeDI refused the library.
+///
+/// `Base`’s seam `Screen` builds `Row`, which leaves the place `badge` open. `Upper`’s seam `Caller` builds `Screen` and fills
+/// `badge` with `Fill`, which leads back to that place and has the place `extra`, filled by `App`’s `Live`. `Outer`’s seam
+/// builds `Caller` where `libraryIsBetween`, and `App`’s `Root` builds it otherwise. Every type’s name starts with `S<seed>_`,
+/// so that the comparator compiles many seeds’ graphs into one batch.
+///
+/// What each probe reads: whether every round of the loop holds a `Live` of its own, four rounds deep, in the first `Screen`
+/// `Caller`’s builder opens and in the second.
+///
+/// The axes of the shape matrix the draw draws:
+/// - The way back to the place: drawn (`Way`), from the fill itself, from a type it builds, or through two builders in turn.
+/// - Whether the builder that closes the loop is `Sendable`: drawn, but for `Way.row` (below).
+/// - Whether `Caller` opens `Screen` with a `Sendable` builder: drawn.
+/// - How `Row` holds `badge`: drawn, by value, lazily and through an instantiator.
+/// - Whether `extra` is built only if available: drawn. Declaration order in `Fill`: drawn.
+/// - A library between: drawn. Integrations: both are drawn.
+///
+/// Cells not drawn, each with its reason:
+/// - A plain builder in `Way.row`: SafeDI refuses it, as release 2.4.6 does.
+/// - A value the loop hands on: `GraphFuzzerValueHandedOnDraw` and `GraphFuzzerLaterRoundValueDraw` draw those, and
+///   `GraphFuzzerLoopBuilderReadByFillDraw` the loop’s own builder read as a value.
+/// - A value that isn’t `Sendable` beside a `Sendable` builder: Swift refuses the capture, as with release 2.4.6.
+/// - A mock: `mock()` takes a library type’s places as its own parameters, and hands them nothing.
+/// - Two parents of one fill: a builder makes a new `Fill` for each caller, so a second parent repeats the first.
+///
+/// The draw takes a stream of its own (`randomSeedMask`), so no corpus graph changes with it. Its judge is the template’s
+/// (`GraphFuzzerTemplateOracle`).
+enum GraphFuzzerFillInSendableLoopDraw {
+	/// "FillLoop" in ASCII.
+	static let randomSeedMask: UInt64 = 0x46696C6C4C6F6F70
+
+	/// How the fill leads back to the place it fills.
+	enum Way: CaseIterable, Equatable {
+		/// `Fill` holds a builder of `Row`, beneath `Screen`.
+		case row
+		/// `Fill` holds a builder of `Screen`, under the label `Caller` holds it by.
+		case screen
+		/// `Fill` holds a builder of `Screen` under another label.
+		case screenByAnotherLabel
+		/// `Fill` builds `Link`, whose builder makes `Back`, which builds `Link` again; both read `extra`.
+		case child
+		/// `Fill` holds a builder of `Other`, which holds a plain builder of `Screen`; both read `extra`.
+		case inTurn
+	}
+
+	/// How `Row` holds the place that `Fill` fills.
+	enum Wrapper: CaseIterable, Equatable {
+		case value
+		case lazy
+		case instantiator
+	}
+
+	/// One seed's draw, before it is spelled as source.
+	struct Draw: Equatable {
+		let seed: UInt64
+		let way: Way
+		/// Whether the builder in `Fill` (`Link`’s for `Way.child`) is `Sendable`; always for `Way.row`.
+		let loopIsSendable: Bool
+		let callerBuilderIsSendable: Bool
+		let wrapper: Wrapper
+		let extraIsOnlyIfAvailable: Bool
+		let extraIsDeclaredFirst: Bool
+		let libraryIsBetween: Bool
+		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
+		let integration: MultiModuleIntegration
+
+		/// What starts the name of each of the graph's types.
+		var typePrefix: String {
+			"S\(seed)_"
+		}
+	}
+
+	static func draw(seed: UInt64) -> Draw {
+		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		let way = random.element(of: Way.allCases)
+		return Draw(
+			seed: seed,
+			way: way,
+			loopIsSendable: random.percentChance(60) || way == .row,
+			callerBuilderIsSendable: random.percentChance(50),
+			wrapper: random.element(of: Wrapper.allCases),
+			extraIsOnlyIfAvailable: random.percentChance(50),
+			extraIsDeclaredFirst: random.percentChance(50),
+			libraryIsBetween: random.percentChance(40),
+			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+		)
+	}
+
+	/// The graph of `draw` for the template's oracle.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	static func graph(of draw: Draw) -> GraphFuzzerTemplateOracle.Graph {
+		GraphFuzzerTemplateOracle.Graph(name: "fill in Sendable loop seed \(draw.seed)", modules: modules(of: draw), integration: draw.integration, probePaths: probePaths(of: draw))
+	}
+
+	/// The modules of `draw`: `Base`, `Upper` above it, `Outer` above both and `App` above all, each in a package of its own.
+	static func modules(of draw: Draw) -> [ModuleFixture] {
+		let prefix = draw.typePrefix
+		let seam = "@Instantiable(generateDependencyTree: true)"
+		func fulfilling(_ type: String) -> String {
+			"@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)\(type)).self])"
+		}
+		func builder(_ label: String, of type: String, isSendable: Bool) -> Member {
+			Member(attribute: "@Instantiated", label: label, type: "\(isSendable ? "Sendable" : "")Instantiator<\(prefix)\(type)>")
+		}
+		let badgeType = switch draw.wrapper {
+		case .value: "any \(prefix)Badge"
+		case .lazy: "LazilyInstantiated<any \(prefix)Badge>"
+		case .instantiator: "ErasedInstantiator<(), any \(prefix)Badge>"
+		}
+		let badge = Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Fill\")", label: "badge", type: badgeType)
+		let extra = draw.extraIsOnlyIfAvailable
+			? Member(attribute: "@Instantiated(onlyIfAvailable: true)", label: "extra", type: "(any \(prefix)Extra)?")
+			: Member(attribute: "@Instantiated", label: "extra", type: "any \(prefix)Extra")
+		func withExtra(_ member: Member) -> [Member] {
+			draw.extraIsDeclaredFirst ? [extra, member] : [member, extra]
+		}
+		let link = Member(attribute: "@Instantiated", label: "link", type: "\(prefix)Link")
+		let wayBack = switch draw.way {
+		case .row: builder("rowBuilder", of: "Row", isSendable: draw.loopIsSendable)
+		case .screen: builder("screenBuilder", of: "Screen", isSendable: draw.loopIsSendable)
+		case .screenByAnotherLabel: builder("againBuilder", of: "Screen", isSendable: draw.loopIsSendable)
+		case .child: link
+		case .inTurn: builder("otherBuilder", of: "Other", isSendable: draw.loopIsSendable)
+		}
+		let beneathFill = switch draw.way {
+		case .row, .screen, .screenByAnotherLabel:
+			[String]()
+		case .child:
+			[
+				declaration(of: "\(prefix)Link", members: withExtra(builder("backBuilder", of: "Back", isSendable: draw.loopIsSendable))),
+				declaration(of: "\(prefix)Back", members: [link]),
+			]
+		case .inTurn:
+			[declaration(of: "\(prefix)Other", members: withExtra(builder("againBuilder", of: "Screen", isSendable: false)))]
+		}
+		let base = [
+			"import SafeDI\n",
+			"public protocol \(prefix)Badge: Sendable {}\n",
+			"public protocol \(prefix)Extra: Sendable {}\n",
+			declaration(of: "\(prefix)Row", members: [badge]),
+			declaration(of: "\(prefix)Screen", macro: seam, members: [builder("rowBuilder", of: "Row", isSendable: false)]),
+		]
+		let upper = [
+			"import Base\nimport SafeDI\n",
+			declaration(of: "\(prefix)Fill", macro: fulfilling("Badge"), conformances: ", \(prefix)Badge", members: withExtra(wayBack)),
+		] + beneathFill + [
+			declaration(of: "\(prefix)Caller", macro: seam, members: [builder("screenBuilder", of: "Screen", isSendable: draw.callerBuilderIsSendable)]),
+		]
+		let caller = Member(attribute: "@Instantiated", label: "caller", type: "\(prefix)Caller")
+		// A module holds a declaration in every graph, so that one compile takes the graphs with and without a library between.
+		let outer = [
+			"import Base\nimport SafeDI\nimport Upper\n",
+			draw.libraryIsBetween ? declaration(of: "\(prefix)Outer", macro: seam, members: [caller]) : "public enum \(prefix)NoOuter {}\n",
+		]
+		let app = [
+			"import Base\nimport Outer\nimport SafeDI\nimport Upper\n",
+			declaration(of: "\(prefix)Live", macro: fulfilling("Extra"), conformances: ", \(prefix)Extra", members: []),
+			declaration(of: "\(prefix)Root", macro: "@Instantiable(isRoot: true)", members: [draw.libraryIsBetween
+					? Member(attribute: "@Instantiated", label: "outer", type: "\(prefix)Outer")
+					: caller]),
+		]
+		func module(_ name: String, _ content: [String], dependencies: [String]) -> ModuleFixture {
+			ModuleFixture(name: name, packageName: "\(name.lowercased())package", swiftFileContentByFilePath: ["\(name).swift": content.joined(separator: "\n")], dependencies: dependencies)
+		}
+		return [
+			module("Base", base, dependencies: []),
+			module("Upper", upper, dependencies: ["Base"]),
+			module("Outer", outer, dependencies: ["Base", "Upper"]),
+			module("App", app, dependencies: ["Base", "Upper", "Outer"]),
+		]
+	}
+
+	/// The probes of `draw`'s graph: whether each of four rounds holds a `Live` of its own.
+	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		let builder = "\(prefix)Root()\(draw.libraryIsBetween ? ".outer" : "").caller.screenBuilder"
+		let builderType = "\(draw.callerBuilderIsSendable ? "Sendable" : "")Instantiator<\(prefix)Screen>"
+		func fill(ofRow row: String) -> String {
+			switch draw.wrapper {
+			case .value: "(\(row).badge as! \(prefix)Fill)"
+			case .lazy: "(\(row).badge.instance as! \(prefix)Fill)"
+			case .instantiator: "(\(row).badge.instantiate() as! \(prefix)Fill)"
+			}
+		}
+		let round = switch draw.way {
+		case .row: "note(holder.extra); holder = \(fill(ofRow: "holder.rowBuilder.instantiate()"))"
+		case .screen: "note(holder.extra); holder = \(fill(ofRow: "holder.screenBuilder.instantiate().rowBuilder.instantiate()"))"
+		case .screenByAnotherLabel: "note(holder.extra); holder = \(fill(ofRow: "holder.againBuilder.instantiate().rowBuilder.instantiate()"))"
+		case .child: "note(holder.extra); holder = holder.backBuilder.instantiate().link"
+		case .inTurn: "note(holder.extra); let other = holder.otherBuilder.instantiate(); note(other.extra); holder = \(fill(ofRow: "other.againBuilder.instantiate().rowBuilder.instantiate()"))"
+		}
+		func probe(_ name: String, opensOneBefore: Bool) -> GraphFuzzerTemplateDraw.ProbePath {
+			let first = fill(ofRow: "builder.instantiate().rowBuilder.instantiate()")
+			return GraphFuzzerTemplateDraw.ProbePath(
+				name: name,
+				expression: "{ (builder: \(builderType)) -> String in var seen = [\(prefix)Live](); var isMissingOrOld = false; func note(_ extra: (any \(prefix)Extra)?) { if let live = extra as? \(prefix)Live, !seen.contains(where: { $0 === live }) { seen.append(live) } else { isMissingOrOld = true } }; \(opensOneBefore ? "_ = builder.instantiate(); " : "")var holder = \(first)\(draw.way == .child ? ".link" : ""); for _ in 0..<4 { \(round) }; return isMissingOrOld ? \"none or an earlier one\" : \"one of its own\" }(\(builder))",
+				expected: "one of its own",
+			)
+		}
+		return [
+			probe("extra of each round", opensOneBefore: false),
+			probe("extra of each round, opened again", opensOneBefore: true),
+		]
+	}
+
+	private struct Member {
+		let attribute: String
+		let label: String
+		let type: String
+	}
+
+	private static func declaration(of type: String, macro: String = "@Instantiable", conformances: String = "", members: [Member] = []) -> String {
+		"""
+		\(macro)
+		public final class \(type): Instantiable\(conformances), @unchecked Sendable {
+		    public init(\(members.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(members.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+
+		\(members.map { "    \($0.attribute) public let \($0.label): \($0.type)\n" }.joined())}
+
+		"""
+	}
+}
