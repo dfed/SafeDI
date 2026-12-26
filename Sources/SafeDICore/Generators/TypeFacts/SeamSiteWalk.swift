@@ -258,6 +258,9 @@ struct SeamSiteWalk {
 	/// from it, so that no loop is read again for them.
 	var reentryMemo = SeamCycleReentryMemo()
 
+	/// What the calls beneath a key's scope close on above it, for the keys that `closings(of:)` was asked about.
+	var closingsByKey = [SeamRouteKey: Closings]()
+
 	/// Which routes the walk goes down, or `nil` where it goes down each.
 	private(set) var ways: SeamSiteWays?
 	/// The visit of the scope at the end of `route`, where the walk goes down only the routes of `ways`.
@@ -357,6 +360,29 @@ struct SeamSiteWalk {
 			}
 		}
 		return nil
+	}
+
+	/// The positions, among the levels of `route` (`SeamAssembledPlaces.levels(of:)`), of the fills' entry levels whose fill
+	/// builds its type in a `@Sendable` function, as a closing call makes it one: no level says so, since the levels of one
+	/// fill are the same on each route.
+	mutating func fillEntriesOpenedByClosingCalls() -> Set<Int> {
+		var positions = Set<Int>()
+		var levelCount = 0
+		for (position, step) in route.enumerated() {
+			switch step.kind {
+			case .property:
+				levelCount += 1
+			case .fill:
+				// The call's level, then the fill's entry level.
+				levelCount += 2
+			case .filled:
+				if isMadeSendableByClosingCall(step.callee, building: keyVisited(for: frames[position + 1].key)) {
+					positions.insert(levelCount - 1)
+				}
+			}
+		}
+		GenerationWork.record(route.count, by: .findingSeamRouteChildren)
+		return positions
 	}
 
 	/// Finds, for a walk down every route, the route keys it can reach from the root, and whether the walk beneath each is
@@ -757,9 +783,10 @@ struct SeamSiteWalk {
 				}
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
+				let fillEntriesOpened = walk.fillEntriesOpenedByClosingCalls()
 				let contents = route.flatMap { route in
 					caseIndex.map { caseIndex in
-						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
+						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
 						var uncarriedDeclarations = [SeamSignature.Hole.UncarriedDeclaration]()
 						for answer in answers.uncarried where labelsTold?.contains(places.places.label(of: answer)) != false {
 							let (uncarried, graphDeclaration, level) = query.uncarriedDeclarationAndGraphDeclaration(of: answer, at: caseIndex)
@@ -946,7 +973,7 @@ struct SeamSiteWalk {
 		}
 	}
 
-	private let world: TypeFactsGraph
+	let world: TypeFactsGraph
 	/// The tree the walk goes through, one of `world`'s.
 	let tree: TypeFactsTree
 	private let buildsInLine: TypeFactsTreeColumn<Bool>
