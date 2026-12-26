@@ -53,15 +53,16 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		// instantiations or receives a value an entry above it holds, since the screens hold one another only through
 		// instantiators, and the only value entry, `context`, builds a leaf. The rest of the step is the promotion's other
 		// walks, which read each screen's own children. Walking every path through the layers, the step counted 2,818 at two
-		// layers and 40,276 at three; walking each screen's root, 85 and 193. A second layer now adds 103, and the fold,
-		// which counts each record once for the module, 19.
+		// layers and 40,276 at three; walking each screen's root, 85 and 193. The screens a screen opens are on one cycle and share the set of what is
+		// received beneath them, so the screen's own root inserts none of it. A second layer adds 73, and the fold, which
+		// counts each record once for the module, 11.
 		#expect(oneLayer == [
-			.promotingMockRoot: 80,
+			.promotingMockRoot: 65,
 			.foldingMockRootCycleErrorReach: 15,
 		])
 		#expect(twoLayers == [
-			.promotingMockRoot: 183,
-			.foldingMockRootCycleErrorReach: 34,
+			.promotingMockRoot: 138,
+			.foldingMockRootCycleErrorReach: 26,
 		])
 	}
 

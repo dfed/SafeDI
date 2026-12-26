@@ -57,9 +57,10 @@
 /// own graph whatever the table says (`topDeclarations(ofWorld:)`): their records are made for that world alone. These
 /// are facts of the run, known before any world is built, so no world decides another's.
 ///
-/// Built only where a test observes the mock worlds' sharing, so a plain `generate` does no more work. It holds each
-/// declaration and its edges as 32-bit IDs and a flag per declaration for as long as `generateMockCode` keeps it: one
-/// run's mock generation. Nothing of it is stored between runs.
+/// Built once per module, for the functions its mocks share (`MockTypeHomes`), and where a test observes the mock worlds'
+/// sharing. The work grows with the declarations, their edges and the labels received beneath each, however many worlds
+/// reach them. It holds each declaration and its edges as 32-bit IDs and a flag per declaration while the module's mocks
+/// are generated. Nothing of it is stored between runs.
 struct MockWorldsTable: Sendable {
 	/// - Parameter worlds: Each mock root's mocked type and the root of its world, in the order the module lowers them.
 	init(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) {
@@ -183,9 +184,8 @@ struct MockWorldsTable: Sendable {
 		// Beneath a cycle, and in a world that holds a hole: every node reached from a node on a cycle or from such a
 		// world's root.
 		var pending = nodes.indices.filter { $0 > 0 && graph.isOnCycle($0) }
-		for root in worldRoots where Self.reachesHole(from: root, in: graph) {
-			pending.append(root)
-		}
+		let reachesHoleByComponent = Self.componentsReachingHole(in: graph, nodesByComponent: nodesByComponent)
+		pending += worldRoots.filter { reachesHoleByComponent[Int(graph.componentByNode[$0])] }
 		var isBeneath = [Bool](repeating: false, count: nodes.count)
 		while let node = pending.popLast() {
 			guard !isBeneath[node] else { continue }
@@ -196,18 +196,19 @@ struct MockWorldsTable: Sendable {
 		return isExcluded
 	}
 
-	/// Whether the world rooted at the run graph's node `root` holds a hole.
-	private static func reachesHole(from root: Int, in graph: OrderedGraph<Node>) -> Bool {
-		var visited = Set<Int>()
-		var pending = [root]
-		while let node = pending.popLast() {
-			guard visited.insert(node).inserted else { continue }
-			if graph.nodes[node].declaration?.key.leaf == .hole {
-				return true
+	/// Whether each component of the run’s graph holds a hole or reaches one. The work grows with the nodes and the edges
+	/// between them, however many worlds share them.
+	private static func componentsReachingHole(in graph: OrderedGraph<Node>, nodesByComponent: [[Int]]) -> [Bool] {
+		GenerationWork.record(graph.nodes.count, by: .findingHomesOfMockTypes)
+		// A component’s number is lower than that of every other component that reaches it.
+		var reachesHole = [Bool](repeating: false, count: graph.componentCount)
+		for (component, nodes) in nodesByComponent.enumerated() {
+			reachesHole[component] = nodes.contains { node in
+				graph.nodes[node].declaration?.key.leaf == .hole
+					|| graph.edges(from: node).contains { reachesHole[Int(graph.componentByNode[Int($0)])] }
 			}
-			pending.append(contentsOf: graph.targets(from: node))
 		}
-		return false
+		return reachesHole
 	}
 
 	/// Whether each node of the run’s graph may take part in a loop of builders (`SiblingOrder.loops(of:graph:facts:)`) in
