@@ -113,11 +113,11 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: Self.actorListText, openedValues: nil, reversed: reversed)
 	}
 
-	/// The list is an actor, so `House` hands it a level it makes itself in place of the one its caller hands: no constant reads
-	/// the caller’s, which Swift would warn is never used.
+	/// The list is an actor, and what `House` puts in it leaves a badge open. `House` hands the actor the level of its caller, whose
+	/// member returns it as `sending`, so the badge of the app gets there.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_bindsNoLevelOfCaller_whenActorIsHandedLevelMadeInItsPlace() async throws {
+	mutating func generate_handsActorTheLevelOfCaller_whenWhatFillsItsPlaceLeavesOneOpen() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.actorOfLibraryText, openedValues: nil).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
 
 		#expect(output.modules["Home"]?.generatedFiles["Home.swift"] == generatedFileHeader + """
@@ -165,21 +165,12 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		            let badge: (any Badging)? = up.badge(SafeDIScope_BadgingOptional.TitledRow_Scope.badge_Values())
 		            return TitledRow(badge: badge)
 		        }
-		        @inline(never) func __safeDI_listBuilder(up: sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> List {
+		        @inline(never) func __safeDI_listBuilder(up: @escaping () -> sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> List {
 		            _ = List.__safeDI_List_4C902B3FAB106B3A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return List(__safeDI_titledRow_RowBuilder: __safeDI_titledRow_RowBuilder(up: up))
+		            return List(__safeDI_titledRow_RowBuilder: __safeDI_titledRow_RowBuilder(up: up()))
 		        }
 		        let listBuilder = Instantiator<List> {
-		            __safeDI_listBuilder(up: {
-		                @Sendable nonisolated func __safeDI_noScope_List_SafeDICarrierScope_TitledRow_Row<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> List.__safeDI_TitledRow_RowCarrier<__safeDI_Built> {
-		                    .init(row: { __safeDI_builder() })
-		                }
-		                @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_BadgingOptional_TitledRow_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built> {
-		                    .init(badge: { _ in __safeDI_builder() })
-		                }
-		                // `TitledRow`’s tree gets `nil` for each `Badging` that the caller of `House` builds, as no builder for it can be handed on to here.
-		                return __safeDI_noScope_List_SafeDICarrierScope_TitledRow_Row({ __safeDI_noScope_House_SafeDIScope_BadgingOptional_TitledRow_Scope({ nil }) })
-		            }())
+		            __safeDI_listBuilder(up: { __safeDI_badgingOptionalBuilder.listBuilder_titledRow_RowBuilder(SafeDIScope_BadgingOptional.listBuilder_titledRow_RowBuilder_Values(clock: clock)) })
 		        }
 		        self.init(clock: clock, listBuilder: listBuilder)
 		    }
