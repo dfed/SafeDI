@@ -2121,6 +2121,78 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFillReadsValueBoundByPassingUpSeam_whenPlaceStandsInFillThatSeamInsideItPassesOn() async {
+		// `DefaultPlate` fills `Inner`’s `plate` where `Host` calls `Inner`, and holds `Outer`, which binds `x` and calls
+		// `Inner` again with the same builder. `Tray`’s `cover`, which `App` fills, stands in that fill, so what `Outer`
+		// binds on the way to it can’t reach `DefaultCover`.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["DefaultCover.swift"]):9:5: error: `DefaultCover` receives `x: X?`, which `Outer` builds where it calls `Inner`, but `Outer` passes the builder for `Inner`’s `plate: any Plate` (`plate` of `plateBuilder`) on from its own caller, which cannot hand it `Outer`’s values. Declare `@Received(onlyIfAvailable: true) let x: X?` on `Inner`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Plate` in module `Feature` or a module it lists among its SafeDI dependencies, so `Outer` fills the builder itself.
+			\(fixtures["Feature"]!["Outer.swift"]):8:5: note: `Outer` declares `x: X` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+						"public protocol Plate {}",
+						"public protocol Cover {}",
+						seamFixtureType(named: "X", declarations: []),
+						seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let plate: any Plate"]),
+						seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let x: X", "@Instantiated let inner: Inner"]),
+						seamFixtureType(named: "Tray", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let cover: any Cover"]),
+					]),
+					ModuleFixture(
+						name: "Middle",
+						packageName: "Shop",
+						swiftFileContent: [
+							"import Feature\n\n" + seamFixtureType(named: "Host", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
+							"""
+							import Feature
+
+							@Instantiable(fulfillingAdditionalTypes: [(any Plate).self])
+							public final class DefaultPlate: Instantiable, Plate {
+							    public init(outerBuilder: Instantiator<Outer>, tray: Tray) {
+							        self.outerBuilder = outerBuilder
+							        self.tray = tray
+							    }
+
+							    @Instantiated let outerBuilder: Instantiator<Outer>
+							    @Instantiated let tray: Tray
+							}
+							""",
+						],
+						dependencies: ["Feature"],
+					),
+					ModuleFixture(
+						name: "App",
+						packageName: "Shop",
+						swiftFileContent: [
+							"import Feature\nimport Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
+							"""
+							import Feature
+
+							@Instantiable(fulfillingAdditionalTypes: [(any Cover).self])
+							public final class DefaultCover: Instantiable, Cover {
+							    public init(x: X?) {
+							        self.x = x
+							    }
+
+							    @Received(onlyIfAvailable: true) let x: X?
+							}
+							""",
+						],
+						dependencies: ["Feature", "Middle"],
+					),
+				],
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValues_whenSeamPassingPlaceUpBindsLabelSeamBuiltAgainReceivesOnlyIfAvailable() async throws {
 		// The remedy of the error above, applied as written: `SubB` receives `x` only if available, so the scope of `second`
 		// carries `Relay`'s `x` on the route through `Relay` and `nil` on `Top`'s own, as inline reads.
