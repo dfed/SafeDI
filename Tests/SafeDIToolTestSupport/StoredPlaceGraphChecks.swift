@@ -126,9 +126,10 @@ enum StoredPlaceGraphChecks {
 	}
 
 	/// Whether the stored property of `value` labeled `label` is one that a type leaves out of every file on purpose: the
-	/// property a case of a scope enum is for, which only the module that generates the library type reads.
+	/// property a case of a scope enum is for, and whether an actor keeps the case's level, which only the module that
+	/// generates the library type reads.
 	private static func isKeptOutOfFiles(_ label: String?, of value: Any) -> Bool {
-		value is SeamSignature.ScopeEnum.Case && label == "property"
+		value is SeamSignature.ScopeEnum.Case && (label == "property" || label == "isLevelSentToActor")
 	}
 
 	/// `value` out of every optional that wraps it, or `nil` where an optional holds nothing or `value` is a source
