@@ -194,7 +194,9 @@ struct RootCode {
 	/// then live as long as a builder that never reads it.
 	///
 	/// A carrier's member that leads back into a loop of levels stays in the closure, since read outside it, it would make the
-	/// next round's level for every object, as 2.4.6 has it. So does a read that the body hands on as a closure itself.
+	/// next round's level for every object, as 2.4.6 has it. A builder struct's member is read first in a loop too: the struct
+	/// holds functions, and the next round's level is made only when one of them is called. A read that the body hands on as a
+	/// closure itself stays in the closure.
 	private static func holdsMoreThanItReads(_ use: TypeBody.LevelUse) -> Bool {
 		guard let member = use.member, use.made == nil, use.levelMadeAround == nil, !use.isMadeInClosure, !use.callsClosure, !use.callsWithForwarded, use.valuesOfFunction == 0 else { return false }
 		let steps = use.way + [TypeBody.LevelStep(scopeEnum: member.scopeEnum, position: member.position)]
