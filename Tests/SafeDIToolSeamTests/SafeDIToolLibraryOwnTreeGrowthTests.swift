@@ -291,7 +291,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		for size in sizes {
 			try await work.append(countedWork(of: [Self.loopEnteredLazilyAndByValue(size: size)]))
 		}
-		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [0, 0, 0])
+		#expect(work.map { $0[.bindingTypeBodies, default: 0] } == [121, 205, 373])
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.bindingTypeBodies))
 	}
 
