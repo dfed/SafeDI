@@ -22,16 +22,17 @@ import Foundation
 
 /// A draw from the template (`GraphFuzzerTemplateDraw`) of a library type whose place is read, by the place's own label, by
 /// what the app fills it with, while the place is still being built: the shape of a fault where the reader got the value a type
-/// further out declares under that label, and of the fault its first repair left, where a read of another label of the same
-/// type got nothing.
+/// further out declares under that label, of the fault its first repair left, where a read of another label of the same
+/// type got nothing, and of a fault in the order `Root` builds in, where its own value of the label got no library type.
 ///
 /// `Page`, in `Library`, has a dependency tree of its own and two places the app fills: `logger: Logger` and `route: Route`.
 /// `Root`, in `App`, declares `logger` and `spare`, both a `Logger`, and holds `Page`. `PageLogger` fills `logger` and reads
-/// both labels, itself or through an `Inner` it builds; `PageRoute` fills `route` and can open `Page` again. Every type's name
-/// starts with `S<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
+/// both labels, itself or through an `Inner` it builds; `PageRoute` fills `route` and can open `Page` again. In half the graphs
+/// `RootLogger`, which `Root` builds as its `logger`, reads the library type that `Root` holds. Every type's name starts with `S<seed>_`, so that the comparator compiles many seeds' graphs into one batch.
 ///
 /// What each probe reads: in each round that a walk opens, the read of `logger` beneath `PageLogger` holds nothing, since the
 /// nearest declaration of the label is the place being built, and the read of `spare` holds `Root`'s.
+/// `RootLogger` holds the library type that `Root` does.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - The place's form (by value, only if available, lazy): drawn.
@@ -91,6 +92,8 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		let otherPropertiesAreReversed: Bool
 		/// How the tool is run on the modules: as Bazel runs it, or as the SwiftPM plugin does.
 		let integration: MultiModuleIntegration
+		/// Whether `Root`'s own `logger` reads the library type that `Root` holds.
+		let rootLoggerReadsLibraryType: Bool
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -109,6 +112,7 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 			pagesPropertiesAreReversed: random.percentChance(50),
 			otherPropertiesAreReversed: random.percentChance(50),
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+			rootLoggerReadsLibraryType: random.percentChance(50),
 		)
 	}
 
@@ -142,6 +146,10 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		]
 		let page = Member(attribute: "@Instantiated", label: "page", type: "\(prefix)Page")
 		let middle = ["import Library\nimport SafeDI\n", declaration(of: "Shell", macro: "@Instantiable(generateDependencyTree: true)", [page])]
+		let heldByRoot = draw.hasLibraryBetween ? Member(attribute: "@Instantiated", label: "shell", type: "\(prefix)Shell") : page
+		let rootLoggersMembers = draw.rootLoggerReadsLibraryType
+			? [Member(attribute: "@Received(onlyIfAvailable: true)", label: heldByRoot.label, type: "\(heldByRoot.type)?")]
+			: []
 		let reads = [
 			Member(attribute: "@Received(onlyIfAvailable: true)", label: "logger", type: "(\(logger))?"),
 			Member(attribute: "@Received(onlyIfAvailable: true)", label: "spare", type: "(\(logger))?"),
@@ -171,9 +179,9 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 			declaration(of: "Root", macro: "@Instantiable(isRoot: true)", [
 				Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)RootLogger\")", label: "logger", type: logger),
 				Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)SpareLogger\")", label: "spare", type: logger),
-				draw.hasLibraryBetween ? Member(attribute: "@Instantiated", label: "shell", type: "\(prefix)Shell") : page,
+				heldByRoot,
 			]),
-			declaration(of: "RootLogger", conformingTo: "Logger", []),
+			declaration(of: "RootLogger", conformingTo: "Logger", rootLoggersMembers),
 			declaration(of: "SpareLogger", conformingTo: "Logger", []),
 			declaration(of: "PageLogger", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Logger.self])", conformingTo: "Logger", pageLoggersMembers),
 			declaration(of: "PageRoute", macro: "@Instantiable(fulfillingAdditionalTypes: [\(prefix)Route.self])", conformingTo: "Route", pageRoutesMembers),
@@ -193,7 +201,8 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		]
 	}
 
-	/// The probes of `draw`'s graph: what the two reads hold in each round of `Page`.
+	/// The probes of `draw`'s graph: what the two reads hold in each round of `Page`, and whether `RootLogger` holds the library
+	/// type that `Root` does, where it reads it.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = draw.typePrefix
 		let fill = switch draw.placeForm {
@@ -214,13 +223,20 @@ enum GraphFuzzerPlaceBeingBuiltDraw {
 		}
 		let firstPage = draw.hasLibraryBetween ? "root.shell.page" : "root.page"
 		let secondPage = "(\(firstPage).route as! \(prefix)PageRoute).pageBuilder.instantiate()"
-		return ([("first", firstPage)] + (draw.loop == .absent ? [] : [("second", secondPage)])).map { round, page in
+		let rounds = ([("first", firstPage)] + (draw.loop == .absent ? [] : [("second", secondPage)])).map { round, page in
 			GraphFuzzerTemplateDraw.ProbePath(
 				name: "\(round) round",
 				expression: "{ () -> String in let root = \(prefix)Root(); let page = \(page); let reader = (page.\(fill) as! \(prefix)PageLogger)\(readerStep); return withExtendedLifetime((root, page)) { [reader.logger, reader.spare].map { (logger: (any \(prefix)Logger)?) in logger.map { String(describing: type(of: $0)) } ?? \"nil\" }.joined(separator: \" \") } }()",
 				expected: "nil \(prefix)SpareLogger",
 			)
 		}
+		guard draw.rootLoggerReadsLibraryType else { return rounds }
+		let heldByRoot = draw.hasLibraryBetween ? "shell" : "page"
+		return rounds + [GraphFuzzerTemplateDraw.ProbePath(
+			name: "Root's logger",
+			expression: "{ () -> String in let root = \(prefix)Root(); return withExtendedLifetime(root) { (root.logger as! \(prefix)RootLogger).\(heldByRoot).map { $0 === root.\(heldByRoot) ? \"Root's\" : \"another\" } ?? \"nil\" } }()",
+			expected: "Root's",
+		)]
 	}
 
 	private struct Member {
