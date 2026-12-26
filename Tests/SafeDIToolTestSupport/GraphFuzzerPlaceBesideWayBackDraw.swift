@@ -48,7 +48,7 @@ import Foundation
 /// - A lazy value on the way: `GraphFuzzerLoopThroughAnotherLibraryDraw` draws a lazy place in such a loop.
 enum GraphFuzzerPlaceBesideWayBackDraw {
 	/// "WayBack!" in ASCII.
-	static let randomSeedMask: UInt64 = 0x5761_7942_6163_6B21
+	static let randomSeedMask: UInt64 = 0x5761794261636B21
 
 	/// What `Page` holds that leads back to it.
 	enum WayBack: CaseIterable, Equatable {
