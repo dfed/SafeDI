@@ -285,9 +285,14 @@ public struct GenerationWork: Sendable {
 		case findingSeamReceivers
 		/// Finding the steps down the edges of a scope on the way to the calls that close a cycle on one above it
 		/// (`SeamAssembledPlaces.wayDownSteps(from:group:cycles:memo:)`): each edge, once per scope of a memo. Found at each
-		/// visit, a scope's edges counted once per walk that passes it. The levels above a call that enters a fill again count
-		/// too, once per call, and the values of the places beneath that fill, once per place.
+		/// visit, a scope's edges counted once per walk that passes it.
 		case findingSeamReentrySteps
+		/// Finding which values the places beneath a fill read in a round that enters the fill again, and which of them stand
+		/// outside the `@Sendable` function of that round (`SeamSiteWalk.ownSites(of:view:walk:seamType:seamModule:)`): the levels above each call that enters
+		/// a fill again, with each step of the route back to that fill, once per call; the values each place tells of, once per
+		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
+		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value.
+		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
@@ -629,6 +634,10 @@ public struct GenerationWork: Sendable {
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
+		/// Finding where a route enters a group of cycles again that twins join from several components
+		/// (`TypeFactsGraph.entriesOfGroupsJoinedByTwins(cycleGroups:)`): each such declaration, once per component above it.
+		/// Nothing where twins join no group.
+		case findingEntriesOfGroupsJoinedByTwins
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
 		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are
