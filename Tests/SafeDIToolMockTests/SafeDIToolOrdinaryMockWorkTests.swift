@@ -122,6 +122,23 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type of the chain builds the next and a lamp only if available, which nothing builds: the functions of a mock
+	/// read its lamp, and none binds it again. A mock has a function for each type further down the chain, so a line more in
+	/// each function is 780 more at 40 types. The lines are published SafeDI 2.4.6’s.
+	@Test(arguments: [(10, 750), (20, 1_970), (40, 5_610)])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesAsManyLinesAsRelease246_whenEachMockedTypeOfChainHoldsOptionalValueNothingBuilds(length: Int, releasedLines: Int) async throws {
+		let chain = (0..<length).map { link in
+			Self.type(
+				"Screen\(link)",
+				(link + 1 < length ? ["@Instantiated next: Screen\(link + 1)"] : []) + ["@Instantiated(onlyIfAvailable:true) lamp: Lamp?"],
+				hasMock: true,
+			)
+		}
+		let cost = try await cost(ofFiles: ["Chain.swift": Self.file(chain + ["public final class Lamp {}\n"])])
+		#expect(cost.lineCount == releasedLines)
+	}
+
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
 	/// loops its functions are in.
 	@Test
@@ -476,6 +493,8 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	private struct Cost {
 		let work: [GenerationWork.Step: Int]
 		let text: Text
+		/// The lines that aren’t empty.
+		let lineCount: Int
 	}
 
 	private var filesToDelete: [URL]
@@ -534,6 +553,7 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 				sharedFunctions: lines.count { $0.contains("static func __safeDI_") },
 				localFunctions: lines.count { $0.contains("func __safeDI_") && !$0.contains("static func __safeDI_") },
 			),
+			lineCount: lines.count,
 		)
 	}
 

@@ -3638,11 +3638,10 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let missing: Missing? = safeDIOverrides.missing
-		        func __safeDI_child(missing_above: Missing?, safeDIBuilder: ((Missing?) -> Child)?) -> Child {
-		            let missing: Missing? = missing_above
-		            return if let safeDIBuilder { safeDIBuilder(missing) } else { Child(missing: missing) }
+		        func __safeDI_child(safeDIBuilder: ((Missing?) -> Child)?) -> Child {
+		            if let safeDIBuilder { safeDIBuilder(missing) } else { Child(missing: missing) }
 		        }
-		        let child: Child = __safeDI_child(missing_above: missing, safeDIBuilder: safeDIOverrides.child)
+		        let child: Child = __safeDI_child(safeDIBuilder: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}

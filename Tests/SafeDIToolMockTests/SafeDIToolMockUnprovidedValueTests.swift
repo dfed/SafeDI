@@ -85,7 +85,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	struct Shape: CustomTestStringConvertible {
 		let title: String
 		let types: String
-		/// What `Root`’s mock binds `q` to, in the order of its text: the override itself, what a function is handed, or `nil`.
+		/// What `Root`’s mock binds `q` to, in the order of its text: the override itself, which a function whose type gets it reads
+		/// without a line of its own, or `nil`.
 		let valuesInDeclaredOrder: [String]
 		let valuesInReversedOrder: [String]
 
@@ -160,8 +161,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row+: q
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "loop in the mock, beside a type outside the builder that declares the value",
@@ -172,8 +173,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: q
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "loop in the mock, beside a type of no properties that two calls build",
@@ -185,8 +186,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed: q
 			Leaf:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "loop in another mock that builds a type of this one",
@@ -197,8 +198,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Other!: screen:I<Screen>
 			Screen: other:Other token:Token
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "type that also receives another value under its own label as an optional",
@@ -207,8 +208,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Vault: q feed:>Feed?=feed/Feed
 			Feed:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "type outside every loop, built once in it",
@@ -217,8 +218,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "several types around the builder",
@@ -229,8 +230,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Leaf:
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "type with a mock built as two properties",
@@ -240,8 +241,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:L<Feed>
 			Feed!: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "mocked type built again beneath itself",
@@ -250,8 +251,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed: mid:Mid
 			Mid:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "mocked type built again beneath itself, beside a type two mocks share",
@@ -260,8 +261,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed!: mid:Mid
 			Mid:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "actor, and no parameter with a default value",
@@ -272,8 +273,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Gate^: leaf:L<Leaf>
 			Leaf:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "parameter with a default value, and no actor",
@@ -284,8 +285,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Gate: leaf:L<Leaf>
 			Leaf:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "actor beside a default value outside every thread-safe builder",
@@ -296,8 +297,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Gate^:
 			Leaf+:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "type that one call beneath the builder builds, with a function of its own",
@@ -307,8 +308,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed: leaf:Leaf q
 			Leaf+:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "type written in place beneath a builder that another type builds",
@@ -318,8 +319,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: leaf:Leaf q
 			Leaf:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "type that two calls build beneath a builder that another type builds",
@@ -329,8 +330,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "override named apart from a property of its label",
@@ -341,8 +342,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed: q
 			Leaf:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "label that the mocked type builds a required value of",
@@ -374,8 +375,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed: q
 			Other!:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "type beneath the builder that the mock builds and a mocked type another way",
@@ -387,8 +388,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Leaf!: page:Page
 			Page:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 	]
 
@@ -517,8 +518,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Vault: q lamp:Lamp
 			Lamp: q:?Q?
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "receiver beside a type, both beneath another that declares the value",
@@ -529,8 +530,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "mocked type declares the value",
@@ -539,8 +540,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 		Shape(
 			title: "receiver of a value forwarded beneath the mocked type",
@@ -550,8 +551,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Side: q:?Q?
 			Vault: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
 		),
 	]
 
@@ -576,8 +577,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:Feed q
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "nil"],
 		),
 		Shape(
 			title: "loop in the mock, and a parameter with a default value",
@@ -611,8 +612,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: q
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "q_above", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "q_above", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "loop that enters places",
@@ -621,8 +622,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Page: row:I<Row> q
 			Row: page:SI<Page>
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "mocked type built again beneath itself, over a configured type two levels down",
@@ -653,8 +654,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed: q
 			Gate^:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "thread-safe builder that two types build",
@@ -664,8 +665,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "thread-safe builder within a thread-safe builder",
@@ -675,8 +676,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Column: feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "type two levels beneath the builder",
@@ -686,8 +687,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Column: feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "type two levels beneath the builder that the mock builds too, beside a second mock",
@@ -698,8 +699,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Feed: q
 			Other!:
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "type beneath the builder that another type builds too",
@@ -710,8 +711,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Leaf:
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "actor beneath the builder that is sent a wrapper",
@@ -722,8 +723,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Leaf:
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "type without a mock built as two properties",
@@ -732,8 +733,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:I<Feed>
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "type with a mock built as two properties by two types",
@@ -743,8 +744,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Column: feed:I<Feed>
 			Feed!: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "q_above", "nil"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "type that declares the value and one call builds beneath a builder that another type builds",
@@ -754,8 +755,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:Feed
 			Feed: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil", "q_above"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 		Shape(
 			title: "type in a wrapper that one call builds beneath a builder that another type builds",
@@ -798,8 +799,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			Row: feed:Feed
 			Feed!: q
 			""",
-			valuesInDeclaredOrder: ["safeDIOverrides.q", "q_above", "nil"],
-			valuesInReversedOrder: ["safeDIOverrides.q", "nil", "q_above"],
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
 		),
 	]
 }
