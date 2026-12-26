@@ -35,7 +35,6 @@ struct TypeBodies: Sendable {
 		if !levelsLacking.isEmpty {
 			try self.init(of: declarations, boundByRoots: boundByRoots, declaredTypeNames: declaredTypeNames, instantiables: instantiables, givenLevelsLacking: levelsLacking)
 			findLevelsBehindValuesOfOtherModules()
-			handNoLevelOfAnEarlierRound()
 			handNothingForOptionalLevels()
 		}
 		finish()
@@ -214,132 +213,6 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Takes back a level that a type hands on to its own next round through a library that it calls, where something on the way
-	/// round makes a value anew that the level holds: the places in it would be handed the value of the round before. A place
-	/// built only if available holds `nil` from the second round on, as nothing asks the library's caller for it there; any
-	/// other can't be built (`levelsHoldingValuesOfAnEarlierRound`).
-	///
-	/// Whether two values are one is judged by their labels alone, so a level is never handed on that shouldn't be. It visits
-	/// each read that hands such a level on once, and there each label of the values that the level holds.
-	private mutating func handNoLevelOfAnEarlierRound() {
-		struct HandedOnLevel {
-			let body: Int
-			let use: Int
-			let row: RowOfBody
-		}
-		var steps = 0
-		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
-		var handedOn = [TypeDescription: [SeamSignature.ScopeEnum.Key: [HandedOnLevel]]]()
-		for index in bodies.indices where !bodies[index].isRoot {
-			guard case .type = bodies[index].kind, let library = bodies[index].library else { continue }
-			for call in bodies[index].calls {
-				steps += call.answers.count
-				for (position, answer) in call.answers.enumerated() {
-					guard case let .level(use) = answer, bodies[index].levelUses[Int(use)].levelMadeAround != nil,
-					      let ownKey = values[Int(bodies[index].levelUses[Int(use)].level)].level?.keys.last
-					else { continue }
-					handedOn[library, default: [:]][ownKey, default: []].append(HandedOnLevel(body: index, use: Int(use), row: RowOfBody(body: Int(call.body), row: position)))
-				}
-			}
-		}
-		var rowsReadByBody = [Int: RowsRead]()
-		for (typeOfLibrary, handedOnByKey) in handedOn {
-			guard let labelsHeld = libraries[typeOfLibrary]?.labelsOfValuesHeld(countingStepsIn: &steps) else { continue }
-			for (ownKey, handedOn) in handedOnByKey {
-				let rowsBefore = rows(holding: labelsHeld[ownKey, default: []], handedOnFrom: handedOn.map(\.row), backTo: ownKey.describedType, rowsReadByBody: &rowsReadByBody, countingStepsIn: &steps)
-				for level in handedOn where rowsBefore.contains(level.row) {
-					if ownKey.holeType.builtType.isOptional {
-						bodies[level.body].levelUses[level.use].answer = .nothing
-					} else {
-						levelsHoldingValuesOfAnEarlierRound[typeOfLibrary, default: []].insert(ownKey.holeType)
-					}
-				}
-			}
-		}
-	}
-
-	/// What a body binds, and where it hands its rows on.
-	private struct RowsRead {
-		/// A call that hands a row on, to a row of the body it calls.
-		struct Reader {
-			let row: RowOfBody
-			let spot: Int32
-		}
-
-		let labelsBound: Set<String>
-		let readersByRow: [[Reader]]
-	}
-
-	/// The rows a level is handed on through, from `rows` until the type `readingType` reads it, behind which a body binds one of
-	/// `labels` anew.
-	private func rows(holding labels: Set<String>, handedOnFrom rows: [RowOfBody], backTo readingType: TypeDescription?, rowsReadByBody: inout [Int: RowsRead], countingStepsIn steps: inout Int) -> Set<RowOfBody> {
-		var visited = Set(rows)
-		var toVisit = rows
-		var handedBy = [RowOfBody: [RowOfBody]]()
-		var binding = [RowOfBody]()
-		while let row = toVisit.popLast() {
-			let body = bodies[row.body]
-			let isType = if case .type = body.kind {
-				true
-			} else {
-				false
-			}
-			if isType, body.scope.instantiable.concreteInstantiable == readingType {
-				continue
-			}
-			let rowsRead = rowsReadByBody[row.body] ?? whatIsRead(ofBody: row.body, countingStepsIn: &steps)
-			rowsReadByBody[row.body] = rowsRead
-			steps += labels.count
-			if isType, labels.contains(where: { rowsRead.labelsBound.contains($0) }) {
-				binding.append(row)
-				continue
-			}
-			for reader in rowsRead.readersByRow[row.row] {
-				// Only a level's body has members: a call of a library hands its builders nothing itself.
-				if body.members.indices.contains(Int(reader.spot)) {
-					let fields = body.members[Int(reader.spot)].fields
-					steps += fields.count
-					if fields.contains(where: { labels.contains($0.label) }) {
-						binding.append(row)
-						break
-					}
-				}
-				steps += 1
-				handedBy[reader.row, default: []].append(row)
-				if visited.insert(reader.row).inserted {
-					toVisit.append(reader.row)
-				}
-			}
-		}
-		var found = Set(binding)
-		while let row = binding.popLast() {
-			for caller in handedBy[row, default: []] where found.insert(caller).inserted {
-				binding.append(caller)
-			}
-		}
-		return found
-	}
-
-	private func whatIsRead(ofBody index: Int, countingStepsIn steps: inout Int) -> RowsRead {
-		let body = bodies[index]
-		steps += body.items.count + body.forwarded.count
-		var readersByRow = [[RowsRead.Reader]](repeating: [], count: body.rows.count)
-		for call in body.calls {
-			steps += call.answers.count
-			for (position, answer) in call.answers.enumerated() {
-				let source = if case let .level(use) = answer {
-					body.levelUses[Int(use)].answer
-				} else {
-					answer
-				}
-				if case let .row(row) = source {
-					readersByRow[Int(row)].append(RowsRead.Reader(row: RowOfBody(body: Int(call.body), row: position), spot: call.spot))
-				}
-			}
-		}
-		return RowsRead(labelsBound: Set(body.items.map(\.property.label) + body.forwarded.map(\.label)), readersByRow: readersByRow)
-	}
-
 	/// The levels that a library's own root reads from above, where nothing hands it any.
 	private var levelsLackingAtRoots: Set<TypeBody.Level> {
 		Set(roots.flatMap { root in
@@ -352,9 +225,6 @@ struct TypeBodies: Sendable {
 	func levelsLacking(atRoot position: Int) -> [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason] {
 		let root = bodies[roots[position]]
 		var reasons = [SeamSignature.HoleType: DependencyTreeGenerator.DependencyTreeGeneratorError.UnreachableOpenPlace.Reason]()
-		for holeType in root.library.flatMap({ levelsHoldingValuesOfAnEarlierRound[$0] }) ?? [] {
-			reasons[holeType] = .holdsValueOfAnEarlierRound
-		}
 		for row in root.rows {
 			guard let level = values[Int(row.value)].level else { continue }
 			let holeType = level.keys[level.keys.count - 1].holeType
@@ -478,10 +348,6 @@ struct TypeBodies: Sendable {
 	/// The levels that a fill of another library's place reads and the library's caller hands no way to there: the fill's type
 	/// reads its `Sendable` level in their place.
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
-	/// The hole types of the levels that a type of a library's tree could hand on to its own next round only with values of the
-	/// round before (`handNoLevelOfAnEarlierRound()`), for places that something has to build, by the library.
-	private var levelsHoldingValuesOfAnEarlierRound = [TypeDescription: Set<SeamSignature.HoleType>]()
-
 	/// The closures through which a level of a called library's `Sendable` family makes the plain level of a fill that it holds.
 	/// Where nothing can hand a library's own root such a closure, SafeDI 2.4.6 generated code that doesn't compile, so a place
 	/// that the fill declares is reported even if it is built only if available: no app loses its `nil`. A place that a library's
@@ -1681,7 +1547,8 @@ struct TypeBodies: Sendable {
 					use?.isMadeInClosure = level.isReturnedByClosure
 				} else if bodies[index].isRoot || levelsNoPlaceHands.contains(level.keys[level.keys.count - 1]),
 				          // A loop comes back to the type through a library that another type of the module fills, so that its own level goes
-				          // to the library's places (`handNoLevelOfAnEarlierRound()`).
+				          // to the library's places. Its members took the values of the round before: the signature lists those that the
+				          // way round makes anew, and no fill that reads one is built (`SeamLoopsThroughFills`).
 				          let library = bodies[index].library, let ownLevel = libraries[library]?.ownLevel(of: bodies[index].isRoot ? nil : bodies[index].scope.instantiable.concreteInstantiable, heldAtPlacesOf: level), ownLevel.keys[0].isSendable || !item.property.propertyType.isSendable
 				{
 					use = TypeBody.LevelUse(level: self.index(ofLevel: ownLevel, of: library), levelMadeAround: level, spot: made.spot)

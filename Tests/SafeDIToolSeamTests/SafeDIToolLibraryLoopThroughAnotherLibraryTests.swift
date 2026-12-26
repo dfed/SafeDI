@@ -28,8 +28,8 @@ import Testing
 /// of `House`’s module fills. `Passage` builds a `Room` again, with a `Cellar` between them where the app has one. The
 /// `Window` of a `Room`, which only the app builds, may read a `Lamp`. No level that the app hands `House` leads to the window
 /// of the second round, so a `Room` hands on its own. A window that reads a lamp made on the way round would be handed the one
-/// of the round before. SafeDI refuses it where the app makes the older lamp, or nobody does. Where `House` makes it, the level
-/// holds it, and SafeDI hands no level on. Where another type of the loop holds the window, each round opens the levels that lead to it.
+/// of the round before, so SafeDI refuses it, whoever makes the older lamp, and builds a window that reads none. Where another
+/// type of the loop holds the window, each round opens the levels that lead to it.
 struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 	// MARK: Initialization
 
@@ -67,6 +67,12 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .room, makerOfLamp: .doorItself, isWindowRequired: isWindowRequired, ownerOfLamp: .root, paneReads: .nothing),
 			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, paneReads: .nothing, holderOfWindow: .nook),
 			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, paneReads: .nothing, holderOfWindow: .attic),
+			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, paneReads: .nothing),
+			Loop(entry: .room, makerOfLamp: .door, isWindowRequired: isWindowRequired, paneReads: .nothing),
+			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, houseReceivesLamp: true, paneReads: .nothing),
+			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, paneReads: .nothing, holderOfWindow: .roomTwice),
+			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, paneReads: .nothing, holderOfWindow: .roomAndPassage),
+			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, paneReads: .nothing, holderOfWindow: .attic, atticReceivesLamp: true),
 		]
 	}, [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -83,6 +89,8 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: isWindowRequired, holderOfWindow: .passage),
 			Loop(entry: .room, makerOfLamp: .cellar, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .cellar),
 			Loop(entry: .room, makerOfLamp: .door, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .cellar),
+			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, holderOfWindow: .passage),
+			Loop(entry: .room, makerOfLamp: .door, isWindowRequired: isWindowRequired, holderOfWindow: .cellar),
 			Loop(entry: .room, makerOfLamp: .nobody, isWindowRequired: isWindowRequired, holderOfWindow: .roomAndPassage),
 			Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, paneReads: .nothing, holderOfWindow: .roomAndPassage),
 			Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: isWindowRequired, holderOfWindow: .roomAndPassage),
@@ -107,46 +115,9 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		try await compareWithOneModule(loop, reversed: reversed, expecting: loop.windowsInOneModule)
 	}
 
-	/// `House` makes the older lamp or receives it, so the level of a `Room` holds it, and is not handed on. What the app’s `Pane` reads is of no
-	/// matter then.
-	@Test(arguments: [
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false),
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false, ownerOfLamp: .root, houseReceivesLamp: true),
-		Loop(entry: .room, makerOfLamp: .cellar, isWindowRequired: false),
-		Loop(entry: .room, makerOfLamp: .door, isWindowRequired: false),
-		Loop(entry: .room, makerOfLamp: .doorItself, isWindowRequired: false),
-		Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: false),
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false, paneReads: .lampIfAvailable),
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false, paneReads: .nothing),
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false, holderOfWindow: .nook),
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false, holderOfWindow: .roomTwice),
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false, holderOfWindow: .passage),
-		Loop(entry: .room, makerOfLamp: .door, isWindowRequired: false, holderOfWindow: .cellar),
-		Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: false, holderOfWindow: .attic, atticReceivesLamp: true),
-	], [false, true])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_leavesPlaceNilFromTheSecondRoundOn_whenTheLevelHoldsTheValueThatTheWayRoundMakesAnew(loop: Loop, reversed: Bool) async throws {
-		// The caller of `House` is never asked for these windows, as in SafeDI 2.4.6. The lamp of the first round would be wrong.
-		let windows = loop.windowsInOneModule
-		// Three or four rounds are opened, each with as many windows.
-		let windowsOfOneRound = (windows.count + 3) / 4
-		try await compareWithOneModule(loop, reversed: reversed, expecting: windows.prefix(windowsOfOneRound) + Array(repeating: "nil", count: windows.count - windowsOfOneRound))
-	}
-
-	@Test(arguments: [Loop.PaneReads.lamp, .lampIfAvailable, .nothing], [false, true])
-	mutating func generate_throwsUnreachableOpenPlace_whenTheLevelHoldsTheValueOfRequiredPlaceThatTheWayRoundMakesAnew(paneReads: Loop.PaneReads, reversed: Bool) async {
-		let modules = Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: true, paneReads: paneReads).app.modules(reversed: reversed)
-		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
-			"""
-			\(fixtures["Houses"]!["Houses.swift"]):\(reversed ? 13 : 14):2: error: SafeDI cannot hand every `Room` in `House`’s dependency tree what the caller of `House` builds for `window: any Window`: the tree builds `Room` again through another library type, and what is built for it there would be handed a value from before that, instead of the one built anew on the way. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-	}
-
-	/// The app is refused where it makes the older lamp itself, and where nobody makes one. A window built only if available gets
-	/// the same error as a required one, though SafeDI 2.4.6 handed it `nil` from the second round on.
+	/// The app is refused where it makes the older lamp itself, where `House` makes or receives it, and where nobody makes one. A
+	/// window built only if available gets the same error as a required one, though SafeDI 2.4.6 handed it `nil` from the second
+	/// round on.
 	@Test(arguments: Loop.readingLampMadeAnew, [false, true])
 	mutating func generate_throwsUnfulfillable_whenFillReadsTheValueThatTheWayRoundMakesAnew(loop: Loop, reversed: Bool) async {
 		let modules = loop.app.modules(reversed: reversed)
@@ -212,7 +183,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 	/// Each type on the way round is asked for each value it binds, and nothing is asked twice.
 	@Test(arguments: [false, true])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_looksForValuesMadeAnewInProportionToTypesTimesLabels_whenWayRoundIsLong(isWindowRequired: Bool) async throws {
+	mutating func generate_looksForValuesMadeAnewInProportionToTypesAndLabels_whenWayRoundIsLong(isWindowRequired: Bool) async throws {
 		var steps = [[Int]]()
 		for lamps in [4, 8, 16] {
 			var stepsOfLamps = [Int]()
@@ -228,7 +199,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(stepsOfLamps)
 		}
-		#expect(steps == [[242, 330, 506], [306, 410, 618], [434, 570, 842]])
+		#expect(steps == [[180, 236, 348], [212, 268, 380], [276, 332, 444]])
 	}
 
 	/// Each `Cellar` builds the one before it again, so a way down through all of them stands in as many loops at once. The
@@ -247,7 +218,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingValuesMadeAnew ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [298, 526, 982])
+		#expect(steps == [248, 440, 824])
 	}
 
 	// MARK: Apps
@@ -308,6 +279,10 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .nobody, paneReads: .lampIfAvailable),
 				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .nook),
 				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .roomAndPassage),
+				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired),
+				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, paneReads: .lampIfAvailable),
+				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, ownerOfLamp: .root, houseReceivesLamp: true),
+				Loop(entry: .room, makerOfLamp: .passage, isWindowRequired: isWindowRequired, holderOfWindow: .nook),
 				Loop(entry: .room, makerOfLamp: .doorItself, isWindowRequired: isWindowRequired, ownerOfLamp: .root),
 				Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: isWindowRequired, ownerOfLamp: .root),
 				Loop(entry: .passage, makerOfLamp: .door, isWindowRequired: isWindowRequired, ownerOfLamp: .root, holderOfWindow: .cellar),
