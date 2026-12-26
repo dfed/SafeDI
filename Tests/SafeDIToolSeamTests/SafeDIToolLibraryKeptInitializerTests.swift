@@ -106,6 +106,23 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksForOtherPlaces_whenPlaceThatNoBuilderCanTakeIsOfTypeWithoutOwnTree(reversed: Bool) async throws {
+		// `Crank` is no library type here, so `Garage`’s own tree holds the place of its `spark`.
+		try await expect(
+			"""
+			[Garage(), Street().garage, Root().street.garage].flatMap { garage in
+				let motor = garage.carBuilder.instantiate().drive as! Motor
+				return [(motor.engine as! Piston).oil as Any, (motor.starter as! Crank).spark as Any]
+			}
+			""",
+			toEqual: "[Oil?.none as Any, Spark?.none as Any, Oil?.none as Any, Spark?.none as Any, ThinOil() as Oil? as Any, Spark?.none as Any]",
+			in: Self.garageText(configuresPlainInitializers: false, sparkAccess: "package", crankHasOwnTree: false),
+			reversed: reversed,
+		)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsBuildersLabel_whenNewlyAskedPlaceHasTypeOfSameName(reversed: Bool) async throws {
 		// `Cars.Radio` and `Cars_Radio` give one name, so a builder of one is named apart from a builder of the other. SafeDI 2.4.6
 		// named `Garage`’s builder apart from the place it left `nil`, and `Street`’s from none, since it saw no such place there.
@@ -331,7 +348,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 		})
 	}
 
-	private static func garageText(configuresPlainInitializers: Bool, garageTakesArguments: Bool = false, sparkAccess: String = "public") -> String {
+	private static func garageText(configuresPlainInitializers: Bool, garageTakesArguments: Bool = false, sparkAccess: String = "public", crankHasOwnTree: Bool = true) -> String {
 		let configuration = configuresPlainInitializers ? "#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)" : ""
 		let garageInitializer = garageTakesArguments ? """
 		public init(carBuilder: Instantiator<Car>, radio: any Radio, user: User) { self.carBuilder = carBuilder; self.radio = radio; self.user = user }
@@ -372,7 +389,7 @@ struct SafeDIToolLibraryKeptInitializerTests: ~Copyable {
 			public init(oil: (any Oil)?) { self.oil = oil }
 			@Instantiated(onlyIfAvailable: true) public let oil: (any Oil)?
 		}
-		@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Starter.self])
+		@Instantiable(\(crankHasOwnTree ? "generateDependencyTree: true, " : "")fulfillingAdditionalTypes: [Starter.self])
 		\(sparkAccess) final class Crank: Instantiable, Starter {
 			\(sparkAccess) init(spark: (any Spark)?) { self.spark = spark }
 			@Instantiated(onlyIfAvailable: true) \(sparkAccess) let spark: (any Spark)?
