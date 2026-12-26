@@ -30,6 +30,8 @@ extension SeamSignature.Places {
 		public private(set) var fields = [SeamSignature.Hole.Field]()
 		/// The answers of the labels whose nearest declaration is no field of the place, in binding order.
 		public private(set) var uncarried = [Answer]()
+		/// The labels of `uncarried` that a `@Sendable` function on the route keeps from the place.
+		public private(set) var labelsBoundOutsideSendableFunction = Set<String>()
 		public private(set) var hiddenByFields = [SeamSignature.Hole.DeclarationHiddenByField]()
 		/// The labels whose nearest declaration is a fill's field bound from a parameter of the filled seam.
 		public private(set) var labelsOfFillFieldsHiding = Set<String>()
@@ -108,6 +110,7 @@ extension SeamSignature.Places {
 				// A parameter of the seam is the caller's own, which a fill reads from its own scope.
 				guard !declaration.isSeamParameter else { continue }
 				uncarried.append(.boundOutsideSendableFunction(level: level, declaration: index, functionLevel: innermostFunction))
+				labelsBoundOutsideSendableFunction.insert(label)
 			}
 		}
 
