@@ -43,6 +43,7 @@ import Foundation
 ///   builder is taken.
 /// - How the child that takes a plain builder is `Sendable` (not at all, by its declaration, by an extension, on the main
 ///   actor): drawn.
+/// - Whether the child that takes the builder also builds an actor of its own, `Ticker`, which takes nothing: drawn.
 /// - What `Service` holds from outside the loop beside `Configuration` (nothing, an instance of a plain class, a builder that is
 ///   forwarded): drawn where a `Sendable` child takes a plain builder.
 /// - What the actor and that child share (nothing, an instance that is `Sendable` by its declaration, by an extension, on the
@@ -146,6 +147,8 @@ enum GraphFuzzerBuilderForActorDraw {
 		let builderIsRenamed: Bool
 		let maker: Maker
 		let childSendability: Sendability
+		/// Whether the child that takes the builder builds an actor that doesn’t.
+		let childBuildsActor: Bool
 		let outside: Outside
 		let shared: Shared
 		let loopOwners: LoopOwners
@@ -182,15 +185,18 @@ enum GraphFuzzerBuilderForActorDraw {
 		// More of these graphs hold the actor in `Screen`, where a builder or a lazy value may make it.
 		let place = actorTakesPlainBuilderToo && random.percentChance(60) ? .heldByScreen : drawnPlace
 		let maker = form == .instantiator && (actorTakesPlainBuilderToo || !isPlainForSendableChild) && place == .heldByScreen ? random.element(of: Maker.allCases) : makerForSendableChild
+		let builderIsRenamed = random.percentChance(30)
+		let childBuildsActor = childTakesBuilder && random.percentChance(50)
 		return Draw(
 			seed: seed,
 			place: place,
 			form: form,
 			childTakesBuilder: childTakesBuilder,
 			actorTakesBuilderToo: actorTakesSendableBuilderToo || actorTakesPlainBuilderToo,
-			builderIsRenamed: random.percentChance(30),
+			builderIsRenamed: builderIsRenamed,
 			maker: maker,
 			childSendability: childSendability,
+			childBuildsActor: childBuildsActor,
 			outside: outside,
 			shared: shared,
 			loopOwners: loopOwners,
@@ -216,9 +222,9 @@ enum GraphFuzzerBuilderForActorDraw {
 		}
 		let screenBuilderType = "\(draw.form == .sendableInstantiator ? "Sendable" : "")Instantiator<\(prefix)Screen>"
 		let actorNames = switch draw.place {
-		case .screenItself: ["Screen"]
-		case .heldByScreen, .heldDeeper: ["Cache"]
-		case .heldByActor: ["Screen", "Cache"]
+		case .screenItself: ["Screen", "Ticker"]
+		case .heldByScreen, .heldDeeper: ["Cache", "Ticker"]
+		case .heldByActor: ["Screen", "Cache", "Ticker"]
 		}
 		let receivedService = Member(
 			attribute: draw.builderIsRenamed ? "@Received(fulfilledByDependencyNamed: \"\(service.label)\", ofType: \(service.type).self)" : "@Received",
@@ -300,7 +306,10 @@ enum GraphFuzzerBuilderForActorDraw {
 			types.append(declaration(of: "Settings", macroArguments: "(fulfillingAdditionalTypes: [\(prefix)SettingsProtocol.self])", protocols: ", \(prefix)SettingsProtocol", []))
 		}
 		if draw.childTakesBuilder {
-			types.append(declaration(of: "Loader", sendability: draw.childSendability, (draw.shared == .nothing ? [] : [Member(attribute: "@Received", label: "settings", type: settingsType)]) + [receivedService]))
+			types.append(declaration(of: "Loader", sendability: draw.childSendability, (draw.shared == .nothing ? [] : [Member(attribute: "@Received", label: "settings", type: settingsType)]) + [receivedService] + (draw.childBuildsActor ? [Member(attribute: "@Instantiated", label: "ticker", type: "\(prefix)Ticker")] : [])))
+		}
+		if draw.childBuildsActor {
+			types.append(declaration(of: "Ticker", []))
 		}
 		switch draw.place {
 		case .screenItself:
