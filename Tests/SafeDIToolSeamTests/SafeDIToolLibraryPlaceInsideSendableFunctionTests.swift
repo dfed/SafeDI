@@ -65,8 +65,7 @@ struct SafeDIToolLibraryPlaceInsideSendableFunctionTests: ~Copyable {
 			name: app.name,
 			modules: app.modules(reversed: reversed),
 			oneModule: app.oneModule(reversed: reversed),
-			probe: "[\(flags.map { _ in "true" }.joined(separator: ", "))]",
-			splitProbe: "[\(flags.map { "\($0) != nil" }.joined(separator: ", "))]",
+			probe: "[\(flags.map { "\($0) != nil" }.joined(separator: ", "))]",
 			filesToDelete: &files,
 		)
 	}

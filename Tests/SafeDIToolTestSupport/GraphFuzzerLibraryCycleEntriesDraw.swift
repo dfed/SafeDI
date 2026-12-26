@@ -52,6 +52,10 @@ enum GraphFuzzerLibraryCycleEntriesDraw {
 	/// "TwoDoors" in ASCII.
 	static let randomSeedMask: UInt64 = 0x54776F446F6F7273
 
+	/// From this seed on, a plain builder leads around the cycle, and `Room` holds the `Lamp` by value and through a `Sendable`
+	/// builder in turn, which few seeds before draw.
+	static let firstSeedLeadingAroundPlainly: UInt64 = 45
+
 	/// A way `House` enters the cycle.
 	enum Entry: CaseIterable, Equatable {
 		case room
@@ -95,11 +99,15 @@ enum GraphFuzzerLibraryCycleEntriesDraw {
 		for entry in Entry.allCases where !entries.contains(entry) && random.percentChance(20) {
 			entries.insert(entry, at: random.element(of: Array(0...entries.count)))
 		}
-		let lampHeld = random.percentChance(40) ? LampHeld.inInstantiator : random.element(of: LampHeld.allCases)
+		var lampHeld = random.percentChance(40) ? LampHeld.inInstantiator : random.element(of: LampHeld.allCases)
+		let leadsAroundPlainly = seed >= firstSeedLeadingAroundPlainly
+		if leadsAroundPlainly {
+			lampHeld = seed.isMultiple(of: 2) ? .byValue : .inSendableInstantiator
+		}
 		return Draw(
 			seed: seed,
 			entries: random.percentChance(50) ? entries : entries.reversed(),
-			nextIsSendable: random.percentChance(70),
+			nextIsSendable: random.percentChance(70) && !leadsAroundPlainly,
 			lampHeld: lampHeld,
 			shadeReceivesNote: lampHeld != .inSendableInstantiator && random.percentChance(60),
 			hasStair: random.percentChance(30),

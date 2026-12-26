@@ -42,9 +42,9 @@ struct SafeDIToolGraphFuzzerBuilderBesidePlaceDrawTests {
 			for built in GraphFuzzerBuilderBesidePlaceDraw.Built.allCases {
 				#expect(draws.contains { $0.holder == holder && $0.built == built }, "\(holder) \(built)")
 			}
-		}
-		for wrapper in GraphFuzzerBuilderBesidePlaceDraw.Wrapper.allCases {
-			#expect(draws.contains { $0.wrapper == wrapper }, "\(wrapper)")
+			for wrapper in GraphFuzzerBuilderBesidePlaceDraw.Wrapper.allCases {
+				#expect(draws.contains { $0.holder == holder && $0.wrapper == wrapper }, "\(holder) \(wrapper)")
+			}
 		}
 		for isDrawn in [false, true] {
 			#expect(draws.contains { $0.rowForwardsToken == isDrawn }, "a token of its own \(isDrawn)")
@@ -73,5 +73,5 @@ struct SafeDIToolGraphFuzzerBuilderBesidePlaceDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor judges.
-	private static let floorSeedCount: UInt64 = 40
+	private static let floorSeedCount: UInt64 = 52
 }
