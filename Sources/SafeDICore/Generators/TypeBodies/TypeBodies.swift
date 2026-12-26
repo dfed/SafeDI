@@ -199,9 +199,16 @@ struct TypeBodies: Sendable {
 			let use: Int
 			let row: RowOfBody
 		}
+		/// A level by what it holds: the values of the level `key`, and those that the member read of it takes.
+		struct HeldLevel: Hashable {
+			let key: SeamSignature.ScopeEnum.Key
+			var labelsOfMember = [String]()
+			/// The type that reads the level.
+			let readingType: TypeDescription?
+		}
 		var steps = 0
 		defer { GenerationWork.record(steps, by: .findingValuesMadeAnew) }
-		var handedOn = [TypeDescription: [SeamSignature.ScopeEnum.Key: [HandedOnLevel]]]()
+		var handedOn = [TypeDescription: [HeldLevel: [HandedOnLevel]]]()
 		for index in bodies.indices where !bodies[index].isRoot || bodiesMakingLevelsAround.contains(index) {
 			guard case .type = bodies[index].kind, let library = bodies[index].library else { continue }
 			for call in bodies[index].calls {
@@ -209,29 +216,31 @@ struct TypeBodies: Sendable {
 				for (position, answer) in call.answers.enumerated() {
 					guard case let .level(use) = answer, bodies[index].levelUses[Int(use)].levelMadeAround != nil else { continue }
 					let level = bodies[index].levelUses[Int(use)]
-					// A library's own root is handed its level once, so only the one it hands a type that it builds comes round.
-					let ownKey: SeamSignature.ScopeEnum.Key? = if level.made != nil, let member = level.member {
-						member.scopeEnum.cases[member.position].levelsHeld.first
+					let held: HeldLevel? = if level.made != nil, let (scopeEnum, position) = level.member {
+						// What a loop is entered with holds the values on this way in alone, whatever others hold.
+						HeldLevel(key: scopeEnum.key, labelsOfMember: (scopeEnum.cases[position].values?.fields ?? []).map(\.property.label), readingType: scopeEnum.cases[position].levelsHeld.first?.describedType)
 					} else if bodies[index].isRoot {
+						// A library's own root is handed its level once, so that one never comes round.
 						nil
 					} else {
-						values[Int(level.level)].level?.keys.last
+						(values[Int(level.level)].level?.keys.last).map { HeldLevel(key: $0, readingType: $0.describedType) }
 					}
-					guard let ownKey else { continue }
-					handedOn[library, default: [:]][ownKey, default: []].append(HandedOnLevel(body: index, use: Int(use), row: RowOfBody(body: Int(call.body), row: position)))
+					guard let held else { continue }
+					handedOn[library, default: [:]][held, default: []].append(HandedOnLevel(body: index, use: Int(use), row: RowOfBody(body: Int(call.body), row: position)))
 				}
 			}
 		}
 		var rowsReadByBody = [Int: RowsRead]()
-		for (typeOfLibrary, handedOnByKey) in handedOn {
+		for (typeOfLibrary, handedOnByLevel) in handedOn {
 			guard let labelsHeld = libraries[typeOfLibrary]?.labelsOfValuesHeld(countingStepsIn: &steps) else { continue }
-			for (ownKey, handedOn) in handedOnByKey {
-				let rowsBefore = rows(holding: labelsHeld[ownKey, default: []], handedOnFrom: handedOn.map(\.row), backTo: ownKey.describedType, rowsReadByBody: &rowsReadByBody, countingStepsIn: &steps)
+			for (held, handedOn) in handedOnByLevel {
+				let rowsBefore = rows(holding: labelsHeld[held.key, default: []].union(held.labelsOfMember), handedOnFrom: handedOn.map(\.row), backTo: held.readingType, rowsReadByBody: &rowsReadByBody, countingStepsIn: &steps)
 				for level in handedOn where rowsBefore.contains(level.row) {
-					if ownKey.holeType.builtType.isOptional {
-						bodies[level.body].levelUses[level.use] = TypeBody.LevelUse(level: bodies[level.body].levelUses[level.use].level, levelMadeAround: bodies[level.body].levelUses[level.use].levelMadeAround, spot: bodies[level.body].levelUses[level.use].spot)
+					if held.key.holeType.builtType.isOptional {
+						let use = bodies[level.body].levelUses[level.use]
+						bodies[level.body].levelUses[level.use] = TypeBody.LevelUse(level: use.level, levelMadeAround: use.levelMadeAround, spot: use.spot)
 					} else {
-						levelsHoldingValuesOfAnEarlierRound[typeOfLibrary, default: []].insert(ownKey.holeType)
+						levelsHoldingValuesOfAnEarlierRound[typeOfLibrary, default: []].insert(held.key.holeType)
 					}
 				}
 			}
@@ -265,7 +274,7 @@ struct TypeBodies: Sendable {
 			} else {
 				false
 			}
-			// A type that enters the loop hands the level to the type that reads it, which hands it on around the loop from there.
+			// A type that enters a loop hands the level to the type that reads it, which hands it on around the loop from there.
 			let isHandedToReader = isType && body.scope.instantiable.concreteInstantiable == readingType
 			if isHandedToReader, !entered.contains(row) {
 				continue
