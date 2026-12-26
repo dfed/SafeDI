@@ -1,4 +1,0 @@
-SafeDIToolCleanSubtreeTests
-SafeDIToolOnlyIfAvailableRenameTests
-SafeDIToolSendableBuilderValueTests
-SafeDIToolTypeBodyWorkTests
