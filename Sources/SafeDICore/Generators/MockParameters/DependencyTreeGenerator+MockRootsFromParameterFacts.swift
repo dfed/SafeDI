@@ -58,7 +58,10 @@ extension DependencyTreeGenerator {
 
 		// Each root's names, or its error, first, so that the receivers the public mocks' findings and plans name are listed
 		// once for all of them.
-		var namedRoots = [Result<NamedMockRoot, DependencyTreeGeneratorError>]()
+		// No result stands for a root that one of its fills refuses: what is wrong with the fills of all of them is one error,
+		// each part reported once (`fillErrors(ofMockRoots:besides:compilesGeneratedMocks:recordFacts:)`).
+		var namedRoots = [Result<NamedMockRoot, DependencyTreeGeneratorError>?]()
+		var recordedFillFindings = [FillFindingsFromFacts.Recorded]()
 		var labelsOfReceivers = Set<String>()
 		for (position, root) in promotedMockRoots.enumerated() {
 			// Once the module's trees throw, nothing reads its mocks.
@@ -77,6 +80,9 @@ extension DependencyTreeGenerator {
 					}
 				}
 				namedRoots.append(.success(named))
+			} catch let refused as RefusedForFills {
+				recordedFillFindings.append(refused.recorded)
+				namedRoots.append(nil)
 			} catch let error as DependencyTreeGeneratorError {
 				namedRoots.append(.failure(error))
 			}
@@ -90,6 +96,7 @@ extension DependencyTreeGenerator {
 			foreignPublicMockTypesBuiltInline: foreignPublicMocks.isEmpty ? [] : Set(facts.graph.nodes.lazy.map(\.scope.instantiable.concreteInstantiable).filter { foreignPublicMocks[$0] != nil }),
 		)
 		for (position, (root, namedRoot)) in zip(promotedMockRoots, namedRoots).enumerated() {
+			guard let namedRoot else { continue }
 			let instantiable = root.instantiable
 			do {
 				let named = try namedRoot.get()
@@ -125,6 +132,7 @@ extension DependencyTreeGenerator {
 				roots.errors.append(error)
 			}
 		}
+		roots.errors += fillErrors(ofMockRoots: [], besides: recordedFillFindings, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &recordFacts)
 		// The bodies number the places their loops enter in type order, whatever order the roots were promoted in.
 		let rootsInTypeOrder = roots.roots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
 		return MockTypeBodies.BoundRoots(rootsInTypeOrder).map { (roots: roots, bound: $0) }
@@ -143,8 +151,13 @@ extension DependencyTreeGenerator {
 			MockParameterFacts(roots: [promoted.worldRoot], recordFacts: &recordFacts).fillFindings(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames)[0]
 		}
 		if let recorded {
-			try Self.validateFills(of: [.facts(recorded.namingShortestWays(readFrom: &closedWays))], callerModule: seams.currentModule)
+			throw RefusedForFills(recorded: recorded.namingShortestWays(readFrom: &closedWays))
 		}
+	}
+
+	/// What the fills of a mock root's calls cannot do, which every such root of the module reports together.
+	private struct RefusedForFills: Error {
+		let recorded: FillFindingsFromFacts.Recorded
 	}
 
 	/// A mock root named from the facts, and what a public mock's findings and plan are read from.

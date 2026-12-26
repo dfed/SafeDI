@@ -185,7 +185,7 @@ extension DependencyTreeGenerator {
 				if let known = hidingsByCall[callInsideFills] {
 					fold = known
 				} else {
-					let folded = factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: true, work: &work)
+					let folded = factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, countsParametersOfEveryPlace: fulfillersHaveLevels, work: &work)
 					fold = switch folded {
 					case .hidings:
 						folded
