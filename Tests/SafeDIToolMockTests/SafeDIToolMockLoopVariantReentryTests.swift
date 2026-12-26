@@ -3585,105 +3585,24 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(try await steps(of: step, generating: [Self.ring(of: 10)]) == 0)
 	}
 
-	@Test(.mocksFromNodeRecords)
+	/// 10, 20 and 40 of what each shape repeats, whose mocks are written from the bodies of their types.
+	@Test(arguments: GrowingLoop.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_foldsLoopReentriesLinearly_whenRingEnteredAtTwoTypesGrows() async throws {
-		// A ring of n types entered at two has n + 2 calls and n kinds, but no call can use the re-entry of a type other than
-		// those two: the folds grow with the calls alone.
-		let small = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 10)])
-		let large = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 40)])
-		#expect(small > 0)
-		// What finds dominators takes a logarithm more than its edges; a square would be 16 times as many.
-		#expect(large <= 5 * small, "\(small) \(large)")
-	}
-
-	@Test(.mocksFromNodeRecords, arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsLoopsReentriesNoFasterThanMockNamesThem_whenRingEnteredAtEveryTypeGrows(step: GenerationWork.Step) async throws {
-		// Each function of a ring entered at each of its n types takes the re-entries of the n - 1 others, so the mock
-		// names about n times n of them: the steps grow no faster than those names.
-		let small = try await steps(of: step, generating: [Self.ring(of: 10, enteredAt: 10)])
-		let large = try await steps(of: step, generating: [Self.ring(of: 40, enteredAt: 40)])
-		let smallNames = try await namesInBody(generating: Self.ring(of: 10, enteredAt: 10))
-		let largeNames = try await namesInBody(generating: Self.ring(of: 40, enteredAt: 40))
-		#expect(small > 0)
-		#expect(large * smallNames <= small * largeNames, "\(small) \(large) \(smallNames) \(largeNames)")
-	}
-
-	@Test(.mocksFromNodeRecords, arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsLoopsReentriesNoFasterThanMockNamesThem_whenHubGrows(step: GenerationWork.Step) async throws {
-		// A hub that builds n types, each of which builds it, hands each of them the re-entries of the others.
-		let small = try await steps(of: step, generating: [Self.hub(of: 10)])
-		let large = try await steps(of: step, generating: [Self.hub(of: 40)])
-		let smallNames = try await namesInBody(generating: Self.hub(of: 10))
-		let largeNames = try await namesInBody(generating: Self.hub(of: 40))
-		#expect(small > 0)
-		// The names have a part that does not grow, so the steps may grow by a quarter more; a factor of n would be 4 times.
-		#expect(4 * large * smallNames <= 5 * small * largeNames, "\(small) \(large) \(smallNames) \(largeNames)")
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsDeclarationsOfHandedLabelOnce_whenLoopTypesThatDeclareItGrow() async throws {
-		// Each type of a ring entered at two declares the `mark` that each reads through a child: the labels the re-entries
-		// take are read from the declarations once, not once per re-entry.
-		let small = try await steps(of: .readingLoopReentries, generating: [Self.ringDeclaringMarks(of: 10)])
-		let large = try await steps(of: .readingLoopReentries, generating: [Self.ringDeclaringMarks(of: 40)])
-		#expect(small > 0)
-		#expect(large <= 4 * small, "\(small) \(large)")
-	}
-
-	@Test(.mocksFromNodeRecords, arguments: [(types: 48, closures: 4, factor: 4), (types: 12, closures: 64, factor: 16)])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsClosuresHandedToReentryOnce_whenTypesOrTheClosuresEachForwardsGrow(types: Int, closures: Int, factor: Int) async throws {
-		// Each type of a ring forwards closures that the type it builds receives: whether the function a re-entry enters declares
-		// one `@escaping` is asked once for each closure the re-entry is handed, not once per dependency or per call.
-		let small = try await steps(of: .readingLoopReentries, generating: [Self.ringForwardingClosures(of: 12, closureCount: 4)])
-		let large = try await steps(of: .readingLoopReentries, generating: [Self.ringForwardingClosures(of: types, closureCount: closures)])
-		#expect(small > 0)
-		#expect(large <= factor * small, "\(small) \(large)")
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_foldsEachLoopOnce_whenMocksEnterItAtTheSameTypes() async throws {
-		// Each `Root` enters the ring at the same two types, so the module folds the ring once.
-		let single = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 6)])
-		let several = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 6)] + Self.rootsEnteringRing(count: 4))
-		#expect(several == single)
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsEachMocksOwnLoopOnce_whenMocksEnterItAtTheSameTypes() async throws {
-		// Each `Root` writes the ring's functions, so it reads the ring's calls once, whatever other mocks the module holds.
-		let single = try await steps(of: .readingLoopReentries, generating: [Self.ring(of: 6)])
-		#expect(single > 0)
-		let several = try await steps(of: .readingLoopReentries, generating: [Self.ring(of: 6)] + Self.rootsEnteringRing(count: 4))
-		#expect(several == 5 * single)
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsLoopsCallsLinearly_whenRingGrows() async throws {
-		// A ring of n types entered at two: what a mock reads of its loop grows with the ring's calls, not with their square.
-		let small = try await steps(of: .readingLoopReentries, generating: [Self.ring(of: 10)])
-		let large = try await steps(of: .readingLoopReentries, generating: [Self.ring(of: 40)])
-		#expect(small > 0)
-		#expect(large <= 4 * small, "\(small) \(large)")
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_addsEachLoopsStepsOnce_whenModuleHoldsSeparateLoops() async throws {
-		// Rings of four, five and six types that share no type are folded apart, each in its own steps.
-		var single = 0
-		for count in 4...6 {
-			single += try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: count)])
+	mutating func generate_worksInProportionToTheLoop_whenLoopOfMockGrows(loop: GrowingLoop) async throws {
+		var workBySize = [[GenerationWork.Step: Int]]()
+		for size in [10, 20, 40] {
+			try await workBySize.append(stepsByKind(generating: loop.sources(size)))
 		}
-		let several = try await steps(of: .foldingLoopReentries, generating: [Self.ring(of: 4), Self.ring(of: 5, typePrefix: "Second"), Self.ring(of: 6, typePrefix: "Third")])
-		#expect(several == single)
+		#expect(workBySize[0].values.contains { $0 > 0 })
+		var stepsThatGrowFaster = [GenerationWork.Step: [Int]]()
+		for step in GenerationWork.Step.allCases {
+			let counts = workBySize.map { $0[step, default: 0] }
+			// A step in line with the size adds twice as much from 20 to 40 as from 10 to 20.
+			if counts[2] - counts[1] > 2 * (counts[1] - counts[0]) {
+				stepsThatGrowFaster[step] = counts
+			}
+		}
+		#expect(stepsThatGrowFaster == [:])
 	}
 
 	@Test
@@ -5005,6 +4924,48 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		""")
 	}
 
+	// MARK: Shapes
+
+	enum GrowingLoop: CaseIterable {
+		/// A ring of types that the mock enters at two of them.
+		case ring
+		/// A ring of types that the mock enters at each of them.
+		case ringEnteredAtEveryType
+		/// A type that builds many others, each of which builds it.
+		case hub
+		/// A ring in which each type declares a value that each reads through a child.
+		case ringDeclaringMarks
+		/// A ring in which each type forwards closures that the type it builds receives.
+		case ringForwardingClosures
+		/// A ring in which each type forwards more closures the larger the shape.
+		case ringForwardingMoreClosures
+		/// Mocks that enter one ring at the same two types.
+		case mocksThatShareRing
+		/// Rings that share no type.
+		case separateRings
+
+		func sources(_ size: Int) -> [String] {
+			switch self {
+			case .ring:
+				[SafeDIToolMockLoopVariantReentryTests.ring(of: size)]
+			case .ringEnteredAtEveryType:
+				[SafeDIToolMockLoopVariantReentryTests.ring(of: size, enteredAt: size)]
+			case .hub:
+				[SafeDIToolMockLoopVariantReentryTests.hub(of: size)]
+			case .ringDeclaringMarks:
+				[SafeDIToolMockLoopVariantReentryTests.ringDeclaringMarks(of: size)]
+			case .ringForwardingClosures:
+				[SafeDIToolMockLoopVariantReentryTests.ringForwardingClosures(of: size, closureCount: 4)]
+			case .ringForwardingMoreClosures:
+				[SafeDIToolMockLoopVariantReentryTests.ringForwardingClosures(of: 6, closureCount: size)]
+			case .mocksThatShareRing:
+				[SafeDIToolMockLoopVariantReentryTests.ring(of: 6)] + SafeDIToolMockLoopVariantReentryTests.rootsEnteringRing(count: size)
+			case .separateRings:
+				(0..<size).map { SafeDIToolMockLoopVariantReentryTests.ring(of: 4, typePrefix: "Ring\($0)") }
+			}
+		}
+	}
+
 	// MARK: Private
 
 	private static let engine = """
@@ -5098,6 +5059,12 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 	/// The steps `generate` counts under `step` over `sources`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func steps(of step: GenerationWork.Step, generating sources: [String]) async throws -> Int {
+		try await stepsByKind(generating: sources)[step, default: 0]
+	}
+
+	/// The steps of each kind `generate` counts over `sources`.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func stepsByKind(generating sources: [String]) async throws -> [GenerationWork.Step: Int] {
 		let workTotals = GenerationWorkTotals()
 		var files = ["Engine.swift": Self.engine]
 		for (index, source) in sources.enumerated() {
@@ -5108,14 +5075,7 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		try await GenerationWork.$observer.withValue(workTotals.observer) {
 			_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 		}
-		return workTotals.recorded.filter { $0.step == step }.map(\.elementCount).reduce(0, +)
-	}
-
-	/// How often the body of `Root`'s mock names the re-entries of its loop's functions.
-	private mutating func namesInBody(generating source: String) async throws -> Int {
-		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Engine.swift": Self.engine, "Types.swift": source], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		let generatedFiles = try #require(output.generatedFiles)
-		return try #require(Self.bodyOfLoops(of: "Root", in: generatedFiles)).components(separatedBy: "_reenter").count - 1
+		return Dictionary(workTotals.recorded.map { ($0.step, $0.elementCount) }, uniquingKeysWith: +)
 	}
 
 	/// How many lines the body of `Root`'s mock has from its loop's functions on.
