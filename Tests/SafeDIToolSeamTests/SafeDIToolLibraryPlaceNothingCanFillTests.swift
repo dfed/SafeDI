@@ -380,8 +380,7 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesOnePlaceInEachComment_whenOneTypeFillsSeveralWindowsLeftNil() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, windows: 3, onePaneFillsEveryWindow: true).modules(reversed: false), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let comments = (output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("is `nil`: ") }
-		#expect(comments == ["", "1", "2"].map { number in
+		#expect(Self.commentsOfPlacesLeftNil(in: output) == ["", "1", "2"].map { number in
 			"// `window\(number)` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window\(number): (any Window)?` (`window\(number)` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself."
 		})
 	}
@@ -607,9 +606,29 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesReasonStandingFirstInSource_whenPlaceLeftNilReadsSeveralHiddenValues() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, lamps: 3, aideReadsFirstLamp: true).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let comments = (output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("is `nil`: ") }
-		#expect(comments == [
+		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
 			"// `window` of `Room` is `nil`: `Aide` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.",
+		])
+	}
+
+	/// `Pane` reads a hidden `Lamp`, and a `Tag` that `Room` receives in another form, which is reported at `Room`. The reason
+	/// named is the one that stands in the `Pane`, whichever of the two it declares first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesReasonStandingInFill_whenLibraryTypeOfPlaceLeftNilReceivesLabelInAnotherForm(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, roomReceivesTag: true).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
+			"// `window` of `Room` is `nil`: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.",
+		])
+	}
+
+	/// Without the hidden `Lamp` the two forms of `tag` are the reason, and the comment names each type that receives one.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesBothFormsOfLabel_whenPlaceIsLeftNilOnlyBecauseLibraryTypeReceivesAnotherForm(reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(lampMadeBy: .house, roomReceivesTag: true, paneReceivesLamp: false).modules(reversed: reversed), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(Self.commentsOfPlacesLeftNil(in: output) == [
+			"// `window` of `Room` is `nil`: SafeDI cannot generate the dependency tree of `Room`: its tree receives `tag` as `tag: LazilyInstantiated<Tag>?` on `Room` and `tag: Tag?` on `Pane`, and the generated initializer takes each property the tree receives from outside the seam as one parameter named after it. Receive `tag` the same way in every type of the tree, or declare it on `Room` as the form that provides the others: `@Received let tag: LazilyInstantiated<Tag>`.",
 		])
 	}
 
@@ -1133,7 +1152,12 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		return "(\(house).den\(maker == .forwarded ? "Builder.instantiate()" : "") as! Room).window != nil"
 	}
 
-	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1, onePaneFillsEveryWindow: Bool = false, lamps: Int = 1, streetMakesBulb: Bool = false, aideReadsFirstLamp: Bool = false) -> LibraryOwnTreeApp {
+	/// The comments of `output`’s app that say why a place is `nil`.
+	private static func commentsOfPlacesLeftNil(in output: MultiModuleTestOutput) -> [String] {
+		(output.modules["App"]?.generatedFiles["App.swift"] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.contains("is `nil`: ") }
+	}
+
+	private static func app(lampMadeBy maker: MakerOfLamp, isWindowRequired: Bool = false, callsRoomToo: Bool = false, houseHasYard: Bool = false, streetCallsRoom: Bool = false, roomBuildsHouseAgain: Bool = false, windows: Int = 1, onePaneFillsEveryWindow: Bool = false, lamps: Int = 1, streetMakesBulb: Bool = false, aideReadsFirstLamp: Bool = false, roomReceivesTag: Bool = false, paneReceivesLamp: Bool = true) -> LibraryOwnTreeApp {
 		let forwarded = maker == .forwarded ? "Lamp" : "()"
 		let lampOfHouse = switch maker {
 		case .house: "@Instantiated public let lamp: Lamp"
@@ -1145,7 +1169,9 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 			: "@Instantiated public let den: any Den"
 		let numbersOfMoreLamps = (1..<lamps).map(String.init)
 		let moreLampsOfHouse = numbersOfMoreLamps.map { "@Instantiated public let lamp\($0): Lamp\($0)" }
-		let lampsOfPane = (aideReadsFirstLamp ? ["@Instantiated public let aide: Aide"] : ["@Received public let lamp: Lamp"])
+		let tagOfRoom = roomReceivesTag ? ["@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<Tag>?"] : []
+		let valuesOfPane = (roomReceivesTag ? ["@Received(onlyIfAvailable: true) public let tag: Tag?"] : [])
+			+ (aideReadsFirstLamp ? ["@Instantiated public let aide: Aide"] : paneReceivesLamp ? ["@Received public let lamp: Lamp"] : [])
 			+ numbersOfMoreLamps.map { "@Received public let lamp\($0): Lamp\($0)" }
 			+ (streetMakesBulb ? ["@Received public let bulb: Bulb"] : [])
 		let madeByStreet = ["@Instantiated public let lamp: Lamp"] + (streetMakesBulb ? ["@Instantiated public let bulb: Bulb"] : [])
@@ -1161,13 +1187,13 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		public protocol Den: Sendable {}
 		public protocol Yard: Sendable {}
 		\(([""] + numbersOfMoreLamps).map { type("Lamp\($0)", []) }.joined(separator: "\n"))
-		\(streetMakesBulb ? type("Bulb", []) + "\n" : "")\(type("Block", isLibraryType: true, (maker == .block ? ["@Instantiated public let lamp: Lamp"] : []) + ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<\(forwarded), any Home>"]))
+		\(streetMakesBulb ? type("Bulb", []) + "\n" : "")\(roomReceivesTag ? type("Tag", []) + "\n" : "")\(type("Block", isLibraryType: true, (maker == .block ? ["@Instantiated public let lamp: Lamp"] : []) + ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<\(forwarded), any Home>"]))
 		// module: Houses package: Town
 		import Plans
 		\(type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", [lampOfHouse] + moreLampsOfHouse + [den] + placeOfHouse))
 		// module: Rooms package: Town
 		import Plans
-		\(type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", nextHouse + windowsOfRoom))
+		\(type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", tagOfRoom + nextHouse + windowsOfRoom))
 		// module: Streets package: Town
 		import Houses
 		import Plans
@@ -1178,10 +1204,10 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		import Plans
 		import Rooms
 		import Streets
-		\(aideReadsFirstLamp ? type("Aide", ["@Received public let lamp: Lamp"]) + "\n" : "")\(numbersOfPanes.map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", lampsOfPane) }.joined(separator: "\n"))
+		\(aideReadsFirstLamp ? type("Aide", ["@Received public let lamp: Lamp"]) + "\n" : "")\(numbersOfPanes.map { type("Pane\($0)", conformances: ", Window\($0)", fulfilling: "Window\($0)", valuesOfPane) }.joined(separator: "\n"))
 		\(houseHasYard ? type("Fence", conformances: ", Yard", fulfilling: "Yard", []) : "")
 		\(callsRoomToo ? type("Hut", ["@Instantiated public let lamp: Lamp", "@Instantiated public let room: Room"]) : "")
-		\(type("Root", isRoot: true, ["@Instantiated public let street: Street"] + (callsRoomToo ? ["@Instantiated public let hut: Hut"] : [])))
+		\(type("Root", isRoot: true, (roomReceivesTag ? ["@Instantiated public let tag: Tag"] : []) + ["@Instantiated public let street: Street"] + (callsRoomToo ? ["@Instantiated public let hut: Hut"] : [])))
 		"""
 		return LibraryOwnTreeApp(name: "place-nothing-can-fill-\(maker.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
