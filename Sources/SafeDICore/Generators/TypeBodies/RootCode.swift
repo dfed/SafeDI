@@ -547,14 +547,20 @@ struct RootCode {
 		reads.rows[row].madeMember.map { makerNames[$0.function][$0.item] } ?? makerParameterNames[rowNames[row]] ?? ""
 	}
 
-	/// The function that makes the value of `answer`, which the function `function` hands to one that takes what makes it.
-	private func maker(of answer: TypeBody.Answer, in function: Int) -> String {
+	/// What makes the value of `answer`, which the function `function` hands to one that takes what makes it: the function
+	/// declared beside it, or its own such parameter. Where an actor takes the value, Swift checks what a closure gives away as
+	/// the closure is written, and converts no function that isn’t declared to give its result away.
+	private func maker(of answer: TypeBody.Answer, givingToActor: Bool, in function: Int) -> String {
+		func calling(_ maker: String) -> String {
+			givingToActor ? "{ \(maker)() }" : maker
+		}
 		switch answer {
 		case let .item(item), let .made(item):
-			return makerNames[function][Int(item)]
+			return calling(makerNames[function][Int(item)])
 		case let .row(row):
 			let index = reads.index(ofRow: row, in: function)
-			return reads.rows[index].exists ? maker(ofRow: index) : "{ nil }"
+			guard reads.rows[index].exists else { return "{ nil }" }
+			return reads.rows[index].madeMember == nil ? maker(ofRow: index) : calling(maker(ofRow: index))
 		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
 			return "{ nil }"
 		}
@@ -1052,7 +1058,7 @@ struct RootCode {
 			let index = reads.index(ofRow: row, in: called)
 			let taken = reads.rows[index]
 			guard taken.isParameter else { return nil }
-			guard !taken.takesMaker else { return Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: call.answers[Int(row)], in: function)) }
+			guard !taken.takesMaker else { return Argument(label: makerParameterNames[rowNames[index]] ?? "", value: maker(of: call.answers[Int(row)], givingToActor: taken.isGivenToActor, in: function)) }
 			let found = source(of: call.answers[Int(row)], given: call.forms[Int(row)], in: function)
 			let source = isInsideClosure ? found.insideClosure : found
 			let value = taken.form.contains(.isLazy)
@@ -1111,7 +1117,10 @@ struct RootCode {
 			// 6.2.3 lets the actor take a value that isn’t `Sendable` and that the caller keeps, with no diagnostic.
 			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: .attributed(type, specifiers: ["sending"], attributes: [])))
 		} else if taken.takesMaker {
-			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
+			// Swift 6.2.3 lets an actor take whatever a closure returns, so without `sending` it reports nothing where the
+			// builder an actor takes holds a value that isn’t `Sendable` and that the caller keeps too. With it, Swift reports
+			// the closure that gives such a builder away (“task or actor isolated value cannot be sent”).
+			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: taken.isGivenToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type))
 		} else {
 			// What an actor’s initializer takes holds the level its places are read from.
 			Property(label: rowNames[index], typeDescription: taken.isSentToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type)
