@@ -612,6 +612,28 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		}
 	}
 
+	/// The actor holds `Other` in a `Sendable` builder, which SafeDI 2.4.6’s code for the library compiles with. The members of
+	/// the actor’s own place don’t say `sending` then: Swift would refuse this app, whose objects share only a `Sendable` ledger.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsBothPlacesTheLedger_whenActorThatLeadsBackToItsPageHoldsAnotherLibraryTypeInSendableBuilder(isRootOnMainActor: Bool, reversed: Bool) async throws {
+		func app(isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+			Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: "SendableInstantiator<Other>", ledgerReaders: ["Pin", "Seal"], isLedgerSendable: true, isRootOnMainActor: isRootOnMainActor)
+		}
+		// Swift refuses the one module of SafeDI’s known-right code where its root is on the main actor.
+		try await expectSameValuesAsInOneModule(app(isRootOnMainActor: isRootOnMainActor), oneModuleOf: app(isRootOnMainActor: false), reversed: reversed)
+	}
+
+	/// The actor holds `Other` in a `Sendable` builder and once more, not in one: SafeDI 2.4.6’s code for the library doesn’t compile
+	/// then, so the members of the actor’s own place, whose object alone reads the ledger, say `sending`.
+	@Test(arguments: ["Other", "Instantiator<Other>"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorThatLeadsBackToItsPageHoldsAnotherLibraryTypeInSendableBuilderAndPlainly(other: String, reversed: Bool) async throws {
+		for isRootOnMainActor in [false, true] {
+			try await expectSwiftRefusesApp(Self.appWhoseActorBuildsAnotherLibraryTypeToo(other: other, isOtherAlsoInSendableBuilder: true, ledgerReaders: ["Pin"], isRootOnMainActor: isRootOnMainActor), reversed: reversed)
+		}
+	}
+
 	/// The page only builds the first `Sheet`: the loop leads from the actor through `Tab` back to the actor alone, so its
 	/// member says `sending`.
 	@Test(arguments: ["Sheet", "Instantiator<Sheet>", "LazilyInstantiated<Sheet>"], [false, true])
@@ -1885,9 +1907,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	}
 
 	/// A library whose actor `Sheet` leads through `Tab` back to the `Page` that builds it and also builds `Other`, held as
-	/// `other`, and an app whose `Pin` and `Seal` fill the places of both. Those of them in `ledgerReaders` read the root’s ledger,
-	/// which isn’t `Sendable`.
-	private static func appWhoseActorBuildsAnotherLibraryTypeToo(other: String, ledgerReaders: [String], isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
+	/// `other` and, where `isOtherAlsoInSendableBuilder`, in a `SendableInstantiator` too, and an app whose `Pin` and `Seal` fill
+	/// the places of both. Those of them in `ledgerReaders` read the root’s ledger.
+	private static func appWhoseActorBuildsAnotherLibraryTypeToo(other: String, isOtherAlsoInSendableBuilder: Bool = false, ledgerReaders: [String], isLedgerSendable: Bool = false, isRootOnMainActor: Bool) -> LibraryOwnTreeApp {
 		func body(of type: String) -> String {
 			ledgerReaders.contains(type) ? "public init(ledger: Ledger) { self.ledger = ledger }\n\t@Received public let ledger: Ledger" : "public init() {}"
 		}
@@ -1904,9 +1926,9 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			}
 			@Instantiable
 			public actor Sheet: Instantiable {
-				public init(badge: any Badge, tabBuilder: Instantiator<Tab>, other: \(other)) { self.badge = badge; self.tabBuilder = tabBuilder; self.other = other }
+				public init(badge: any Badge, tabBuilder: Instantiator<Tab>, \(isOtherAlsoInSendableBuilder ? "otherBuilder: SendableInstantiator<Other>, " : "")other: \(other)) { self.badge = badge; self.tabBuilder = tabBuilder; \(isOtherAlsoInSendableBuilder ? "self.otherBuilder = otherBuilder; " : "")self.other = other }
 				@Instantiated public let badge: any Badge
-				@Instantiated public let tabBuilder: Instantiator<Tab>
+				@Instantiated public let tabBuilder: Instantiator<Tab>\(isOtherAlsoInSendableBuilder ? "\n\t@Instantiated public let otherBuilder: SendableInstantiator<Other>" : "")
 				@Instantiated public let other: \(other)
 			}
 			@Instantiable
@@ -1922,7 +1944,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			// module: App package: Shop
 			import Pages
 			@Instantiable
-			public final class Ledger: Instantiable {
+			public final class Ledger: Instantiable\(isLedgerSendable ? ", @unchecked Sendable" : "") {
 				public init() {}
 				public var entries = 0
 			}
@@ -1945,7 +1967,7 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			openReversedUntil: nil,
 			rejection: nil,
 			reversedRejection: nil,
-			openedValues: "true",
+			openedValues: "Root()",
 		)
 	}
 
