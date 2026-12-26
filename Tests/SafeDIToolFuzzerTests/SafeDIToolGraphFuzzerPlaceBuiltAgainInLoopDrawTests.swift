@@ -24,8 +24,16 @@ import Testing
 /// The draw of a library's place that a loop builds again and that is also reached outside the loop
 /// (`GraphFuzzerPlaceBuiltAgainInLoopDraw`), judged by the template's oracle (`GraphFuzzerTemplateOracle`).
 ///
-/// It does without the same tests of the template as `SafeDIToolGraphFuzzerValueHandedOnDrawTests`, for the reasons that suite
-/// gives.
+/// The template's tests this suite does without, since the template's oracle judges the draw, and the suite's own `draw_…` and
+/// `outcomes_…` tests hold the rest:
+/// - `outcomes_sayNoProbes…` and `isJudged_isFalse…`: each graph of this draw has probes.
+/// - `isAccepted_accepts…`, `knownIssues_…` and `outcomes_failOnlyAsKnownIssues…`: `outcomes_passOrAreRefusedAsDrawn_inTheFloorsSeeds`
+///   expects each seed to pass or to be refused as `isRefused` says, and the draw has no known issue.
+/// - `outcomes_judgeAtLeastTheFloor…`, `outcomes_pass_forTheSeeds…` and `reFindingSeeds_…`: the same test covers all of the
+///   floor's seeds.
+/// - `outcomes_sayGeneratedCodeDoesNotCompile…`, `outcomes_sayGeneratedCodeDrawsWarning…` and
+///   `outcomes_sayValuesWereNotJudged…`: they test the oracle, which is the template's own, in
+///   `SafeDIToolGraphFuzzerTemplateDrawTests`.
 struct SafeDIToolGraphFuzzerPlaceBuiltAgainInLoopDrawTests {
 	@Test
 	func draw_isTheSameGraph_whenDrawnTwiceFromOneSeed() {
