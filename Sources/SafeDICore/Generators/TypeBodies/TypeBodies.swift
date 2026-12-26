@@ -942,10 +942,7 @@ struct TypeBodies: Sendable {
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
 				item.isNeverNil = bindsForTypesBeneath && body.library != nil && labeled == nil
 				body.items.append(item)
-				// A mock calls one function for a type of a loop from outside the loop and around it, and hands both alike.
-				let isInLoopWithSendableWay = declarations.forMockGeneration
-					? waysToPlaces?.isInLoopWithSendableWay(child.declaration)
-					: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration)
+				let isInLoopWithSendableWay = waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration)
 				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: isInLoopWithSendableWay == true, isInLoop: waysToPlaces?.isInLoop(typeBuiltBy: declaration, making: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
@@ -1860,7 +1857,7 @@ struct TypeBodies: Sendable {
 				lookUps += bindings.count
 			}
 			if forMockGeneration, !isRequired, case .level = bodies[index].kind, bodies[index].members.indices.contains(Int(spot)) {
-				// `isHidden` may go through the member's fields after `lookUp` has.
+				// `lookUp` goes through the member's fields.
 				lookUps += bodies[index].members[Int(spot)].fields.count
 			}
 			let (answer, form) = switch bodies[index].kind {
@@ -1872,10 +1869,10 @@ struct TypeBodies: Sendable {
 					(TypeBody.Answer.nothing, ReadForm())
 				} else {
 					switch Self.lookUp(values[Int(value)], at: spot, inLevel: bodies[index]) {
-					case (nil, _) where forMockGeneration && !isRequired && Self.isHidden(values[Int(value)], at: spot, inLevel: bodies[index]):
+					case (nil, _, isHidden: true) where forMockGeneration && !isRequired:
 						(TypeBody.Answer.nothing, ReadForm())
-					case let found:
-						found
+					case let (answer, form, _):
+						(answer, form)
 					}
 				}
 			}
@@ -2768,9 +2765,16 @@ struct TypeBodies: Sendable {
 	/// A library holds what its own types declare, never an override of a mock that calls it. So a value that only an override
 	/// gives isn't one of the fields, as it is no value a type forwards or builds (`valuesInOrder(_:for:at:in:)`), and nor is
 	/// one read past a type that instantiates it only if available.
-	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> (TypeBody.Answer?, ReadForm) {
-		guard !value.isGivenOnlyByOverride, !value.passesUnprovided, body.members.indices.contains(Int(spot)) else { return (nil, []) }
+	///
+	/// `isHidden` says whether a type of the library between the call and the place the member fills forwards or builds the
+	/// label in another form, where no field gives the value. That declaration is nearer to the fill than every one of the
+	/// library's caller, so a mock hands a read made only if available `nil`, as an app does, also where the caller's module
+	/// can't see the library's type. A wrapper the library makes around a value it is handed is no declaration.
+	private static func lookUp(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> (TypeBody.Answer?, ReadForm, isHidden: Bool) {
+		guard body.members.indices.contains(Int(spot)) else { return (nil, [], isHidden: false) }
 		let member = body.members[Int(spot)]
+		let isGivenByFields = !value.isGivenOnlyByOverride && !value.passesUnprovided
+		var isHidden = false
 		for field in member.fields.indices.reversed() where member.fields[field].label == value.property.label {
 			let form = switch member.handedWrappers[field] {
 			case .ofCallersValue:
@@ -2784,25 +2788,14 @@ struct TypeBodies: Sendable {
 				Self.form(of: value, givenBy: member.fields[field])
 			}
 			if let form {
-				return (.field(member: spot, field: Int32(field)), form)
+				if isGivenByFields {
+					return (.field(member: spot, field: Int32(field)), form, isHidden: false)
+				}
+			} else {
+				isHidden = isHidden || member.handedWrappers[field] == nil
 			}
 		}
-		return (nil, [])
-	}
-
-	/// Whether a type of the library between the call and the place that the member `spot` of a level's body fills forwards or
-	/// builds the label of `value` in another form, for a read that no field of the member gives the value. That declaration is
-	/// nearer to the fill than every one of the library's caller, so a mock hands a read made only if available `nil`, as an
-	/// app does, also where the caller's module can't see the library's type. A wrapper the library makes around a value it is
-	/// handed is no declaration.
-	private static func isHidden(_ value: TypeBody.ReadValue, at spot: Int32, inLevel body: TypeBody) -> Bool {
-		guard body.members.indices.contains(Int(spot)) else { return false }
-		let member = body.members[Int(spot)]
-		return member.fields.indices.contains { field in
-			member.fields[field].label == value.property.label
-				&& member.handedWrappers[field] == nil
-				&& form(of: value, givenBy: member.fields[field]) == nil
-		}
+		return (nil, [], isHidden: isHidden)
 	}
 
 	/// Whether a fill that reads the label of `field`, which a place in `level` holds, reads the declaration itself, not the
