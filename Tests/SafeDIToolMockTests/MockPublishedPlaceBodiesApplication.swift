@@ -159,6 +159,84 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A public mock whose type is in a loop itself: thread-safe builders lead from each of its children back to a type that
+	/// holds the mocked type as a value. The child behind a plain builder leads to the place, so the loop builds that child
+	/// again in a thread-safe function, and the mocked type's `Sendable` level leads to it in its `Sendable` form alone.
+	static let publishedPlaceBeneathChildOfMockedTypeInThreadSafeLoop = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Prop: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Theater: Instantiable {
+			    public init(stage: Stage, balcony: Balcony, actBuilder: Instantiator<Act>) {
+			        self.stage = stage
+			        self.balcony = balcony
+			        self.actBuilder = actBuilder
+			    }
+			    @Instantiated public let stage: Stage
+			    @Instantiated public let balcony: Balcony
+			    @Instantiated public let actBuilder: Instantiator<Act>
+			}
+
+			@Instantiable
+			public final class Act: Instantiable {
+			    public init(prop: (any Prop)?, curtainBuilder: SendableInstantiator<Curtain>) {
+			        self.prop = prop
+			        self.curtainBuilder = curtainBuilder
+			    }
+			    @Instantiated(onlyIfAvailable: true) public let prop: (any Prop)?
+			    @Instantiated public let curtainBuilder: SendableInstantiator<Curtain>
+			}
+
+			@Instantiable
+			public final class Curtain: Instantiable {
+			    public init(tourBuilder: SendableInstantiator<Tour>) {
+			        self.tourBuilder = tourBuilder
+			    }
+			    @Instantiated public let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Stage: Instantiable {
+			    public init(tourBuilder: SendableInstantiator<Tour>) {
+			        self.tourBuilder = tourBuilder
+			    }
+			    @Instantiated public let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Balcony: Instantiable {
+			    public init(tourBuilder: SendableInstantiator<Tour>) {
+			        self.tourBuilder = tourBuilder
+			    }
+			    @Instantiated public let tourBuilder: SendableInstantiator<Tour>
+			}
+
+			@Instantiable
+			public final class Tour: Instantiable {
+			    public init(theater: Theater) {
+			        self.theater = theater
+			    }
+			    @Instantiated public let theater: Theater
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Lantern: Prop {}
+		func printProps(of theater: Theater, named name: String, rounds: Int) {
+		    let act = theater.actBuilder.instantiate()
+		    print("\(name) act: \(act.prop == nil ? "no prop" : "a prop")")
+		    if rounds > 1 {
+		        printProps(of: act.curtainBuilder.instantiate().tourBuilder.instantiate().theater, named: "\(name) curtain", rounds: rounds - 1)
+		        printProps(of: theater.stage.tourBuilder.instantiate().theater, named: "\(name) stage", rounds: rounds - 1)
+		        printProps(of: theater.balcony.tourBuilder.instantiate().theater, named: "\(name) balcony", rounds: rounds - 1)
+		    }
+		}
+		printProps(of: Theater.mock(propOptionalSendableBuilder: { Lantern() }), named: "Theater", rounds: 2)
+		"""# },
+	)
+
 	/// A public mock of a type outside the loop its child is in: the child holds a place, a thread-safe builder of itself and
 	/// a type whose plain builder builds the child again, so the place is one of both builders `mock()` takes.
 	static let publishedPlaceOfBothBuildersBeneathChildOfMockedType = Self(

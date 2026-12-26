@@ -469,8 +469,14 @@ struct PublicMockPlan: Sendable {
 	/// `Sendable` builder builds a place for which the plain one returns `nil`. A place such a type or the mocked type builds
 	/// itself reads the plain builder alone, in 2.4.6 too.
 	///
-	/// The work grows with the parameters and with the members of the enums the mock declares, each read once for the mock
-	/// and once for the plain builder that reaches it (`GenerationWork.Step.findingPlacesSendableBuildersFill`).
+	/// Both builders lead by a child where the plain and the `Sendable` level of a type have a member for it that leads to a
+	/// plain level. They do too where the `Sendable` level has only the child's `Sendable` member, if the type and the child
+	/// are in one loop: 2.4.6 wrote one `@Sendable` function for such a child, which read the `Sendable` builder also in the
+	/// first round.
+	///
+	/// The work grows with the parameters and with the members of the enums the mock declares, each read a fixed number of
+	/// times for the mock and once for the plain builder that reaches it
+	/// (`GenerationWork.Step.findingPlacesSendableBuildersFill`).
 	func sendableBuildersSteppingIn(among parameters: [PublicMockParameter], indent: String) -> (levels: [SeamSignature.ScopeEnum.Key: String], functions: [String]) {
 		var parametersByHoleType = [SeamSignature.HoleType: (plain: PublicMockParameter?, sendable: PublicMockParameter?)]()
 		for parameter in parameters where parameter.defaultKind == .nilBuilder {
@@ -482,13 +488,36 @@ struct PublicMockPlan: Sendable {
 			}
 		}
 		let enumByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-		// The children a level of the plain family shares with the `Sendable` level of the same type, by the plain level's key.
+		// The loop of types that each type's levels are in, by the plain level's key: a number for each loop, and for each type
+		// outside every loop.
+		let plainKeys = scopeEnums.map(\.key.inPlainFamily)
+		var heldKeysByPlainKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+		for scopeEnum in scopeEnums {
+			heldKeysByPlainKey[scopeEnum.key.inPlainFamily, default: []] += scopeEnum.cases.compactMap { $0.enumKeyHeld?.inPlainFamily }
+		}
+		var loopByKey = [SeamSignature.ScopeEnum.Key: Int]()
+		for (index, component) in DependencyTreeGenerator.stronglyConnectedComponents(of: plainKeys, edges: { heldKeysByPlainKey[$0, default: []] }).enumerated() {
+			for key in component {
+				loopByKey[key] = index
+			}
+		}
+		// The children by which the plain and the `Sendable` builder both lead from a type, by the key of the type's plain level.
 		var sharedChildren = [SeamSignature.ScopeEnum.Key: Set<String>]()
 		for sendableEnum in scopeEnums where sendableEnum.key.isSendable {
 			let key = sendableEnum.key
-			let plainKey = SeamSignature.ScopeEnum.Key(seamType: key.seamType, holeType: key.holeType, isSendable: false, describedType: key.describedType)
+			let plainKey = key.inPlainFamily
 			guard let plainEnum = enumByKey[plainKey] else { continue }
-			let shared = plainEnum.membersLeadingToPlainEnum.intersection(sendableEnum.membersLeadingToPlainEnum)
+			let sendableMembers = Set(sendableEnum.cases.map(\.name))
+			var shared = plainEnum.membersLeadingToPlainEnum.intersection(sendableEnum.membersLeadingToPlainEnum)
+			for enumCase in plainEnum.cases {
+				if let heldKey = enumCase.enumKeyHeld,
+				   !heldKey.isSendable,
+				   sendableMembers.contains("\(enumCase.name.spelledWithoutBackticks)_Sendable"),
+				   loopByKey[heldKey.inPlainFamily] == loopByKey[plainKey]
+				{
+					shared.insert(enumCase.name)
+				}
+			}
 			if !shared.isEmpty {
 				sharedChildren[plainKey] = shared
 			}
@@ -574,6 +603,23 @@ struct PublicMockPlan: Sendable {
 			}
 		}
 		return (levels, functions)
+	}
+}
+
+extension SeamSignature.ScopeEnum.Key {
+	/// The key of the enum of the plain family that describes the same type.
+	fileprivate var inPlainFamily: Self {
+		Self(seamType: seamType, holeType: holeType, isSendable: false, describedType: describedType)
+	}
+}
+
+extension SeamSignature.ScopeEnum.Case {
+	/// The enum the case holds, or `nil` for a place.
+	fileprivate var enumKeyHeld: SeamSignature.ScopeEnum.Key? {
+		switch kind {
+		case .place: nil
+		case let .nested(key, _, _), let .inner(key, _, _), let .fill(_, _, key, _, _): key
+		}
 	}
 }
 
