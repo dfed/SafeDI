@@ -64,7 +64,7 @@ struct SafeDIToolFulfillmentFoldTests: ~Copyable {
 				switch observation {
 				case .validatedScope:
 					validatedScopeCount += 1
-				case .skippedCleanSubtree, .collectedReceivedPropertiesOfScope, .keyedSubtree:
+				case .skippedCleanSubtree, .collectedReceivedPropertiesOfScope, .keyedSubtree, .startedWalkOfEveryRoute, .endedWalkOfEveryRoute:
 					break
 				}
 			}

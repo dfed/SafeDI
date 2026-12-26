@@ -290,17 +290,21 @@ public actor DependencyTreeGenerator {
 		///   - namesNodeRecordRefusals: Whether the report of what forced each tree (`GenerationResults.treeForcers`) names,
 		///     for each root of a module with seams, the kind node records refuse its world with, which only a measurement
 		///     reads: making the records costs a run that builds the tree anyway.
-		public init(generatesDependencyTrees: Bool, mocks: MockRequest?, generatesDOTTree: Bool, namesNodeRecordRefusals: Bool = false) {
+		///   - endOfTreesWalk: What the walk of the trees' routes and the mocks' run in turn by, where another generator makes
+		///     the module's mocks at the same time.
+		public init(generatesDependencyTrees: Bool, mocks: MockRequest?, generatesDOTTree: Bool, namesNodeRecordRefusals: Bool = false, endOfTreesWalk: EndOfTreesWalk? = nil) {
 			self.generatesDependencyTrees = generatesDependencyTrees
 			self.mocks = mocks
 			self.generatesDOTTree = generatesDOTTree
 			self.namesNodeRecordRefusals = namesNodeRecordRefusals
+			self.endOfTreesWalk = endOfTreesWalk
 		}
 
 		public let generatesDependencyTrees: Bool
 		public let mocks: MockRequest?
 		public let generatesDOTTree: Bool
 		public let namesNodeRecordRefusals: Bool
+		public let endOfTreesWalk: EndOfTreesWalk?
 	}
 
 	/// What `generate(_:)` generates mocks with.
@@ -380,6 +384,7 @@ public actor DependencyTreeGenerator {
 					unreadTypeComment: seamsUnreadTypeComment,
 					ownAccessProof: ownAccessProof,
 					drawsTrees: request.generatesDOTTree,
+					endOfTreesWalk: request.endOfTreesWalk,
 				)
 			}
 			: nil
@@ -449,7 +454,7 @@ public actor DependencyTreeGenerator {
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
-			let listed = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext, listsMockRoots: request.namesNodeRecordRefusals)
+			let listed = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext, listsMockRoots: request.namesNodeRecordRefusals, endOfTreesWalk: request.endOfTreesWalk)
 			mocks = listed.mocks
 			if let mockRoots = listed.mockRoots {
 				treeForcers.mockRoots = mockRoots
@@ -459,13 +464,14 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report that lists each mock root.
-	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?, listsMockRoots: Bool) async throws -> (mocks: MockGenerationResult, mockRoots: MockRootReport?) {
+	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?, listsMockRoots: Bool, endOfTreesWalk: EndOfTreesWalk?) async throws -> (mocks: MockGenerationResult, mockRoots: MockRootReport?) {
 		let mocks = try await generateMockCode(
 			mockConditionalCompilation: mockRequest.mockConditionalCompilation,
 			currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
 			additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
 			storesPublicMockPlans: mockRequest.storesPublicMockPlans,
 			publicMockContext: publicMockContext,
+			endOfTreesWalk: endOfTreesWalk,
 		)
 		guard listsMockRoots else { return (mocks, nil) }
 		return (mocks, MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource)))
@@ -788,7 +794,8 @@ public actor DependencyTreeGenerator {
 	///     (`RootScopeInfo.drawnTree`). It decides nothing about any root's code.
 	///   - readsSuppliesOnly: Whether the caller reads what each receive is handed and no code
 	///     (`DependencyTrees.receivedValueSupplies`). The generator holds no seam.
-	func dependencyTrees(unreadTypeComment: UnreadTypeComment?, ownAccessProof: OwnAccessProof, drawsTrees: Bool = false, readsSuppliesOnly: Bool = false) async throws -> DependencyTrees {
+	///   - endOfTreesWalk: Told once every route of the trees is walked, where another generator waits for it.
+	func dependencyTrees(unreadTypeComment: UnreadTypeComment?, ownAccessProof: OwnAccessProof, drawsTrees: Bool = false, readsSuppliesOnly: Bool = false, endOfTreesWalk: EndOfTreesWalk? = nil) async throws -> DependencyTrees {
 		// The labels no one parameter can pass in the foreign seams with holes, built inline with the fills this module
 		// generates.
 		var inlineForeignSeamUnpassableCycleLabels = [UnpassableCycleLabel]()
@@ -838,6 +845,7 @@ public actor DependencyTreeGenerator {
 					receivedPropertiesCache: &receivedPropertiesCache,
 					cyclesOnly: false,
 				)
+				endOfTreesWalk?.reach()
 				// The walk above does not follow a received `Instantiator` to the scope it builds,
 				// so it misses siblings that capture one another; report them now that it has passed.
 				// A root is enclosed by no scope.

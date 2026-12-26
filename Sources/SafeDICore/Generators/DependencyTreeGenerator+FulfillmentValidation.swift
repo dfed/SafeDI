@@ -42,6 +42,30 @@ extension DependencyTreeGenerator {
 		validatesAdditionalMockRootsForCycles: Bool = false,
 		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
 	) throws {
+		let trees = treesToValidate(
+			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+			additionalMockRootScopes: additionalMockRootScopes,
+			receivedPropertiesCache: &receivedPropertiesCache,
+			cyclesOnly: cyclesOnly,
+			excludingMockRootsOf: typesExcludedAsMockRoots,
+			validatesAdditionalMockRootsForCycles: validatesAdditionalMockRootsForCycles,
+			receivedCycleFacts: receivedCycleFacts,
+		)
+		try validatePropertiesAreFulfillable(in: trees, routeThatMayFail: trees.firstRouteThatMayFail())
+	}
+
+	/// The trees that
+	/// `validatePropertiesAreFulfillable(typeDescriptionToScopeMap:additionalMockRootScopes:receivedPropertiesCache:cyclesOnly:excludingMockRootsOf:validatesAdditionalMockRootsForCycles:receivedCycleFacts:)`
+	/// validates, given what it is given.
+	func treesToValidate(
+		typeDescriptionToScopeMap: [TypeDescription: Scope],
+		additionalMockRootScopes: Set<Scope>,
+		receivedPropertiesCache: inout ReceivedPropertiesCache,
+		cyclesOnly: Bool,
+		excludingMockRootsOf typesExcludedAsMockRoots: Set<TypeDescription> = [],
+		validatesAdditionalMockRootsForCycles: Bool = false,
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts?,
+	) -> TreesToValidate {
 		// Every tree is validated, and the errors are reported in source order, so neither depends on the order of the
 		// trees; they are validated in type order regardless. A root receives nothing, so its tree binds nothing above
 		// its own properties. A seam this module generates receives, as the parameters of its generated initializer,
@@ -84,8 +108,8 @@ extension DependencyTreeGenerator {
 				.sorted { ($0.instantiable.concreteInstantiable, $0.dependenciesLeftOut.count) < ($1.instantiable.concreteInstantiable, $1.dependenciesLeftOut.count) }
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: true) }
 		}
-		try validatePropertiesAreFulfillable(
-			onRootScopes: rootScopes,
+		return TreesToValidate(
+			rootScopes: rootScopes,
 			additionalMockRootScopes: additionalMockRootScopes
 				.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
@@ -872,35 +896,70 @@ extension DependencyTreeGenerator {
 		cyclesOnly: Bool,
 		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
 	) throws {
-		guard !rootScopes.isEmpty || !additionalMockRootScopes.isEmpty else { return }
-		let routeThatMayFail = FulfillmentFold(
+		let trees = TreesToValidate(
 			rootScopes: rootScopes,
 			additionalMockRootScopes: additionalMockRootScopes,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: cyclesOnly,
 			receivedCycleFacts: receivedCycleFacts,
-		).firstRouteThatMayFail()
-		// The fold that folds the map's facts itself, uncounted, beside the one that reads them shared, where a test compares
-		// the two.
-		if receivedCycleFacts != nil, let factsComparison = ValidationWalkObservation.receivedCycleFactsComparison {
-			let routeFoldingItsOwnFacts = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
-				FulfillmentFold(
-					rootScopes: rootScopes,
-					additionalMockRootScopes: additionalMockRootScopes,
-					typeDescriptionToScopeMap: typeDescriptionToScopeMap,
-					cyclesOnly: cyclesOnly,
-				).firstRouteThatMayFail()
-			}
-			factsComparison(ReceivedCycleFactsComparison(routeReadingSharedFacts: routeThatMayFail?.rawValue, routeFoldingItsOwnFacts: routeFoldingItsOwnFacts?.rawValue))
-		}
-		let comparison = ValidationWalkObservation.foldComparison
-		guard routeThatMayFail != nil || comparison != nil else { return }
-		do {
-			try validateEveryRouteIsFulfillable(
-				onRootScopes: rootScopes,
+		)
+		try validatePropertiesAreFulfillable(in: trees, routeThatMayFail: trees.firstRouteThatMayFail())
+	}
+
+	/// The trees one validation judges.
+	struct TreesToValidate {
+		/// The roots of the trees.
+		let rootScopes: [ValidatedRootScope]
+		/// The scopes of the types whose mock is generated because they are listed.
+		let additionalMockRootScopes: [ValidatedRootScope]
+		let typeDescriptionToScopeMap: [TypeDescription: Scope]
+		/// Whether only cycles are judged, as for mocks.
+		let cyclesOnly: Bool
+		/// The facts of `typeDescriptionToScopeMap`'s scopes, or `nil` for the fold to fold them itself.
+		let receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts?
+
+		/// What the fold over the facts of each type finds some route may fail, or `nil` where no route is to be walked.
+		func firstRouteThatMayFail() -> FulfillmentFold.RouteThatMayFail? {
+			guard !rootScopes.isEmpty || !additionalMockRootScopes.isEmpty else { return nil }
+			let routeThatMayFail = FulfillmentFold(
+				rootScopes: rootScopes,
 				additionalMockRootScopes: additionalMockRootScopes,
 				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 				cyclesOnly: cyclesOnly,
+				receivedCycleFacts: receivedCycleFacts,
+			).firstRouteThatMayFail()
+			// The fold that folds the map's facts itself, uncounted, beside the one that reads them shared, where a test compares
+			// the two.
+			if receivedCycleFacts != nil, let factsComparison = ValidationWalkObservation.receivedCycleFactsComparison {
+				let routeFoldingItsOwnFacts = GenerationWork.$observer.withValueInItsOwnFrame(nil) {
+					FulfillmentFold(
+						rootScopes: rootScopes,
+						additionalMockRootScopes: additionalMockRootScopes,
+						typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+						cyclesOnly: cyclesOnly,
+					).firstRouteThatMayFail()
+				}
+				factsComparison(ReceivedCycleFactsComparison(routeReadingSharedFacts: routeThatMayFail?.rawValue, routeFoldingItsOwnFacts: routeFoldingItsOwnFacts?.rawValue))
+			}
+			return routeThatMayFail
+		}
+	}
+
+	/// Walks every route of `trees` where `routeThatMayFail`, what the fold answered of them, is one, or where a test compares
+	/// the fold with the walk.
+	func validatePropertiesAreFulfillable(in trees: TreesToValidate, routeThatMayFail: FulfillmentFold.RouteThatMayFail?) throws {
+		guard !trees.rootScopes.isEmpty || !trees.additionalMockRootScopes.isEmpty else { return }
+		let comparison = ValidationWalkObservation.foldComparison
+		guard routeThatMayFail != nil || comparison != nil else { return }
+		let walkObserver = ValidationWalkObservation.observer
+		walkObserver?(.startedWalkOfEveryRoute(ofMocks: trees.cyclesOnly))
+		defer { walkObserver?(.endedWalkOfEveryRoute(ofMocks: trees.cyclesOnly)) }
+		do {
+			try validateEveryRouteIsFulfillable(
+				onRootScopes: trees.rootScopes,
+				additionalMockRootScopes: trees.additionalMockRootScopes,
+				typeDescriptionToScopeMap: trees.typeDescriptionToScopeMap,
+				cyclesOnly: trees.cyclesOnly,
 			)
 		} catch {
 			comparison?(FulfillmentFoldComparison(routeThatMayFail: routeThatMayFail?.rawValue, walkRejected: true))

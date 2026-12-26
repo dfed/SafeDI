@@ -29,6 +29,7 @@ extension DependencyTreeGenerator {
 		additionalMocksToGenerate: Set<String>,
 		storesPublicMockPlans: Bool,
 		publicMockContext: PublicMockContext?,
+		endOfTreesWalk: EndOfTreesWalk?,
 	) async throws -> MockGenerationResult {
 		// Which builders spell their type's `mockAttributes` is a fact of the whole module, read by every mock's lowering.
 		let builderAttributesByType = MockBuilderIsolation.builderAttributes(among: typeDescriptionToFulfillingInstantiableMap, additionalMocksToGenerate: additionalMocksToGenerate).builderAttributesByType
@@ -39,6 +40,7 @@ extension DependencyTreeGenerator {
 				additionalMocksToGenerate: additionalMocksToGenerate,
 				storesPublicMockPlans: storesPublicMockPlans,
 				publicMockContext: publicMockContext,
+				endOfTreesWalk: endOfTreesWalk,
 			)
 		}
 		return try await bindingBuilderAttributes(builderAttributesByType) {
@@ -48,6 +50,7 @@ extension DependencyTreeGenerator {
 				additionalMocksToGenerate: additionalMocksToGenerate,
 				storesPublicMockPlans: storesPublicMockPlans,
 				publicMockContext: publicMockContext,
+				endOfTreesWalk: endOfTreesWalk,
 			)
 		}
 	}
@@ -73,6 +76,7 @@ extension DependencyTreeGenerator {
 		additionalMocksToGenerate: Set<String>,
 		storesPublicMockPlans: Bool,
 		publicMockContext: PublicMockContext?,
+		endOfTreesWalk: EndOfTreesWalk?,
 	) async throws -> MockGenerationResult {
 		// The roots of the mock roots' worlds are recorded on every run, since node records lay every mock root out from
 		// them.
@@ -90,6 +94,7 @@ extension DependencyTreeGenerator {
 					additionalMocksToGenerate: additionalMocksToGenerate,
 					storesPublicMockPlans: storesPublicMockPlans,
 					publicMockContext: publicMockContext,
+					endOfTreesWalk: endOfTreesWalk,
 					worldRootRecording: worldRootRecording,
 					promotionRecording: promotionRecording,
 				)
@@ -107,6 +112,7 @@ extension DependencyTreeGenerator {
 		additionalMocksToGenerate: Set<String>,
 		storesPublicMockPlans: Bool,
 		publicMockContext: PublicMockContext?,
+		endOfTreesWalk: EndOfTreesWalk?,
 		worldRootRecording: (stream: AsyncStream<(mockedType: TypeDescription, worldRoot: MockWorldRoot)>, continuation: AsyncStream<(mockedType: TypeDescription, worldRoot: MockWorldRoot)>.Continuation)?,
 		promotionRecording: (stream: AsyncStream<MockRootPromotion>, continuation: AsyncStream<MockRootPromotion>.Continuation)?,
 	) async throws -> MockGenerationResult {
@@ -119,6 +125,7 @@ extension DependencyTreeGenerator {
 			mockEmittingModule: emittingModuleToCheck,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			foreignPublicMockPlans: &foreignPublicMockPlans,
+			endOfTreesWalk: endOfTreesWalk,
 		)
 		let typeDescriptionToScopeMap = mockScopes.typeDescriptionToScopeMap
 		let flatParameterMockDefaults = mockScopes.flatParameterMockDefaults
@@ -1391,6 +1398,7 @@ extension DependencyTreeGenerator {
 		mockEmittingModule: EmittingModule?,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
 		foreignPublicMockPlans: inout PublicMockPlans,
+		endOfTreesWalk: EndOfTreesWalk? = nil,
 	) async throws -> MockScopes {
 		GenerationLayerObservation.record(.mockScopes(ofModule: seams.currentModule.moduleName), inRunOf: seams.currentModule.moduleName)
 		// Build a map of erased wrapper types → concrete fulfilling types.
@@ -1493,13 +1501,19 @@ extension DependencyTreeGenerator {
 		// one cache serves this validation and every mock root. The map's facts are folded once, for this validation and
 		// every mock root's promotion.
 		let receivedCycleFacts = Self.receivedCycleFacts(of: typeDescriptionToScopeMap)
-		try validatePropertiesAreFulfillable(
+		let trees = treesToValidate(
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			additionalMockRootScopes: additionalMockRootScopes,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			cyclesOnly: true,
 			receivedCycleFacts: receivedCycleFacts,
 		)
+		let routeThatMayFail = trees.firstRouteThatMayFail()
+		// Only a walk waits, for what `EndOfTreesWalk` says: where no route may fail, the mocks are made beside the trees.
+		if routeThatMayFail != nil, let endOfTreesWalk {
+			await endOfTreesWalk.wait()
+		}
+		try validatePropertiesAreFulfillable(in: trees, routeThatMayFail: routeThatMayFail)
 
 		// Locate the hand-written methods named `mock` (no `customMockName`) for
 		// each concrete type. Several map entries can carry the same method
