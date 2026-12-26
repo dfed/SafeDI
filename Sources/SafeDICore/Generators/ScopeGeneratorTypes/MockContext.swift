@@ -60,19 +60,11 @@ struct MockContext {
 	/// The types among `foreignPublicMocks` whose public mocks the module's mock trees call, which no tree builds inline
 	/// (`DependencyTreeGenerator.publicMockCalls(in:foreignPublicMockPlans:)`).
 	let foreignPublicMockTypesCalled: Set<TypeDescription>
-	/// The call parts of the module's filled calls of other modules' public mocks, made once for the module, which each
-	/// mock root's world reads rather than makes (`MockWorldsGraph.callParts`); empty where the module builds no mock
-	/// worlds' graph. Set again only in the driver's serial phase, once the first roots of its shared calls spelled their
-	/// fills' functions (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`).
-	var publicMockCallParts: MockWorldsCallParts
 	/// The facts of every record the driver's serial phase reached in the module's mock graphs, frozen, which each
 	/// root's lowering reads rather than makes again (`TypeFactsRecordFacts.ByRecord.init(reading:)`). It holds those
 	/// records and their facts for as long as the context lives, which ends with the mock pass.
 	let moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen
-	/// The answers for the loops of types built two ways that the module's public mocks hold, made once for each way a loop
-	/// is written and entered, whatever the number of mocks that hold it so (`LoopReentryPlan`).
-	let loopReentries: LoopReentryAnswers
 	/// The bodies of the types the module's mocks build, which every mock root is written from; `nil` where the module
 	/// holds something they do not build yet, and each root is laid out from its node records.
-	let typeBodies: MockTypeBodies?
+	let typeBodies: MockTypeBodies
 }

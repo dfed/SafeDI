@@ -41,47 +41,6 @@ struct SafeDIToolGraphFuzzerPerTypePlanDrawTests {
 		}
 	}
 
-	@Test
-	func toolRuns_layOutPlanRootFromItsNodeRecords_inEveryAcceptedGraphOfTheFirstDrawnSeeds() async throws {
-		// The draw stands in for the corpus's roots laid out by type only while the tool lays `PlanRoot` out from its node
-		// records: a root the records refuse is an error, which the corpus's other oracles judge, so a draw that drifts onto
-		// one would gate nothing new. How many graphs take it is pinned, since the draw is deterministic.
-		let drawnSeeds = (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy
-			.filter { Self.shapes(of: GraphFuzzerGenerator.fixture(forSeed: $0)).contains(.drawn) }
-			.prefix(Self.admissionSeedCount)
-		var acceptedSeeds = [UInt64]()
-		var seedsLaidOutFromNodeRecords = 0
-		for seed in drawnSeeds {
-			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed)
-			let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-			let outcome = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-				reportContinuation.yield(report)
-			}) {
-				try await GraphFuzzerOracle.toolOutcome(of: fixture)
-			}
-			reportContinuation.finish()
-			var planRootRecordsLayouts = 0
-			for await report in reportStream where report.root.hasSuffix("PlanRoot") && report.isLaidOutFromNodeRecords {
-				planRootRecordsLayouts += 1
-			}
-			switch outcome {
-			case let .rejected(diagnostics):
-				// Another draw of the graph has the tool reject it, never this one, which holds no shape the tool rejects.
-				#expect(!diagnostics.contains(GraphFuzzerFixture.typeNamePrefix(forSeed: seed) + "Plan"), "seed \(seed) is rejected over the draw's types: \(diagnostics)")
-				continue
-			case .accepted:
-				break
-			}
-			acceptedSeeds.append(seed)
-			#expect(planRootRecordsLayouts == 1, "seed \(seed) laid PlanRoot out from its records \(planRootRecordsLayouts) times")
-			if planRootRecordsLayouts > 0 {
-				seedsLaidOutFromNodeRecords += 1
-			}
-		}
-		#expect(acceptedSeeds.count >= SafeDIToolGraphFuzzerTests.gatingDrawJudgedGraphFloor, "accepted seeds: \(acceptedSeeds)")
-		#expect(seedsLaidOutFromNodeRecords == 13)
-	}
-
 	// MARK: Private
 
 	/// A shape of the draw, read from a graph's source.
@@ -117,10 +76,6 @@ struct SafeDIToolGraphFuzzerPerTypePlanDrawTests {
 		.buildsJobInSendableFunction: 51,
 		.sendableFunctionCapturesService: 23,
 	]
-
-	/// How many of the first drawn seeds the tool runs over, more than the floor, since another draw of the graph can have
-	/// the tool reject it.
-	private static let admissionSeedCount = 28
 
 	private static func shapes(of fixture: GraphFuzzerFixture) -> Set<Shape> {
 		let prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: fixture.seed)

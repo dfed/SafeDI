@@ -63,12 +63,6 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDICore/Generators/NodeRecords/MockWorldsRows.swift",
 			code: "let content = switch row.content {",
 		),
-		// A mock root's world node records refuse is named in the root's "cannot yet generate" error
-		// (`DependencyTreeGenerator+Errors.swift`).
-		"NodeRecordRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift",
-			code: ".notLaidOut(.mockBuiltAfterRecordsRefused(lowering.refusal), root: instantiable)",
-		),
 		// A seam whose places the facts do not read is refused for the reason they give
 		// (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
 		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
@@ -80,12 +74,6 @@ extension ErrorReportingSite {
 		"Initializer.GenerationError": ErrorReportingSite(
 			path: "Sources/SafeDIMacros/Macros/InstantiableMacro.swift",
 			code: "extension Initializer.GenerationError",
-		),
-		// Thrown by the layout of a per-type plan to say why it keeps the path key's body. It is never reported to the
-		// user: no generator calls `statements(ofPlan:)` yet, and the caller a plan brings catches it and keeps that body.
-		"TypeKeyRefusal": ErrorReportingSite(
-			path: "Sources/SafeDICore/Generators/Emission/TypeKeyBody+VariantCalls.swift",
-			code: "throws(TypeKeyRefusal) -> [GeneratedCode]",
 		),
 	]
 

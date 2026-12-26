@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 extension DependencyTreeGenerator {
 	/// The module's mock roots, each named from facts worked out once for all of them, with what the module reports and
 	/// stores of them.
@@ -46,11 +48,9 @@ extension DependencyTreeGenerator {
 		publicMockContext: PublicMockContext?,
 		foreignPublicMockPlans: inout PublicMockPlans,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-		worldAnswersFold: inout TypeFactsWorldAnswersFold,
-	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots)? {
+	) async throws -> (roots: MockRootsFromParameterFacts, bound: MockTypeBodies.BoundRoots) {
 		let places = publicMockContext == nil ? nil : PublicMockPlacesWorld(ofPublicMocksAmong: promotedMockRoots.map(\.promoted), recordFacts: &recordFacts)
 		let facts = MockParameterFacts(roots: promotedMockRoots.map(\.promoted.worldRoot), startsByRoot: places?.startsByRoot ?? [:], recordFacts: &recordFacts)
-		guard facts.graph.nodes.allSatisfy(MockTypeBodies.supports) else { return nil }
 		let publicFacts = promotedMockRoots.contains { $0.instantiable.generateMock == .public } ? publicMockContext.map { PublicMockParameterFacts(facts: facts, context: $0) } : nil
 		let unpassableCycleLabels = MockRootsOfUnpassableCycleLabels(worldRoots: promotedMockRoots.map(\.promoted.worldRoot), asks: promotedMockRoots.map(\.promoted.scopeTreeChecks.asksWorldForCycleLabels), declarations: facts.graph, recordFacts: &recordFacts)
 		let erasedInstantiatorErrors = facts.erasedInstantiatorForwardedPropertiesMismatches(declaredTypeNames: declaredTypeNames)
@@ -64,7 +64,7 @@ extension DependencyTreeGenerator {
 			// Once the module's trees throw, nothing reads its mocks.
 			try Task.checkCancellation()
 			do {
-				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: haveFillFindings[position], closedWays: &closedWays, recordFacts: &recordFacts, worldAnswersFold: &worldAnswersFold)
+				let named = try namedMockRoot(root.promoted, at: position, facts: facts, publicFacts: publicFacts, places: places, mayHoldUnpassableCycleLabel: unpassableCycleLabels.mayHoldLabel[position], erasedInstantiatorErrors: erasedInstantiatorErrors, flatParameterMockDefaults: flatParameterMockDefaults, mayHoldFillFindings: haveFillFindings[position], closedWays: &closedWays, recordFacts: &recordFacts)
 				// An internal mock takes one builder for the places of one hole type that its calls pass up, so what those places
 				// forward is compared, as where a root is named from its own world.
 				if let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: root.instantiable, places: root.promoted.scopeTreeChecks.passedUpPlacesToCompare, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
@@ -127,7 +127,10 @@ extension DependencyTreeGenerator {
 		}
 		// The bodies number the places their loops enter in type order, whatever order the roots were promoted in.
 		let rootsInTypeOrder = roots.roots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
-		return MockTypeBodies.BoundRoots(rootsInTypeOrder).map { (roots: roots, bound: $0) }
+		guard let bound = MockTypeBodies.BoundRoots(rootsInTypeOrder) else {
+			fatalError("REHEARSAL: a mock takes two values of one label and type")
+		}
+		return (roots: roots, bound: bound)
 	}
 
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's
@@ -182,11 +185,10 @@ extension DependencyTreeGenerator {
 		mayHoldFillFindings: Bool,
 		closedWays: inout DependencyTreeGeneratorError.FillFinding.ClosedWays?,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
-		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) throws -> NamedMockRoot {
 		let instantiable = promoted.instantiable
-		if mayHoldUnpassableCycleLabel, let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: true, comparesWithFold: false)?.unpassableCycleLabels {
-			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
+		if mayHoldUnpassableCycleLabel {
+			try Self.validateCycleLabelsArePassable(Self.unpassableCycleLabels(ofMockRoot: promoted))
 		}
 		try Self.validateErasedInstantiators(amongNodes: facts.builtNodes(ofRoot: position), errors: erasedInstantiatorErrors)
 		// Before a public mock's builders, which are read as if every fill could be made: a fill that builds again what the

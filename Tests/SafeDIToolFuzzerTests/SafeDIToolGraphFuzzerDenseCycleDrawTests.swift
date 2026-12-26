@@ -49,34 +49,4 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 		#expect(sendable == 30)
 	}
 
-	@Test(arguments: [UInt64(16), 97])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_laysDenseRootOutFromNodeRecordsWithWalksValues_whenRootEntersDenseCycleAtTwoMembers(seed: UInt64) async throws {
-		// Seed 16 opens the members through `Instantiator`s, seed 97 through `SendableInstantiator`s, whose calls into the
-		// cycle from a body that takes no places read the configuration from a local that body binds. Each mock compiles,
-		// is laid out from node records, and builds the walk's values; refused, it keeps the walk, and the second
-		// expectation fails.
-		let fixture = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
-		var files = [String: String]()
-		for (index, content) in fixture.swiftFileContent.enumerated() {
-			files[String(format: "F%03d.swift", index)] = content
-		}
-		var filesToDelete = [URL]()
-		defer { for file in filesToDelete {
-			try? FileManager.default.removeItem(at: file)
-		} }
-		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		reportContinuation.finish()
-		var denseRootReports = [NodeRecordsReport]()
-		for await report in reportStream where report.isMockRoot && report.root.hasSuffix("_DenseRoot") {
-			denseRootReports.append(report)
-		}
-		#expect(denseRootReports.count == 1)
-		let refusals = denseRootReports.filter { !$0.isLaidOutFromNodeRecords }.map(\.everyRefusal)
-		#expect(refusals.isEmpty)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: files, probes: [DifferentialValueProbe("S\(seed)_DenseRoot.mock()")], filesToDelete: &filesToDelete)
-	}
 }

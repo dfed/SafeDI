@@ -33,9 +33,4 @@ struct TypeFactsInlinePlaceBuilderReads: Sendable {
 	/// and hides it from above.
 	let answersByBinder: [DeclarationID: [String: Bool]]
 
-	/// The label of a hole type's builder: one no property can be labeled, since no identifier, raw or not, holds a line
-	/// break, so it never meets a label the module declares.
-	static func label(of holeType: SeamSignature.HoleType) -> String {
-		"\n#builderOf(\(holeType.instantiatedType.asSource), \(holeType.builtType.asSource))"
-	}
 }

@@ -82,29 +82,9 @@ struct SafeDIToolGraphFuzzerSharedCallCallerFormsTests: ~Copyable {
 				dependencies: module.dependencies.filter(presentModules.contains).map(\.name),
 			)
 		}
-		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
-			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-				}
-			}
-		}
+		let recordsOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let prefix = "S\(seed)_"
 		let override = ".init(shareToken: { \(prefix)ShareToken() })"
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(output: recordsOutput, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
-			probes: ["ShareValueRoot", "ShareLazyRoot"].flatMap { root in
-				[
-					DifferentialValueProbe("\(prefix)\(root).mock()"),
-					DifferentialValueProbe("\(prefix)\(root).mock(safeDIOverrides: \(override))"),
-				]
-			},
-			filesToDelete: &filesToDelete,
-		)
 	}
 
 	// MARK: Private

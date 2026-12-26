@@ -52,7 +52,7 @@ struct PromotionRecordFacts: Sendable {
 	fileprivate(set) var constructsAccessiblyByRecord = [ObjectIdentifier: [Bool: Bool]]()
 	/// What the tree of each record, the record included, holds of what the checks of a mock root's tree ask
 	/// (`MockRootTreeChecks`): `ScopeRecord.holdsCall` and `holdsSendableWrapper`, each joined over every record the tree
-	/// builds, and a call that needs the tree, joined over the fills too (`TreeHoldings.callThatNeedsTree`), by record.
+	/// builds, and a call under another mock condition, joined over the fills too (`TreeHoldings.callUnderOtherMockCondition`), by record.
 	fileprivate(set) var treeHoldingsByRecord = [ObjectIdentifier: TreeHoldings]()
 
 	/// What a record's tree holds: whether a record of it calls another tree (`ScopeRecord.holdsCall`), and whether one
@@ -60,18 +60,12 @@ struct PromotionRecordFacts: Sendable {
 	/// for whether the root's world answers for its fills, whether one holds a fill or a place, whether one holds a place
 	/// or a fill beside the calls of other modules' public mocks, and whether one needs the tree otherwise.
 	struct TreeHoldings: Sendable {
-		var call = false
-		var sendableWrapper = false
 		/// A seam's call, or a scope with a hole argument: a fill the check of fills judges, or a place.
 		var fillOrPlace = false
 		/// A hole's site (`holdsHole(_:)`), or a call that passes a builder up (`passesBuilderUp`), in the tree or inside a
 		/// fill a record of it passes, at any depth: a place of the public mock or seam whose tree holds it, which
 		/// `MockRootTreeChecks` counts as a place of a public mock's own.
 		var holeSite = false
-		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock. A builder a call
-		/// passes up is a parameter of the mock root's `mock()`, which the check of fills does not judge, so the root asks its
-		/// world for its fills as for a call that fills every builder.
-		private(set) var placeOrFillBesidePublicMockCalls = false
 
 		/// Whether a call of another module's public mock in the tree passes a builder up: a place of a public mock, whose
 		/// builder its facts shape beside its own sites' (`SeamSiteWalk.callsPassingUpPlaces`).
@@ -87,24 +81,15 @@ struct PromotionRecordFacts: Sendable {
 		/// builder's, which its module checked so, while places two pass up are checked by the mock root
 		/// (`MockRootTreeChecks.passedUpPlacesToCompare`).
 		private(set) var passesUpHoleTypeOfTwoCalledTypes = false
-		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
-		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
-		/// (`PublicMockTierOmissionsFromPlaces`).
-		var callThatNeedsTree = false
-		/// A call of another module's public mock whose module's mock condition is another, reached as `callThatNeedsTree`
-		/// is, whose error the mock root's records list (`MockRootTreeChecks.callsUnderOtherMockCondition`).
+		/// A call of another module's public mock whose module's mock condition is another, in the tree or inside
+		/// a fill a record of it passes, at any depth, whose error the mock root's records list (`MockRootTreeChecks.callsUnderOtherMockCondition`).
 		var callUnderOtherMockCondition = false
 
-		init(sendableWrapper: Bool = false) {
-			self.sendableWrapper = sendableWrapper
-		}
+		init() {}
 
 		/// What `record` holds itself.
 		init(of record: ScopeRecord) {
-			call = record.holdsCall
-			sendableWrapper = record.holdsSendableWrapper
 			fillOrPlace = record.seamCall != nil || !record.holeArguments.isEmpty
-			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty)
 			for argument in record.holeArguments {
 				switch argument {
 				case .fill:
@@ -115,25 +100,17 @@ struct PromotionRecordFacts: Sendable {
 			}
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
 			if let publicMockCall = record.publicMockCall {
-				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
-				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
-				// `nil` for (`PublicMockTierOmissionsFromPlaces`).
-				callThatNeedsTree = !publicMockCall.omittedParameters.isEmpty
 				callUnderOtherMockCondition = !publicMockCall.mockConditionsAgree
 			}
 		}
 
 		mutating func formUnion(_ other: TreeHoldings) {
-			call = call || other.call
-			sendableWrapper = sendableWrapper || other.sendableWrapper
 			fillOrPlace = fillOrPlace || other.fillOrPlace
 			holeSite = holeSite || other.holeSite
-			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			passesUpHoleTypeOfTwoCalledTypes = passesUpHoleTypeOfTwoCalledTypes || other.passesUpHoleTypeOfTwoCalledTypes
 			for (holeType, calledType) in other.calledTypeByPassedUpHoleType {
 				addPassedUp(holeType, calledType: calledType)
 			}
-			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			callUnderOtherMockCondition = callUnderOtherMockCondition || other.callUnderOtherMockCondition
 		}
 
@@ -542,9 +519,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		// Whether a call that needs the tree, one that passes a value received only if available, and one under another mock
-		// condition, is each in each record's tree or inside a fill a record of it passes, at any depth: the module's checks
-		// of calls walk the fills' trees too (`MockRootTreeChecks.callsThatNeedTree`). Each found backwards, from each record
+		// Whether a call under another mock condition is in each record's tree or inside a fill a record of it passes, at any
+		// depth: the module's checks of calls walk the fills' trees too. Found backwards, from each record
 		// whose own call holds it, over the records' instantiated children and the fills of their hole arguments, each record
 		// and each edge once.
 		var parentIndices = [[Int]](repeating: [], count: records.count)
@@ -558,8 +534,6 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		// So is whether a call that passes a value its leaf receives only if available is, and whether a call under another
-		// mock condition is.
 		func reaching(_ ownReaches: [Bool]) -> [Bool] {
 			var reaches = ownReaches
 			var indicesToWalk = records.indices.filter { reaches[$0] }
@@ -573,13 +547,11 @@ extension DependencyTreeGenerator {
 			}
 			return reaches
 		}
-		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
 		let reachesCallUnderOtherMockCondition = reaching(ownHoldings.map(\.callUnderOtherMockCondition))
 		// A hole's site inside a fill is a place of the public mock whose tree holds the call, as one in its tree is. So is a
 		// place that a call passes up, at any depth.
 		let reachesHoleSite = reaching(ownHoldings.map { $0.holeSite || $0.passesBuilderUp })
 		for index in records.indices {
-			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
 			holdingsByIndex[index].callUnderOtherMockCondition = reachesCallUnderOtherMockCondition[index]
 			holdingsByIndex[index].holeSite = holdingsByIndex[index].holeSite || reachesHoleSite[index]
 		}

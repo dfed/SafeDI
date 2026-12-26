@@ -2696,13 +2696,6 @@ jobs:
           test "$BUILD_RESULT" = success
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -3413,13 +3406,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -4549,13 +4535,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -5006,13 +4985,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # The tests run Scripts/node-records-mock-approved-differences.py, and
-      # the image has no Python. Retried for the reason "Install curl for
-      # Codecov" gives.
-      - name: Install Python
-        uses: ./.github/actions/retry
-        with:
-          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       # For the reason "Build Tests on Linux" gives: without it, a restored
       # build directory rebuilds every target of this package, in each of
       # the seven groups.
@@ -5331,14 +5303,6 @@ jobs:
       - name: Check the Pre-Review Script Against Its Fixtures
         if: ${{ !cancelled() }}
         run: python3 -I .claude/skills/pre-review/pre-review.py --self-test
-      # Scripts/node-records-mock-approved-differences.py rewrites the mock
-      # differences approved between node records and the walk, so it proves
-      # on its fixtures that each rewrite makes its real pair equal and that a
-      # hand edit after it makes the pair differ again. It goes when the tree's
-      # deletion removes the walk it compares with.
-      - name: Check the Approved Mock Differences Script Against Its Fixtures
-        if: ${{ !cancelled() }}
-        run: TMPDIR="$RUNNER_TEMP" python3 -I Scripts/node-records-mock-approved-differences-self-test.py
       # This job has no container, so it does not run as the superuser, and
       # the script's read-only file case runs here.
       - name: Check the Edit Script Against Its Fixtures

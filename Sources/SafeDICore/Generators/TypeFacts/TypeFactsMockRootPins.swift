@@ -40,30 +40,21 @@ struct TypeFactsMockRootPins: Sendable {
 	///   - root: The node of `graph` that is the mock root, whose own and promoted children the walk starts from.
 	///   - edgeIsFill: Whether each edge, by its position among every node's edges, is a fill, which the walk enters no
 	///     tree of.
-	///   - requiredSetsBeneath: For each node of `graph`, by its position, the labels and read sets of the required receives
-	///     beneath it that `graph` does not hold: beneath a mock world's frontier, a leaf of its top graph whose subtree is
-	///     the shared graph's, what the mock worlds' pin columns fold there once for every world
-	///     (`MockWorldsPinColumns.requiredSetsBeneath(sharedNode:)`), down to a declaration of each label, as the walk
-	///     would have met them. Empty for a graph that holds every declaration of its world.
 	///   - step: The step the walk's visits are counted as, `nil` where they are not counted.
 	init(
 		graph: OrderedGraph<TypeFactsDeclaration>,
 		root: Int,
 		edgeIsFill: [Bool],
-		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet] = { _ in [] },
 		countingWorkAs step: GenerationWork.Step? = nil,
 	) {
 		let nodes = graph.nodes
 		var pinSets = TypeFactsInterner<Set<Property>>()
-		// Each node's required receives of a label and its receives of one only if available, as the walk judges them, and
-		// the required receives beneath a frontier.
+		// Each node's required receives of a label and its receives of one only if available, as the walk judges them.
 		var requiredByNode = [[(label: String, set: Int32)]]()
-		var requiredBeneathByNode = [[(label: String, set: Int32)]]()
 		var onlyIfAvailableByNode = [[(property: Property, dependency: Dependency)]]()
 		var declaredLabelsByNode = [Set<String>]()
 		requiredByNode.reserveCapacity(nodes.count)
 		for (index, node) in nodes.enumerated() {
-			requiredBeneathByNode.append(requiredSetsBeneath(index).map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
 			guard node.key.leaf == .none else {
 				requiredByNode.append([])
 				onlyIfAvailableByNode.append([])
@@ -78,7 +69,7 @@ struct TypeFactsMockRootPins: Sendable {
 
 		// A label is pinnable where some required receive of it in the world pins some receive of it only if available.
 		var requiredSetsByLabel = [String: [Int32]]()
-		for required in requiredByNode + requiredBeneathByNode {
+		for required in requiredByNode {
 			for (label, set) in required where !(requiredSetsByLabel[label]?.contains(set) ?? false) {
 				requiredSetsByLabel[label, default: []].append(set)
 			}
@@ -133,7 +124,7 @@ struct TypeFactsMockRootPins: Sendable {
 		let starts = [root] + graph.edges(from: root).enumerated().compactMap { index, target in
 			promotedEdges.contains(index) ? Int(target) : nil
 		}
-		// Counts each node a walk visits, a frontier's sets beneath it as one.
+		// Counts each node a walk visits.
 		var visitCount = 0
 		for label in pinnableLabels.sorted() {
 			var reached = Set(starts)
@@ -143,8 +134,8 @@ struct TypeFactsMockRootPins: Sendable {
 				let receives = onlyIfAvailableByNode[node].filter { $0.property.label == label }
 				if !receives.isEmpty {
 					// The required receives on the receiving type and beneath it, back to a declaration of the label: the
-					// receiving type's own children are entered whatever it declares, a child's only where it does not
-					// declare the label, and a frontier stands for its subtree with the sets folded beneath it.
+					// receiving type's own children are entered whatever it declares, a child\'s only where it does not
+					// declare the label.
 					var requiredSets = [Int32]()
 					var visited = Set<Int>()
 					var beneath = [(node: node, entersChildren: true)]
@@ -153,7 +144,6 @@ struct TypeFactsMockRootPins: Sendable {
 						visitCount += 1
 						requiredSets.append(contentsOf: requiredByNode[child].filter { $0.label == label }.map(\.set))
 						guard entersChildren || !declaredLabelsByNode[child].contains(label) else { continue }
-						requiredSets.append(contentsOf: requiredBeneathByNode[child].filter { $0.label == label }.map(\.set))
 						beneath.append(contentsOf: children(of: child).map { ($0, false) })
 					}
 					for receive in receives {

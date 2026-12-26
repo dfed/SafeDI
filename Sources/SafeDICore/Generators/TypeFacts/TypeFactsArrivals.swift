@@ -114,11 +114,6 @@ struct TypeFactsReadArrivals: Sendable {
 		arrivals(at: position, of: variant).contains(.nil)
 	}
 
-	/// Whether every call into `variant` passes `nil` for the read at `position`: no path binds it.
-	func onlyNilArrives(at position: Int, of variant: VariantID) -> Bool {
-		arrivals(at: position, of: variant) == .nil
-	}
-
 	private let offsets: [Int32]
 	private let arrivals: [UInt8]
 }

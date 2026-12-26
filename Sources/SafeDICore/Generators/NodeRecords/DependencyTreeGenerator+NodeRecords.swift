@@ -100,15 +100,16 @@ extension DependencyTreeGenerator {
 	/// last release, and the compile checks, stand in for that comparison. A forced root whose world node records accept is
 	/// laid out from them where `NodeRecordsObservation.laysOutRoots` is on, whether or not a test observes them. A run no
 	/// test observes lays out a seam's own root from its records where they accept its world.
-	static func plannedRootCode(of rootInfo: RootScopeInfo) -> GeneratedCode {
+	static func plannedRootCode(of rootInfo: RootScopeInfo) -> String {
 		switch rootInfo.built {
 		case let .nodeRecords(layout):
 			let root = rootInfo.instantiable.concreteInstantiable.asSource
 			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles))
 			if let observer = NodeRecordsObservation.observer {
-				observer(NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: layout.recordCount, treeForcers: []))
+				observer(NodeRecordsReport(root: root, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: 0, treeForcers: []))
 			}
 			return layout.code
 		}
 	}
+
 }

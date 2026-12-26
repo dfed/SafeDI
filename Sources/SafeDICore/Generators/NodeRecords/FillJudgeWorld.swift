@@ -224,7 +224,7 @@ extension TypeFactsGraph: FillJudgeWorld {
 		for variant in 0..<VariantID(variantCount) {
 			variantsByDeclaration[declaration(of: variant), default: []].append(variant)
 		}
-		return .ofEachVariant(callerSources: FillCallerSources(world: self, makesFactsAhead: false), variantsByDeclaration: variantsByDeclaration)
+		return .ofEachVariant(callerSources: FillCallerSources(world: self), variantsByDeclaration: variantsByDeclaration)
 	}
 
 	/// The layout written from a root's own world passes an enclosing call's fill functions on by name.

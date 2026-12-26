@@ -59,6 +59,14 @@ indirect enum ArgumentSource: Hashable, Sendable {
 
 /// An argument of a call: its label, and where its value comes from.
 struct CallArgument: Hashable, Sendable {
+	/// The arguments a wrapper's closure hands a builder function of `forwardedProperties`, spread from what it is forwarded.
+	static func spreadForwardedArguments(of forwardedProperties: [Property]) -> [String] {
+		let isOnly = forwardedProperties.count == 1
+		return forwardedProperties.map {
+			CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "$0")).spelled
+		}
+	}
+
 	let label: String
 	let source: ArgumentSource
 

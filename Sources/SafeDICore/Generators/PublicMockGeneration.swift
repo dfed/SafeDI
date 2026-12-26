@@ -311,26 +311,6 @@ extension ScopeGenerator {
 	}
 }
 
-/// How the body of a public mock differs from an internal mock's, passed down its tree.
-struct PublicMockEmission: Sendable {
-	/// For each node at the mock root's level that the mock builds for a received dependency, the parameter that
-	/// holds a value its caller passed instead, by the node's property. Empty beneath the mock root's level.
-	let promotedParameterNames: [Property: String]
-	/// What the module's public mocks share.
-	let context: PublicMockContext
-	/// The concrete types whose configurations a `@Sendable` builder function reads, which hold each default as a
-	/// `@Sendable` closure.
-	let sendableConfigurationTypeNames: Set<String>
-}
-
-extension ScopeGenerator {
-	/// An expression that evaluates to the value the caller passed as `parameterName`, when it passed one, and
-	/// otherwise to `construction`.
-	static func passing(_ parameterName: String, orBuilding construction: String) -> String {
-		"if let \(parameterName) { \(parameterName) } else { \(construction) }"
-	}
-}
-
 /// A parameter of a public mock's `mock()`, which every tier at or narrower than its access takes.
 struct PublicMockParameter: Sendable {
 	/// How a parameter defaults, which a call depends on and the guard hashes.
@@ -673,48 +653,6 @@ extension SeamSignature.ScopeEnum {
 }
 
 extension ScopeGenerator {
-	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
-	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, the calls of other
-	/// modules' public mocks, `calls`, which its world lists, and the families those calls fill with the names its body
-	/// declares, `filledFamilies`: a mock root's world that answers holds no call (`MockTreeNamesFromWorld`), so it answers
-	/// the plan with none.
-	static func publicMockPlan(
-		of instantiable: Instantiable,
-		parameters: MockRootParameters,
-		parameterNames: MockRootParameterNames,
-		rootLevelProperties: [Property],
-		builtInstantiables: [Instantiable],
-		calls: PublicMockPlanCalls,
-		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
-		context: PublicMockContext,
-	) -> PublicMockPlan {
-		var plan = publicMockPlan(
-			of: instantiable,
-			forwardedDependencies: parameters.forwardedDependencies,
-			forwardedDefaults: parameters.forwardedParameterDefaults,
-			rootDefaultParameters: parameters.rootDefaultParameters,
-			flatReceivedParameters: zip(parameters.flatReceivedProperties, parameterNames.flatReceivedNames).map { (property: $0, name: $1) },
-			flatReceivedParameterMockDefaults: parameters.flatReceivedParameterMockDefaults,
-			flatUncoveredParameters: parameters.flatUncoveredParameters,
-			// D1 lane hook (lane C): a promoted node is passed as its property, which the mock lowering can name too.
-			promotedNodes: publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: rootLevelProperties).map { property in
-				(property: property, name: disambiguatedLabel(for: property, labelMap: parameters.rootLabelMap))
-			},
-			onlyIfAvailableOverrides: parameterNames.onlyIfAvailableOverrides,
-			wrapperParameterByInstance: parameters.publicMockWrapperParameterByInstance,
-			calls: calls,
-			builders: parameters.mockBuilders,
-			// A public mock takes each property received only if available as a parameter, so only the tree's nodes make
-			// a `SafeDIOverrides`.
-			hasOverrides: !rootLevelProperties.isEmpty,
-			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
-			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context),
-			filledFamilies: filledFamilies,
-			context: context,
-		)
-		plan.noTierParameters = noTierParameters(of: calls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
-		return plan
-	}
 
 	/// The families the calls of a public mock's world fill, `names` its tree's names as its world answers them
 	/// (`MockTreeNamesFromWorld`), with the names the narrowest tier's body declares beside its parameters, apart from
@@ -725,12 +663,6 @@ extension ScopeGenerator {
 		names.filledFamiliesOfWorld.map { families in
 			(families: families, namesInBody: names.builderFunctionNames.union(names.namesDeclaredInBuilderFunctions).union(names.namesDeclaredInFills))
 		}
-	}
-
-	/// The parameters on no tier of a public mock whose tree makes `calls` (see `PublicMockPlan.noTierParameters`): each
-	/// property of `leftOut` that a call of another module's public mock in the tree omits, once per label, in tree order.
-	private static func noTierParameters(of calls: PublicMockPlanCalls, leftOut: Set<Property>) -> [PublicMockParameter] {
-		noTierParameters(ofCalls: calls.calls, leftOut: leftOut)
 	}
 
 	/// The parameters on no tier of a public mock whose tree makes `publicMockCalls`, in the tree's order (see
@@ -1455,48 +1387,6 @@ extension ScopeGenerator {
 		}
 	}
 
-	/// Each required parameter of `instantiable`'s public mock, whose root's parameters are `parameters`, that no `public`
-	/// tier can take, proven with the modules of the types that receive it, read from `builtInstantiables`: the
-	/// declarations the tree's nodes build their types from, in the order the nodes first meet them
-	/// (`MockTreeNames.propertyNodes`), which a mock root's world answers without its tree
-	/// (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
-	static func publicMockParameterFindings(of instantiable: Instantiable, parameters: MockRootParameters, builtInstantiables: [Instantiable], context: PublicMockContext) -> [PublicMockFinding] {
-		let ownModules: Set<String?> = [context.moduleName, instantiable.moduleName]
-		let receiverModulesByLabel = Self.receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context)
-		let treeReceivers = Self.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)
-		var omittedParameters = [PublicMockFinding.OmittedRequiredParameter]()
-		func check(_ property: Property, kind: PublicMockFinding.OmittedRequiredParameter.Kind) {
-			let isForwarded = if case .forwarded = kind {
-				true
-			} else {
-				false
-			}
-			let admittedModules = isForwarded ? ownModules : ownModules.union(receiverModulesByLabel[property.label, default: []])
-			let access = context.access(ofTypes: [property.typeDescription], admittedModules: admittedModules)
-			guard access.level < .public, let cause = access.cause else { return }
-			omittedParameters.append(PublicMockFinding.OmittedRequiredParameter(
-				property: property,
-				kind: kind,
-				level: access.level,
-				cause: cause,
-				// An alias receives the property it is fulfilled by.
-				receivers: isForwarded ? [] : treeReceivers.filter { ($0.dependency.source.fulfillingProperty ?? $0.dependency.property).label == property.label },
-			))
-		}
-		// A parameter with a default is taken as `T? = nil`, which a tier that cannot take it passes.
-		for dependency in parameters.forwardedDependencies where parameters.forwardedParameterDefaults[dependency.property.label] == nil {
-			check(dependency.property, kind: .forwarded)
-		}
-		for property in parameters.flatReceivedProperties where parameters.flatReceivedParameterMockDefaults[property] == nil {
-			check(property, kind: .received)
-		}
-		for uncovered in parameters.flatUncoveredParameters {
-			check(uncovered.property, kind: .instantiated)
-		}
-		omittedParameters += omittedBuilders(of: parameters.mockBuilders)
-		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
-	}
-
 	/// The builders among `builders` that no `public` tier of a public mock can take: a builder is as visible as the places
 	/// it builds, proven as a seam's builder is, and reported once per declaration of a place's property, however many places
 	/// build it.
@@ -1922,39 +1812,4 @@ struct PublicMockPlanCalls: Sendable {
 		calls = []
 	}
 
-	/// The calls the mock root's world `world` makes, read from its declarations with no tree: each declaration in the order
-	/// the tree first builds it (its children in build order, depth first), a call's fills' trees right after it, and each
-	/// declaration once, where the tree lists a call once per path to it, which reads the same: a plan keeps the first
-	/// call's parameter of a label and joins what every call builds when passed `nil`. Linear in the world's declarations.
-	init(world: TypeFactsGraph) {
-		var calls = [PublicMockCall]()
-		var isVisited = [Bool](repeating: false, count: world.declarationCount)
-		isVisited[0] = true
-		/// What `declaration` builds that the tree visits, in build order: its children, then, for a call, its fills.
-		func childrenInBuildOrder(of declaration: DeclarationID, includingFills: Bool) -> [DeclarationID] {
-			var children = [(declaration: DeclarationID, position: Int32)]()
-			var fills = [DeclarationID]()
-			for edge in world.edgeFacts(from: declaration) {
-				if edge.isFill {
-					fills.append(edge.child)
-				} else {
-					children.append((edge.child, edge.buildPosition))
-				}
-			}
-			children.sort { $0.position < $1.position }
-			return includingFills ? fills + children.map(\.declaration) : children.map(\.declaration)
-		}
-		// A stack whose last element is visited first, since a tree can be as deep as the module has types.
-		var pending = Array(childrenInBuildOrder(of: 0, includingFills: false).reversed())
-		while let declaration = pending.popLast() {
-			guard !isVisited[Int(declaration)] else { continue }
-			isVisited[Int(declaration)] = true
-			let publicMockCall = world.scope(of: declaration).publicMockCall
-			if let publicMockCall {
-				calls.append(publicMockCall)
-			}
-			pending.append(contentsOf: childrenInBuildOrder(of: declaration, includingFills: publicMockCall != nil).reversed())
-		}
-		self.calls = calls
-	}
 }

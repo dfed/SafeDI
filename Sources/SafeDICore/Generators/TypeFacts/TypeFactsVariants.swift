@@ -95,7 +95,6 @@ struct TypeFactsVariants: Sendable {
 	}
 
 	/// - Parameters:
-	///   - rootAnswer: What answers each read of the root's reads from above: a seam's parameter, or `nil` for none.
 	///   - binding: What a node binds for a read of the edge's target at the edge (the edge's position among every node's
 	///     edges, `OrderedGraph.edgeOffset(of:)` plus its index), or `nil` where it binds nothing for it there and the
 	///     caller's own answer passes through. A binding whose answer is -1 answers the read none there: the node hides it
@@ -112,7 +111,6 @@ struct TypeFactsVariants: Sendable {
 	init(
 		graph: OrderedGraph<some Hashable & Sendable>,
 		reads: BitRows,
-		rootAnswer: (_ read: Int32) -> VariantBinding?,
 		binding: (_ edge: Int, _ read: Int32) -> VariantBinding?,
 		family: (_ edge: Int, _ callerFamily: VariantFamily) -> VariantFamily,
 		key: (_ read: Int32, _ answer: Int32, _ target: Int32) -> Int32,
@@ -124,9 +122,8 @@ struct TypeFactsVariants: Sendable {
 		for root in graph.rootNodes {
 			var rootKeys = [Int32]()
 			reads.forEachColumn(inRow: root) { read, _ in
-				let answer = rootAnswer(read)
-				rootKeys.append(key(read, answer?.answer ?? -1, Int32(root)))
-				worklist.columns.rootSources.append(answer.map { .bound($0.declaration, answer: $0.answer) } ?? .none)
+				rootKeys.append(key(read, -1, Int32(root)))
+				worklist.columns.rootSources.append(.none)
 			}
 			// A round of its own, so the variants of each root's tree, and their calls, follow one another.
 			worklist.run(seeds: [Seed(node: Int32(root), family: .plain, keys: rootKeys, offered: [])], graph: graph, reads: reads, binding: binding, family: family, key: key, madeAgain: madeAgain, bucket: bucket, offeredClass: nil)
@@ -180,15 +177,6 @@ struct TypeFactsVariants: Sendable {
 		var trimmed = columns
 		trimmed.trimStorage()
 		self.columns = trimmed
-		work = worklist.work
-	}
-
-	/// The variants `worklist` found so far, between two rounds of seeds: every per-key fact, and no fact joined over the
-	/// calls into a variant, which a later round can add to (`isCalledOnce` is empty).
-	init(roundOf worklist: Worklist) {
-		isCalledOnce = []
-		seedVariants = worklist.seedVariants
-		columns = worklist.columns
 		work = worklist.work
 	}
 

@@ -522,8 +522,8 @@ public actor DependencyTreeGenerator {
 				typeDescription: root.concreteInstantiable,
 				sourceFilePath: root.sourceFilePath,
 				code: root.dependencies.isEmpty
-					? .empty
-					: .text("// SafeDI generates \(rootType)’s init() only in \(declaringModule). If \(rootType)() does not compile, add the SafeDI plugin to the target that declares \(rootType)."),
+					? ""
+					: "// SafeDI generates \(rootType)’s init() only in \(declaringModule). If \(rootType)() does not compile, add the SafeDI plugin to the target that declares \(rootType).",
 				fulfillers: [],
 			)
 		}
@@ -725,7 +725,7 @@ public actor DependencyTreeGenerator {
 	struct PlannedRoot: Sendable {
 		let typeDescription: TypeDescription
 		let sourceFilePath: String?
-		let code: GeneratedCode
+		let code: String
 		let fulfillers: Set<FulfillerImports.Fulfiller>
 		/// See `GeneratedRoot.functionsDeclaredOncePerModule`.
 		var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
@@ -737,7 +737,7 @@ public actor DependencyTreeGenerator {
 			GeneratedRoot(
 				typeDescription: plannedRoot.typeDescription,
 				sourceFilePath: plannedRoot.sourceFilePath,
-				code: plannedRoot.code.spelled(),
+				code: plannedRoot.code,
 				fulfillers: plannedRoot.fulfillers,
 				functionsDeclaredOncePerModule: plannedRoot.functionsDeclaredOncePerModule,
 			)
@@ -986,20 +986,20 @@ public actor DependencyTreeGenerator {
 			throw mismatch
 		} else {
 			let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
-			let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
+			let code = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
-					try .text(ScopeGenerator.seamRootCode(
+					try ScopeGenerator.seamRootCode(
 						of: scope.instantiable,
 						seamRoot: seamRoot,
-						narrowestTierStatements: rootCode.statements(),
+						narrowestTierBody: rootCode.body(),
 						unavailableProperties: [],
 						// What the library hands its caller is spelled as any type of its tree declares it.
 						typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
-					))
+					)
 				}
 			} else {
-				try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: BuilderFunctionGraph(body: rootCode.statements().map(Statement.verbatim))) ?? .empty
+				try ScopeGenerator.rootInitializer(of: scope.instantiable)?.spelled(writing: rootCode.body()) ?? ""
 			}
 			var written = RootScopeInfo(
 				typeDescription: root.typeDescription,

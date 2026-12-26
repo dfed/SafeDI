@@ -3736,6 +3736,50 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + lines.joined(separator: "\n")])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsNameOfFunctionThatMakesBuilder_whenAliasInLoopHasItsLabel() async throws {
+		// `Screen`’s alias `make_screenBuilder` declares no function, so the function that makes `screenBuilder` in `Root` keeps its name.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let make_screenBuilder: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": """
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesFunctionThatMakesBuilderApart_whenPropertyAroundItHasItsLabel() async throws {
+		// `Flow` builds itself again through `make_screenBuilder`, so `__safeDI_make_screenBuilder` is the function that builds `Flow`. The
+		// function that makes `screenBuilder` inside it gets a name of its own.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let make_screenBuilder: Instantiator<Flow>"]),
+				seamFixtureType(named: "Shell", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let make_screenBuilder: Instantiator<Flow>"]),
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.generatedFiles == [
+			"Shell+SafeDI.swift": """
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

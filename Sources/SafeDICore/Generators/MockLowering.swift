@@ -29,8 +29,6 @@ public enum MockLowering {
 		fileprivate(set) var configurations: [ConfigurationRecord]
 		/// The rows whose homes (`MockHomes`) the code calls, which the module declares in their types' extensions.
 		let calledHomeRows: [Int32]
-		/// What a test records of the homes the code calls, where it observes them (`MockHomeClaimsObservation`).
-		let homeClaims: MockHomeClaims?
 		/// What the code's functions on its cycles enter places with, where the module declares the places' types once for
 		/// every root (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`)
 		/// and the code binds only the value with none entered.
@@ -44,12 +42,11 @@ public enum MockLowering {
 		/// statements exactly where no body reads that override (`DependencyTreeGenerator.loweringDroppingOverridesNoBodyReads`).
 		let laidOutStatements: String?
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil, moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil, laidOutStatements: String? = nil) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil, laidOutStatements: String? = nil) {
 			self.laidOutStatements = laidOutStatements
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows
-			self.homeClaims = homeClaims
 			self.moduleEnteredPlacesUse = moduleEnteredPlacesUse
 			self.fulfillersOfWorldBuiltWhole = fulfillersOfWorldBuiltWhole
 		}
@@ -66,9 +63,6 @@ public enum MockLowering {
 		/// The records, none for a root laid out from its clean world, whose records the module makes once every root is
 		/// lowered, from `cleanConfigurationWalk`.
 		let configurations: [ConfigurationRecord]
-		/// For a root laid out from its clean world, the walk of its configured nodes, whose frontier positions take the
-		/// entries of the module's configuration records (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
-		var cleanConfigurationWalk: MockConfigurationWalk?
 		/// A public mock's `SafeDIOverrides` members, one per child of its root that builds a property, in inline order; none
 		/// for an internal mock.
 		var publicOverridesMembers = [PublicConstructionRecord.ChildMember]()
@@ -100,9 +94,6 @@ public enum MockLowering {
 		// What the one-way check reads of the node (`MockLowering+OneWay.swift`).
 		/// The construction the node builds its type with, as the one-way check reads it.
 		var oneWayConstruction: OneWayConstruction?
-		// A node beneath a repeated ancestor (`MockLowering+Configurations.swift`).
-		/// Where the node is beneath a node whose type repeats one around it, what the module's choice of such a node reads.
-		var beneathRepeatedAncestor: BeneathRepeatedAncestor?
 		// What a configuration generated from the record makes the shared configuration file import.
 		/// The declarations whose modules code that builds the node's type for its property needs imported, where it does
 		/// not name them (`FulfillerImports.Fulfiller.fulfillers(building:forPropertyOfType:callingHandWrittenMock:)`).
@@ -254,11 +245,6 @@ public enum MockLowering {
 		// mock's tree in the shared file needs imported.
 		/// The mocked type's declaration, with its module, where SafeDI knows one.
 		var mockedTypeFulfiller: FulfillerImports.Fulfiller?
-
-		/// Replaces the root's configuration records, in place, with `configurations`.
-		mutating func replaceConfigurations(with configurations: [ConfigurationRecord]) {
-			lowered.configurations = configurations
-		}
 
 		/// The root's code, left empty here, so that the caller holds the only copy and appends to it in place.
 		mutating func takeCode() -> String {

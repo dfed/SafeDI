@@ -34,13 +34,12 @@ extension MockLowering {
 		let formsOfPlaces = Set(reads.functions.filter { types.places.takesPlaces[$0.body] }.map { types.places.form(ofBody: $0.body) })
 		var moduleEnteredPlacesUse = formsOfPlaces.isEmpty ? nil : types.places.use
 		moduleEnteredPlacesUse?.forms = formsOfPlaces
-		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(TypeKeyBody.rootStatementIndentation)\($0.line)" }
-		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(TypeKeyBody.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
-		let statements = try RootCode(of: reads, in: module, writtenAs: form).statements()
-		if !statements.isEmpty {
-			lines.append(GeneratedCode.lines(statements).spelled())
+		var lines = types.closuresOfValues(readBy: reads, ofRoot: position).map { "\(RootCode.rootStatementIndentation)\($0.line)" }
+		lines += [MockEnteredPlacesDeclarationForm.plain, .sendableBesidePlain].filter(formsOfPlaces.contains).map { "\(RootCode.rootStatementIndentation)let \($0.noneEnteredName) = \($0.enteredTypeName)(\(ReservedName.mockEnteredConfigurationMemberName): ())" }
+		let body = try RootCode(of: reads, in: module, writtenAs: form).body()
+		if !body.isEmpty {
+			lines.append(body)
 		}
-		MockRootTreeChecksObservation.observesMockFromTypeBodies?(instantiable.concreteInstantiable.asSource)
 		if let observer = NodeRecordsObservation.observer {
 			var report = NodeRecordsReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [], recordCount: reads.functions.count, treeForcers: [])
 			report.isMockRoot = true
@@ -52,8 +51,6 @@ extension MockLowering {
 				surface: types.configurations.surface(ofRoot: position, in: module, places: types.places),
 				bindings: bindings,
 				calledHomeRows: types.calledHomes(of: reads),
-				homeClaims: nil,
-				callsOwnHome: false,
 				moduleEnteredPlacesUse: moduleEnteredPlacesUse,
 			),
 			types.fulfillers(of: reads),

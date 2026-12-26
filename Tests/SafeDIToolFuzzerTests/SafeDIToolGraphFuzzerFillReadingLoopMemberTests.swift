@@ -85,31 +85,10 @@ struct SafeDIToolGraphFuzzerFillReadingLoopMemberTests: ~Copyable {
 				dependencies: module.dependencies.filter(presentModules.contains).map(\.name),
 			)
 		}
-		let walkOutput = try await generatingMocksByTheWalk { [modules] in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
-			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-				}
-			}
-		}
+		let recordsOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let prefix = "S\(seed)_"
 		let source = fixture.swiftFileContent.joined(separator: "\n")
 		let helper = source.contains("\(prefix)LoopFillMiddle:") ? ".loopFillMiddleBuilder.instantiate().loopFillHelper" : ".loopFillHelperBuilder.instantiate()"
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(output: recordsOutput, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
-			probes: [
-				DifferentialValueProbe("\(prefix)LoopFillRoot.mock()"),
-				DifferentialValueProbe("(\(prefix)LoopFillRoot.mock().loopFillLive.instantiate()\(helper).loopFillCall.loopFillApi as! \(prefix)LoopFillLive)\(helper)"),
-				DifferentialValueProbe("(\(prefix)LoopFillRoot.mock().loopFillCall.loopFillApi as! \(prefix)LoopFillLive)\(helper)"),
-				// What the helper inside the fill receives, which describes `nil` where the fill read none.
-				DifferentialValueProbe("String(describing: (\(prefix)LoopFillRoot.mock().loopFillLive.instantiate()\(helper).loopFillCall.loopFillApi as! \(prefix)LoopFillLive)\(helper).loopFillLive)"),
-			],
-			filesToDelete: &filesToDelete,
-		)
 	}
 
 	// MARK: Private

@@ -590,182 +590,19 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// What the module judged once of the calls of other modules' public mocks that fill builders, by the call's key
-	/// (`MockWorldsGraph.filledCallsFindingNothing`), with what a world needs to judge its fills itself: the module the
-	/// mocks compile in, and whether the build compiles the generated mocks.
-	typealias FilledCallsJudging = (answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool)
-
 	/// The world of `promoted`'s mock root, built from its world root alone: the one place a mock root's own world is built
 	/// beside the module's set, which its world answers and its public mock's places from facts both read.
 	static func world(of promoted: PromotedMockRoot) -> TypeFactsGraph {
 		TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true)
 	}
 
-	/// Where the root's scopes ask its world (`MockRootTreeChecks.asksWorldForSendableCaptures`,
-	/// `MockRootTreeChecks.asksWorldForCycleLabels`), or a test reads its answers (`MockRootTreeChecksObservation`), what the world of the mock root
-	/// `promoted` holds answers of them: whether its per-type facts find a `Sendable` capture (`DeclarationsAnsweringReads`),
-	/// with the root binding `boundProperties` and taking the wrappers of `instancesReadThroughWrapperParameters`, unless
-	/// the root `leavesSendableCaptureToTree`, and the labels no one parameter of a cycle's function can pass; `nil`
-	/// otherwise. `fold`, the module's, answers no to each question it clears (`TypeFactsWorldAnswersFold`), and the world,
-	/// built once for both, answers the rest; where a test reads them, the world answers both, and is
-	/// compared with the fold (`MockRootTreeChecksObservation.comparesFold`), its capture clearance only where the caller
-	/// handed the fold what the world reads (`comparesWithFold` false: a root asked only for cycle labels hands it no wrapper
-	/// parameters).
-	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil, leavesSendableCaptureToTree: Bool = false, comparesWithFold: Bool = true, filledCalls: FilledCallsJudging? = nil) -> MockRootWorldAnswers? {
-		let checks = promoted.scopeTreeChecks
-		let readsWorldAnswers = MockRootTreeChecksObservation.readsWorldAnswers
-		let generationAsksSendableCapture = checks.asksWorldForSendableCaptures && !leavesSendableCaptureToTree
-		let asksSendableCapture = generationAsksSendableCapture || readsWorldAnswers
-		let asksCycleLabel = checks.asksWorldForCycleLabels || readsWorldAnswers
-		// The check of fills is asked only where the scopes ask it, and of a root that keeps its tree, which is handed what
-		// the module judged once of its calls.
-		let fillsAsked = checks.asksWorldForFillFindings ? filledCalls : nil
-		guard asksSendableCapture || asksCycleLabel || fillsAsked != nil else { return nil }
-		let mockRoot = answeringMockRoot(boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters)
-		let clearance = fold.clearance(ofMockRootRootedAt: promoted.worldRoot, handed: mockRoot)
-		// A world built, or a capture check run, only for a test's comparison is no work of generation's
-		// (`GenerationWork.Step.buildingTypeFactsGraphs`, `buildingMockRootWorld`, `findingMockSendableCapture`).
-		let generationAsksWorldSendableCapture = generationAsksSendableCapture && !clearance.clearsSendableCapture
-		let generationAsksWorld = generationAsksWorldSendableCapture || (checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel) || fillsAsked != nil
-		// The root's world, where its driver built it whole already, is the one this builds: both are built from the
-		// root's world root alone (`UnbuiltMockRoot.worldBuiltWhole(of:recordFacts:)`), so it is not built again.
-		var world = worldBuiltWhole
-		func builtWorld() -> TypeFactsGraph {
-			if let world {
-				return world
-			}
-			let built = GenerationWork.$observer.withValueInItsOwnFrame(generationAsksWorld ? GenerationWork.observer : nil) {
-				Self.world(of: promoted)
-			}
-			if generationAsksWorld {
-				GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
-			}
-			world = built
-			return built
-		}
-		let foldedCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = if asksSendableCapture, readsWorldAnswers || generationAsksWorldSendableCapture {
-			Self.foldedSendableCaptures(
-				of: promoted,
-				in: builtWorld(),
-				boundProperties: boundProperties,
-				wrapperParameters: mockRoot.wrapperParameters,
-				countingWork: generationAsksWorldSendableCapture,
-				callPlaces: &fold.callPlaces,
-			)
-		} else {
-			nil
-		}
-		let worldFindsSendableCapture = foldedCaptures.map { !$0.isEmpty }
-		let worldMayHoldUnpassableCycleLabel = asksCycleLabel && (readsWorldAnswers || !clearance.clearsCycleLabel) ? builtWorld().mayHoldUnpassableCycleLabel : nil
-		// Where the world may hold such a label, its facts name each, as the diagnostic reports it, so no tree is built to
-		// word the error.
-		let unpassableCycleLabels = checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel && worldMayHoldUnpassableCycleLabel == true ? Self.unpassableCycleLabels(of: builtWorld()) : []
-		if let observer = MockRootTreeChecksObservation.comparesFold {
-			observer(MockRootWorldAnswersFoldComparison(
-				root: promoted.instantiable.concreteInstantiable.asSource,
-				scopesAsk: (sendableCapture: generationAsksSendableCapture, cycleLabel: checks.asksWorldForCycleLabels),
-				// A fold handed less than the world reads clears no capture the comparison could hold it to.
-				sendableCapture: (foldClears: comparesWithFold && clearance.clearsSendableCapture, worldFinds: worldFindsSendableCapture),
-				cycleLabel: (
-					foldClears: clearance.clearsCycleLabel,
-					worldFinds: worldMayHoldUnpassableCycleLabel,
-					// Found whatever the gates above say, for the test alone, so that each gate is held to the labels.
-					factsFind: GenerationWork.$observer.withValueInItsOwnFrame(nil) { !Self.unpassableCycleLabels(of: builtWorld()).isEmpty },
-				),
-			))
-		}
-		return MockRootWorldAnswers(
-			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
-			unpassableCycleLabels: checks.asksWorldForCycleLabels ? unpassableCycleLabels : nil,
-			sendableCaptures: asksSendableCapture ? clearance.clearsSendableCapture ? [] : foldedCaptures : nil,
-		)
-	}
-
-	/// The `@Sendable` captures of a wrapper that is not `Sendable` folded from `world`, the world of the mock root
-	/// `promoted` (`WorldCaptureFold`), whose root binds `boundProperties` and takes `wrapperParameters`, a public mock's
-	/// wrappers whose instances its tree reads, which are declared above its root, but for what `mock()` leaves out of it
-	/// (`passedByPublicMockCallsLeftOut(of:in:)`). Counted as work of generation's only where `countingWork`
-	/// (`GenerationWork.Step.findingMockSendableCapture`).
-	private static func foldedSendableCaptures(of promoted: PromotedMockRoot, in world: TypeFactsGraph, boundProperties: Set<Property>, wrapperParameters: [DeclarationsAnsweringReads.Declaration], countingWork: Bool, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
-		if countingWork {
-			GenerationWork.record(world.declarationCount, by: .findingMockSendableCapture)
-		}
-		return GenerationWork.$observer.withValueInItsOwnFrame(countingWork ? GenerationWork.observer : nil) {
-			WorldCaptureFold.captures(
-				in: world,
-				rootDeclarations: Dictionary(grouping: wrapperParameters.map { CaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
-				mockBoundProperties: boundProperties.subtracting(passedByPublicMockCallsLeftOut(of: promoted, in: world)),
-				mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
-				mockPromotedProperties: promoted.receivesPassedNil.promotedProperties.union(promotedChildProperties(of: promoted, in: world)),
-				callPlaces: &callPlaces,
-			)
-		}
-	}
-
-	/// The properties of the children the mock root `promoted` promotes, the root's edges in `world` its type does not
-	/// instantiate itself: production builds their trees above the mocked type, so its own required receives pin nothing in
-	/// them, whether or not a label is pinned from above (`MockReceivesPassedNil.promotedProperties`).
-	private static func promotedChildProperties(of promoted: PromotedMockRoot, in world: TypeFactsGraph) -> Set<Property> {
-		let ownChildren = Set(promoted.instantiable.dependencies.compactMap { dependency -> Property? in
-			switch dependency.source {
-			case .instantiated: dependency.property
-			case .received, .aliased, .forwarded: nil
-			}
-		})
-		return Set(world.edgeFacts(from: world.rootDeclaration).compactMap { world.property(of: $0.child) }.filter { !ownChildren.contains($0) })
-	}
-
-	/// What only the calls of other modules' public mocks in `promoted`'s tree pass, which its promotion binds
-	/// (`PromotedMockRoot.surfacedByPublicMockCalls`), that `mock()` takes no override of because a call built inside a
-	/// `@Sendable` function passes it, by `world`'s rows at its root: every call passes `nil` for it, as the mock's code
-	/// leaves it out (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so no function captures it. Empty for a public
-	/// mock, which takes each as a parameter and passes it on.
-	private static func passedByPublicMockCallsLeftOut(of promoted: PromotedMockRoot, in world: TypeFactsGraph) -> Set<Property> {
-		guard promoted.instantiable.generateMock != .public, !promoted.surfacedByPublicMockCalls.isEmpty, let rows = world.rootReceives.publicMockCallRows else { return [] }
-		return ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut(
-			receivedOnlyByPublicMockCalls: [],
-			passedByPublicMockCalls: promoted.surfacedByPublicMockCalls,
-			labelsReadInsideSendableFunctions: Set(rows.passedInsideSendableFunctions(inRow: 0) { promoted.surfacedByPublicMockCalls.contains(world.propertyTable[Int($0)]) }.map { world.propertyTable[Int($0)].label }),
-		)
-	}
-
-	/// The `@Sendable` captures of a wrapper that is not `Sendable` in the mock root `promoted`'s world, which the module's
-	/// check reports (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`), whatever its code is laid out from:
-	/// what its world answers (`worldAnswers`) where it was asked them, and otherwise, where a function of its world may
-	/// capture a wrapper (`MockRootTreeChecks.mayCaptureWrapper`), the fold of `worldBuiltWhole`, or of its world built here.
-	static func sendableCaptures(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, worldAnswers: MockRootWorldAnswers?, worldBuiltWhole: TypeFactsGraph?, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
-		if let captures = worldAnswers?.sendableCaptures {
-			return captures
-		}
-		guard promoted.scopeTreeChecks.mayCaptureWrapper else { return [] }
-		let world = worldBuiltWhole ?? {
-			let built = Self.world(of: promoted)
-			GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
-			return built
-		}()
-		return foldedSendableCaptures(
-			of: promoted,
-			in: world,
-			boundProperties: boundProperties,
-			wrapperParameters: Self.answeringMockRoot(boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters).wrapperParameters,
-			countingWork: true,
-			callPlaces: &callPlaces,
-		)
-	}
-
-	/// What the root of a mock world binds, as the world's checks read it: the labels of `boundProperties`, and the wrappers of
-	/// `instancesReadThroughWrapperParameters` it takes.
-	static func answeringMockRoot(boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>) -> DeclarationsAnsweringReads.MockRoot {
-		DeclarationsAnsweringReads.MockRoot(
-			boundLabels: Set(boundProperties.map(\.label)),
-			wrapperParameters: instancesReadThroughWrapperParameters.sorted().flatMap { instanceProperty in
-				boundProperties.filter { property in
-					property.label == instanceProperty.label
-						&& property.propertyType.isLazilyInstantiated
-						&& property.asValidatedForDependencyCycles.asUnwrappedProperty == instanceProperty.asUnwrappedProperty
-				}.map { DeclarationsAnsweringReads.Declaration(property: $0.asUnwrappedProperty, instanceProperty: instanceProperty) }.sorted { $0.property < $1.property }
-			},
-		)
+	/// The labels no one parameter of a cycle's function can pass in the tree of the mock root `promoted`, one
+	/// `MockRootsOfUnpassableCycleLabels` says may hold some: the world built here names them, as the error reports them.
+	static func unpassableCycleLabels(ofMockRoot promoted: PromotedMockRoot) -> [UnpassableCycleLabel] {
+		GenerationWork.record(1, by: .askingMockRootWorld)
+		let world = world(of: promoted)
+		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
+		return unpassableCycleLabels(of: world)
 	}
 
 	/// What `promoteMockRootScope` decides of a mock root before its generator tree is built: its promoted scope, frozen into
@@ -1431,12 +1268,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return (required, onlyIfAvailable, declaredLabels)
-	}
-
-	/// The labels the type of `scope` declares, as `receivesPassedNilInMockTree` walks them: the types it builds receive
-	/// those from it, so no receive of one beneath it reads the declaration above it.
-	static func labelsDeclared(by scope: ConstructionScope) -> Set<String> {
-		declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall).declaredLabels
 	}
 
 	/// Whether a required receive that reads `requiredReceivePropertiesRead` pins the declaration a receive only if

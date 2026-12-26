@@ -49,7 +49,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAFillBindingAMemo_whenAPassedUpPlacesFillReadsTheDeferredValue() async throws {
 		// `Inner` passes its place `serviceBuilder` up through `Outer`, and defers `token`: `Root`'s fill binds the memo the
 		// place carries and `ServiceImpl` reads its instance.
-		let (output, reports) = try await Self.layingOutRoots(SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true), filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true), filesToDelete: &filesToDelete)
 		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
@@ -82,7 +82,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Root")
 	}
 
 	@Test
@@ -90,7 +89,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAFillTakingAMemo_whenItsTreeReadsTheValueTwiceThroughASeamDeferringIt() async throws {
 		// `TopRoot` declares `chainToken` as a `SendableLazilyInstantiated`, but `Seam` defers it plainly: the fill takes the
 		// plain memo as its function's parameter, and `ThingImpl` and `WrapperReader` read its instance.
-		let (output, reports) = try await Self.layingOutRoots(
+		let output = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingValueTwice, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken),
 			filesToDelete: &filesToDelete,
 		)
@@ -144,7 +143,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "TopRoot")
 	}
 
 	@Test
@@ -152,7 +150,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAFillTakingThePlacesOwnWrapper_whenItsTreeReadsOnlyThatWrapper() async throws {
 		// The fill's tree reads `token` only as the `LazilyInstantiated` its place carries, so the levels hand that wrapper on
 		// past the seam that defers the value, and the fill takes no memo of it.
-		let (output, reports) = try await Self.layingOutRoots(SafeDIToolSeamCarriedWrapperReadTests.carriedWrapperModules(outerWrapper: "LazilyInstantiated", innerDefersSendable: false), filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(SafeDIToolSeamCarriedWrapperReadTests.carriedWrapperModules(outerWrapper: "LazilyInstantiated", innerDefersSendable: false), filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
@@ -185,7 +183,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Root")
 	}
 
 	@Test
@@ -194,7 +191,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		// The fill's tree reads `token` only as the `LazilyInstantiated` its place carries, which leaves the memo of it out,
 		// and `SendReader`, beneath it, reads `badge`, which `Inner` defers for `Leaf` and `Hub` passes up, as a
 		// `SendableLazilyInstantiated`, so `Hub` takes that wrapper and hands `Outer` its instance.
-		let (output, reports) = try await Self.layingOutRoots(Self.placeWrapperBesideSendableBadgeModules, filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(Self.placeWrapperBesideSendableBadgeModules, filesToDelete: &filesToDelete)
 		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
@@ -241,7 +238,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    public enum __safeDI_Hub_FA5501AE2A915365 {}
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Hub")
 	}
 
 	@Test
@@ -250,7 +246,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		// `Inner` builds `Reader` in a `SendableInstantiator`, so it defers `token` as a `@Sendable` closure: the case of the
 		// place `serviceBuilder` carries that `SendableLazilyInstantiated`, and `ServiceImpl`, built in plain code, reads its
 		// instance.
-		let (output, reports) = try await Self.layingOutRoots(Self.sendableTokenModules, filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(Self.sendableTokenModules, filesToDelete: &filesToDelete)
 		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
@@ -283,7 +279,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Root")
 	}
 
 	@Test
@@ -291,7 +286,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAFillTakingASendableMemo_whenItsTreeReadsTheMemoInsideASendableFunction() async throws {
 		// As in the test above, `Root`'s fill takes the `SendableLazilyInstantiated` the place carries; `ServiceImpl` builds
 		// `TokenLeaf`, which reads its instance, inside a `SendableInstantiator`'s `@Sendable` function.
-		let (output, reports) = try await Self.layingOutRoots(Self.sendableTokenModulesReadInsideASendableFunction, filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(Self.sendableTokenModulesReadInsideASendableFunction, filesToDelete: &filesToDelete)
 		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
@@ -330,20 +325,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Root")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutAFillTakingASendableMemo_whenItsTreeReadsThatWrapperBesideTheValue() async throws {
-		// `ThingImpl` reads `chainToken` and builds `WrapperReader`, which reads `TopRoot`'s `SendableLazilyInstantiated`;
-		// `SeamB` defers `chainToken` `@Sendable`, so the fill takes that memo, which its tree reads as the wrapper too
-		// (`SafeDIToolSeamPassedUpDeferredFieldTests`' cell of these modules holds the output).
-		let (_, reports) = try await Self.layingOutRoots(
-			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingValueAndSendableWrapper, topChainToken: "@Instantiated let chainToken: SendableLazilyInstantiated<ChainToken>", outerHoldsOnlySeamB: true),
-			filesToDelete: &filesToDelete,
-		)
-		Self.expectLaidOut(reports, root: "TopRoot")
 	}
 
 	@Test
@@ -352,7 +333,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		// `ThingImpl` builds `WrapperReader`, which receives `TopRoot`'s `SendableLazilyInstantiated`, and reads no value of
 		// `chainToken`: `SeamB` defers `chainToken` `@Sendable`, and the fill reads `TopRoot`'s declaration rather than the memo,
 		// so it takes no memo and is declared where the call is, as the tree declares it.
-		let (output, reports) = try await Self.layingOutRoots(
+		let output = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken, outerHoldsOnlySeamB: true),
 			filesToDelete: &filesToDelete,
 		)
@@ -406,7 +387,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "TopRoot")
 	}
 
 	@Test
@@ -414,7 +394,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAPlaceASendableBuilderBuilds_whenAnotherPlaceOfItsCallIsHandedAMemo() async throws {
 		// `Inner` defers `token` for `serviceBuilder`'s fill and builds `gadgetBuilder`, another place, in a
 		// `SendableErasedInstantiator`: the seam's `@Sendable` builder builds that place, whose fill takes no memo.
-		let (output, reports) = try await Self.layingOutRoots(Self.tokenModulesWithSendableGadgetPlace, filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(Self.tokenModulesWithSendableGadgetPlace, filesToDelete: &filesToDelete)
 		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
 		#if canImport(Core)
 		import Core
@@ -456,7 +436,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Root")
 	}
 
 	@Test
@@ -464,7 +443,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAFillReadingTheCallersSendableWrapper_whenAFillHandedAPlainMemoReadsOnlyThatWrapper() async throws {
 		// `ThingImpl` and `WrapperReader` receive `chainToken` as a `SendableLazilyInstantiated` and never its value, so the
 		// fill binds none of the plain memo `Seam` hands it and reads `TopRoot`'s wrapper, as the tree does.
-		let (output, reports) = try await Self.layingOutRoots(
+		let output = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingSendableWrapperTwice, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken),
 			filesToDelete: &filesToDelete,
 		)
@@ -518,14 +497,13 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "TopRoot")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutAFillReadingTheCallersSendableWrapper_whenAFillHandedAPlainMemoReadsOnlyThatWrapperThroughAnAlias() async throws {
 		// As above, with `ThingImpl` reading the wrapper through a rename of `chainToken`.
-		let (output, reports) = try await Self.layingOutRoots(
+		let output = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(
 				thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingThroughAlias(tokenType: "SendableLazilyInstantiated<ChainToken>", readerType: "SendableLazilyInstantiated<ChainToken>"),
 				topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken,
@@ -583,21 +561,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "TopRoot")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_answersTheFindingFromTheWorld_whenAFillHandedAMemoReadsASendableWrapperItsSeamDoesNotCarry() async {
-		// `WrapperReader` reads `Outer`'s `SendableLazilyInstantiated`, which `Seam` does not carry. The records refuse the
-		// fill for that finding rather than for the memo, so the root's world answers it in place of the tree
-		// (`SafeDIToolSeamPassedUpDeferredFieldTests`' cell of these modules holds the error).
-		let fallbacks = await Self.treeFallbacks(
-			ofRoot: "TopRoot",
-			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, outerDeclaresChainToken: true, outerChainToken: "SendableLazilyInstantiated<ChainToken>"),
-			filesToDelete: &filesToDelete,
-		)
-		#expect(fallbacks == [], "The root built a tree: \(fallbacks)")
 	}
 
 	@Test
@@ -605,7 +568,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAFillBindingTheValue_whenAFillHandedAMemoBuildsItsReaderInsideASendableFunction() async throws {
 		// `HoleImpl` builds `ChainLeaf`, which receives `chainToken`, inside a `SendableInstantiator`'s `@Sendable` function,
 		// which cannot capture the `LazilyInstantiated` memo: the fill binds the value instead, as the tree does.
-		let (output, reports) = try await Self.layingOutRoots(
+		let output = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainModules(holeImpl: """
 			@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
 			public final class HoleImpl: Instantiable, HoleService, @unchecked Sendable {
@@ -653,7 +616,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "OtherRoot")
 	}
 
 	@Test
@@ -689,7 +651,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 			@Instantiated let pinService: any PinService
 		}
 		"""
-		let (output, reports) = try await Self.layingOutRoots(
+		let output = try await Self.layingOutRoots(
 			[ModuleFixture(name: "Core", packageName: "Min", swiftFileContent: modules[0].swiftFileContent + [pinModule])] + modules.dropFirst(),
 			filesToDelete: &filesToDelete,
 		)
@@ -739,7 +701,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "OtherRoot")
 	}
 
 	@Test
@@ -747,7 +708,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	mutating func generate_laysOutAFillReadingTheCallersWrapper_whenAFillHandedNoMemoReadsTheWrapperOfALabelAnotherFillIsHanded() async throws {
 		// `Mid` builds `Worker` itself, whose fill of `thing` is handed nothing, while `SeamB`'s route hands its fill a
 		// `@Sendable` memo of `chainToken`: the fill `Mid` builds reads `TopRoot`'s `SendableLazilyInstantiated`, as the tree's does.
-		let (output, reports) = try await Self.layingOutRoots(
+		let output = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken, midWorkerBuilder: true, outerHoldsOnlySeamB: true),
 			filesToDelete: &filesToDelete,
 		)
@@ -801,7 +762,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "TopRoot")
 	}
 
 	@Test
@@ -811,7 +771,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		// whose case hands nothing, and `HoleTrackerImpl` beneath it calls `HoleSeam`, which reads `holeTangleMark` only if
 		// available. `Root0` declares no `holeTangleMark`: `HoleStageOwner`'s fill passes `nil`, `HoleOwner`'s the memo's
 		// instance (graph fuzzer seed 4686).
-		let (output, reports) = try await Self.layingOutRoots(Self.fillOfCaseHandingNothingModules, filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(Self.fillOfCaseHandingNothingModules, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
@@ -933,7 +893,6 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Root0")
 	}
 
 	@Test
@@ -943,7 +902,7 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		// `holeLoggerReaderBuilder`, a `SendableInstantiator`, and beneath `HoleInner2`'s call, which fills a place: the fill
 		// takes the value, which the dispatcher reads of the memo, as 2.4.6 does, so no `@Sendable` function captures the
 		// memo (graph fuzzer seed 4686).
-		let (output, reports) = try await Self.layingOutRoots(Self.fillReadingMemoInsideSendableBuilderModules, filesToDelete: &filesToDelete)
+		let output = try await Self.layingOutRoots(Self.fillReadingMemoInsideSendableBuilderModules, filesToDelete: &filesToDelete)
 		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
@@ -1005,22 +964,11 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		    }
 		}
 		"""])
-		Self.expectLaidOut(reports, root: "Root0")
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// Expects `root`, laid out from node records, to equal its tree.
-	private static func expectLaidOut(_ reports: [NodeRecordsReport], root: String, sourceLocation: SourceLocation = #_sourceLocation) {
-		let rootReports = reports.filter { $0.root == root }
-		#expect(rootReports.map(\.refusal) == [nil], sourceLocation: sourceLocation)
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true], sourceLocation: sourceLocation)
-		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
-		#expect(outcomes.map(\.differences) == [[]], sourceLocation: sourceLocation)
-		#expect(outcomes.map(\.approvedEntries) == [[]], sourceLocation: sourceLocation)
-	}
 
 	/// `HoleSeam`, whose `HoleOwner` case hands its deferred `holeTangleMark` and whose `HoleStager` route to `HoleStageOwner`
 	/// hands nothing, both filled by `HoleImpl`, and `Root0`, which builds `HoleOuter` and declares no `holeTangleMark`.
@@ -1459,49 +1407,12 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		return modules
 	}
 
-	/// What forced `root` to build a tree, for `modules`, whose generation reports an error.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func treeFallbacks(ofRoot root: String, _ modules: [ModuleFixture], filesToDelete: inout [URL]) async -> [TreeFallback] {
-		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		do {
-			try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { fallbackRoot, fallback in
-				if fallbackRoot == root {
-					continuation.yield(fallback)
-				}
-			}) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			}
-			Issue.record("Expected generation to report an error")
-		} catch {}
-		continuation.finish()
-		var fallbacks = [TreeFallback]()
-		for await fallback in stream {
-			fallbacks.append(fallback)
-		}
-		return fallbacks
-	}
-
 	/// What `generate` writes for `modules` with records of filled calls on, and every root's report.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func layingOutRoots(_ modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> (MultiModuleTestOutput, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+	private static func layingOutRoots(_ modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> MultiModuleTestOutput {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		return output
 	}
 }

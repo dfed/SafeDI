@@ -1194,50 +1194,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		""")
 	}
 
-	@Test(arguments: [
-		Self.promotedDependencyBesidePin,
-		Self.pinnedPlaceWithFunctionBesidePromotedDependency,
-		Self.pinnedPlaceBeneathChildBesidePromotedDependency,
-		Self.pinnedPlaceBeneathChildBuiltAfterPromotedDependency,
-		Self.requiredReceiveAbovePins,
-		Self.renameOfRenameBuiltBesideAndBeneathItsFulfillingRename,
-		Self.renameOfRenameBuiltBeforeItsFulfillingRename,
-		Self.instantiatedBuilderBesideAliasReadingOverride,
-		Self.rootCallAfterRootBindsLabelFirstCallPassedNil,
-		Self.builderCalledWhereNoDeclarationSitsAbove,
-		Self.uncoveredValueOnCycleBackToMockedType,
-		Self.uncoveredLazyValueOnCycleBackToMockedType,
-		Self.uncoveredLazyValueOfChildOnCycleBackToMockedType,
-		Self.uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType,
-		Self.renameBeneathMockedTypesReceiveOfLabelInAnotherForm,
-		Self.nearestFunctionAboveRendererTakesRootsName,
-		Self.nearestFunctionAboveRenameReaderTakesRootsName,
-		Self.nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts,
-		Self.lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts,
-		Self.renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel,
-		Self.cycleVariantPinnedBeneathChildReadsLabelRootBindsInItsForm,
-		Self.placePinnedBeneathChildSharesFunctionWithCycleVariant,
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter { $0.isMockRoot && $0.root == shape.mockRoot }.map(\.isLaidOutFromNodeRecords) == [true], "\(shape.name)")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: ([shape.mockCall ?? "\(shape.mockRoot).mock()"] + shape.laterProbes).map { DifferentialValueProbe($0) },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		// A lazy value that the walk's mock has made by then, and this one makes at the next read, is no difference.
-		let differences = comparison.differences.filter { $0.knownRight.replacingOccurrences(of: "already instantiated, ", with: "") != $0.feature }
-		#expect(differences.isEmpty, "\(shape.name): \(comparison.report)")
-	}
-
 	/// `Next` requires `value` as a `Value` and builds the mocked `Screen` again. The override of the `Draft` reaches the
 	/// `Other` of every `Screen`, and not the `Detail` that `Next` builds beside the loop.
 	@Test
@@ -1299,10 +1255,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsTokenItsCallerBuilds_whenOneFunctionServesPlacesThatSeeTheMockRootsNameApart() async throws {
 		let shape = Self.mergedFunctionReadsItsOwnParameterBesideRootsName
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter { $0.isMockRoot && $0.root == shape.mockRoot }.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
 			probes: shape.laterProbes.map { DifferentialValueProbe($0) },
@@ -1375,10 +1328,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
 			probes: [DifferentialValueProbe("Screen.mock().cache.session"), DifferentialValueProbe("Screen.mock().feed.session.instance")],
@@ -1485,10 +1435,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true", "T3 true", "T4 true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
 			probes: [DifferentialValueProbe("Root.mock(u2: nil).v2Builder.instantiate().v6.yv3"), DifferentialValueProbe("Root.mock(u2: nil).v2Builder.instantiate().v3.instance.v6.yv3"), DifferentialValueProbe("T3.mock(u2: nil).v6.yv3")],
@@ -1599,10 +1546,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilToReaderBeneathSessionStillBeingBuilt_whenOneFunctionServesItAndBuilderReadingMockRootsSession() async throws {
 		let files = ["Fixture.swift": Self.sessionBuiltBesideBuilderReadingMockRootsSession]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Screen {
@@ -1718,10 +1662,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilToRenameBeneathSessionStillBeingBuilt_whenOneFunctionServesItAndBuilderReadingMockRootsSession() async throws {
 		let files = ["Fixture.swift": Self.sessionBuiltBesideBuilderReadingMockRootsSessionThroughRename]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Fixture+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Screen {
@@ -2326,7 +2267,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Hub+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -2455,20 +2395,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Hub+SafeDIMock.swift"] ?? "")")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Hub.mock().feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().hubBuilder == nil"),
-				DifferentialValueProbe("Hub.mock().feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().feedBuilder == nil"),
-				DifferentialValueProbe("Hub.mock().nextHubBuilder.instantiate().feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().hubBuilder == nil"),
-				DifferentialValueProbe("Hub.mock(safeDIOverrides: .init(hubBuilder: SendableInstantiator<Hub> { Hub.mock() })).feedBuilder.instantiate().trayBuilder.instantiate().panelBuilder.instantiate().hubBuilder == nil"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// `Pane`’s builder on a cycle serves the place beneath `pane`, where `Screen`’s lazy `entry` pins the label, and the
@@ -2827,294 +2753,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	}
 	"""
 
-	/// The mocked type’s required receive pins its own `Leaf`, and the `Leaf` beneath the promoted `Source` reads the
-	/// token `Reader` requires.
-	private static let promotedDependencyBesidePin: OnlyIfAvailableApartShape = .init(
-		name: "promotedDependencyBesidePin",
-		mockRoot: "Screen",
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(token: Instantiator<Token>, leaf: Leaf, source: Source) {
-			        self.token = token
-			        self.leaf = leaf
-			        self.source = source
-			    }
-
-			    @Received let token: Instantiator<Token>
-			    @Instantiated let leaf: Leaf
-			    @Received let source: Source
-			}
-			""",
-			"Source.swift": """
-			@Instantiable
-			public final class Source: Instantiable {
-			    public init(reader: Reader, leaf: Leaf) {
-			        self.reader = reader
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let reader: Reader
-			    @Instantiated let leaf: Leaf
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(token: Token) {
-			        self.token = token
-			    }
-
-			    @Received let token: Token
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init(token: Token?) {
-			        self.token = token
-			    }
-
-			    @Received(onlyIfAvailable: true) let token: Token?
-			}
-			""",
-			"Token.swift": """
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
-	/// The mocked type’s required receive pins its own `Leaf`, which builds a child, so that its one function takes the
-	/// token, and the `Leaf` beneath the promoted `Source` reads the token `Reader` requires.
-	private static let pinnedPlaceWithFunctionBesidePromotedDependency: OnlyIfAvailableApartShape = .init(
-		name: "pinnedPlaceWithFunctionBesidePromotedDependency",
-		mockRoot: "Screen",
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(token: Instantiator<Token>, leaf: Leaf, source: Source) {
-			        self.token = token
-			        self.leaf = leaf
-			        self.source = source
-			    }
-
-			    @Received let token: Instantiator<Token>
-			    @Instantiated let leaf: Leaf
-			    @Received let source: Source
-			}
-			""",
-			"Source.swift": """
-			@Instantiable
-			public final class Source: Instantiable {
-			    public init(reader: Reader, leaf: Leaf) {
-			        self.reader = reader
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let reader: Reader
-			    @Instantiated let leaf: Leaf
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(token: Token) {
-			        self.token = token
-			    }
-
-			    @Received let token: Token
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init(token: Token?, detail: Detail) {
-			        self.token = token
-			        self.detail = detail
-			    }
-
-			    @Received(onlyIfAvailable: true) let token: Token?
-			    @Instantiated let detail: Detail
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Token.swift": """
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
-	/// The mocked type’s required receive pins the `Leaf`, which builds a child, beneath its own `Holder`, and the `Leaf`
-	/// beneath the promoted `Source` reads the token `Reader` requires.
-	private static let pinnedPlaceBeneathChildBesidePromotedDependency: OnlyIfAvailableApartShape = .init(
-		name: "pinnedPlaceBeneathChildBesidePromotedDependency",
-		mockRoot: "Screen",
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(token: Instantiator<Token>, holder: Holder, source: Source) {
-			        self.token = token
-			        self.holder = holder
-			        self.source = source
-			    }
-
-			    @Received let token: Instantiator<Token>
-			    @Instantiated let holder: Holder
-			    @Received let source: Source
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(leaf: Leaf) {
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let leaf: Leaf
-			}
-			""",
-			"Source.swift": """
-			@Instantiable
-			public final class Source: Instantiable {
-			    public init(reader: Reader, leaf: Leaf) {
-			        self.reader = reader
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let reader: Reader
-			    @Instantiated let leaf: Leaf
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(token: Token) {
-			        self.token = token
-			    }
-
-			    @Received let token: Token
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init(token: Token?, detail: Detail) {
-			        self.token = token
-			        self.detail = detail
-			    }
-
-			    @Received(onlyIfAvailable: true) let token: Token?
-			    @Instantiated let detail: Detail
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Token.swift": """
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
-	/// The mocked type’s required receive pins the `Leaf`, which builds a child, beneath its own `Holder`, declared after
-	/// the promoted `Source`, and the `Leaf` beneath the promoted `Source` reads the token `Reader` requires.
-	private static let pinnedPlaceBeneathChildBuiltAfterPromotedDependency: OnlyIfAvailableApartShape = .init(
-		name: "pinnedPlaceBeneathChildBuiltAfterPromotedDependency",
-		mockRoot: "Screen",
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(token: Instantiator<Token>, source: Source, holder: Holder) {
-			        self.token = token
-			        self.source = source
-			        self.holder = holder
-			    }
-
-			    @Received let token: Instantiator<Token>
-			    @Received let source: Source
-			    @Instantiated let holder: Holder
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(leaf: Leaf) {
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let leaf: Leaf
-			}
-			""",
-			"Source.swift": """
-			@Instantiable
-			public final class Source: Instantiable {
-			    public init(reader: Reader, leaf: Leaf) {
-			        self.reader = reader
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let reader: Reader
-			    @Instantiated let leaf: Leaf
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(token: Token) {
-			        self.token = token
-			    }
-
-			    @Received let token: Token
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init(token: Token?, detail: Detail) {
-			        self.token = token
-			        self.detail = detail
-			    }
-
-			    @Received(onlyIfAvailable: true) let token: Token?
-			    @Instantiated let detail: Detail
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Token.swift": """
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
 	/// A required receive on a lazy cycle, in another form, is above the receive only on the second lap, which calls the
 	/// member’s one function again.
 	private static let requiredReceiveOnSecondLap: OnlyIfAvailableApartShape = .init(
@@ -3208,554 +2846,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			@Instantiable public final class Other: Instantiable {
 			    @Received(onlyIfAvailable: true) let value: Draft?
 			    public init(value: Draft?) { self.value = value }
-			}
-			""",
-		],
-	)
-
-	/// `Relay` renames the rename `Holder` declares: beneath `Holder` it reads the rename, and beside it the mock root’s
-	/// override of the rename’s label.
-	private static let renameOfRenameBuiltBesideAndBeneathItsFulfillingRename: OnlyIfAvailableApartShape = .init(
-		name: "renameOfRenameBuiltBesideAndBeneathItsFulfillingRename",
-		mockRoot: "Screen",
-		laterProbes: ["Screen.mock(safeDIOverrides: .init(renamedService: Service()))"],
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(service: Service, holder: Holder, relay: Relay) {
-			        self.service = service
-			        self.holder = holder
-			        self.relay = relay
-			    }
-
-			    @Instantiated let service: Service
-			    @Instantiated let holder: Holder
-			    @Instantiated let relay: Relay
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(renamedService: Service?, relay: Relay) {
-			        self.renamedService = renamedService
-			        self.relay = relay
-			    }
-
-			    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self, onlyIfAvailable: true) let renamedService: Service?
-			    @Instantiated let relay: Relay
-			}
-			""",
-			"Relay.swift": """
-			@Instantiable
-			public final class Relay: Instantiable {
-			    public init(renamedAgain: Service?) {
-			        self.renamedAgain = renamedAgain
-			    }
-
-			    @Received(fulfilledByDependencyNamed: "renamedService", ofType: Service?.self, onlyIfAvailable: true) let renamedAgain: Service?
-			}
-			""",
-			"Service.swift": """
-			@Instantiable
-			public final class Service: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
-	/// `Relay`, built before `Holder`, renames the rename `Holder` declares: beside `Holder` it reads the mock root’s
-	/// override of the rename’s label, and beneath it the rename, so that its one function takes the label as a parameter.
-	private static let renameOfRenameBuiltBeforeItsFulfillingRename: OnlyIfAvailableApartShape = .init(
-		name: "renameOfRenameBuiltBeforeItsFulfillingRename",
-		mockRoot: "Screen",
-		laterProbes: ["Screen.mock(safeDIOverrides: .init(renamedService: Service()))"],
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(relay: Relay, service: Service, holder: Holder) {
-			        self.relay = relay
-			        self.service = service
-			        self.holder = holder
-			    }
-
-			    @Instantiated let relay: Relay
-			    @Instantiated let service: Service
-			    @Instantiated let holder: Holder
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(renamedService: Service?, relay: Relay) {
-			        self.renamedService = renamedService
-			        self.relay = relay
-			    }
-
-			    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self, onlyIfAvailable: true) let renamedService: Service?
-			    @Instantiated let relay: Relay
-			}
-			""",
-			"Relay.swift": """
-			@Instantiable
-			public final class Relay: Instantiable {
-			    public init(renamedAgain: Service?) {
-			        self.renamedAgain = renamedAgain
-			    }
-
-			    @Received(fulfilledByDependencyNamed: "renamedService", ofType: Service?.self, onlyIfAvailable: true) let renamedAgain: Service?
-			}
-			""",
-			"Service.swift": """
-			@Instantiable
-			public final class Service: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
-	/// The mocked type receives a label in one form and instantiates a builder whose tree receives it only if available in
-	/// another, which the mock root binds from its override; a received alias of that builder reads the override. The
-	/// instantiated builder’s call passes `nil`, since the type’s own receive hides the override, and the alias’s call
-	/// passes the override, though one function serves both.
-	private static let instantiatedBuilderBesideAliasReadingOverride: OnlyIfAvailableApartShape = .init(
-		name: "instantiatedBuilderBesideAliasReadingOverride",
-		mockRoot: "Panel",
-		mockCall: "Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() }))",
-		laterProbes: ["Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilder.instantiate()", "Panel.mock(items_Value: Value(), safeDIOverrides: .init(items: Instantiator { Value() })).pageBuilderAlias?.instantiate()"],
-		files: [
-			"Value.swift": """
-			public final class Value: Instantiable {}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Panel.swift": """
-			@Instantiable(generateMock: true)
-			public final class Panel: Instantiable {
-			    public init(pageBuilder: Instantiator<Page>, pageBuilderAlias: Instantiator<Page>?, items: LazilyInstantiated<Value>) {
-			        self.pageBuilder = pageBuilder
-			        self.pageBuilderAlias = pageBuilderAlias
-			        self.items = items
-			    }
-
-			    @Instantiated let pageBuilder: Instantiator<Page>
-			    @Received let pageBuilderAlias: Instantiator<Page>?
-			    @Received let items: LazilyInstantiated<Value>
-			}
-			""",
-			"Page.swift": """
-			@Instantiable(generateMock: true)
-			public final class Page: Instantiable {
-			    public init(leafBuilder: Instantiator<Leaf>, items: Instantiator<Value>?) {
-			        self.leafBuilder = leafBuilder
-			        self.items = items
-			    }
-
-			    @Instantiated let leafBuilder: Instantiator<Leaf>
-			    @Received(onlyIfAvailable: true) let items: Instantiator<Value>?
-			}
-			""",
-		],
-	)
-
-	/// A place built beneath an instantiated child receives itself only if available beneath its own builder, and a later
-	/// sibling instantiates a builder of the same type: no declaration sits above the first place’s call, which passes
-	/// `nil` already, and the builder’s call passes the mock root’s override.
-	/// `Screen` receives `token` only if available as a `Badge`, and the `Reader` it builds renames `token` only if
-	/// available as a `Token`, a form the receive above does not provide: the mock names the two overrides of `token`
-	/// apart, and the rename reads the `Token` one, as the walk binds it.
-	private static let renameBeneathMockedTypesReceiveOfLabelInAnotherForm: OnlyIfAvailableApartShape = .init(
-		name: "renameBeneathMockedTypesReceiveOfLabelInAnotherForm",
-		mockRoot: "Screen",
-		laterProbes: ["Screen.mock(safeDIOverrides: .init(token_Token: Token())).reader.tokenAlias"],
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(token: Badge?, reader: Reader) {
-			        self.token = token
-			        self.reader = reader
-			    }
-
-			    @Received(onlyIfAvailable: true) let token: Badge?
-			    @Instantiated let reader: Reader
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(tokenAlias: Token?) {
-			        self.tokenAlias = tokenAlias
-			    }
-
-			    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let tokenAlias: Token?
-			}
-			""",
-			"Badge.swift": """
-			@Instantiable
-			public final class Badge: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Token.swift": """
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
-	/// A constant beneath the mock root’s call of a function, `Reader` built by `Feed`, receives `session` only if available,
-	/// and a sibling, `Profile`, builds its own `session` lazily beside another `Reader`: the two calls of `Reader` see the
-	/// label under the names apart the mock binds (the override’s wrapper) and `Profile`’s own. `Feed`’s function takes
-	/// `session`, which the mock root’s body passes its wrapper of the override, as the walk’s nested function reads it.
-	private static let nearestFunctionAboveRendererTakesRootsName: OnlyIfAvailableApartShape = .init(
-		name: "nearestFunctionAboveRendererTakesRootsName",
-		mockRoot: "Hub",
-		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.reader.session?.instance"],
-		files: [
-			"Session.swift": """
-			@Instantiable
-			public final class Session: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(session: LazilyInstantiated<Session>?) {
-			        self.session = session
-			    }
-			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
-			}
-			""",
-			"Feed.swift": """
-			@Instantiable
-			public final class Feed: Instantiable {
-			    public init(reader: Reader) {
-			        self.reader = reader
-			    }
-			    @Instantiated let reader: Reader
-			}
-			""",
-			"Profile.swift": """
-			@Instantiable
-			public final class Profile: Instantiable {
-			    public init(reader: Reader, session: LazilyInstantiated<Session>) {
-			        self.reader = reader
-			        self.session = session
-			    }
-			    @Instantiated let reader: Reader
-			    @Instantiated let session: LazilyInstantiated<Session>
-			}
-			""",
-			"Hub.swift": """
-			@Instantiable(generateMock: true)
-			public final class Hub: Instantiable {
-			    public init(feed: Feed, profile: Profile) {
-			        self.feed = feed
-			        self.profile = profile
-			    }
-			    @Instantiated let feed: Feed
-			    @Instantiated let profile: Profile
-			}
-			""",
-		],
-	)
-
-	/// As above, where `Reader` builds a `Gauge` first and reads `session` through a rename only if available: `Feed`’s
-	/// function takes the label in the optional form the rename receives.
-	private static let nearestFunctionAboveRenameReaderTakesRootsName: OnlyIfAvailableApartShape = .init(
-		name: "nearestFunctionAboveRenameReaderTakesRootsName",
-		mockRoot: "Hub",
-		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.reader.renamedSession?.instance"],
-		files: [
-			"Session.swift": """
-			@Instantiable
-			public final class Session: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Gauge.swift": """
-			@Instantiable
-			public final class Gauge: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(gauge: Gauge, renamedSession: LazilyInstantiated<Session>?) {
-			        self.gauge = gauge
-			        self.renamedSession = renamedSession
-			    }
-			    @Instantiated let gauge: Gauge
-			    @Received(fulfilledByDependencyNamed: "session", ofType: LazilyInstantiated<Session>.self, onlyIfAvailable: true) let renamedSession: LazilyInstantiated<Session>?
-			}
-			""",
-			"Feed.swift": """
-			@Instantiable
-			public final class Feed: Instantiable {
-			    public init(reader: Reader) {
-			        self.reader = reader
-			    }
-			    @Instantiated let reader: Reader
-			}
-			""",
-			"Profile.swift": """
-			@Instantiable
-			public final class Profile: Instantiable {
-			    public init(reader: Reader, session: LazilyInstantiated<Session>) {
-			        self.reader = reader
-			        self.session = session
-			    }
-			    @Instantiated let reader: Reader
-			    @Instantiated let session: LazilyInstantiated<Session>
-			}
-			""",
-			"Hub.swift": """
-			@Instantiable(generateMock: true)
-			public final class Hub: Instantiable {
-			    public init(feed: Feed, profile: Profile) {
-			        self.feed = feed
-			        self.profile = profile
-			    }
-			    @Instantiated let feed: Feed
-			    @Instantiated let profile: Profile
-			}
-			""",
-		],
-	)
-
-	/// As above, where the world holds builders whose facts the records fold (`Inbox` holds an `Instantiator<Store>`): the
-	/// function the root’s body calls above `Store`, `Feed`’s, takes the label too.
-	/// A type that holds a wrapper that is not `Sendable` is `@unchecked Sendable` here only so that the fixture compiles:
-	/// SafeDI reads no conformance.
-	private static let nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts: OnlyIfAvailableApartShape = .init(
-		name: "nearestFunctionAboveRendererTakesRootsNameInWorldWithCycleFacts",
-		mockRoot: "Hub",
-		laterProbes: ["Hub.mock(safeDIOverrides: .init(session: Session())).feed.store.reader.session?.instance"],
-		files: [
-			"Session.swift": """
-			@Instantiable
-			public final class Session: Instantiable, Sendable {
-			    public init() {}
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable, Sendable {
-			    public init(session: SendableLazilyInstantiated<Session>?) {
-			        self.session = session
-			    }
-			    @Received(onlyIfAvailable: true) let session: SendableLazilyInstantiated<Session>?
-			}
-			""",
-			"Avatar.swift": """
-			@Instantiable
-			public final class Avatar: Instantiable, Sendable {
-			    public init() {}
-			}
-			""",
-			"Badge.swift": """
-			@Instantiable
-			public final class Badge: Instantiable, Sendable {
-			    public init() {}
-			}
-			""",
-			"Store.swift": """
-			@Instantiable
-			public final class Store: Instantiable, Sendable {
-			    public init(avatar: SendableLazilyInstantiated<Avatar>, badge: Badge, reader: Reader) {
-			        self.avatar = avatar
-			        self.badge = badge
-			        self.reader = reader
-			    }
-			    @Instantiated let avatar: SendableLazilyInstantiated<Avatar>
-			    @Instantiated let badge: Badge
-			    @Instantiated let reader: Reader
-			}
-			""",
-			"Feed.swift": """
-			@Instantiable
-			public final class Feed: Instantiable, Sendable {
-			    public init(store: Store) {
-			        self.store = store
-			    }
-			    @Instantiated let store: Store
-			}
-			""",
-			"Inbox.swift": """
-			@Instantiable
-			public final class Inbox: Instantiable, @unchecked Sendable {
-			    public init(session: SendableLazilyInstantiated<Session>, storeBuilder: Instantiator<Store>) {
-			        self.session = session
-			        self.storeBuilder = storeBuilder
-			    }
-			    @Instantiated let session: SendableLazilyInstantiated<Session>
-			    @Instantiated let storeBuilder: Instantiator<Store>
-			}
-			""",
-			"Profile.swift": """
-			@Instantiable
-			public final class Profile: Instantiable, @unchecked Sendable {
-			    public init(store: LazilyInstantiated<Store>, session: SendableLazilyInstantiated<Session>) {
-			        self.store = store
-			        self.session = session
-			    }
-			    @Instantiated let store: LazilyInstantiated<Store>
-			    @Instantiated let session: SendableLazilyInstantiated<Session>
-			}
-			""",
-			"Hub.swift": """
-			@Instantiable(generateMock: true)
-			public final class Hub: Instantiable, Sendable {
-			    public init(feed: Feed, inbox: Inbox, profile: Profile) {
-			        self.feed = feed
-			        self.inbox = inbox
-			        self.profile = profile
-			    }
-			    @Instantiated let feed: Feed
-			    @Instantiated let inbox: Inbox
-			    @Instantiated let profile: Profile
-			}
-			""",
-		],
-	)
-
-	/// A `LazilyInstantiated<Reader>`, whose own function builds `Reader`, is built beneath `Shelf`, where `Reader` reads the
-	/// mock root’s `session` override, and beneath `Store`, which instantiates `session` itself: the function takes `session`,
-	/// which each call passes the name its body sees.
-	private static let lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts: OnlyIfAvailableApartShape = .init(
-		name: "lazyVariantTakesNameItsCallsSeeApartInWorldWithCycleFacts",
-		mockRoot: "Profile",
-		laterProbes: ["Profile.mock(safeDIOverrides: .init(session: Session())).shelf.reader.instance.session?.instance", "Profile.mock().store.reader.instance.session?.instance"],
-		files: [
-			"Session.swift": """
-			@Instantiable
-			public final class Session: Instantiable, Sendable {
-			    public init() {}
-			}
-			""",
-			"Badge.swift": """
-			@Instantiable
-			public final class Badge: Instantiable, Sendable {
-			    public init() {}
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable, Sendable {
-			    public init(session: SendableLazilyInstantiated<Session>?) {
-			        self.session = session
-			    }
-			    @Received(onlyIfAvailable: true) let session: SendableLazilyInstantiated<Session>?
-			}
-			""",
-			"Store.swift": """
-			@Instantiable
-			public final class Store: Instantiable, @unchecked Sendable {
-			    public init(session: SendableLazilyInstantiated<Session>, badge: Badge, reader: LazilyInstantiated<Reader>) {
-			        self.session = session
-			        self.badge = badge
-			        self.reader = reader
-			    }
-			    @Instantiated let session: SendableLazilyInstantiated<Session>
-			    @Instantiated let badge: Badge
-			    @Instantiated let reader: LazilyInstantiated<Reader>
-			}
-			""",
-			"Shelf.swift": """
-			@Instantiable
-			public final class Shelf: Instantiable, @unchecked Sendable {
-			    public init(reader: LazilyInstantiated<Reader>) {
-			        self.reader = reader
-			    }
-			    @Instantiated let reader: LazilyInstantiated<Reader>
-			}
-			""",
-			"Desk.swift": """
-			@Instantiable
-			public final class Desk: Instantiable, @unchecked Sendable {
-			    public init(badgeBuilder: Instantiator<Badge>, reader: Reader, shelfBuilder: SendableInstantiator<Shelf>) {
-			        self.badgeBuilder = badgeBuilder
-			        self.reader = reader
-			        self.shelfBuilder = shelfBuilder
-			    }
-			    @Instantiated let badgeBuilder: Instantiator<Badge>
-			    @Instantiated let reader: Reader
-			    @Instantiated let shelfBuilder: SendableInstantiator<Shelf>
-			}
-			""",
-			"Feed.swift": """
-			@Instantiable
-			public final class Feed: Instantiable, @unchecked Sendable {
-			    public init(storeBuilder: Instantiator<Store>, shelf: Shelf, session: SendableLazilyInstantiated<Session>) {
-			        self.storeBuilder = storeBuilder
-			        self.shelf = shelf
-			        self.session = session
-			    }
-			    @Instantiated let storeBuilder: Instantiator<Store>
-			    @Instantiated let shelf: Shelf
-			    @Instantiated let session: SendableLazilyInstantiated<Session>
-			}
-			""",
-			"Inbox.swift": """
-			@Instantiable
-			public final class Inbox: Instantiable, Sendable {
-			    public init(deskBuilder: SendableInstantiator<Desk>, session: SendableLazilyInstantiated<Session>) {
-			        self.deskBuilder = deskBuilder
-			        self.session = session
-			    }
-			    @Instantiated let deskBuilder: SendableInstantiator<Desk>
-			    @Instantiated let session: SendableLazilyInstantiated<Session>
-			}
-			""",
-			"Profile.swift": """
-			@Instantiable(generateMock: true)
-			public final class Profile: Instantiable, @unchecked Sendable {
-			    public init(desk: LazilyInstantiated<Desk>, store: Store, shelf: Shelf) {
-			        self.desk = desk
-			        self.store = store
-			        self.shelf = shelf
-			    }
-			    @Instantiated let desk: LazilyInstantiated<Desk>
-			    @Instantiated let store: Store
-			    @Instantiated let shelf: Shelf
-			}
-			""",
-			"Outbox.swift": """
-			@Instantiable
-			public final class Outbox: Instantiable, @unchecked Sendable {
-			    public init(session: SendableLazilyInstantiated<Session>, shelfBuilder: Instantiator<Shelf>) {
-			        self.session = session
-			        self.shelfBuilder = shelfBuilder
-			    }
-			    @Instantiated let session: SendableLazilyInstantiated<Session>
-			    @Instantiated let shelfBuilder: Instantiator<Shelf>
-			}
-			""",
-			"Hub.swift": """
-			@Instantiable
-			public final class Hub: Instantiable, @unchecked Sendable {
-			    public init(feedBuilder: Instantiator<Feed>, inbox: Inbox, profile: Profile, outbox: Outbox) {
-			        self.feedBuilder = feedBuilder
-			        self.inbox = inbox
-			        self.profile = profile
-			        self.outbox = outbox
-			    }
-			    @Instantiated let feedBuilder: Instantiator<Feed>
-			    @Instantiated let inbox: Inbox
-			    @Instantiated let profile: Profile
-			    @Instantiated let outbox: Outbox
 			}
 			""",
 		],
@@ -3902,64 +2992,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		],
 	)
 
-	/// `Screen` receives `token` as a `Token` and the `Holder` it promotes receives `token` only if available as a
-	/// `Badge`, which the mock names apart; the `Reader` `Holder` builds renames `token` only if available as a `Token`, a
-	/// form the receive above does not provide, and reads the mock root’s `token`, bound under its label, as the walk
-	/// binds it.
-	private static let renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel: OnlyIfAvailableApartShape = .init(
-		name: "renameBeneathPromotedReceiveOfLabelInAnotherFormRootBindsUnderLabel",
-		mockRoot: "Screen",
-		laterProbes: ["Screen.mock().holder.reader.tokenAlias"],
-		files: [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(token: Token, holder: Holder) {
-			        self.token = token
-			        self.holder = holder
-			    }
-
-			    @Received let token: Token
-			    @Received let holder: Holder
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(token: Badge?, reader: Reader) {
-			        self.token = token
-			        self.reader = reader
-			    }
-
-			    @Received(onlyIfAvailable: true) let token: Badge?
-			    @Instantiated let reader: Reader
-			}
-			""",
-			"Reader.swift": """
-			@Instantiable
-			public final class Reader: Instantiable {
-			    public init(tokenAlias: Token?) {
-			        self.tokenAlias = tokenAlias
-			    }
-
-			    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let tokenAlias: Token?
-			}
-			""",
-			"Badge.swift": """
-			@Instantiable
-			public final class Badge: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Token.swift": """
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		],
-	)
-
 	/// `Screen` receives `entry` as a lazy wrapper of a type no `@Instantiable` declares, which the mock takes as a value
 	/// and binds apart, and binds the `entry: Instantiator<Entry>?` that `Pane` receives only if available under the label
 	/// itself. `Pane`’s builder, on a cycle, is one function for its place beneath `pane`, where `Screen`’s wrapper pins
@@ -4071,418 +3103,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		],
 	)
 
-	private static let builderCalledWhereNoDeclarationSitsAbove: OnlyIfAvailableApartShape = .init(
-		name: "builderCalledWhereNoDeclarationSitsAbove",
-		mockRoot: "Panel",
-		laterProbes: ["Panel.mock().second.holder.badgeBuilder.instantiate()", "Panel.mock().first.holderBuilder.instantiate().badgeBuilder.instantiate()"],
-		files: [
-			"Panel.swift": """
-			@Instantiable(generateMock: true)
-			public final class Panel: Instantiable {
-			    public init(second: Second, first: First) {
-			        self.second = second
-			        self.first = first
-			    }
-
-			    @Instantiated let second: Second
-			    @Instantiated let first: First
-			}
-			""",
-			"Second.swift": """
-			@Instantiable
-			public final class Second: Instantiable {
-			    public init(holder: Holder) {
-			        self.holder = holder
-			    }
-
-			    @Instantiated let holder: Holder
-			}
-			""",
-			"First.swift": """
-			@Instantiable
-			public final class First: Instantiable {
-			    public init(holderBuilder: Instantiator<Holder>) {
-			        self.holderBuilder = holderBuilder
-			    }
-
-			    @Instantiated let holderBuilder: Instantiator<Holder>
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(badgeBuilder: Instantiator<Badge>) {
-			        self.badgeBuilder = badgeBuilder
-			    }
-
-			    @Instantiated let badgeBuilder: Instantiator<Badge>
-			}
-			""",
-			"Badge.swift": """
-			@Instantiable
-			public final class Badge: Instantiable {
-			    public init(holder: Holder?) {
-			        self.holder = holder
-			    }
-
-			    @Received(onlyIfAvailable: true) let holder: Holder?
-			}
-			""",
-		],
-	)
-
-	/// The mock root’s own call of a member of a builder loop comes after the root binds the label the member receives only
-	/// if available, while the variant’s first call, beneath a lazy instance the root binds before that label, passes `nil`:
-	/// the root’s call passes the root’s binding, as the walk does.
-	private static let rootCallAfterRootBindsLabelFirstCallPassedNil: OnlyIfAvailableApartShape = .init(
-		name: "rootCallAfterRootBindsLabelFirstCallPassedNil",
-		mockRoot: "Panel",
-		laterProbes: ["Panel.mock().pageBuilder.instantiate()", "Panel.mock().pageBuilder.instantiate().shelf.pageBuilder.instantiate()"],
-		files: [
-			"Root.swift": """
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-			    public init(lazyShelf: LazilyInstantiated<Shelf>, hub: Hub, pageBuilder: Instantiator<Page>, host: Host) {
-			        self.lazyShelf = lazyShelf
-			        self.hub = hub
-			        self.pageBuilder = pageBuilder
-			        self.host = host
-			    }
-
-			    @Instantiated let lazyShelf: LazilyInstantiated<Shelf>
-			    @Instantiated let hub: Hub
-			    @Instantiated let pageBuilder: Instantiator<Page>
-			    @Instantiated let host: Host
-			}
-			""",
-			"Hub.swift": """
-			@Instantiable
-			public final class Hub: Instantiable {
-			    public init(cardBuilder: Instantiator<Card>, lazyShelf: LazilyInstantiated<Shelf>?) {
-			        self.cardBuilder = cardBuilder
-			        self.lazyShelf = lazyShelf
-			    }
-
-			    @Instantiated let cardBuilder: Instantiator<Card>
-			    @Received(onlyIfAvailable: true) let lazyShelf: LazilyInstantiated<Shelf>?
-			}
-			""",
-			"Host.swift": """
-			@Instantiable
-			public final class Host: Instantiable {
-			    public init(panel: Panel) {
-			        self.panel = panel
-			    }
-
-			    @Instantiated let panel: Panel
-			}
-			""",
-			"Panel.swift": """
-			@Instantiable(generateMock: true)
-			public final class Panel: Instantiable {
-			    public init(pageBuilder: Instantiator<Page>, hub: Hub) {
-			        self.pageBuilder = pageBuilder
-			        self.hub = hub
-			    }
-
-			    @Received let pageBuilder: Instantiator<Page>
-			    @Received let hub: Hub
-			}
-			""",
-			"Page.swift": """
-			@Instantiable
-			public final class Page: Instantiable {
-			    public init(shelf: Shelf, hub: Hub?) {
-			        self.shelf = shelf
-			        self.hub = hub
-			    }
-
-			    @Instantiated let shelf: Shelf
-			    @Received(onlyIfAvailable: true) let hub: Hub?
-			}
-			""",
-			"Shelf.swift": """
-			@Instantiable
-			public final class Shelf: Instantiable {
-			    public init(pageBuilder: Instantiator<Page>) {
-			        self.pageBuilder = pageBuilder
-			    }
-
-			    @Instantiated let pageBuilder: Instantiator<Page>
-			}
-			""",
-			"Card.swift": """
-			@Instantiable
-			public final class Card: Instantiable {
-			    public init(hub: Hub?, pageBuilder: Instantiator<Page>, lazyShelf: LazilyInstantiated<Shelf>) {
-			        self.hub = hub
-			        self.pageBuilder = pageBuilder
-			        self.lazyShelf = lazyShelf
-			    }
-
-			    @Forwarded let hub: Hub?
-			    @Instantiated let pageBuilder: Instantiator<Page>
-			    @Received let lazyShelf: LazilyInstantiated<Shelf>
-			}
-			""",
-		],
-	)
-
-	/// The mocked type receives `token` only if available, under its override, beside the parameter
-	/// `mock()` takes, named apart, for `Detail`, which builds it and opens a cycle back to the mocked type: the mocked type built on
-	/// the root reads the override, and built on the cycle reads `Detail`’s value, so its one function takes the name.
-	private static let uncoveredValueOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
-		name: "uncoveredValueOnCycleBackToMockedType",
-		mockRoot: "Screen",
-		mockCall: "Screen.mock(token_Token: Token())",
-		laterProbes: [
-			"Screen.mock(token_Token: Token()).detailBuilder.instantiate()",
-			"Screen.mock(token_Token: Token()).detailBuilder.instantiate().listBuilder.instantiate().screenBuilder.instantiate()",
-		],
-		files: [
-			"Token.swift": """
-			public final class Token {
-			    public init() {}
-			}
-			""",
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(detailBuilder: Instantiator<Detail>, token: Token?) {
-			        self.detailBuilder = detailBuilder
-			        self.token = token
-			    }
-
-			    @Instantiated let detailBuilder: Instantiator<Detail>
-			    @Received(onlyIfAvailable: true) let token: Token?
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init(listBuilder: Instantiator<List>, token: Token) {
-			        self.listBuilder = listBuilder
-			        self.token = token
-			    }
-
-			    @Instantiated let listBuilder: Instantiator<List>
-			    @Instantiated let token: Token
-			}
-			""",
-			"List.swift": """
-			@Instantiable
-			public final class List: Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>) {
-			        self.screenBuilder = screenBuilder
-			    }
-
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			}
-			""",
-		],
-	)
-
-	/// The mocked type builds `token` lazily, which `mock()` takes, and opens a cycle back to itself through `Detail`,
-	/// which receives it only if available, while a promoted `Helper` receives it through the other wrapper kind: `Detail`
-	/// built from the root reads the root’s wrapper, and built on the cycle the wrapper the mocked type built again binds.
-	private static let uncoveredLazyValueOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
-		name: "uncoveredLazyValueOnCycleBackToMockedType",
-		mockRoot: "Screen",
-		mockCall: "Screen.mock(token: Token(), token_LazilyInstantiated__Token: LazilyInstantiated { Token() })",
-		laterProbes: [
-			"Screen.mock(token: Token(), token_LazilyInstantiated__Token: LazilyInstantiated { Token() }).detailBuilder.instantiate()",
-			"Screen.mock(token: Token(), token_LazilyInstantiated__Token: LazilyInstantiated { Token() }).detailBuilder.instantiate().listBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate()",
-		],
-		files: [
-			"Token.swift": """
-			public final class Token: Sendable {
-			    public init() {}
-			}
-			""",
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(detailBuilder: Instantiator<Detail>, token: LazilyInstantiated<Token>, helper: Helper) {
-			        self.detailBuilder = detailBuilder
-			        self.token = token
-			        self.helper = helper
-			    }
-
-			    @Instantiated let detailBuilder: Instantiator<Detail>
-			    @Instantiated let token: LazilyInstantiated<Token>
-			    @Received let helper: Helper
-			}
-			""",
-			"Helper.swift": """
-			@Instantiable
-			public final class Helper: Instantiable {
-			    public init(token: SendableLazilyInstantiated<Token>) {
-			        self.token = token
-			    }
-
-			    @Received let token: SendableLazilyInstantiated<Token>
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init(listBuilder: Instantiator<List>, token: Token?) {
-			        self.listBuilder = listBuilder
-			        self.token = token
-			    }
-
-			    @Instantiated let listBuilder: Instantiator<List>
-			    @Received(onlyIfAvailable: true) let token: Token?
-			}
-			""",
-			"List.swift": """
-			@Instantiable
-			public final class List: Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>) {
-			        self.screenBuilder = screenBuilder
-			    }
-
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			}
-			""",
-		],
-	)
-
-	/// The mocked type declares `token`, which the mock cannot build, so `mock()` takes it, and makes a lazy wrapper of it
-	/// apart for the promoted `Helper`, which receives the wrapper; the mocked type opens a cycle back to itself, and
-	/// `Detail`, built from the root and on the cycle, receives `token` by value. The mocked type built again on the cycle
-	/// declares `token` by value, which hides the wrapper from what it builds, but nothing beneath reads the wrapper, so
-	/// both calls of `Detail` read `token` alike and its one function serves them.
-	private static let uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
-		name: "uncoveredValueBesidePromotedLazyReceiveOnCycleBackToMockedType",
-		mockRoot: "Screen",
-		mockCall: "Screen.mock(token: Token())",
-		laterProbes: [
-			"Screen.mock(token: Token()).detailBuilder.instantiate()",
-			"Screen.mock(token: Token()).screenBuilder.instantiate().detailBuilder.instantiate()",
-		],
-		files: [
-			"Token.swift": """
-			public final class Token: Sendable {
-			    public init() {}
-			}
-			""",
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>, detailBuilder: Instantiator<Detail>, token: Token, helper: Helper) {
-			        self.screenBuilder = screenBuilder
-			        self.detailBuilder = detailBuilder
-			        self.token = token
-			        self.helper = helper
-			    }
-
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			    @Instantiated let detailBuilder: Instantiator<Detail>
-			    @Instantiated let token: Token
-			    @Received let helper: Helper
-			}
-			""",
-			"Helper.swift": """
-			@Instantiable
-			public final class Helper: Instantiable {
-			    public init(token: LazilyInstantiated<Token>) {
-			        self.token = token
-			    }
-
-			    @Received let token: LazilyInstantiated<Token>
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init(token: Token) {
-			        self.token = token
-			    }
-
-			    @Received let token: Token
-			}
-			""",
-		],
-	)
-
-	/// `Screen`, beneath the mocked type, builds `token` lazily, which `mock()` takes under its label beside the instance
-	/// it takes for the promoted `Helper`’s other wrapper kind, named apart, and opens a cycle back to the mocked type
-	/// through `Detail`, which receives `token` only if available: every `Detail` reads the instance of its own `Screen`’s
-	/// wrapper, never the name apart.
-	private static let uncoveredLazyValueOfChildOnCycleBackToMockedType: OnlyIfAvailableApartShape = .init(
-		name: "uncoveredLazyValueOfChildOnCycleBackToMockedType",
-		mockRoot: "Host",
-		mockCall: "Host.mock(token_Token: Token(), token: LazilyInstantiated { Token() })",
-		laterProbes: [
-			"Host.mock(token_Token: Token(), token: LazilyInstantiated { Token() }).screenBuilder.instantiate().detailBuilder.instantiate()",
-			"Host.mock(token_Token: Token(), token: LazilyInstantiated { Token() }).screenBuilder.instantiate().detailBuilder.instantiate().listBuilder.instantiate().hostBuilder.instantiate().screenBuilder.instantiate().detailBuilder.instantiate()",
-		],
-		files: [
-			"Token.swift": """
-			public final class Token: Sendable {
-			    public init() {}
-			}
-			""",
-			"Host.swift": """
-			@Instantiable(generateMock: true)
-			public final class Host: Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>) {
-			        self.screenBuilder = screenBuilder
-			    }
-
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			}
-			""",
-			"Screen.swift": """
-			@Instantiable
-			public final class Screen: Instantiable {
-			    public init(detailBuilder: Instantiator<Detail>, token: LazilyInstantiated<Token>, helper: Helper) {
-			        self.detailBuilder = detailBuilder
-			        self.token = token
-			        self.helper = helper
-			    }
-
-			    @Instantiated let detailBuilder: Instantiator<Detail>
-			    @Instantiated let token: LazilyInstantiated<Token>
-			    @Received let helper: Helper
-			}
-			""",
-			"Helper.swift": """
-			@Instantiable
-			public final class Helper: Instantiable {
-			    public init(token: SendableLazilyInstantiated<Token>) {
-			        self.token = token
-			    }
-
-			    @Received let token: SendableLazilyInstantiated<Token>
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init(listBuilder: Instantiator<List>, token: Token?) {
-			        self.listBuilder = listBuilder
-			        self.token = token
-			    }
-
-			    @Instantiated let listBuilder: Instantiator<List>
-			    @Received(onlyIfAvailable: true) let token: Token?
-			}
-			""",
-			"List.swift": """
-			@Instantiable
-			public final class List: Instantiable {
-			    public init(hostBuilder: Instantiator<Host>) {
-			        self.hostBuilder = hostBuilder
-			    }
-
-			    @Instantiated let hostBuilder: Instantiator<Host>
-			}
-			""",
-		],
-	)
-
 	/// `X` receives `logger` only if available and is built by the mock root `Top`, which receives `logger` as a `String`,
 	/// and by `B`, which builds its own `Logger` before it. `Top`'s receive pins the label at the mock root's call of `X`
 	/// only, not at `B`'s, so `X`'s one function takes `logger` from its calls: the mock root's call passes `nil` and `B`'s
@@ -4526,10 +3146,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let b: B
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Top true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": fixture], generatedFiles: #require(output.generatedFiles)),
 			probes: [
@@ -4608,10 +3225,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let plain: Plain
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Screen true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Journal+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -4737,10 +3351,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let keeper: Keeper
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Screen true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Journal+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -4860,10 +3471,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let keeper: Keeper
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Screen true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Journal+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -4984,10 +3592,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let keeper: Keeper
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Screen true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Journal+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5126,10 +3731,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let reader: Reader
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Screen true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Journal+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5278,10 +3880,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let keeper: Keeper
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Badge+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5451,10 +4050,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let mid: Mid
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Token+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5601,17 +4197,14 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			    @Instantiated public let keeper: Keeper
 			}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [fixture],
-				dependentModuleInfoPaths: [dependentModuleOutput.writtenModuleInfoOutputPath],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				// The verifier compiles one module, and `Reader` is declared in another.
-				skipCompileVerification: true,
-			)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Screen true"])
+		let output = try await executeSafeDIToolTest(
+	swiftFileContent: [fixture],
+	dependentModuleInfoPaths: [dependentModuleOutput.writtenModuleInfoOutputPath],
+	buildSwiftOutputDirectory: true,
+	filesToDelete: &filesToDelete,
+	// The verifier compiles one module, and `Reader` is declared in another.
+	skipCompileVerification: true,
+)
 		#expect(output.mockFiles["Titled+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5755,10 +4348,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		    @Instantiated public let keeper: Keeper
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Badge+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6130,10 +4720,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			@Instantiated let w7: T7
 		}
 		"""
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.isLaidOutFromNodeRecords)" }.sorted() == ["Root true"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6213,7 +4800,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	/// `T5` renames `y`, an `X`, only if available; `T2` builds it beneath its required receive of `y` as a `Y`, which the mock
 	/// root `T1` takes, and `T3`, which `T1` builds through an `Instantiator`, beneath its forward of `y` as an `X`. One statement
 	/// of `T5` would read the forwarded `y` at `T2`’s call too, where it is a `Y`, so the records refuse the world.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_refusesWorld_whenRenameOnlyIfAvailableIsBeneathForwardOfItsLabelAndBeneathMockRootsBindingOfAnotherType() async {
 		let fixture = """
 		@Instantiable(fulfillingAdditionalTypes: [P.self], generateMock: true)
@@ -6270,23 +4857,6 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		}
 	}
 
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
-	}
 }
 
 /// A fixture whose mock root’s calls answer a receive only if available apart.

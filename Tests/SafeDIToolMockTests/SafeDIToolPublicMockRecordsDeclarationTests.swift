@@ -46,7 +46,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 	/// `Holder`'s public mock builds `ShareService` with its initializer, and, beneath it, the `ShareApi` its `Ticker`
 	/// instantiates with `ShareService`'s hand-written mock, whose parameter has a default: a node that repeats its
 	/// configured ancestor's type, built by the `__safeDI_mock` construction function, which the module declares.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresHandWrittenMockConstructionFunction_whenPublicMockBuildsTypeWithHandWrittenMockBeneathItsOwnInitializerBuild() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -541,7 +541,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 	/// `Node`'s public mock builds `Leaf` in the `@Sendable` function of a `SendableInstantiator`, and `Reader` beneath it:
 	/// the mock's body reads `Reader`'s override, as `Leaf`'s builder, into a local before the function, which reads it there,
 	/// since a public mock's `SafeDIOverrides` is not `Sendable`.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsDescendantsOverrideFromLocal_whenPublicMockBuildsNodeWithChildInSendableFunction() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -676,7 +676,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 	/// `@Sendable` function builds `Node` again, with `Token` and `Link` again: each is written again inside the function,
 	/// reading its override from a local the mock's body binds before the function, named along the path from the
 	/// instantiator, since a public mock's `SafeDIOverrides` is not `Sendable`.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsOverrideOfNodeBuiltAgainFromLocal_whenPublicMocksSendableInstantiatorBuildsRootAgain() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(

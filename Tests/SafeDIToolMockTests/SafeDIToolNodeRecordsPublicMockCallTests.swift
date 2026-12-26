@@ -44,7 +44,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenConstantCallPassesReceivedValue() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: true)
@@ -114,8 +114,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -179,21 +177,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Core", "Mid"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		let output = generated.modules["App"]?.generatedFiles.values.first
 		#expect(output == generatedFileHeader + """
 		#if canImport(Core)
@@ -313,8 +299,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -350,20 +334,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feature"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
-			}
-		}
-		continuation.finish()
-		var laidOut = [Bool]()
-		for await report in stream where report.isMockRoot && report.root == "Panel" {
-			laidOut.append(report.isLaidOutFromNodeRecords)
-		}
-		#expect(laidOut == [true])
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
 		// The SwiftPM plugin writes `Panel`’s mock in a file of its own and the module’s mock configurations in another,
 		// where Bazel’s integration writes one file per module; each file is spelled whole.
 		let generatedFiles = generated.modules["App"]?.generatedFiles
@@ -742,20 +715,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feature"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
-			}
-		}
-		continuation.finish()
-		var laidOut = [Bool]()
-		for await report in stream where report.isMockRoot && report.root == "Panel" {
-			laidOut.append(report.isLaidOutFromNodeRecords)
-		}
-		#expect(laidOut == [true])
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
 		// The SwiftPM plugin writes `Panel`’s mock in a file of its own and the module’s mock configurations in another,
 		// where Bazel’s integration writes one file per module; each file is spelled whole.
 		let generatedFiles = generated.modules["App"]?.generatedFiles
@@ -1111,19 +1073,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feature"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Desk" {
-			reports.append(report)
-		}
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		let output = generated.modules["App"]?.generatedFiles.values.first
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feature)
@@ -1203,8 +1155,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	/// The graph of `mock_triesPassedValueAtCallOfEachFunction_whenPublicMockBuildsPromotedCallsInFunctionsRebindingLabelSpelledTwoWays`,
@@ -1254,9 +1204,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		]
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 		let probes = [
 			("neither", "Desk.mock()"),
 			("reader", "Desk.mock(reader: marked(Reader.mock(), \"passed reader\"))"),
@@ -1336,21 +1284,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		let output = generated.modules["App"]?.generatedFiles.values.first
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
@@ -1560,8 +1496,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -1624,21 +1558,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		let output = generated.modules["App"]?.generatedFiles.values.first
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
@@ -1852,8 +1774,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -1909,21 +1829,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		let output = generated.modules["App"]?.generatedFiles.values.first
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
@@ -2133,8 +2041,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -2183,21 +2089,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		let output = generated.modules["App"]?.generatedFiles.values.first
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
@@ -2310,8 +2204,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -2373,21 +2265,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let generated = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
+		let generated = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		let output = generated.modules["App"]?.generatedFiles.values.first
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
@@ -2623,14 +2503,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallIsHeldLazily() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: true)
@@ -2702,8 +2580,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -2711,7 +2587,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockTakesSendableAutoclosureDefault() async throws {
 		// The call's overrides are the called mock's `SafeDIOverrides`, which hold no builder and no field of its construction,
 		// so the call starts no extraction of the locals a `@Sendable` `@autoclosure` argument reads.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -2797,8 +2673,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -2808,7 +2682,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// call in the `@Sendable` function of a `SendableInstantiator`: `Host`'s configuration holds the call's overrides as a
 		// `@Sendable` closure, which the call's function reads from the local `Host`'s body binds before it, as a call whose
 		// called mock takes no overrides does.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -2940,8 +2814,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -2951,7 +2823,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// the root builds `Holder` in a `SendableLazilyInstantiated`, whose `@Sendable` function captures the local the root
 		// binds `Holder`'s configuration to. `Holder`'s body binds no local of the call's override: the call reads its field of
 		// that local, as 2.4.5 writes it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -3096,8 +2968,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -3107,7 +2977,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `SendableInstantiator`, and the call fills `Widget`'s place of `GadgetApi`, so it is spelled in place in that function,
 		// which `Holder`'s function declares after the local it binds the call's overrides to. The call reads that local, as
 		// 2.4.6 writes it: the function takes no parameter to be handed `Holder`'s configuration through.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -3252,8 +3122,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -3263,7 +3131,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// those of each node beneath it; but it builds `Screen` by a call of `Feed`'s public mock, whose overrides are `Screen`'s
 		// own `SafeDIOverrides`, which hold no builder and no field to read into a local. So `Leaf` reads no locals: its
 		// function takes its fields as arguments, and the records lay the root out.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -3390,8 +3258,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -3401,7 +3267,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// nil`: the records read the value its caller passes first, as the walk does (graph fuzzer public mock corpus, seed
 		// 666), or a `screen` a test passes would be ignored. The switches are the mock gate's, under which the records lay the
 		// root out and its whole text is compared with the walk's.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -3484,8 +3350,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -3495,7 +3359,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `session` by name: no child the root promotes holds the label, and binding the wrapper again under it is a binding
 		// the walk does not make, which the records cannot lay out beside `Detail`’s default-valued parameter (graph fuzzer
 		// public mock corpus, seeds 6, 382, 598 and 651, with the value kit’s default-valued parameters).
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -3631,11 +3495,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRoot_whenChildRequiresInstanceOfWrapperPublicMockTakesThatTreeReadsOnlyOptionally() async throws {
 		// `Root`’s public mock takes `session` as the `LazilyInstantiated<Session>` `Detail`’s required receive of its instance
@@ -3643,7 +3505,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// is optional: the records bind the wrapper again under the label inside `Detail`’s builder function, as for a tree that
 		// receives the wrapper outright, where they read the promoted `session: Mark?`, whose read of `session: Session` could not
 		// be spelled (graph fuzzer public mock corpus, seed 508).
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -3783,11 +3645,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRoot_whenChildReceivesInstanceOfWrapperPublicMockTakesBesidePromotedValueOfLabel() async throws {
 		// `Root`’s public mock takes `session` as the `LazilyInstantiated<Session>` its tree receives, named apart from the
@@ -3795,7 +3655,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// wrapper again under the label inside `Detail`’s builder function and hand `Detail` its instance (graph fuzzer public
 		// mock corpus, seeds 16 and 982), where they read the promoted `session: Mark?`, whose read of `session: Session?`
 		// could not be spelled.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -3937,8 +3797,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -3948,7 +3806,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// promotes `shelf` for an optional receive and takes it as `shelf: Shelf? = nil` too: the records declare that
 		// parameter once optional, as `mock()` takes it, and lay the root out (graph fuzzer public mock corpus, seed 45), where they declared it
 		// `shelf: Shelf??`, which the call’s read of `shelf: Shelf?` could not be spelled from.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -4102,8 +3960,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -4114,7 +3970,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `App`'s `HoleFake` fills. The call's configuration is a closure that makes `Screen`'s overrides, which holds no field
 		// for the fill, so the records read no local beneath the call (graph fuzzer public mock corpus, seed 1479), where
 		// they read `safeDIOverrides.pageBuilder.screen.hole`, which did not compile.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -4273,8 +4129,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -4285,7 +4139,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// if available as a `Session?`: the walk looks the root's names apart up by type and passes the wrapper's
 		// `instance`, as 2.4.5 does, where a read of the label would find the `Mark?` and pass `nil` (graph fuzzer public
 		// mock corpus, seed 4211).
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -4453,8 +4307,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -4466,7 +4318,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// override closure a function over that fill, so `Page`'s configuration has no member for it, and the records bind no
 		// local for it (graph fuzzer public mock corpus, seed 1931), where they read `safeDIOverrides.pageBuilder.screen`,
 		// which did not compile.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -4652,8 +4504,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -4663,7 +4513,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// entered, and builds `Badge`, `Feed`'s public mock that takes no overrides, through an `Instantiator`. `Badge`'s
 		// function takes the closure that overrides the call with the places, as the `@Sendable` closure `Panel`'s
 		// configuration holds; a plain `() -> Badge` is not `Sendable`, and the mock did not compile.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -4862,8 +4712,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -4873,10 +4721,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `serviceBuilder: (() -> Service)? = nil` for that place: the records hand the call the builder a test passes before
 		// the fill, and hand the override closure of `screen` the same choice, as the walk does, or a builder a test passes
 		// would be ignored. The root keeps its tree, whose walk the records are compared with.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
+		let output = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
 		#expect(output == Self.rootCallingScreenFillingServiceMock)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -4886,28 +4732,16 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// type declares a public mock and has no place: no override reaches a fill's tree, so the walk builds `Badge` with its
 		// initializer, as production does, and the records make the fill's tree the same way. The root keeps its tree, whose
 		// walk the records are compared with.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.rootFillingServiceWithBadge)
+		let output = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.rootFillingServiceWithBadge)
 		#expect(output == Self.rootFillingServiceWithBadgeMock)
-		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMockAndHasPlace() async throws {
-		// As `mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMock`, but `Badge` has a place of `Gadget`,
-		// which the walk binds from the builder `Root`'s mock takes: the call of `Badge`'s mock inside the fill has records of
-		// its own, which bind it from that builder too.
-		let (_, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadgeWithPlace, app: Self.rootFillingServiceWithBadge)
-		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsFillsTreeFromRecords_whenPublicMocksFillBuildsTypeThatDeclaresPublicMock() async throws {
 		// As `mock_buildsFillsTreeFromRecords_whenFillBuildsTypeThatDeclaresPublicMock`, with `Root`'s mock public.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.publicRootFillingServiceWithBadge)
+		let output = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServiceAndBadge, app: Self.publicRootFillingServiceWithBadge)
 		#expect(output == Self.publicRootFillingServiceWithBadgeMock)
-		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
 	}
 
 	@Test
@@ -4916,29 +4750,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` is left unbuilt, and takes its signature from its world, which names the builder of the places its call of
 		// `Screen`'s public mock fills (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`): the records hand the call
 		// that builder before its fill, as the tree's walk does.
-		let (output, _, treeSkips) = try await mockOfRootReportingTreeSkips(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
+		let output = try await mockOfRootReportingTreeSkips(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
 		#expect(output == Self.rootCallingScreenFillingServiceMock)
-		#expect(treeSkips == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootFromRecords_whenPublicMocksCallThatFillsPlacesIsBuiltBeneathAnotherNode() async throws {
-		// `Root`'s public mock builds `Holder`, which calls `Screen`'s public mock, whose place of `Service` `DefaultService`
-		// fills: the records hand `Holder`'s function its configuration as an argument, as they hand every node of a public
-		// mock its own, and lay the root out; the generated code compiles.
-		let (_, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootBuildingHolderCallingScreenFillingService)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutRootAsTheWalkWritesIt_whenBuilderCallPassesUpIsBoundAgain() async throws {
-		// `Root`'s mock calls `Screen`'s, fills its place of `Service` with `LiveService`, and passes up its place of
-		// `ServiceSendable`, whose builder the call binds again under its label after the mock's guard, as it binds `Mark` again for
-		// `MarkReader`: the records hand the called mock the builder's struct made of that binding, as the walk does.
-		let (_, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingServicePassingUpServiceSendableReceivingMark, app: Self.rootCallingScreenFillingServiceWithLive)
-		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Root - true"])
 	}
 
 	@Test
@@ -4947,9 +4760,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`'s public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds a place
 		// of `Gadget` that `Root`'s mock takes a builder of: the place is one of `Root`'s own sites, and the records write
 		// the call with no override of its own and hand the fill the builder of its place, as the walk wrote it.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingServiceThatBuildsPlace)
+		let output = try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingServiceThatBuildsPlace)
 		#expect(output == Self.rootCallingScreenFillingServiceThatBuildsPlaceMock)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -4957,7 +4769,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_bindsPromotedCallUnwrapped_whenCalledMocksTakeItAsOptionalParameter() async throws {
 		// `Service`’s and `Vault`’s public mocks take `analytics` as an optional parameter, which `Root` promotes and builds
 		// once by `Analytics`’s public mock: bound as the type the call returns, as the walk binds it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -5067,15 +4879,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenConstantCallIsErasedToPropertysType() async throws {
 		// Two terms claim `service`: the call, and production's erasure, which wraps the call in `AnyServicing`.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.erasedService,
 			app: """
 			@Instantiable(generateMock: true)
@@ -5145,14 +4955,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenErasedInstantiatorCallsMock() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.erasedService,
 			app: """
 			@Instantiable(generateMock: true)
@@ -5224,14 +5032,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallForwardsValue() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(forwardsID: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -5303,8 +5109,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	/// The bytes pinned here are the engine's, which lifts every function into the root's body, and differ from the walk's;
@@ -5314,7 +5118,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallIsBuiltBeneathAnotherNode() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(forwardsID: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -5440,14 +5244,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutEachCallFromNodeRecords_whenTwoLabelsCallOneMock() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: true)
@@ -5526,14 +5328,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenMockPromotesIt() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: true)
@@ -5603,14 +5403,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockTakesNoOverrides() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(holdsAnalytics: false, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -5680,8 +5478,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -5690,7 +5486,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Holder`'s public configuration holds `Screen`'s own overrides under the call's label, as the walk's does; `Holder`'s
 		// function takes that configuration as its overrides, where the walk reads `safeDIOverrides.holder.screen` from
 		// `mock()`'s overrides instead (numbered difference 48).
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -5816,15 +5612,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_holdsOverrideClosureInPublicOverrides_whenPublicMockCallsMockThatTakesNoOverrides() async throws {
 		// `Screen`'s mock takes no overrides, so `Root`'s public overrides hold the closure that builds it, as the walk's do.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(holdsAnalytics: false, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -5896,14 +5690,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallsMockThatTakesNoOverrides() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(forwardsID: true, holdsAnalytics: false, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -5975,14 +5767,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallPassesBuilderUp() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -6054,14 +5844,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsOverrideClosureBuilderAsMockTakesIt_whenCallPassesBuilderUpToMockThatTakesNoOverrides() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -6133,14 +5921,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsOverrideBeforeLaidOutNodes_whenTypeThatCallsMockInstantiatesLabelOnlyIfAvailableThatNothingFulfills() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(),
 			app: """
 			public protocol Tracker {}
@@ -6218,8 +6004,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -6228,7 +6012,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Widget`'s `gadget` is `any GadgetApi`, which `Feed`'s `KitGadget` fulfills as an additional type. The override
 		// closure of the call of `KitGadget`'s public mock returns the place's type, so the call's function returns it too,
 		// as the walk's does.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -6357,8 +6141,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -6366,7 +6148,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_returnsPlacesTypeFromCallSpelledInPlace_whenOverrideClosureOfPublicMockFulfillingAdditionalTypeReturnsPlacesType() async throws {
 		// As above, but `App` fills `KitGadget`'s place of `KitPartApi`, so the call is spelled in place with its fill: its
 		// function returns the place's type too.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -6502,8 +6284,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -6512,7 +6292,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Holder` and the call of `Screen`'s mock receive each other only if available. The call is built first and passed
 		// `nil` for `holder`, which no call into its variant hands a declaration of, so the records lay it out as the walk
 		// does.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -6602,8 +6382,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -6612,7 +6390,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root.mock()` cannot build `Session` and takes the `LazilyInstantiated<Session>` its tree receives; the call of
 		// `Screen`'s mock receives `session: Session?` only if available and is passed that wrapper's instance, as the walk
 		// passes it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -6719,8 +6497,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	// MARK: Refused
@@ -6728,7 +6504,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockTakesEscapingClosure() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -6808,14 +6584,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutRootFromRecords_whenTreeBuildsPlaceOfPublicMockInlineFromPassedUpBuilder() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -7011,8 +6785,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -7021,7 +6793,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen`’s public mock receives `session` only if available. `Holder` calls it, and `Holder` is built by `Root`, which
 		// declares `session`, and by itself through `holderBuilder`, which passes the answer it is handed through. The answer
 		// is read once around that loop: read again on every lap, the walk never ended.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSessionOnlyIfAvailable: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -7216,8 +6988,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -7227,7 +6997,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// through `holderBuilder`, so its function takes the places its mock entered, and hands the closure on with them. The
 		// closure of the call is entered with them, or `nil` where `holderBuilder` leaves it out. `Screen` takes a default-valued
 		// parameter, and `Feed2` receives a `session` of another type than `Screen`’s, which renames `Screen`’s.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.stampedScreen(holdsAnalytics: false),
 			app: Self.holderBuildingItselfBesideFeedReceivingSessionOfAnotherType,
 		)
@@ -7408,8 +7178,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -7419,7 +7187,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `holderBuilder`, so its function takes the places its mock entered, and hands the overrides on with them: the
 		// overrides are entered with them, or an empty value where `holderBuilder` leaves them out. `Screen` takes a
 		// default-valued parameter, and `Feed2` receives a `session` of another type than `Screen`’s, which renames `Screen`’s.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.stampedScreen(holdsAnalytics: true),
 			app: Self.holderBuildingItselfBesideFeedReceivingSessionOfAnotherType,
 		)
@@ -7600,14 +7368,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsOverridesClosure_whenConstantCallIsBuiltBeneathSendableInstantiator() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -7730,14 +7496,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesPlainOverrides_whenRootPromotesCallTypeBuiltBeneathSendableInstantiatorReceives() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -7867,14 +7631,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsOverridesClosure_whenInstantiatorCallIsBuiltBeneathSendableInstantiator() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -7999,14 +7761,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsFunctionOverridesClosureMakes_whenInstantiatorCallIsBuiltBeneathConstantOfSendableConfiguration() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -8187,8 +7947,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -8232,10 +7990,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    @Instantiated let screen: Screen
 		}
 		"""
-		let (output, reports) = try await mockOfRoot(feed: Self.sendableScreen, app: app)
+		let output = try await mockOfRoot(feed: Self.sendableScreen, app: app)
 
-		#expect(reports.map(\.everyRefusal) == [[]])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8433,10 +8189,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    @Instantiated let screenBuilder: Instantiator<Screen>
 		}
 		"""
-		let (output, reports) = try await mockOfRoot(feed: Self.sendableScreen, app: app)
+		let output = try await mockOfRoot(feed: Self.sendableScreen, app: app)
 
-		#expect(reports.map(\.everyRefusal) == [[]])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8603,34 +8357,32 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_bindsFillsPlaceFromBuilder_whenCallsFillInstantiatesTypeNothingFulfills() async throws {
 		// `DefaultService`, the fill of `Screen`'s `service`, instantiates `gizmo: any Gizmo`, which nothing fulfills, so
 		// `mock()` takes `gizmoBuilder`, which the fill's function calls at its top, as the walk binds it.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				public protocol Gizmo {}
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	public protocol Gizmo {}
 
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(gizmo: any Gizmo) {
-				        self.gizmo = gizmo
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(gizmo: any Gizmo) {
+	        self.gizmo = gizmo
+	    }
 
-				    @Instantiated let gizmo: any Gizmo
-				}
-				""",
-			)
-		}
+	    @Instantiated let gizmo: any Gizmo
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8695,8 +8447,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -8704,43 +8454,41 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_bindsPlaceBeneathFillFromBuilder_whenTypeInsideCallsFillInstantiatesTypeNothingFulfills() async throws {
 		// `DefaultService`, the fill of `Screen`'s `service`, instantiates `Holder`, which instantiates `gizmo: any Gizmo`,
 		// which nothing fulfills, so `mock()` takes `gizmoBuilder`, which `Holder`'s function calls at its top.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				public protocol Gizmo {}
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	public protocol Gizmo {}
 
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(holder: Holder) {
-				        self.holder = holder
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(holder: Holder) {
+	        self.holder = holder
+	    }
 
-				    @Instantiated let holder: Holder
-				}
+	    @Instantiated let holder: Holder
+	}
 
-				@Instantiable
-				public final class Holder: Instantiable {
-				    public init(gizmo: any Gizmo) {
-				        self.gizmo = gizmo
-				    }
+	@Instantiable
+	public final class Holder: Instantiable {
+	    public init(gizmo: any Gizmo) {
+	        self.gizmo = gizmo
+	    }
 
-				    @Instantiated let gizmo: any Gizmo
-				}
-				""",
-			)
-		}
+	    @Instantiated let gizmo: any Gizmo
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8809,35 +8557,31 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallFillsBuilder() async throws {
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8897,35 +8641,31 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallFillsBuilder() async throws {
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screenBuilder: Instantiator<Screen>) {
-				        self.session = session
-				        self.screenBuilder = screenBuilder
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+	        self.session = session
+	        self.screenBuilder = screenBuilder
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screenBuilder: Instantiator<Screen>
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -8987,36 +8727,32 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsFunctionForwardedValue_whenInstantiatorCallThatFillsBuilderForwardsValue() async throws {
 		// The function the `Instantiator` holds takes the value `Screen` is forwarded, and declares the call's fills inside it.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(forwardsID: true, holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screenBuilder: Instantiator<Screen>) {
-				        self.session = session
-				        self.screenBuilder = screenBuilder
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(forwardsID: true, holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+	        self.session = session
+	        self.screenBuilder = screenBuilder
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screenBuilder: Instantiator<Screen>
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9078,8 +8814,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -9087,28 +8821,26 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsOverrideClosureFunctionOverFill_whenInstantiatorCallFillsBuilderOfMockThatTakesNoOverrides() async throws {
 		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`, which each call the
 		// `Instantiator` makes hands a function over the fill of `service`, or the builder `mock()` takes in its place.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screenBuilder: Instantiator<Screen>) {
-				        self.session = session
-				        self.screenBuilder = screenBuilder
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screenBuilder: Instantiator<Screen>) {
+	        self.session = session
+	        self.screenBuilder = screenBuilder
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screenBuilder: Instantiator<Screen>
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9170,44 +8902,40 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallThatFillsBuilderIsBuiltBeneathAnotherNode() async throws {
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, middle: Middle) {
-				        self.session = session
-				        self.middle = middle
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, middle: Middle) {
+	        self.session = session
+	        self.middle = middle
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let middle: Middle
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let middle: Middle
+	}
 
-				@Instantiable
-				public final class Middle: Instantiable {
-				    public init(screen: Screen) {
-				        self.screen = screen
-				    }
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
 
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9308,46 +9036,42 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsRootsOverridesAndNodesConfiguration_whenRootAndNodeBeneathItBuildCallThatFillsBuilder() async throws {
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen, middle: Middle) {
-				        self.session = session
-				        self.screen = screen
-				        self.middle = middle
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen, middle: Middle) {
+	        self.session = session
+	        self.screen = screen
+	        self.middle = middle
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				    @Instantiated let middle: Middle
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	    @Instantiated let middle: Middle
+	}
 
-				@Instantiable
-				public final class Middle: Instantiable {
-				    public init(screen: Screen) {
-				        self.screen = screen
-				    }
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
 
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9455,55 +9179,51 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsEachBodysConfiguration_whenTwoNodesBuildCallThatFillsBuilder() async throws {
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, middle: Middle, other: Other) {
-				        self.session = session
-				        self.middle = middle
-				        self.other = other
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, middle: Middle, other: Other) {
+	        self.session = session
+	        self.middle = middle
+	        self.other = other
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let middle: Middle
-				    @Instantiated let other: Other
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let middle: Middle
+	    @Instantiated let other: Other
+	}
 
-				@Instantiable
-				public final class Other: Instantiable {
-				    public init(screen: Screen) {
-				        self.screen = screen
-				    }
+	@Instantiable
+	public final class Other: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
 
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable
-				public final class Middle: Instantiable {
-				    public init(screen: Screen) {
-				        self.screen = screen
-				    }
+	@Instantiable
+	public final class Middle: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
 
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9649,8 +9369,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -9659,41 +9377,39 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` and `Holder` both build `screen`, and `Holder` builds itself through `holderBuilder`, so its function takes the
 		// places entered: the call written in `Root`'s body reads `mock()`'s overrides, and the one in `Holder`'s function the
 		// configuration that function was entered with.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen, holder: Holder) {
-				        self.session = session
-				        self.screen = screen
-				        self.holder = holder
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen, holder: Holder) {
+	        self.session = session
+	        self.screen = screen
+	        self.holder = holder
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				    @Instantiated let holder: Holder
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	    @Instantiated let holder: Holder
+	}
 
-				@Instantiable
-				public final class Holder: Instantiable {
-				    public init(screen: Screen, holderBuilder: Instantiator<Holder>) {
-				        self.screen = screen
-				        self.holderBuilder = holderBuilder
-				    }
+	@Instantiable
+	public final class Holder: Instantiable {
+	    public init(screen: Screen, holderBuilder: Instantiator<Holder>) {
+	        self.screen = screen
+	        self.holderBuilder = holderBuilder
+	    }
 
-				    @Instantiated let screen: Screen
-				    @Instantiated let holderBuilder: Instantiator<Holder>
-				}
+	    @Instantiated let screen: Screen
+	    @Instantiated let holderBuilder: Instantiator<Holder>
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9874,44 +9590,40 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFillsTreeInItsBody_whenTypeThatFillsBuilderInstantiatesAnother() async throws {
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(cache: Cache) {
-				        self.cache = cache
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(cache: Cache) {
+	        self.cache = cache
+	    }
 
-				    @Instantiated let cache: Cache
-				}
+	    @Instantiated let cache: Cache
+	}
 
-				@Instantiable
-				public final class Cache: Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable
+	public final class Cache: Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -9975,8 +9687,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -9984,32 +9694,30 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenFillReceivesValueOnlyIfAvailableThatCallerDeclares() async throws {
 		// `DefaultService`, the fill, receives `session` only if available, which `Root` instantiates above the call: the
 		// fill takes it from the caller's scope and passes it on, as the walk does.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(session: Session?) {
-				        self.session = session
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(session: Session?) {
+	        self.session = session
+	    }
 
-				    @Received(onlyIfAvailable: true) let session: Session?
-				}
-				""",
-			)
-		}
+	    @Received(onlyIfAvailable: true) let session: Session?
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10069,8 +9777,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -10078,41 +9784,39 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenTypeInsideFillReceivesValueOnlyIfAvailableThatCallerDeclares() async throws {
 		// `Cache`, which the fill instantiates, receives `session` only if available, which `Root` instantiates above the
 		// call: the fill takes it from the caller's scope and hands it to `Cache`, as the walk does.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(cache: Cache) {
-				        self.cache = cache
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(cache: Cache) {
+	        self.cache = cache
+	    }
 
-				    @Instantiated let cache: Cache
-				}
+	    @Instantiated let cache: Cache
+	}
 
-				@Instantiable
-				public final class Cache: Instantiable {
-				    public init(session: Session?) {
-				        self.session = session
-				    }
+	@Instantiable
+	public final class Cache: Instantiable {
+	    public init(session: Session?) {
+	        self.session = session
+	    }
 
-				    @Received(onlyIfAvailable: true) let session: Session?
-				}
-				""",
-			)
-		}
+	    @Received(onlyIfAvailable: true) let session: Session?
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10176,8 +9880,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -10186,32 +9888,30 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` declares `session` after `screen`, and the fill receives it only if available: the records order the call
 		// after what its fill reads only if available, as the tree builds `session` first for the fill to read, so the root
 		// is laid out from its records with the tree's text.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true, receivesSession: false),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(screen: Screen, session: Session) {
-				        self.screen = screen
-				        self.session = session
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true, receivesSession: false),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(screen: Screen, session: Session) {
+	        self.screen = screen
+	        self.session = session
+	    }
 
-				    @Instantiated let screen: Screen
-				    @Instantiated let session: Session
-				}
+	    @Instantiated let screen: Screen
+	    @Instantiated let session: Session
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(session: Session?) {
-				        self.session = session
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(session: Session?) {
+	        self.session = session
+	    }
 
-				    @Received(onlyIfAvailable: true) let session: Session?
-				}
-				""",
-			)
-		}
+	    @Received(onlyIfAvailable: true) let session: Session?
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10271,8 +9971,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -10280,7 +9978,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillRootsOverrideBinding_whenFillReceivesValueOnlyIfAvailableNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
 		// `DefaultService`, the fill, receives `session` only if available, which nothing above the call declares and
 		// `Screen`'s place carries no field of: the walk binds it at the root from an override, which the fill reads.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -10303,8 +10001,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			""",
 			integration: integration,
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10368,7 +10064,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillRootsOverrideBinding_whenTypeInsideFillReceivesValueOnlyIfAvailableNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
 		// `Cache`, which the fill instantiates, receives `session` only if available, which nothing above the call declares:
 		// the fill takes the root's binding of its override and hands it to `Cache`, as the walk does.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -10400,8 +10096,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			""",
 			integration: integration,
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10469,7 +10163,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillRootsParameter_whenFillRequiresValueNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
 		// `DefaultService`, the fill, requires `session`, which nothing above the call declares: the root builds it with its
 		// override before its nodes, and the fill reads it.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -10492,8 +10186,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			""",
 			integration: integration,
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10560,57 +10252,55 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenCallFillsPlaceBeneathTypeOfCalledMocksTree() async throws {
 		// `Screen`'s place is `Row`'s, so the call's root level function's member for `row` calls the level function of
 		// `Row`'s level, whose member holds the fill's body.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: """
-				import SafeDI
+		let output = try await mockOfRoot(
+	feed: """
+	import SafeDI
 
-				@Instantiable
-				public final class Session: Instantiable {
-				    public init() {}
-				}
+	@Instantiable
+	public final class Session: Instantiable {
+	    public init() {}
+	}
 
-				public protocol Service {}
+	public protocol Service {}
 
-				@Instantiable(generateMock: .public)
-				public final class Screen: Instantiable {
-				    init(session: Session, row: Row) {
-				        self.session = session
-				        self.row = row
-				    }
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(session: Session, row: Row) {
+	        self.session = session
+	        self.row = row
+	    }
 
-				    @Received let session: Session
-				    @Instantiated let row: Row
-				}
+	    @Received let session: Session
+	    @Instantiated let row: Row
+	}
 
-				@Instantiable
-				public final class Row: Instantiable {
-				    init(service: Service) {
-				        self.service = service
-				    }
+	@Instantiable
+	public final class Row: Instantiable {
+	    init(service: Service) {
+	        self.service = service
+	    }
 
-				    @Instantiated let service: Service
-				}
-				""",
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+	    @Instantiated let service: Service
+	}
+	""",
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10673,8 +10363,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -10682,28 +10370,26 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsOverrideClosureFunctionOverFill_whenCallFillsBuilderOfMockThatTakesNoOverrides() async throws {
 		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`, which the call hands a function
 		// over the fill of `service`, or the builder `mock()` takes in its place.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true, holdsAnalytics: false, receivesSession: false),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10763,8 +10449,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -10773,28 +10457,26 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen`'s public mock builds it with its hand-written `preview(service:)`, which `App` cannot call: `Root` calls
 		// the generated mock, which takes no overrides, and the call and its fill of `service` are laid out as for a called
 		// mock that builds its type with the initializer.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screenWithHandWrittenMock,
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screenWithHandWrittenMock,
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10854,8 +10536,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -10863,58 +10543,56 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillValueCallPassesCalledMock_whenFillOfMockThatTakesNoOverridesReadsValueCalledMockReceives() async throws {
 		// `DefaultService` receives `session`, which `Screen`'s place carries: the function the override closure is handed
 		// calls the fill with the `session` the call passes `Screen`'s mock.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: """
-				import SafeDI
+		let output = try await mockOfRoot(
+	feed: """
+	import SafeDI
 
-				public protocol Service {}
+	public protocol Service {}
 
-				public final class Session {
-				    public init() {}
-				}
+	public final class Session {
+	    public init() {}
+	}
 
-				@Instantiable(generateMock: .public)
-				public final class Screen: Instantiable {
-				    init(session: Session, service: Service) {
-				        self.session = session
-				        self.service = service
-				    }
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(session: Session, service: Service) {
+	        self.session = session
+	        self.service = service
+	    }
 
-				    @Received let session: Session
-				    @Instantiated let service: Service
-				}
-				""",
-				app: """
-				@Instantiable
-				extension Session: Instantiable {
-				    public static func instantiate() -> Session {
-				        Session()
-				    }
-				}
+	    @Received let session: Session
+	    @Instantiated let service: Service
+	}
+	""",
+	app: """
+	@Instantiable
+	extension Session: Instantiable {
+	    public static func instantiate() -> Session {
+	        Session()
+	    }
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(session: Session) {
-				        self.session = session
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(session: Session) {
+	        self.session = session
+	    }
 
-				    @Received let session: Session
-				}
+	    @Received let session: Session
+	}
 
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
-				""",
-			)
-		}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -10974,8 +10652,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -10984,60 +10660,58 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Detail` receives `mainSession` under the label `session`, which `Live`, the fill of its place, reads: no function
 		// over the fill alone hands it that value, so `Root`'s overrides hold no closure that builds `Detail`, whose mock takes
 		// no overrides of its own, and the call's record reads none.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: """
-				import SafeDI
+		let output = try await mockOfRoot(
+	feed: """
+	import SafeDI
 
-				public protocol Api: AnyObject {}
+	public protocol Api: AnyObject {}
 
-				public final class Session {
-				    public init() {}
-				}
+	public final class Session {
+	    public init() {}
+	}
 
-				@Instantiable(generateMock: .public)
-				public final class Detail: Instantiable {
-				    init(session: Session, api: any Api) {
-				        self.session = session
-				        self.api = api
-				    }
+	@Instantiable(generateMock: .public)
+	public final class Detail: Instantiable {
+	    init(session: Session, api: any Api) {
+	        self.session = session
+	        self.api = api
+	    }
 
-				    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
-				    @Instantiated public let api: any Api
-				}
-				""",
-				app: """
-				@Instantiable
-				extension Session: Instantiable {
-				    public static func instantiate() -> Session {
-				        Session()
-				    }
-				}
+	    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
+	    @Instantiated public let api: any Api
+	}
+	""",
+	app: """
+	@Instantiable
+	extension Session: Instantiable {
+	    public static func instantiate() -> Session {
+	        Session()
+	    }
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Api.self])
-				public final class Live: Instantiable, Api {
-				    public init(session: Session) {
-				        self.session = session
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class Live: Instantiable, Api {
+	    public init(session: Session) {
+	        self.session = session
+	    }
 
-				    @Received public let session: Session
-				}
+	    @Received public let session: Session
+	}
 
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, mainSession: Session, detail: Detail) {
-				        self.session = session
-				        self.mainSession = mainSession
-				        self.detail = detail
-				    }
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, mainSession: Session, detail: Detail) {
+	        self.session = session
+	        self.mainSession = mainSession
+	        self.detail = detail
+	    }
 
-				    @Instantiated public let session: Session
-				    @Instantiated public let mainSession: Session
-				    @Instantiated public let detail: Detail
-				}
-				""",
-			)
-		}
+	    @Instantiated public let session: Session
+	    @Instantiated public let mainSession: Session
+	    @Instantiated public let detail: Detail
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11098,8 +10772,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -11107,51 +10779,49 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_declaresEmptyOverrides_whenRootsOnlyNodeIsCallNothingConfigures() async throws {
 		// `Root` builds only `detail`, a call nothing configures (`Live`, the fill of its place, reads the value `Detail`
 		// renames, so no override closure is offered): `mock()` still declares its `SafeDIOverrides`, empty, as the walk does.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: """
-				import SafeDI
+		let output = try await mockOfRoot(
+	feed: """
+	import SafeDI
 
-				public protocol Api: AnyObject {}
+	public protocol Api: AnyObject {}
 
-				public final class Session {
-				    public init() {}
-				}
+	public final class Session {
+	    public init() {}
+	}
 
-				@Instantiable(generateMock: .public)
-				public final class Detail: Instantiable {
-				    init(session: Session, api: any Api) {
-				        self.session = session
-				        self.api = api
-				    }
+	@Instantiable(generateMock: .public)
+	public final class Detail: Instantiable {
+	    init(session: Session, api: any Api) {
+	        self.session = session
+	        self.api = api
+	    }
 
-				    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
-				    @Instantiated public let api: any Api
-				}
-				""",
-				app: """
-				@Instantiable(fulfillingAdditionalTypes: [Api.self])
-				public final class Live: Instantiable, Api {
-				    public init(session: Session) {
-				        self.session = session
-				    }
+	    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) public let session: Session
+	    @Instantiated public let api: any Api
+	}
+	""",
+	app: """
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class Live: Instantiable, Api {
+	    public init(session: Session) {
+	        self.session = session
+	    }
 
-				    @Received public let session: Session
-				}
+	    @Received public let session: Session
+	}
 
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(mainSession: Session, detail: Detail) {
-				        self.mainSession = mainSession
-				        self.detail = detail
-				    }
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(mainSession: Session, detail: Detail) {
+	        self.mainSession = mainSession
+	        self.detail = detail
+	    }
 
-				    @Received public let mainSession: Session
-				    @Instantiated public let detail: Detail
-				}
-				""",
-			)
-		}
+	    @Received public let mainSession: Session
+	    @Instantiated public let detail: Detail
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11185,8 +10855,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -11194,36 +10862,34 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenRecordsOfFilledCallsAreOnAndFillReadsValueOnlyMockTakes() async throws {
 		// `DefaultService` receives `token`, which no type of `Root`'s tree declares: `mock()` takes it, and the fill, declared
 		// in the mock's body, reads that parameter, as the walk's fill does.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				public final class Token {
-				    public init() {}
-				}
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	public final class Token {
+	    public init() {}
+	}
 
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Received let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Received let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(token: Token) {
-				        self.token = token
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(token: Token) {
+	        self.token = token
+	    }
 
-				    @Received let token: Token
-				}
-				""",
-			)
-		}
+	    @Received let token: Token
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11284,8 +10950,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -11293,30 +10957,28 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenRecordsOfFilledCallsAreOnAndFillReadsValueCallIsForwarded() async throws {
 		// `Root` holds `Screen` in an instantiator that forwards `id`, which `DefaultService` receives: the fill reads the `id`
 		// the call's function takes, as the walk's fill does.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(forwardsID: true, holdsService: true, holdsAnalytics: false, receivesSession: false),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(screenBuilder: Instantiator<Screen>) {
-				        self.screenBuilder = screenBuilder
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(forwardsID: true, holdsService: true, holdsAnalytics: false, receivesSession: false),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(screenBuilder: Instantiator<Screen>) {
+	        self.screenBuilder = screenBuilder
+	    }
 
-				    @Instantiated let screenBuilder: Instantiator<Screen>
-				}
+	    @Instantiated let screenBuilder: Instantiator<Screen>
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(id: Int) {
-				        self.id = id
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(id: Int) {
+	        self.id = id
+	    }
 
-				    @Received let id: Int
-				}
-				""",
-			)
-		}
+	    @Received let id: Int
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11371,8 +11033,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -11380,39 +11040,37 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallFromNodeRecords_whenRecordsOfFilledCallsAreOnAndFillReadsValueTypeAroundCallDeclares() async throws {
 		// `DefaultService` receives `token`, which `Root` instantiates before `screen`: the call's place declares the
 		// caller's `token` and hands it to the fill, as the walk does.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable
-				public final class Token: Instantiable {
-				    public init() {}
-				}
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable
+	public final class Token: Instantiable {
+	    public init() {}
+	}
 
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, token: Token, screen: Screen) {
-				        self.session = session
-				        self.token = token
-				        self.screen = screen
-				    }
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, token: Token, screen: Screen) {
+	        self.session = session
+	        self.token = token
+	        self.screen = screen
+	    }
 
-				    @Received let session: Session
-				    @Instantiated let token: Token
-				    @Instantiated let screen: Screen
-				}
+	    @Received let session: Session
+	    @Instantiated let token: Token
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(token: Token) {
-				        self.token = token
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(token: Token) {
+	        self.token = token
+	    }
 
-				    @Received let token: Token
-				}
-				""",
-			)
-		}
+	    @Received let token: Token
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11479,101 +11137,41 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenCallFillsBuilder() async throws {
-		let (_, reports) = try await mockOfRoot(
-			feed: Self.screen(holdsService: true),
-			app: """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(session: Session, screen: Screen) {
-			        self.session = session
-			        self.screen = screen
-			    }
-
-			    @Instantiated let session: Session
-			    @Instantiated let screen: Screen
-			}
-
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init() {}
-			}
-			""",
-		)
-		// Records of a mock root's filled calls lay the call out.
-		#expect(reports.map(\.refusal) == [nil])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_reportsNoBuilderPassedUp_whenCallFillsItsOnlyBuilder() async throws {
-		// The call fills its one builder and passes none up: its world holds the refusal of its fills, and no builder counts
-		// as passed up for want of the fills' records.
-		let (_, reports) = try await mockOfRoot(
-			feed: Self.screen(holdsService: true),
-			app: """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(session: Session, screen: Screen) {
-			        self.session = session
-			        self.screen = screen
-			    }
-
-			    @Instantiated let session: Session
-			    @Instantiated let screen: Screen
-			}
-
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init() {}
-			}
-			""",
-		)
-		// Records of a mock root's filled calls lay the call's constant fill out, so nothing is refused.
-		#expect(reports.map(\.everyRefusal) == [[]])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenFillsTypeInstantiatesInstantiator() async throws {
 		// The fill's tree holds an `Instantiator`, whose builder function the records lay out as the walk writes it.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable
-				public final class Clock: Instantiable {
-				    public init() {}
-				}
+	@Instantiable
+	public final class Clock: Instantiable {
+	    public init() {}
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(clockBuilder: Instantiator<Clock>) {
-				        self.clockBuilder = clockBuilder
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(clockBuilder: Instantiator<Clock>) {
+	        self.clockBuilder = clockBuilder
+	    }
 
-				    @Instantiated let clockBuilder: Instantiator<Clock>
-				}
-				""",
-			)
-		}
+	    @Instantiated let clockBuilder: Instantiator<Clock>
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11640,51 +11238,47 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenFillsTypeInstantiatesErasedValue() async throws {
 		// The fill's tree holds a value erased to the property's type, which the records wrap as the walk does.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				public protocol Ticking {}
+	public protocol Ticking {}
 
-				public struct AnyTicking: Ticking {
-				    public init(_ ticking: any Ticking) {}
-				}
+	public struct AnyTicking: Ticking {
+	    public init(_ ticking: any Ticking) {}
+	}
 
-				@Instantiable
-				public final class Clock: Ticking, Instantiable {
-				    public init() {}
-				}
+	@Instantiable
+	public final class Clock: Ticking, Instantiable {
+	    public init() {}
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(clock: AnyTicking) {
-				        self.clock = clock
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(clock: AnyTicking) {
+	        self.clock = clock
+	    }
 
-				    @Instantiated(fulfilledByType: "Clock", erasedToConcreteExistential: true) let clock: AnyTicking
-				}
-				""",
-			)
-		}
+	    @Instantiated(fulfilledByType: "Clock", erasedToConcreteExistential: true) let clock: AnyTicking
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11748,40 +11342,36 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenFillIsBuiltWithItsHandWrittenMock() async throws {
 		// The fill's type has a hand-written mock, which the walk, as every mock's tree, builds it with.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
 
-				    public static func mock() -> DefaultService {
-				        DefaultService()
-				    }
-				}
-				""",
-			)
-		}
+	    public static func mock() -> DefaultService {
+	        DefaultService()
+	    }
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11841,49 +11431,45 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenFillsTypeInstantiatesTypeWithHandWrittenMock() async throws {
 		// A type the fill's tree builds has a hand-written mock, which the walk builds it with.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.screen(holdsService: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable
-				public final class Clock: Instantiable {
-				    public init() {}
+	@Instantiable
+	public final class Clock: Instantiable {
+	    public init() {}
 
-				    public static func mock() -> Clock {
-				        Clock()
-				    }
-				}
+	    public static func mock() -> Clock {
+	        Clock()
+	    }
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(clock: Clock) {
-				        self.clock = clock
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init(clock: Clock) {
+	        self.clock = clock
+	    }
 
-				    @Instantiated let clock: Clock
-				}
-				""",
-			)
-		}
+	    @Instantiated let clock: Clock
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -11947,36 +11533,32 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenFilledPlaceIsErasedInstantiator() async throws {
 		// The place is an erased instantiator, whose fill returns the wrapper's builder rather than a value it binds.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.instantiatorScreen,
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.instantiatorScreen,
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12039,8 +11621,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -12049,7 +11629,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `screen` and `secondScreen` are two calls of `Screen`’s public mock, whose fills build `DefaultService` alike: the
 		// records declare the body the two fills share once, before the tree, as the walk does
 		// (`MockLowering.Walk.declareFillBodies`), and each fill calls it.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -12080,8 +11660,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12159,7 +11737,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_holdsFillInEachCall_whenTwoCallsFillHoleWithTypeThatInstantiatesNothing() async throws {
 		// A fill that builds nothing beneath its type is held by its call’s level function in place of a function
 		// (`FillInlining`), so the two calls share no body, and the records lay each call out as the walk does.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -12181,8 +11759,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12253,121 +11829,37 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_makesCall_whenRecordsOfFilledCallsAreOnAndFillsTreeBuildsTypeThatDeclaresPublicMock() async throws {
-		// No override reaches a fill's tree, so `Clock`, whose type declares a public mock and has no place, is built by its
-		// initializer, as production builds it, and the records make the call.
-		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
-
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
-
-				@Instantiable(generateMock: .public)
-				public final class Clock: Instantiable {
-				    public init() {}
-				}
-
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(clock: Clock) {
-				        self.clock = clock
-				    }
-
-				    @Instantiated let clock: Clock
-				}
-				""",
-			)
-		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_makesCall_whenRecordsOfFilledCallsAreOnAndRootBuildsDeclarationOfFillsTree() async throws {
-		// `Root` builds `clock` with its override where the fill's tree builds it with none: one declaration two ways. The fill's
-		// tree, which only the fill writes, builds `clock` by its initializer, as production does, and the records make the call.
-		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.screen(holdsService: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen, clock: Clock) {
-				        self.clock = clock
-				        self.session = session
-				        self.screen = screen
-				    }
-
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				    @Instantiated let clock: Clock
-				}
-
-				@Instantiable
-				public final class Clock: Instantiable {
-				    public init() {}
-				}
-
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Service, Instantiable {
-				    public init(clock: Clock) {
-				        self.clock = clock
-				    }
-
-				    @Instantiated let clock: Clock
-				}
-				""",
-			)
-		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsFillsWrapperBuilderWithNothing_whenOverrideClosureOfMockThatTakesNoOverridesIsHandedErasedPlaceThatForwardsNothing() async throws {
 		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`, handed a function over the fill
 		// of `serviceBuilder`, an erased instantiator that forwards nothing: the fill returns the wrapper's builder, which the
 		// function calls with `()`, since `mock()` takes a builder that takes nothing.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.erasedPlaceScreen(forwardsID: false),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.erasedPlaceScreen(forwardsID: false),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(conformsElsewhere: true)
-				extension Session {
-				    public static func instantiate() -> Session {
-				        Session()
-				    }
-				}
+	@Instantiable(conformsElsewhere: true)
+	extension Session {
+	    public static func instantiate() -> Session {
+	        Session()
+	    }
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Instantiable, Service {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Instantiable, Service {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12430,8 +11922,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -12439,39 +11929,37 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsFillsWrapperBuilder_whenOverrideClosureOfMockThatTakesNoOverridesIsHandedErasedPlaceThatForwardsValue() async throws {
 		// As above, but the place forwards `id`, so `mock()` takes the wrapper's builder, which the function over the fill
 		// returns as it is.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: Self.erasedPlaceScreen(forwardsID: true),
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(session: Session, screen: Screen) {
-				        self.session = session
-				        self.screen = screen
-				    }
+		let output = try await mockOfRoot(
+	feed: Self.erasedPlaceScreen(forwardsID: true),
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(session: Session, screen: Screen) {
+	        self.session = session
+	        self.screen = screen
+	    }
 
-				    @Instantiated let session: Session
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let session: Session
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable(conformsElsewhere: true)
-				extension Session {
-				    public static func instantiate() -> Session {
-				        Session()
-				    }
-				}
+	@Instantiable(conformsElsewhere: true)
+	extension Session {
+	    public static func instantiate() -> Session {
+	        Session()
+	    }
+	}
 
-				@Instantiable(fulfillingAdditionalTypes: [Service.self])
-				public final class DefaultService: Instantiable, Service {
-				    public init(id: Int) {
-				        self.id = id
-				    }
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Instantiable, Service {
+	    public init(id: Int) {
+	        self.id = id
+	    }
 
-				    @Forwarded let id: Int
-				}
-				""",
-			)
-		}
+	    @Forwarded let id: Int
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12534,62 +12022,58 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenFilledPlaceIsErased() async throws {
 		// The fill of `Screen`'s place wraps `DefaultUserService` in the eraser the place names.
-		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await mockOfRoot(
-				feed: """
-				import SafeDI
+		let output = try await mockOfRoot(
+	feed: """
+	import SafeDI
 
-				public protocol UserService {}
+	public protocol UserService {}
 
-				public struct AnyUserService: UserService {
-				    public init(_ userService: any UserService) {
-				        self.userService = userService
-				    }
+	public struct AnyUserService: UserService {
+	    public init(_ userService: any UserService) {
+	        self.userService = userService
+	    }
 
-				    public let userService: any UserService
-				}
+	    public let userService: any UserService
+	}
 
-				@Instantiable
-				public final class Analytics: Instantiable {
-				    public init() {}
-				}
+	@Instantiable
+	public final class Analytics: Instantiable {
+	    public init() {}
+	}
 
-				@Instantiable(generateMock: .public)
-				public final class Screen: Instantiable {
-				    init(analytics: Analytics, userService: AnyUserService) {
-				        self.analytics = analytics
-				        self.userService = userService
-				    }
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(analytics: Analytics, userService: AnyUserService) {
+	        self.analytics = analytics
+	        self.userService = userService
+	    }
 
-				    @Instantiated let analytics: Analytics
-				    @Instantiated(fulfilledByType: "DefaultUserService", erasedToConcreteExistential: true) let userService: AnyUserService
-				}
-				""",
-				app: """
-				@Instantiable(generateMock: true)
-				public final class Root: Instantiable {
-				    public init(screen: Screen) {
-				        self.screen = screen
-				    }
+	    @Instantiated let analytics: Analytics
+	    @Instantiated(fulfilledByType: "DefaultUserService", erasedToConcreteExistential: true) let userService: AnyUserService
+	}
+	""",
+	app: """
+	@Instantiable(generateMock: true)
+	public final class Root: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
 
-				    @Instantiated let screen: Screen
-				}
+	    @Instantiated let screen: Screen
+	}
 
-				@Instantiable
-				public final class DefaultUserService: UserService, Instantiable {
-				    public init() {}
-				}
-				""",
-			)
-		}
+	@Instantiable
+	public final class DefaultUserService: UserService, Instantiable {
+	    public init() {}
+	}
+	""",
+)
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12642,8 +12126,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -12652,7 +12134,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen` holds a place of `Service` and builds `Detail`, which forwards `id` and holds the same place: the call of
 		// `Screen`'s public mock fills the place on two routes with `DefaultService`, which receives `id` only if available,
 		// from `Detail`'s field on one route and from the root's override binding on the other, as the walk reads it.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -12700,8 +12182,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12768,7 +12248,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_bindsReceiveAgainAfterGuard_whenFilledCallTakesLabelRootNamesApart() async throws {
 		// `Root.mock()` promotes `user` in two forms, named apart, so the call of `F`'s public mock, which fills `api`, binds
 		// `user` again in its function after the mock's guard, as the walk does, before the call passes it.
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: """
 			import SafeDI
 
@@ -12822,8 +12302,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -12904,7 +12382,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCall_whenCallReceivesValueOnlyIfAvailableNothingAboveDeclares() async throws {
 		// `Screen`’s mock takes `session: Session? = nil`, which nothing in `Root`’s tree declares, so `Root.mock()` binds its
 		// override of `session` before its nodes, and the call at the root’s level is passed that binding.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSessionOnlyIfAvailable: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -12969,8 +12447,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -12978,7 +12454,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCall_whenCallReceivesValueOnlyIfAvailableRootTakesAsParameter() async throws {
 		// `Root` receives `session`, a `Session` that no type builds, so `Root.mock()` takes it as a parameter and makes no
 		// override of it, and the call at the root’s level, which receives `session` only if available, is passed the parameter.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -13064,8 +12540,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -13075,7 +12549,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// builds `middle` first: the call of `Screen`'s mock in `Middle`'s one body would be handed `holder` under `First`
 		// and `nil` under `Second`: `Middle`'s one function takes `holder` as an optional parameter, which `First` hands its
 		// `holder` and `Second` hands `nil`, the values the walk's two copies of the function read.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -13334,8 +12808,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -13345,7 +12817,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Second` hands on what the root’s body hands it, where `mock()` takes `holder` as a `Token` and the call receives it
 		// only if available as `any Holder`, so that route passes `nil`, as 2.4.5 does. The record reads `holder`, and the
 		// layout keeps `Middle`’s function apart on the route whose `holder` resolves to the `Token`, which writes `nil`.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.callReachingRootOfAnotherTypeFeed,
 			app: Self.callReachingRootOfAnotherTypeApp,
 		)
@@ -13529,8 +13001,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -13574,7 +13044,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`, a public mock, builds `Feeder`, which receives `session`, a `Session` that no type builds, so `Root.mock()`
 		// takes it as a parameter beside its overrides, and the call of `Screen`’s public mock, which receives `session` only if
 		// available, is passed the parameter, as an internal mock’s call is passed its flat parameter.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -13688,8 +13158,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -13698,7 +13166,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` receives `session` as a `Token`, which `Root.mock()` takes as a parameter, while the call at the root’s level
 		// receives `session` only if available as a `Session`: the parameter is of another type, so the call is not passed
 		// it, and the records pass `nil`, as the walk does.
-		let (output, reports, treeSkips) = try await mockOfRootReportingTreeSkips(
+		let output = try await mockOfRootReportingTreeSkips(
 			feed: """
 			import SafeDI
 
@@ -13788,9 +13256,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(treeSkips == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
 	}
 
 	@Test
@@ -13798,7 +13263,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallPassingNil_whenRootTakesLabelOfAnotherTypeAndCallIsHeldInInstantiator() async throws {
 		// `Root.mock()` takes `session` as a `Token`, while the call of `Screen`’s public mock, which an `Instantiator`
 		// holds, receives `session` only if available as a `Session`: the call’s function is passed `nil`, as the walk’s is.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -13890,8 +13355,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -13900,7 +13363,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` builds `Screen`’s call inside the `@Sendable` function of its `SendableInstantiator`, where the internal
 		// mock takes no override of `session` and nothing above declares it. The call also passes a builder for `Screen`’s
 		// hole `gadget`, which binds no `session`: the call is passed `nil`, as the walk’s is.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -13984,8 +13447,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -13995,7 +13456,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Screen`’s hole `gadget`, and `Root` builds `Shelf`. With two mock roots the module names them from their worlds’
 		// shared graphs, which read what only the calls pass from the promotion too: `Root.mock()` takes no override of
 		// `session`, which that function could not capture, and the call is passed `nil`, as 2.4.5 writes it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -14172,8 +13633,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -14182,7 +13641,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` builds `Screen`’s call twice, each passing a builder for `Screen`’s hole `gadget`: once beneath `Panel`, and
 		// once inside the `@Sendable` function of its `SendableInstantiator`. `Root.mock()` takes no override of `session`,
 		// which that function could not capture, so every call is passed `nil`, as 2.4.5 writes them.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -14374,8 +13833,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -14383,7 +13840,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_laysOutCallPassingNil_whenPublicMockRootTakesCalledMockReceivesLabelAsParameterOfAnotherType() async throws {
 		// `Root`, a public mock, takes `session` as a `Token` beside its overrides, while the call of `Screen`’s public mock
 		// receives `session` only if available as a `Session`: the call is passed `nil`, as the walk passes it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -14485,58 +13942,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutCall_whenRootNamesApartLabelCalledMockReceives() async throws {
-		// `Root`’s mock promotes `session` as a `Session` and as a `Token` and names the two apart, so the call’s function
-		// binds the `Session` under its label before the call passes it, as the receive of any node named apart is bound
-		// again (`mockNamesReadApart(in:)`), and the call reads that binding.
-		let (_, reports) = try await mockOfRoot(
-			feed: Self.screen(),
-			app: """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(plain: Plain, badge: Badge, screen: Screen) {
-			        self.plain = plain
-			        self.badge = badge
-			        self.screen = screen
-			    }
-
-			    @Instantiated let plain: Plain
-			    @Instantiated let badge: Badge
-			    @Instantiated let screen: Screen
-			}
-
-			@Instantiable
-			public final class Plain: Instantiable {
-			    public init(session: Session) {
-			        self.session = session
-			    }
-
-			    @Received let session: Session
-			}
-
-			@Instantiable
-			public final class Badge: Instantiable {
-			    public init(session: Token) {
-			        self.session = session
-			    }
-
-			    @Received let session: Token
-			}
-
-			@Instantiable
-			public final class Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	// MARK: Values
@@ -14547,7 +13952,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`’s mock names `session` apart, as a `Session` and as a `Token`, so the call of `Screen`’s public mock, which
 		// fills `service`, binds the `Session` again under its label in its function after the mock's guard, as the walk does
 		// (`publicMockFilledCallRecord`).
-		let (output, reports) = try await mockOfRootUnderMockGateSwitches(
+		let output = try await mockOfRootUnderMockGateSwitches(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -14592,8 +13997,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -14683,18 +14086,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.valueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.valueApp, dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		session: { marked(Session(), "session") }, \
@@ -14738,18 +14132,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableValueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableValueApp, dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		middle: .init(screenBuilder: { .init(analytics: { marked(Analytics(), "middle.screenBuilder.analytics") }) })\
@@ -15601,32 +14986,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 	"""
 
-	/// `screenFillingServiceAndBadge` with a place of `Gadget` in `Badge`.
-	private static let screenFillingServiceAndBadgeWithPlace = """
-	import SafeDI
-
-	public protocol Service {}
-	public protocol Gadget {}
-
-	@Instantiable(generateMock: .public)
-	public final class Screen: Instantiable {
-	    init(service: Service) {
-	        self.service = service
-	    }
-
-	    @Instantiated let service: Service
-	}
-
-	@Instantiable(generateMock: .public)
-	public final class Badge: Instantiable {
-	    public init(gadget: Gadget) {
-	        self.gadget = gadget
-	    }
-
-	    @Instantiated let gadget: Gadget
-	}
-	"""
-
 	/// `App`'s `Root`, whose mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds `Badge`.
 	private static let rootFillingServiceWithBadge = """
 	@Instantiable(generateMock: true)
@@ -15797,89 +15156,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	#endif
 	"""
 
-	/// `App`'s `Root`, whose public mock builds `Holder`, which calls `Screen`'s public mock and fills its place of `Service`
-	/// with `DefaultService`.
-	private static let rootBuildingHolderCallingScreenFillingService = """
-	@Instantiable(generateMock: .public)
-	public final class Root: Instantiable {
-	    public init(holder: Holder) {
-	        self.holder = holder
-	    }
-
-	    @Instantiated let holder: Holder
-	}
-
-	@Instantiable
-	public final class Holder: Instantiable {
-	    public init(screen: Screen) {
-	        self.screen = screen
-	    }
-
-	    @Instantiated let screen: Screen
-	}
-
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public final class DefaultService: Service, Instantiable {
-	    public init() {}
-	}
-	"""
-
-	/// `Feed`'s `Screen`, whose public mock takes builders of the places of `Service` and `Gadget` and which receives `Mark`
-	/// again in `MarkReader`.
-	private static let screenFillingServicePassingUpServiceSendableReceivingMark = """
-	import SafeDI
-
-	public protocol Service {}
-
-	public protocol ServiceSendable {}
-
-	@Instantiable(generateMock: .public)
-	public struct Screen: Instantiable {
-	    init(markReader: MarkReader, mark: Mark, service: any Service, serviceSendable: any ServiceSendable) {
-	        self.markReader = markReader
-	        self.mark = mark
-	        self.service = service
-	        self.serviceSendable = serviceSendable
-	    }
-
-	    @Instantiated let markReader: MarkReader
-	    @Instantiated let mark: Mark
-	    @Instantiated public let service: any Service
-	    @Instantiated public let serviceSendable: any ServiceSendable
-	}
-
-	@Instantiable
-	public final class Mark: Instantiable {
-	    public init() {}
-	}
-
-	@Instantiable
-	public final class MarkReader: Instantiable {
-	    public init(mark: Mark) {
-	        self.mark = mark
-	    }
-
-	    @Received let mark: Mark
-	}
-	"""
-
-	/// `App`'s `Root`, whose mock calls `Screen`'s and fills its place of `Service` with `LiveService`.
-	private static let rootCallingScreenFillingServiceWithLive = """
-	@Instantiable(fulfillingAdditionalTypes: [Service.self])
-	public struct LiveService: Service, Instantiable {
-	    public init() {}
-	}
-
-	@Instantiable(generateMock: true)
-	public struct Root: Instantiable {
-	    public init(screen: Screen) {
-	        self.screen = screen
-	    }
-
-	    @Instantiated public let screen: Screen
-	}
-	"""
-
 	/// `App`'s generated mock of `Root` (`rootCallingScreenFillingService`).
 	private static let rootCallingScreenFillingServiceMock = generatedFileHeader + """
 	#if canImport(Feed)
@@ -15981,116 +15257,17 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 	"""
 
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutCallFromNodeRecords_whenPublicMockCallIsMemberOfLoopOfBuilders() async throws {
-		// `Node`’s tree receives `nodeBuilder`, so `Root`’s mock promotes it, a loop of one builder whose function calls
-		// `Node`’s public mock, passing up the `apiBuilder` nothing in `App` fulfills: the function first makes itself again,
-		// and the call passes that builder, as the walk writes it.
-		let app = """
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-		    public init(node: Node) { self.node = node }
-		    @Instantiated let node: Node
-		}
-		"""
-		let walkOutput = try await walkMockOfRoot(feed: Self.loopingNode, app: app)
-		let (output, reports) = try await mockOfRoot(feed: Self.loopingNode, app: app)
-		#expect(output == walkOutput)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutCallFromNodeRecords_whenPublicMockCallThatFillsPlaceIsMemberOfLoopOfBuilders() async throws {
-		// As above, with `Live` in `App` fulfilling `Api`, so the call fills `Node`’s place of `Api` and is spelled in its
-		// function, after the builder it makes again.
-		let app = """
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-		    public init(node: Node) { self.node = node }
-		    @Instantiated let node: Node
-		}
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public final class Live: Instantiable, Api {
-		    public init() {}
-		}
-		"""
-		let walkOutput = try await walkMockOfRoot(feed: Self.loopingNode, app: app)
-		let (output, reports) = try await mockOfRoot(feed: Self.loopingNode, app: app)
-		#expect(output == walkOutput)
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-	}
-
-	/// `Feed`'s `Node`, a public mock whose `Step` receives a builder of `Node` that nothing in `Node`'s tree builds.
-	private static let loopingNode = """
-	import SafeDI
-
-	public protocol Api {}
-
-	@Instantiable(generateMock: .public)
-	public final class Node: Instantiable {
-	    init(api: any Api, step: Step) {
-	        self.api = api
-	        self.step = step
-	    }
-
-	    @Instantiated let api: any Api
-	    @Instantiated let step: Step
-	}
-
-	@Instantiable
-	public final class Step: Instantiable {
-	    public init(nodeBuilder: Instantiator<Node>) {
-	        self.nodeBuilder = nodeBuilder
-	    }
-
-	    @Received let nodeBuilder: Instantiator<Node>
-	}
-	"""
-
-	/// `App`'s generated mock file as the walk writes it, from the modules `mockOfRoot(feed:app:)` generates.
-	private mutating func walkMockOfRoot(feed: String, app: String) async throws -> String? {
-		let modules = [
-			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
-		]
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await generatingMocksByTheWalk {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		}
-		return output.modules["App"]?.generatedFiles.values.first
-	}
-
 	/// `mockOfRoot(feed:app:)` under the four switches the mock gate runs with (mock layout, filled calls, shared mock worlds
 	/// and homes).
-	private mutating func mockOfRootUnderMockGateSwitches(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (output: String?, reports: [NodeRecordsReport]) {
-		try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await mockOfRoot(feed: feed, app: app, integration: integration)
-				}
-			}
-		}
+	private mutating func mockOfRootUnderMockGateSwitches(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> String? {
+		try await mockOfRoot(feed: feed, app: app, integration: integration)
 	}
 
 	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt
 	/// (`MockRootTreeSkipReport`): laid out from its own lowering’s records, or built after they refused.
-	private mutating func mockOfRootReportingTreeSkips(feed: String, app: String) async throws -> (output: String?, reports: [NodeRecordsReport], treeSkips: [MockRootTreeSkipReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
-		let (output, reports) = try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await mockOfRoot(feed: feed, app: app)
-		}
-		continuation.finish()
-		var treeSkips = [MockRootTreeSkipReport]()
-		for await report in stream where report.root == "Root" {
-			treeSkips.append(report)
-		}
-		return (output, reports, treeSkips)
+	private mutating func mockOfRootReportingTreeSkips(feed: String, app: String) async throws -> String? {
+		let output = try await mockOfRoot(feed: feed, app: app)
+		return output
 	}
 
 	/// The comment on a generated line that names the guard enum of `typeName`, declared in module `moduleName`, under
@@ -16110,7 +15287,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Router` calls `Feed`'s public mock `Panel`, whose `Hub` takes `any Navigator`, which `App` fills with
 		// `LiveNavigator`; the fill builds `Dial`, which `Root` builds too and which builds a child. The fill's tree builds its
 		// own `Dial`, reading no override, as 2.4.5 builds it, while the root's reads `safeDIOverrides.dial`.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -16166,8 +15343,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.everyRefusal) == [[]])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -16326,7 +15501,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `LiveNavigator`; the fill's `Dial` builds `Router` again, so the call is built both inside its own fill's tree and
 		// outside the fills. The call outside reads `Router`'s overrides; beneath the fill, a copy of `Router` calls `Panel`
 		// again reading none, as 2.4.5 builds it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -16376,7 +15551,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -16497,7 +15671,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// The fill `LiveNavigator` of `Panel`'s place builds `Dial`, whose builder of `Meter` builds `Dial` again, and `Root`
 		// builds `Dial` too: the fill enters the loop left out, so each lap builds `Dial` and `Meter` with their own
 		// defaults, as 2.4.5 builds them, while `Root`'s `Dial` reads its overrides.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -16560,7 +15734,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -16824,7 +15997,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// The fill `LiveNavigator` builds `Dial`, whose builder of `LiveNavigator` closes the loop through the fill itself, and
 		// `Root` builds `Dial` too: the fill enters its own place left out, so no lap reads a configuration another stored,
 		// as where the loop lies beneath the fill.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -16881,7 +16054,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -17142,7 +16314,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// The fill's `Dial` builds `Router` again, which calls `Panel` beneath its own fill: the call outside the fills reads
 		// the override of `Router`'s `panel`, and the call `routerBuilder` builds beneath the fill reads none, as 2.4.5
 		// builds them.
-		let (description, isLaidOutFromNodeRecords) = try await descriptionOfMockOfRoot(
+		let description = try await descriptionOfMockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -17197,7 +16369,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				DifferentialValueProbe(name: "The router routerBuilder builds", expression: #"(Root.mock(safeDIOverrides: .init(router: .init(panel: .init(stage: { let stage = Stage(); stage.marker = "beneath the fill"; return stage })))).router.panel.hub.navigator as! LiveNavigator).dial.routerBuilder.instantiate().panel.stage"#),
 			],
 		)
-		#expect(isLaidOutFromNodeRecords == [true])
 		// Nothing is described where compile verification is off.
 		guard let description else { return }
 		#expect(description.contains("\"router.panel.stage\""), "The call outside the fills reads no override:\n\(description)")
@@ -17209,7 +16380,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_buildsEachLapsOwnDefaults_whenLoopOfBuildersInsideFillOfPublicMockCallHoldsTypeTheRootBuildsToo() async throws {
 		// Each lap of the loop of `Dial` and `Meter` inside `Panel`'s fill builds its `Tag` of its own, as 2.4.5 does, and so
 		// does each `Meter` the fill's `meterBuilder` builds.
-		let (description, isLaidOutFromNodeRecords) = try await descriptionOfMockOfRoot(
+		let description = try await descriptionOfMockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -17276,7 +16447,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				DifferentialValueProbe(name: "The fill’s Dial", expression: "(Root.mock().router.panel.hub.navigator as! LiveNavigator).dial"),
 			],
 		)
-		#expect(isLaidOutFromNodeRecords == [true])
 		// Nothing is described where compile verification is off.
 		guard let description else { return }
 		#expect(!description.contains("Tag (seen)"), "Two laps share a default:\n\(description)")
@@ -17287,7 +16457,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_copiesTypeBeneathFill_whenTypeTheRootBuildsTooHoldsTwoChildrenThatBuildOneType() async throws {
 		// `Panel`'s fill `LiveNavigator` builds `Holder`, which `Root` builds too: the fill's tree builds a copy of `Holder`
 		// reading no override, whose `Gauge` and `Meter` each build a `Part`, as 2.4.5 builds it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -17356,7 +16526,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -17603,28 +16772,19 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	/// What `probes` of the mock of `Root` of `feed` and `app` build, laid out from node records, or `nil` where compile
 	/// verification is off, and whether each mock of `Root` is laid out from node records.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func descriptionOfMockOfRoot(feed: String, app: String, probes: [DifferentialValueProbe]) async throws -> (String?, [Bool]) {
+	private mutating func descriptionOfMockOfRoot(feed: String, app: String, probes: [DifferentialValueProbe]) async throws -> String? {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var isLaidOutFromNodeRecords = [Bool]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			isLaidOutFromNodeRecords.append(report.isLaidOutFromNodeRecords)
-		}
-		let description = try await DifferentialValueOracle.describe(
+		return try await DifferentialValueOracle.describe(
 			DifferentialValuePath(output: output, modules: modules),
 			probes: probes,
 			filesToDelete: &filesToDelete,
 		)
-		return (description, isLaidOutFromNodeRecords)
 	}
 
 	/// `App`'s generated mock file under `integration`, and the report of each mock root of `App`.
@@ -17637,9 +16797,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		do {
-			_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			}
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 			return []
 		} catch {
 			return "\(error)".split(separator: "\n").map { line in
@@ -17653,7 +16811,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsChildTheRootsOverrides_whenChildsTreeHoldsPublicMockCallWhoseFillsACycleReentersReadRootsValue() async throws {
 		// `Router`'s place holds `Panel`'s fill functions, which the root's body declares; its call reads `Router`'s
 		// configuration of the root's overrides, as every other place of a child of the root does.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -17714,7 +16872,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -17841,31 +16998,21 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""")
 	}
 
-	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (String?, [NodeRecordsReport]) {
+	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> String? {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
 		// The SwiftPM plugin writes a file per mocked type, where every other integration writes one file per module.
 		let generatedFiles = output.modules["App"]?.generatedFiles
 		switch integration {
 		case .moduleInfo:
-			return (generatedFiles?.values.first, reports)
+			return generatedFiles?.values.first
 		case .swiftPackagePlugin:
-			return (generatedFiles?["Root+SafeDIMock.swift"], reports)
+			return generatedFiles?["Root+SafeDIMock.swift"]
 		}
 	}
 
@@ -17876,7 +17023,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `cardBuilder` builds inside `panelBuilder`’s. The call inside `Panel` reads its override from a local `Panel`’s body
 		// binds of `Panel`’s own overrides, never the root’s local of the same name, as 2.4.5’s copy reads
 		// `safeDIOverrides.panelBuilder.cardBuilder`.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -18026,8 +17173,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -18035,7 +17180,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_readsExtractionLocalOfCall_whenPublicMocksSendableFunctionsOfRootAndOfNestedParentBuildCallOfAnotherModulesPublicMock() async throws {
 		// As above, in `Root`’s public mock: `Panel`’s body holds no overrides, only the locals of `panelBuilder`’s
 		// extraction, so the call inside it binds its override local of the extraction’s local for its path.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -18201,8 +17346,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -18211,7 +17354,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Card` is called by `Root`’s body and by `Mid`’s, which `midBuilder`’s `@Sendable` function builds. `Mid`’s body
 		// holds no overrides, only the locals of `midBuilder`’s extraction, so its call reads the override closure of the
 		// extraction’s local for its path, as 2.4.5 does, never the root’s overrides.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -18253,7 +17396,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -18390,7 +17532,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Card` is called by `Kid`’s body, which `kidBuilder`’s `@Sendable` function builds, and by `Other`’s. `Kid` is the
 		// call’s first parent, whose place the record is resolved for: `Kid`’s body holds no overrides, only the locals of
 		// `kidBuilder`’s extraction, so its call reads the extraction’s local for its path, as 2.4.5 does.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -18441,7 +17583,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -18622,7 +17763,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` receives `card`, which its public mock promotes, and `Kid`, which `kidBuilder`’s `@Sendable` function builds,
 		// calls `Card` too. Only the root’s place tries the value `mock()` takes first: `Kid` builds its own `Card`, reading
 		// the extraction’s local for its override, as 2.4.5 does.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -18664,7 +17805,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -18803,7 +17943,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`’s public mock builds `Card`, a call of another module’s public mock whose fill builds a place of `Root`’s
 		// (`meter`), in `cardBuilder`’s `@Sendable` function and in that of `Mid`, which `midBuilder`’s builds. Each
 		// path’s function makes the member call of its own route’s builder struct, as 2.4.5 writes it on each path.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -18851,7 +17991,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -19033,7 +18172,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_handsEachPathsStructToFillOfCall_whenRootAndSendableFunctionOfNestedParentBuildCallWhoseFillBuildsRootsPlace() async throws {
 		// As above, with `card` built in place beside `Root` and in `Mid`: each path’s call hands its fill the struct
 		// its own route binds, `@Sendable` inside `midBuilder`’s function, as 2.4.5 hands it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -19081,7 +18220,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == [nil])
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -19286,7 +18424,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Page`’s public mock has a place nothing `App` sees fulfills, which `Root`’s public mock passes up: the call is built
 		// in `pageBuilder`’s `@Sendable` function, which captures the builder `__safeDI_mock` takes, a struct of `Root`’s
 		// `@Sendable` family, which is `Sendable`. The call has no override, so nothing reads one into a local.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -19366,8 +18504,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -19376,7 +18512,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Page`’s construction takes a default, a field of its configuration in `Page`’s own mock, but `Root`’s call of that
 		// mock, which passes a place up, has no override, so `Root`’s body binds no local of it before `pageBuilder`’s
 		// `@Sendable` function.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -19465,8 +18601,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -19475,7 +18609,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Worker` is built inside `workerBuilder`’s `@Sendable` function, which reads each override it needs into a local
 		// before the function, since a public mock’s `SafeDIOverrides` is not `Sendable`: the call of `Feed`’s public mock reads
 		// its overrides, of the `@Sendable` form its configuration holds them in, from the local named as a builder is.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable
@@ -19604,8 +18738,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -19614,7 +18746,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `A` and `B` close a cycle through `bBuilder`’s `@Sendable` function, so the places the cycle’s functions enter hold
 		// their configurations, which must be `Sendable`: each module-level configuration declares it, `B`’s too, which holds
 		// the call of `Feed`’s public mock as a `@Sendable` closure returning its overrides.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -19841,8 +18973,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -19850,7 +18980,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_declaresNoPublicConfigurationSendable_whenNestedConfigurationHoldsAnotherModulesOverrides() async throws {
 		// `Inner`’s configuration holds the overrides of `Feed`’s public mock, which are not `Sendable`, so it is not
 		// `Sendable`, and nor is `Holder`’s, which nests it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -20027,11 +19157,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsConfigurationOfEnteredPlaces_whenSendableFunctionStartingExtractionTakesPlaces() async throws {
 		// `Model`’s `@Sendable` function starts an extraction and is the place the cycle `secondBuilder` closes on, so it takes
@@ -20039,7 +19167,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// is entered with, as `Leaf`, built beneath it, reads its own of `Model`’s, since `First`’s body binds no local of the
 		// extraction. The call that closes the cycle finds the configuration `Model`’s place was entered with, which the
 		// walk’s function reads again of the locals it captures.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -20411,8 +19539,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -20638,7 +19764,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// capture. `Root`’s call reads the override of `base`, and the fill’s call, which no override reaches, doesn’t.
 		let declared = ["lampBuilder: SendableInstantiator<Lamp>", "base: Base"]
 		let properties = reversesProperties ? declared.reversed() : declared
-		let (output, _) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -20778,8 +19904,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Host`’s function takes the `Sendable` places of its cycle with `Loop`, and `Mid` and `MidTwin` each enter it: the
 		// function is declared once, so it takes a closure that makes the member call of the hole’s route on the struct of
 		// the route it was entered by, which each parent hands of its own route and `Loop` hands on.
-		let (output, reports) = try await mockOfRoot(feed: Self.holeBeneathTwoEntriesFeed, app: Self.holeBeneathTwoEntriesApp)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await mockOfRoot(feed: Self.holeBeneathTwoEntriesFeed, app: Self.holeBeneathTwoEntriesApp)
 		#expect(output == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -21183,8 +20308,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Host` is built by `Root` and by `Loop`’s `@Sendable` function, so each place has a function of its own: `Root`’s
 		// reads the struct of `Root`’s route, and the cycle’s is handed the struct `Loop`’s function binds of the `@Sendable`
 		// family, which it cannot capture, rather than reading the struct of `Root`’s route.
-		let (output, reports) = try await mockOfRoot(feed: Self.holeBuiltByRootAndInSendableCycleFeed, app: Self.holeBuiltByRootAndInSendableCycleApp)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await mockOfRoot(feed: Self.holeBuiltByRootAndInSendableCycleFeed, app: Self.holeBuiltByRootAndInSendableCycleApp)
 		#expect(output == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -21554,8 +20678,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Holder` builds `Host` and `Entry` again, and `Loop`’s `@Sendable` function builds `Entry` again, so the tree reaches
 		// `Host` along a path that goes round both cycles. That path leads to no site of the hole: its `Holder` calls the
 		// functions of the path its cycle closes on, whose `Host` binds the hole from the struct of its route.
-		let (output, reports) = try await mockOfRoot(feed: Self.holeBuiltOnTwoCyclesThroughOneTypeFeed, app: Self.holeBuiltOnTwoCyclesThroughOneTypeApp)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await mockOfRoot(feed: Self.holeBuiltOnTwoCyclesThroughOneTypeFeed, app: Self.holeBuiltOnTwoCyclesThroughOneTypeApp)
 		#expect(output == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -22021,8 +21144,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Mid` enters `Host`’s function and `MidTwin` enters `Loop`’s, which hands the places on to `Host`’s. Both functions
 		// take a closure that makes `Host`’s member call on the struct of the route they were entered by: `Mid` hands its
 		// own route’s, and `MidTwin` makes `Loop`’s member call on its route’s first, as the function it enters would.
-		let (output, reports) = try await mockOfRoot(feed: Self.holeBeneathTwoFunctionsOfCycleFeed, app: Self.holeBeneathTwoEntriesApp)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await mockOfRoot(feed: Self.holeBeneathTwoFunctionsOfCycleFeed, app: Self.holeBeneathTwoEntriesApp)
 		#expect(output == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -22496,8 +21618,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Detail`’s `@Sendable` function builds `Screen` twice, and each `Screen` holds lazily a `Host` on a cycle whose
 		// functions are not `@Sendable` and make no member call of their own: each `Screen` makes `Host`’s member call on
 		// its own path’s struct and hands it to `Host`’s function, which hands it on to `Loop`’s.
-		let (output, reports) = try await mockOfRoot(feed: Self.holeBeneathLazyCycleFeed, app: Self.sendableFunctionBuildingScreenTwiceApp)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await mockOfRoot(feed: Self.holeBeneathLazyCycleFeed, app: Self.sendableFunctionBuildingScreenTwiceApp)
 		#expect(output == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -22908,8 +22029,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Detail`’s `@Sendable` function builds `Mid` and `MidTwin`, each handed the struct of its own route, and each enters
 		// `Host`’s function, shared by both: each call hands a closure that makes `Host`’s member call on the struct its own
 		// function was handed, which that function therefore takes.
-		let (output, reports) = try await mockOfRoot(feed: Self.holeBeneathTwoEntriesFeed, app: Self.sendableFunctionBuildingTwoEntriesApp)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await mockOfRoot(feed: Self.holeBeneathTwoEntriesFeed, app: Self.sendableFunctionBuildingTwoEntriesApp)
 		#expect(output == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -23596,13 +22716,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""")
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionTakesPlacesItDoesNot() async throws {
 		// `Holder`’s `@Sendable` function starts an extraction off every cycle and enters no place, so its body reads the
 		// extraction’s locals, while `Model`, beneath it, takes the places. `Holder`’s body has no configuration of `Model`
 		// to hand it with them, so the extraction binds `Model`’s whole configuration, which `Holder`’s body hands it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -23964,8 +23084,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -23974,7 +23092,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root`’s public mock builds the call of `Screen`’s public mock in a `@Sendable` function. `mock()`’s own overrides
 		// hold the call’s override as a `@Sendable` closure, which the function reads whole: `Screen`’s default-valued
 		// `stamp` is no field of that override, which builds `Screen`, so no local reads it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -24064,8 +23182,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -24074,7 +23190,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, and `Cache`'s public mock takes `filter`,
 		// which nothing in `Root`'s world fulfills: the call passes `nil` inside the function, which could not capture an
 		// override, as 2.4.5 does, while `Log` outside it reads `mock()`'s override of `token`.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -24183,18 +23299,16 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionIsReachedFromTwoStartsOnCycle() async throws {
 		// `Root`’s public mock builds `First` and `Second` in `@Sendable` functions. `First` builds `Model`, whose
 		// `secondBuilder` closes the cycle `Second` → `Model` → `Second` that `Second`’s lazy `model` enters, so `Model` is
 		// built beneath both extractions and takes the places that cycle enters, while `First`’s start does not. Each
 		// extraction hands `Model` what it reads, so the mock compiles and gives 2.4.5’s values.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -24499,17 +23613,15 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenNodeTakingPlacesIsBuiltBeneathNodeBeneathExtractionStart() async throws {
 		// As `mock_laysOutFromNodeRecords_whenNodeBeneathSendableFunctionStartingExtractionIsReachedFromTwoStartsOnCycle`, with
 		// `Middle` between the start, `First`, and `Model`: the extraction binds `Model`’s configuration along the path
 		// through `Middle`, whose body hands it with the places.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -24866,18 +23978,16 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test(.mocksFromNodeRecords)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsPageItsConfigurationLocal_whenNodeReadingExtractionLocalsThatBuildsChildIsAlsoBuiltByParentTakingPlaces() async throws {
 		// `Page` builds `Panel`, so it has a function. `First`’s `@Sendable` function starts an extraction that takes no
 		// places, while `Second`, which the cycle `Second` → `Model` → `Second` enters, builds `Page` too and hands it its
 		// configuration of the places. `Page`’s function reads the configuration each parent hands it: the extraction
 		// binds `Page`’s configuration whole, as it binds `Model`’s, and `First`’s function hands that local.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: .public)
@@ -25267,8 +24377,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -25277,7 +24385,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Page`’s `@Sendable` function calls `Panel`’s public mock, whose place `hole` `Root`’s module fills. The call
 		// reads its member of the extraction whole, and nothing beneath it reads a local: binding one of `hole` read
 		// `safeDIOverrides.pageBuilder.first.hole` of the call’s closure, which does not compile.
-		let (output, reports) = try await mockOfRoot(feed: Self.panelWithFilledPlace, app: Self.pageBuildingPanels(["first"]))
+		let output = try await mockOfRoot(feed: Self.panelWithFilledPlace, app: Self.pageBuildingPanels(["first"]))
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -25399,8 +24507,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -25409,7 +24515,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Page`’s `@Sendable` function calls `Panel`’s public mock twice. The place each call fills is a node of both
 		// calls, but each call’s fill builds it of the caller’s scope, reading no local of the extraction, so the node’s
 		// two parents inside the extraction hand it no path’s overrides.
-		let (output, reports) = try await mockOfRoot(feed: Self.panelWithFilledPlace, app: Self.pageBuildingPanels(["first", "second"]))
+		let output = try await mockOfRoot(feed: Self.panelWithFilledPlace, app: Self.pageBuildingPanels(["first", "second"]))
 		#expect(output == generatedFileHeader + """
 		#if canImport(Feed)
 		import Feed
@@ -25538,8 +24644,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	/// A public mock whose place `hole` the caller’s module fills with `HoleFill`.
@@ -25610,7 +24714,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `screenBuilder`’s `@Sendable` function builds `Feed`’s public mock, which takes its own `SafeDIOverrides`. Those are
 		// not `Sendable`, so `mock()`’s field holds a `@Sendable` closure that makes them, `nil` by default, which `mock()`
 		// reads into a local before the function, and the call makes the overrides of inside it, as the walk writes it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -25674,8 +24778,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output ?? "")")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -25684,7 +24786,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// As in `mock_readsCalledMocksOverridesFromSendableLocal_whenSendableInstantiatorBuildsCallOfMockTakingOverrides`, with
 		// `Holder`, not the root, building `screenBuilder`: the call’s function is handed the overrides, which each call of it
 		// makes from the field’s `@Sendable` closure, so its parameter takes `Screen.SafeDIOverrides`.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: Self.screen(receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -25798,8 +24900,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -25807,7 +24907,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_readsOverridesItsCallMakes_whenSendableInstantiatorBeneathRootsChildBuildsCallOfMockTakingOverridesThatFillsPlace() async throws {
 		// As in `mock_handsFunctionOverridesItsCallMakes_whenSendableInstantiatorBeneathRootsChildBuildsCallOfMockTakingOverrides`,
 		// with `Screen`’s place of `GadgetApi`, which only `App` fulfills, filled by the call.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await mockOfRoot(
 			feed: """
 			public protocol GadgetApi {}
 
@@ -25948,271 +25048,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenCallBuiltInsideSendableFunctionTakesSendableBuilderAndOverride() async throws {
-		// `Second` builds `Hub`, which calls `F`’s public mock, inside `hubBuilder`’s `@Sendable` function, so `mock()`’s
-		// builder for the places `F` fills is of the `@Sendable` family (`apiSendableBuilder`), and `hubBuilder.f` is handed a
-		// function that prefers it. `First` builds the same call outside any `@Sendable` function, from `apiBuilder`.
-		let (comparison, reports) = try await sendableCallComparison(
-			roots: ["First", "Second"],
-			probes: [
-				DifferentialValueProbe("First.mock().hub.f.api"),
-				DifferentialValueProbe(name: "First’s apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.apiBuilder") }).hub.f.api"#),
-				DifferentialValueProbe(name: "First’s hub.f", expression: #"First.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.hub.f") }))).hub.f"#),
-				DifferentialValueProbe(name: "First’s hub.f and apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.both.apiBuilder") }, safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.both.hub.f") }))).hub.f"#),
-				DifferentialValueProbe("Second.mock().hubBuilder.instantiate().f.api"),
-				DifferentialValueProbe(name: "Second’s apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
-				DifferentialValueProbe(name: "Second’s hubBuilder.f", expression: #"Second.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
-				DifferentialValueProbe(name: "Second’s hubBuilder.f and apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.both.apiSendableBuilder") }, safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.both.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
-			],
-		)
-		#expect(reports == ["First": [true], "Second": [true]])
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// Every override was read: each marks the value its closure built.
-		for marker in ["First.apiBuilder", "First.hub.f", "First.both.apiBuilder", "First.both.hub.f", "Second.apiSendableBuilder", "Second.hubBuilder.f", "Second.both.apiSendableBuilder", "Second.both.hubBuilder.f"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutCallFromNodeRecords_whenCallIsBuiltInsideAndOutsideSendableFunction() async throws {
-		// `Third` builds `Hub` both as a constant and inside `hubBuilder`’s `@Sendable` function, so `F`’s call is reached on
-		// two routes: each has records of its own, with `mock()`’s builder of its family, and each parent’s body reads the
-		// call’s override of its own configuration, `hubBuilder`’s of the local its `@Sendable` function captures.
-		let (comparison, reports) = try await sendableCallComparison(
-			roots: ["Third"],
-			probes: [
-				DifferentialValueProbe(name: "Third’s apiBuilder", expression: #"Third.mock(apiBuilder: { marked(Made(), "Third.apiBuilder") }).hub.f.api"#),
-				DifferentialValueProbe(name: "Third’s apiSendableBuilder", expression: #"Third.mock(apiSendableBuilder: { marked(Made(), "Third.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
-				DifferentialValueProbe(name: "Third’s hub.f", expression: #"Third.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hub.f") }))).hub.f"#),
-				DifferentialValueProbe(name: "Third’s hubBuilder.f", expression: #"Third.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
-			],
-		)
-		#expect(reports == ["Third": [true]])
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		for marker in ["Third.apiBuilder", "Third.apiSendableBuilder", "Third.hub.f", "Third.hubBuilder.f"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenCallIsBeneathPlaceSendableCycleClosesOn() async throws {
-		// `Screen` builds `Middle`, which builds `Hub`, which calls `F`’s public mock, and builds itself again through a
-		// `SendableInstantiator`, a cycle that closes on `Screen`: `Root` builds the first `Screen` outside any `@Sendable`
-		// function and each one after inside one, and `SendableRoot` builds every one inside one.
-		let overrideF = #"{ builder in marked(F.mock(apiBuilder: builder), "f(" + ((builder() as? Made)?.marker ?? "built") + ")") }"#
-		let (comparison, reports) = try await sendableCallComparison(
-			roots: ["Root", "SendableRoot"],
-			app: Self.sendableCycleApp,
-			probes: [
-				DifferentialValueProbe("Root.mock().screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
-				DifferentialValueProbe(name: "Root’s builders", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen"#),
-				DifferentialValueProbe(name: "Root’s builders, entered again", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
-				DifferentialValueProbe(name: "Root’s screen.middle.hub.f", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen"),
-				DifferentialValueProbe(name: "Root’s screen.middle.hub.f, entered again", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
-				DifferentialValueProbe("SendableRoot.mock().screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
-				DifferentialValueProbe(name: "SendableRoot’s builder", expression: #"SendableRoot.mock(apiSendableBuilder: { marked(Made(), "SendableRoot.apiSendableBuilder") }).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
-				DifferentialValueProbe(name: "SendableRoot’s screenBuilder.middle.hub.f", expression: "SendableRoot.mock(apiSendableBuilder: { marked(Made(), \"SendableRoot.both.apiSendableBuilder\") }, safeDIOverrides: .init(screenBuilder: .init(middle: .init(hub: .init(f: \(overrideF)))))).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
-			],
-		)
-		// `Root` reaches the call on two routes, one inside a `@Sendable` function, whose records are made per route, and
-		// `SendableRoot` reaches it inside one alone: both are laid out from records.
-		#expect(reports == ["Root": [true], "SendableRoot": [true]])
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		for marker in ["Root.apiBuilder", "Root.apiSendableBuilder", "f(Root.both.apiBuilder)", "f(Root.both.apiSendableBuilder)", "SendableRoot.apiSendableBuilder", "f(SendableRoot.both.apiSendableBuilder)"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
-	}
-
-	/// The values of `probes` of the mocks of the roots of `sendableCallFeed` and `app` laid out from node records,
-	/// compared with the walk’s, and whether each of `roots` is laid out from node records.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func sendableCallComparison(roots: Set<String>, app: [String: String] = Self.sendableCallApp, probes: [DifferentialValueProbe]) async throws -> (DifferentialValueComparison?, [String: [Bool]]) {
-		let modules = [
-			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableCallFeed),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: app, dependencies: ["Feed"]),
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-		}
-		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [String: [Bool]]()
-		for await report in stream where report.isMockRoot && roots.contains(report.root) {
-			reports[report.root, default: []].append(report.isLaidOutFromNodeRecords)
-		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
-			probes: probes,
-			filesToDelete: &filesToDelete,
-		)
-		return (comparison, reports)
-	}
-
-	/// `Feed` of the `@Sendable` call tests: `F`’s public mock, which `App` calls, instantiates `api`.
-	private static let sendableCallFeed: [String: String] = [
-		"F.swift": """
-		import SafeDI
-
-		public protocol Marked: AnyObject {
-		    var marker: String { get set }
-		}
-
-		public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-		    value.marker = marker
-		    return value
-		}
-
-		public protocol Api: Marked, Sendable {}
-
-		public final class Made: Api, @unchecked Sendable {
-		    public init() {}
-
-		    public var marker = "made"
-		}
-
-		@Instantiable(generateMock: .public)
-		public final class F: Instantiable, Marked, @unchecked Sendable {
-		    init(api: any Api) {
-		        self.api = api
-		    }
-
-		    @Instantiated public let api: any Api
-		    public var marker = "built"
-		}
-		""",
-	]
-
-	/// `App` of the `@Sendable` call tests: `First` builds `Hub`, which calls `F`’s public mock, outside any `@Sendable`
-	/// function, `Second` inside one, and `Third` both.
-	private static let sendableCallApp: [String: String] = [
-		"Roots.swift": """
-		import Feed
-		import SafeDI
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public final class Live: Api, Instantiable, @unchecked Sendable {
-		    public init() {}
-
-		    public var marker = "built"
-		}
-
-		@Instantiable
-		public final class Hub: Instantiable, @unchecked Sendable {
-		    public init(f: F) {
-		        self.f = f
-		    }
-
-		    @Instantiated public let f: F
-		}
-
-		@Instantiable(generateMock: true)
-		public final class First: Instantiable {
-		    public init(hub: Hub) {
-		        self.hub = hub
-		    }
-
-		    @Instantiated public let hub: Hub
-		}
-
-		@Instantiable(generateMock: true)
-		public final class Second: Instantiable {
-		    public init(hubBuilder: SendableInstantiator<Hub>) {
-		        self.hubBuilder = hubBuilder
-		    }
-
-		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
-		}
-
-		@Instantiable(generateMock: true)
-		public final class Third: Instantiable {
-		    public init(hub: Hub, hubBuilder: SendableInstantiator<Hub>) {
-		        self.hub = hub
-		        self.hubBuilder = hubBuilder
-		    }
-
-		    @Instantiated public let hub: Hub
-		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
-		}
-		""",
-	]
-
-	/// `App` of the `@Sendable` cycle test: `Screen` builds itself again through a `SendableInstantiator`, and `Middle`, an
-	/// unmocked type, between it and `Hub`, which calls `F`’s public mock.
-	private static let sendableCycleApp: [String: String] = [
-		"Roots.swift": """
-		import Feed
-		import SafeDI
-
-		@Instantiable(fulfillingAdditionalTypes: [Api.self])
-		public final class Live: Api, Instantiable, @unchecked Sendable {
-		    public init() {}
-
-		    public var marker = "built"
-		}
-
-		@Instantiable
-		public final class Hub: Instantiable, @unchecked Sendable {
-		    public init(f: F) {
-		        self.f = f
-		    }
-
-		    @Instantiated public let f: F
-		}
-
-		@Instantiable
-		public final class Middle: Instantiable, @unchecked Sendable {
-		    public init(hub: Hub) {
-		        self.hub = hub
-		    }
-
-		    @Instantiated public let hub: Hub
-		}
-
-		@Instantiable
-		public final class Screen: Instantiable, @unchecked Sendable {
-		    public init(middle: Middle, screenBuilder: SendableInstantiator<Screen>) {
-		        self.middle = middle
-		        self.screenBuilder = screenBuilder
-		    }
-
-		    @Instantiated public let middle: Middle
-		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
-		}
-
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-		    public init(screen: Screen) {
-		        self.screen = screen
-		    }
-
-		    @Instantiated public let screen: Screen
-		}
-
-		@Instantiable(generateMock: true)
-		public final class SendableRoot: Instantiable {
-		    public init(screenBuilder: SendableInstantiator<Screen>) {
-		        self.screenBuilder = screenBuilder
-		    }
-
-		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
-		}
-		""",
-	]
 
 	/// `Feed` of the value test: `Panel` and `Screen`, whose public mocks `App` calls, each receive `session` and instantiate
 	/// `analytics`, and `Screen` forwards `id`. Each type carries a marker an override's closure sets.

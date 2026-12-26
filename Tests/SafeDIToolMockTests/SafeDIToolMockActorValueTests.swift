@@ -49,11 +49,39 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 		// its own, and `Label`, whose default gives it one. The `@Sendable` function that builds `Hub` reads the overrides of
 		// its tree from the locals its extraction binds before it, both leaves' among them, since a public mock's
 		// `SafeDIOverrides` is not `Sendable`.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: Self.shelfFixture, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Shelf.mock()
+			<1> Hub
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  tag: <2> Tag
+			    name: String "tag"
+			  label: <3> Label
+			    count: Int 3
+			probe Shelf.mock() with Tag overridden
+			<1> Hub
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  tag: <2> Tag
+			    name: String "overridden"
+			  label: <3> Label
+			    count: Int 3
+			probe Shelf.mock() with Label's default overridden
+			<1> Hub
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  tag: <2> Tag
+			    name: String "tag"
+			  label: <3> Label
+			    count: Int 9
+
+			"""),
+			ofMocksIn: Self.shelfFixture,
+			probes: [
 			DifferentialValueProbe(name: "Shelf.mock()", expression: "Shelf.mock().hubBuilder.instantiate()"),
 			DifferentialValueProbe(name: "Shelf.mock() with Tag overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(tag: { Tag(name: \"overridden\") }))).hubBuilder.instantiate()"),
 			DifferentialValueProbe(name: "Shelf.mock() with Label's default overridden", expression: "Shelf.mock(safeDIOverrides: .init(hubBuilder: .init(label: .init(count: { 9 })))).hubBuilder.instantiate()"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test
@@ -62,10 +90,133 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 		// `Member`, an actor and the public mock's root, is on a cycle through `Middle`'s `SendableInstantiator`, so its
 		// world enters places. The `Instantiator<Leaf>` the root sends `Member`'s initializer captures the override of
 		// `Leaf` read into a local before it, since a public mock's `SafeDIOverrides` is not `Sendable`.
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: Self.memberOnCycleFixture, probes: [
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Member.mock()
+			<1> Member
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  middle: <2> Middle
+			    memberMaker: SendableInstantiator<Member>
+			      instantiate(): <3> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <4> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <5> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <6> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <7> Leaf
+			                  stamp: <8> Stamp
+			                    mark: String "default"
+			                instantiate() again: <9> Leaf
+			                  stamp: <10> Stamp
+			                    mark: String "default"
+			            instantiate() again: <11> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <12> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <13> Leaf
+			                  stamp: <14> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <15> Leaf
+			            stamp: <16> Stamp
+			              mark: String "default"
+			          instantiate() again: <17> Leaf
+			            stamp: <18> Stamp
+			              mark: String "default"
+			      instantiate() again: <19> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <20> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <21> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <22> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <23> Leaf
+			                  stamp: <24> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <25> Leaf
+			            stamp: <26> Stamp
+			              mark: String "default"
+			  leafBuilder: Instantiator<Leaf>
+			    instantiate(): <27> Leaf
+			      stamp: <28> Stamp
+			        mark: String "default"
+			    instantiate() again: <29> Leaf
+			      stamp: <30> Stamp
+			        mark: String "default"
+			probe Member.mock() with Leaf's default overridden
+			<1> Member
+			  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			  middle: <2> Middle
+			    memberMaker: SendableInstantiator<Member>
+			      instantiate(): <3> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <4> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <5> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <6> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <7> Leaf
+			                  stamp: <8> Stamp
+			                    mark: String "default"
+			                instantiate() again: <9> Leaf
+			                  stamp: <10> Stamp
+			                    mark: String "default"
+			            instantiate() again: <11> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <12> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <13> Leaf
+			                  stamp: <14> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <15> Leaf
+			            stamp: <16> Stamp
+			              mark: String "default"
+			          instantiate() again: <17> Leaf
+			            stamp: <18> Stamp
+			              mark: String "default"
+			      instantiate() again: <19> Member
+			        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			        middle: <20> Middle
+			          memberMaker: SendableInstantiator<Member>
+			            instantiate(): <21> Member
+			              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+			              middle: <22> Middle
+			                memberMaker: SendableInstantiator<Member> (not called: Middle.memberMaker is being called twice on this path)
+			              leafBuilder: Instantiator<Leaf>
+			                instantiate(): <23> Leaf
+			                  stamp: <24> Stamp
+			                    mark: String "default"
+			        leafBuilder: Instantiator<Leaf>
+			          instantiate(): <25> Leaf
+			            stamp: <26> Stamp
+			              mark: String "default"
+			  leafBuilder: Instantiator<Leaf>
+			    instantiate(): <27> Leaf
+			      stamp: <28> Stamp
+			        mark: String "overridden"
+			    instantiate() again: <29> Leaf
+			      stamp: <30> Stamp
+			        mark: String "overridden"
+
+			"""),
+			ofMocksIn: Self.memberOnCycleFixture,
+			probes: [
 			DifferentialValueProbe(name: "Member.mock()", expression: "Member.mock()"),
 			DifferentialValueProbe(name: "Member.mock() with Leaf's default overridden", expression: "Member.mock(safeDIOverrides: .init(leafBuilder: .init(stamp: Stamp(mark: \"overridden\"))))"),
-		], filesToDelete: &filesToDelete)
+		],
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

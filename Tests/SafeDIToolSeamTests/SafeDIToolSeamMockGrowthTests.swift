@@ -24,8 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// How the work of mocks grows with what their modules repeat: in every step for mocks written from the bodies of their types,
-/// and in the steps of their own for mocks laid out from node records.
+/// How the work of mocks, which are written from the bodies of their types, grows with what their modules repeat, in every step.
 struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	// MARK: Initialization
 
@@ -40,68 +39,6 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	}
 
 	// MARK: Tests
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheCalls_whenMockCallsPublicMocksWhosePlacesTheAppFills() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCalls, by: Self.stepsOfFilledCalls)
-
-		#expect(work == [
-			.readingHandedMemosOfFilledCall: [4, 8, 16],
-			.findingCallersOfVariants: [12, 20, 36],
-			.indexingOwnDeclarationsByLabel: [28, 52, 100],
-			.findingRootFunctions: [88, 172, 340],
-			.gatheringFillReferences: [4, 8, 16],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheCalls_whenTypesThatFillThePlacesReadValueOfTheMockedType() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCallsThatReadCaller, by: Self.stepsOfFilledCalls)
-
-		#expect(work == [
-			.readingHandedMemosOfFilledCall: [4, 8, 16],
-			.findingCallersOfVariants: [14, 22, 38],
-			.indexingOwnDeclarationsByLabel: [36, 60, 108],
-			.findingRootFunctions: [20, 36, 68],
-			.gatheringFillReferences: [4, 8, 16],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheDepth_whenEachTypeThatFillsPlaceCallsTheNextPublicMock() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfNestedFills, by: Self.stepsOfFilledCalls)
-
-		#expect(work == [
-			.readingHandedMemosOfFilledCall: [7, 15, 31],
-			.findingCallersOfVariants: [18, 34, 66],
-			.indexingOwnDeclarationsByLabel: [34, 66, 130],
-			.findingRootFunctions: [16, 32, 64],
-			.gatheringFillReferences: [7, 15, 31],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_placesEachPlaceOfPublicMockOnce_whenLayersHoldItOnSeveralPaths() async throws {
-		// A mock asks for a builder per place, and three, four and six layers hold 13, 40 and 364 of them.
-		let work = try await countedWork(ofSizes: [3, 4, 6], in: Self.mockOfPlaceOnSeveralPaths, by: [.placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths])
-
-		#expect(work == [
-			.placingHolesOnSeveralPaths: [12, 39, 363],
-			.placingRoutesToHolesOnSeveralPaths: [13, 40, 364],
-		])
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheLoops_whenTypeOfEachLoopReadsLazyValueOnlyIfAvailable() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfCyclesThatSeeLazyValue, by: [.foldingOnlyIfAvailableCallContexts])
-
-		#expect(work == [.foldingOnlyIfAvailableCallContexts: [34, 66, 130]])
-	}
 
 	/// 4, 8 and 16 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: Shape.allCases)
@@ -180,10 +117,6 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// The steps that only a mock that calls the public mock of another module records, for a type whose initializer isn’t
-	/// public. Every other mock builds the type itself.
-	private static let stepsOfFilledCalls: [GenerationWork.Step] = [.readingHandedMemosOfFilledCall, .findingCallersOfVariants, .indexingOwnDeclarationsByLabel, .findingRootFunctions, .gatheringFillReferences]
 
 	/// The elements that `generate` counts by each of `steps` over the modules of `shape`, one count for each of `sizes`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

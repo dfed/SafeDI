@@ -39,9 +39,6 @@
 ///
 /// A fill is no child: the tree's walk leaves them out. It holds the names, for as long as its owner keeps it.
 struct TypeFactsSendableConfigurations: Sendable {
-	init(root: ConstructionScope, mockedTypeIsActor: Bool) {
-		typeNames = Self.fold(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false), mockedTypeIsActor: mockedTypeIsActor)
-	}
 
 	/// The declarations `declaration` builds as instantiated children, the edges the fold follows: no fill, alias or
 	/// received value, which the tree's walk leaves out.
@@ -55,37 +52,6 @@ struct TypeFactsSendableConfigurations: Sendable {
 
 	/// The concrete types, as spelled, whose configuration takes the `Sendable` form.
 	let typeNames: Set<String>
-
-	/// Folds the declarations `root` reaches as `init(root:mockedTypeIsActor:)` does: each declaration whose key is on no
-	/// cycle of keys once per context it is built in, and the others per path.
-	private static func fold(root: TypeFactsDeclaration, mockedTypeIsActor: Bool) -> Set<String> {
-		let graph = OrderedGraph(root: root, edges: instantiatedChildren(of:))
-		let keys = CycleKeys(graph: graph)
-		var folding = Folding(graph: graph, cycleKeyByNode: keys.cycleKeyByNode)
-		let components = KeyComponents(graph: graph, keys: keys, folding: folding)
-		let rootContext = Context(isInsideSendableScope: false, isInsideActorArgument: mockedTypeIsActor)
-		var declarationsToFold = graph.edges(from: 0).map { (node: Int($0), parentContext: rootContext) }
-		// The contexts each declaration was folded in, a bit each.
-		var foldedContexts = [UInt8](repeating: 0, count: graph.nodes.count)
-		// The (declaration, context) states folded, which `GenerationWork` counts with the declarations.
-		var statesFolded = 0
-		while let (node, parentContext) = declarationsToFold.popLast() {
-			guard foldedContexts[node] & parentContext.bit == 0 else { continue }
-			foldedContexts[node] |= parentContext.bit
-			statesFolded += 1
-			if keys.keyIsOnCycle[Int(keys.cycleKeyByNode[node])] {
-				declarationsToFold += folding.foldPaths(from: node, parentContext: parentContext, componentByKey: keys.componentByKey, foldsBeneathSendableWrappersByKey: components.summaries[Int(keys.componentByKey[Int(keys.cycleKeyByNode[node])])].keysBuildAlike)
-			} else {
-				// No closer beneath closes on it, so its builder function is `@Sendable` only for its own wrapper.
-				let buildsInSendableFunction = folding.isSendableWrapper(node)
-				let context = folding.fold(node, parentContext: parentContext, buildsInSendableFunction: buildsInSendableFunction, closesCycle: false)
-				declarationsToFold += graph.edges(from: node).map { (node: Int($0), parentContext: context) }
-			}
-		}
-		GenerationWork.record(graph.nodes.count + statesFolded, by: .foldingMockSendableConfigurations)
-		GenerationWork.record(folding.placesLaidOut, by: .layingOutMockRootSendableNamesPerPath)
-		return folding.typeNames
-	}
 
 	/// A declaration's key in the tree's cycle lookup.
 	private struct CycleKey: Hashable {
@@ -151,9 +117,6 @@ struct TypeFactsSendableConfigurations: Sendable {
 		let isInsideSendableScope: Bool
 		let isInsideActorArgument: Bool
 
-		var bit: UInt8 {
-			1 << ((isInsideSendableScope ? 2 : 0) + (isInsideActorArgument ? 1 : 0))
-		}
 	}
 
 	/// The fold's state: the declarations, the constructions asked of so far, and the names found.

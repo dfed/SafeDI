@@ -176,11 +176,6 @@ final class ConstructionInterner: Sendable {
 		typeClass[Int(type.raw)]
 	}
 
-	/// The class of `type` with its spelling's bytes.
-	func alikeID(of type: TypeID) -> TypeAlikeID {
-		typeAlike[Int(type.raw)]
-	}
-
 	/// The class of `label`.
 	func classID(of label: LabelID) -> LabelClassID {
 		labelClass[Int(label.raw)]

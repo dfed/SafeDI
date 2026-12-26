@@ -73,7 +73,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -159,7 +158,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -249,7 +247,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -343,7 +340,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -449,7 +445,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -548,7 +543,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -691,7 +685,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -778,7 +771,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -897,7 +889,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1008,7 +999,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			], dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1118,7 +1108,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1218,7 +1207,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1321,7 +1309,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1464,7 +1451,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
 		import SafeDI
@@ -1570,7 +1556,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1651,7 +1636,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1728,7 +1712,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1920,7 +1903,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"], files: ["LiveApi.swift": Self.liveApi]),
 		], integration: integration)
 
-		#expect(reads.plansNamedFromWorld == [])
 	}
 
 	@Test
@@ -2498,9 +2480,6 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	private struct PlanReads {
 		/// `App`'s generated files, by name.
 		let appFiles: [String: String]
-		/// The run of each module whose generator over another module's declarations named a plan's mock root from its world
-		/// (`GenerationWork.Step.namingMockRoots`), sorted.
-		let plansNamedFromWorld: [String]
 		/// The record-facts stores the run made for runs that no module store serves
 		/// (`GenerationWork.Step.makingRecordFactsStoreOfARun`).
 		let recordFactsStoresMade: Int
@@ -2520,16 +2499,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	/// call: module info's stored plans are dropped, and the SwiftPM plugin's flow stores none.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
-		// One atomic count per module a run can name, known before the run; a run naming another module counts under
-		// `unlistedModule`, which then shows in the list the test compares.
-		let unlistedModule = "<a module the fixtures do not name>"
-		let namingCounts = Dictionary(uniqueKeysWithValues: (modules.map(\.name) + ["", unlistedModule]).map { ($0, ElementCount()) })
 		let storeCount = ElementCount()
 		var output: MultiModuleTestOutput?
 		try await GenerationWork.$observer.withValue(TaskLocalFunction { work in
-			if work.step == .namingMockRoots, let run = GenerationLayerObservation.runOfOtherModulesGenerator {
-				(namingCounts[run.moduleName ?? ""] ?? namingCounts[unlistedModule])?.elements.add(work.elementCount, ordering: .relaxed)
-			} else if work.step == .makingRecordFactsStoreOfARun {
+			if work.step == .makingRecordFactsStoreOfARun {
 				storeCount.elements.add(work.elementCount, ordering: .relaxed)
 			}
 		}) {
@@ -2541,11 +2514,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		var plansNamedFromWorld = [String]()
-		for (moduleName, count) in namingCounts {
-			plansNamedFromWorld += Array(repeating: moduleName, count: count.elements.load(ordering: .sequentiallyConsistent))
-		}
-		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: storeCount.elements.load(ordering: .sequentiallyConsistent))
+		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], recordFactsStoresMade: storeCount.elements.load(ordering: .sequentiallyConsistent))
 	}
 }
 

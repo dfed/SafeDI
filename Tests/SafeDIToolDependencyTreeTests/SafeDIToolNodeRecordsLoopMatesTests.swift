@@ -1425,55 +1425,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		#expect(output.mockFiles == declaredOrder.mockFiles)
 	}
 
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_handsMatesOfMatesOnLinearlyInTheLoops_whenLoopsLackingAMateAreCopied() async throws {
-		// Choosing the mate a member takes from its callers reads the member's own signature, and handing mates of mates on
-		// copies arguments the body's `_received` calls write: copies of the loop, each with its own two mock roots, add the
-		// same count each, so the work is linear in the loops, never in their product with the roots.
-		var counts = [Int]()
-		for copies in [1, 2, 4, 8] {
-			await counts.append(try handingMatesOfMatesOnCountAndOutput(of: Self.copies(copies, of: Self.memberLackingOneMateFixture)).count)
-		}
-		#expect(counts[0] > 0)
-		#expect(counts == [1, 2, 4, 8].map { $0 * counts[0] })
-	}
-
-	@Test(.mocksFromNodeRecords, arguments: [["T3"], ["T3", "T4"], ["T3", "T4", "T8"]])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_handsMatesOfMatesOnOncePerRootSharingTheLoop_whenRootsShareOneLoop(mockRoots: [String]) async throws {
-		// Each mock root sharing the loop lays it out in its own file, reading only its own bodies' signatures and copying
-		// only the arguments its own `_received` calls write: the count for roots sharing the loop is the sum of each
-		// root's count alone, never a product of the roots with the loop.
-		func fixture(mocking roots: [String]) -> String {
-			var fixture = Self.memberLackingOneMateFixture.replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable")
-			for root in roots {
-				fixture = fixture.replacingOccurrences(of: "@Instantiable\npublic final class \(root):", with: "@Instantiable(generateMock: true)\npublic final class \(root):")
-			}
-			return fixture
-		}
-		let count = try await handingMatesOfMatesOnCountAndOutput(of: fixture(mocking: mockRoots)).count
-		var countsAlone = [Int]()
-		for root in mockRoots {
-			await countsAlone.append(try handingMatesOfMatesOnCountAndOutput(of: fixture(mocking: [root])).count)
-		}
-		#expect(countsAlone.allSatisfy { $0 > 0 })
-		#expect(count == countsAlone.reduce(0, +))
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_handsMatesOfMatesOnNothing_whenMockRootBuildsTheLoopOneWay() async throws {
-		// A chain of mocked types each building the next, whose last builds the loop, enters the loop one way: the rule
-		// is for worlds built two ways, so the chain's roots add nothing to the count, however long the chain.
-		var counts = [Int]()
-		for length in [1, 2, 4, 8] {
-			await counts.append(try handingMatesOfMatesOnCountAndOutput(of: Self.chainOfMockedTypes(length: length) + "\n\n" + Self.memberLackingOneMateFixture).count)
-		}
-		#expect(counts[0] > 0)
-		#expect(counts == Array(repeating: counts[0], count: 4))
-	}
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesMock_whenThreeLoopMembersEachLackTheNextOnesBuilder() async throws {
@@ -2000,74 +1951,12 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles)")
 	}
 
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_handsMatesOfMatesOnLinearlyInTheChain_whenOneMockRootBuildsAChainOfLoopsBuiltTwoWays() async throws {
-		// One mock root, `T3x1`, builds a chain of loops, each loop's `T3` building the next loop's: the root's world is
-		// built two ways and holds every loop of the chain. Settling which members are paired reads only the members that
-		// take their level, never every variant of the world, so the count is the chain's length times one loop's.
-		var counts = [Int]()
-		for length in [1, 2, 4, 8] {
-			await counts.append(try handingMatesOfMatesOnCountAndOutput(of: Self.chainOfLoopsLackingEachOthersMate(length: length, mockingEveryType: false)).count)
-		}
-		#expect(counts[0] > 0)
-		#expect(counts == [1, 2, 4, 8].map { $0 * counts[0] })
-	}
-
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_handsMatesOfMatesOnOnceForEachMockRootsOwnLoops_whenEveryTypeOfTheChainOfLoopsIsMocked() async throws {
-		// Every type of the chain is mocked: each mock root's world holds the loops from its own down, which its file
-		// writes, and reads each of them once, so the count is the sum of each root's count alone, never more.
-		let count = try await handingMatesOfMatesOnCountAndOutput(of: Self.chainOfLoopsLackingEachOthersMate(length: 4, mockingEveryType: true)).count
-		var countsAlone = 0
-		for link in 1...4 {
-			for type in ["T3", "T4"] {
-				let fixture = Self.chainOfLoopsLackingEachOthersMate(length: 4, mockingEveryType: false)
-					.replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable")
-					.replacingOccurrences(of: "@Instantiable\npublic final class \(type)x\(link):", with: "@Instantiable(generateMock: true)\npublic final class \(type)x\(link):")
-				countsAlone += try await handingMatesOfMatesOnCountAndOutput(of: fixture).count
-			}
-		}
-		#expect(count > 0)
-		#expect(count == countsAlone)
-	}
-
 	// MARK: Private
-
-	/// What `.handingMatesOfMatesOn` counts while generating `fixture`'s code, and the code.
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func handingMatesOfMatesOnCountAndOutput(of fixture: String) async throws -> (count: Int, output: TestOutput) {
-		let workTotals = GenerationWorkTotals()
-		let output = try await GenerationWork.$observer.withValue(workTotals.observer) {
-			// The code is what the hand tests compare; these count how it is placed.
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["R.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-		}
-		var count = 0
-		for work in workTotals.recorded where work.step == .handingMatesOfMatesOn {
-			count += work.elementCount
-		}
-		return (count, output)
-	}
 
 	/// `count` copies of `fixture`, each of its types `T2`, `T3`, `T4` and `T8` renamed with the copy's number.
 	private static func copies(_ count: Int, of fixture: String) -> String {
 		(1...count).map { copy in
 			fixture.replacingOccurrences(of: #"\bT([2348])\b"#, with: "T$1x\(copy)", options: .regularExpression)
-		}.joined(separator: "\n\n")
-	}
-
-	/// A chain of `length` mocked types, each building the next, whose last builds `T3`.
-	private static func chainOfMockedTypes(length: Int) -> String {
-		(1...length).map { link in
-			let next = link == length ? (type: "T3", label: "t3Builder") : (type: "Link\(link + 1)", label: "link\(link + 1)Builder")
-			return """
-			@Instantiable(generateMock: true)
-			public final class Link\(link): Instantiable {
-			    public init(\(next.label): Instantiator<\(next.type)>) { self.\(next.label) = \(next.label) }
-			    @Instantiated let \(next.label): Instantiator<\(next.type)>
-			}
-			"""
 		}.joined(separator: "\n\n")
 	}
 
@@ -2186,24 +2075,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	    @Received let t8Builder: Instantiator<T8>
 	}
 	"""
-
-	/// `length` copies of `membersLackingEachOthersMateFixture`, each copy's `T3` also building the next copy's: with
-	/// `mockingEveryType` every copy's `T3` and `T4` are mocked, else only the first copy's `T3`.
-	private static func chainOfLoopsLackingEachOthersMate(length: Int, mockingEveryType: Bool) -> String {
-		var chain = copies(length, of: membersLackingEachOthersMateFixture)
-		if !mockingEveryType {
-			chain = chain
-				.replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable")
-				.replacingOccurrences(of: "@Instantiable\npublic final class T3x1:", with: "@Instantiable(generateMock: true)\npublic final class T3x1:")
-		}
-		for link in 1..<length {
-			chain = chain.replacingOccurrences(
-				of: "public final class T3x\(link): Instantiable {\n    public init(t8Builder: Instantiator<T8x\(link)>, t2Builder: Instantiator<T2x\(link)>) { self.t8Builder = t8Builder; self.t2Builder = t2Builder }",
-				with: "public final class T3x\(link): Instantiable {\n    public init(t8Builder: Instantiator<T8x\(link)>, t2Builder: Instantiator<T2x\(link)>, nextBuilder: Instantiator<T3x\(link + 1)>) { self.t8Builder = t8Builder; self.t2Builder = t2Builder; self.nextBuilder = nextBuilder }\n    @Instantiated let nextBuilder: Instantiator<T3x\(link + 1)>",
-			)
-		}
-		return chain
-	}
 
 	/// `memberLackingOneMateFixture` with `T4` receiving no `T3` and the members' declarations swapped: `T2` lacks
 	/// `t8Builder` and `T8` lacks `t2Builder`, each the other's.

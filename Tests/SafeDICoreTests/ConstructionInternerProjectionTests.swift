@@ -77,9 +77,7 @@ struct ConstructionInternerProjectionTests {
 		var builder = ConstructionInterner.Builder()
 		let lhsID = builder.intern(Self.parsedType(pair.0))
 		let rhsID = builder.intern(Self.parsedType(pair.1))
-		let interner = builder.snapshot()
 		#expect(lhsID != rhsID)
-		#expect(interner.alikeID(of: lhsID) != interner.alikeID(of: rhsID))
 	}
 
 	@Test
@@ -121,10 +119,6 @@ struct ConstructionInternerProjectionTests {
 			for (rhsIndex, rhs) in types.enumerated() {
 				#expect(
 					(interner.classID(of: ids[lhsIndex]) == interner.classID(of: ids[rhsIndex])) == (lhs == rhs),
-					"\(Self.spellings[lhsIndex]) against \(Self.spellings[rhsIndex])",
-				)
-				#expect(
-					(interner.alikeID(of: ids[lhsIndex]) == interner.alikeID(of: ids[rhsIndex])) == (lhs == rhs && lhs.asSource.utf8.elementsEqual(rhs.asSource.utf8)),
 					"\(Self.spellings[lhsIndex]) against \(Self.spellings[rhsIndex])",
 				)
 			}

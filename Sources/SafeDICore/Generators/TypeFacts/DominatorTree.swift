@@ -27,7 +27,7 @@ struct DominatorTree {
 	///   - dominators: The immediate dominator of each node, -1 for one no way leads to.
 	///   - root: The node every way starts at.
 	init(immediateDominators dominators: [Int], root: Int) {
-		intervals = MockTreeNamesFromWorld.treeIntervals(dominators: dominators, root: root)
+		intervals = Self.treeIntervals(dominators: dominators, root: root)
 	}
 
 	/// Whether a way leads from the root to `node`, and every such way goes through `dominator`, which may be `node` itself.
@@ -39,4 +39,29 @@ struct DominatorTree {
 
 	/// The entry and leave numbers of each node, (-1, -1) for one no way leads to.
 	private let intervals: [(enter: Int, leave: Int)]
+
+	/// The entry and leave numbers of each node in the tree `dominators` gives, (-1, -1) for a node outside it.
+	private static func treeIntervals(dominators: [Int], root: Int) -> [(enter: Int, leave: Int)] {
+		var children = [[Int]](repeating: [], count: dominators.count)
+		for node in dominators.indices where node != root && dominators[node] >= 0 {
+			children[dominators[node]].append(node)
+		}
+		var intervals = [(enter: Int, leave: Int)](repeating: (-1, -1), count: dominators.count)
+		var clock = 0
+		var frames = [(node: root, isLeaving: false)]
+		while let frame = frames.popLast() {
+			guard !frame.isLeaving else {
+				intervals[frame.node].leave = clock
+				clock += 1
+				continue
+			}
+			intervals[frame.node].enter = clock
+			clock += 1
+			frames.append((frame.node, true))
+			for child in children[frame.node].reversed() {
+				frames.append((child, false))
+			}
+		}
+		return intervals
+	}
 }

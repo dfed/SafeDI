@@ -63,9 +63,7 @@ struct SafeDIToolNodeRecordsFillCaptureTests: ~Copyable {
 		)
 		var thrownError: (any Error)?
 		do {
-			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		} catch {
 			thrownError = error
 		}

@@ -177,7 +177,7 @@ struct TypeFactsRecordFacts {
 		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.callDispatchers(of:)`), with what
 		/// decides its fills' sendability of them (`TypeFactsFillSendability.recordDispatchers(of:)`), made the first time a
 		/// walk reaches the record, as its facts are: one entry per call record, which the fill sendability and what a seam
-		/// call's fills bind (`FillsOfCall.structBindings(receivedByFillTarget:)`) each read, where each made the
+		/// call's fills bind (`FillsOfCall.structBindingLabels(receivedByFillTarget:)`) each read, where each made the
 		/// dispatchers again. `frozen()` leaves them out: a lowering task's store makes those of the calls its world reaches,
 		/// which the serial phase's worlds already decided. The mock worlds' top graphs, built in tasks of their own, read
 		/// them frozen (`frozenWithFillSendabilityDispatchers()`).
@@ -207,14 +207,6 @@ struct TypeFactsRecordFacts {
 			var factsByRecord = module?.factsByRecord ?? [:]
 			factsByRecord.merge(self.factsByRecord) { module, _ in module }
 			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: [:])
-		}
-
-		/// The facts and the call dispatchers this store made, for the mock worlds' top graphs, which tasks build at once
-		/// (`MockWorldsSharedGraph`), with those of the store it reads.
-		func frozenWithFillSendabilityDispatchers() -> Frozen {
-			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
-			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }
-			return Frozen(factsByRecord: frozen().factsByRecord, dispatchersByRecord: dispatchersByRecord)
 		}
 
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
@@ -571,10 +563,6 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		values.append(value)
 		globalIDs.append(global)
 		return id
-	}
-
-	func existingID(ofClass classID: Int32) -> Int32? {
-		idByClass[classID]
 	}
 
 	/// The ID of the value of class `classID`, when the world has given it one, by class or by value: a value given its ID

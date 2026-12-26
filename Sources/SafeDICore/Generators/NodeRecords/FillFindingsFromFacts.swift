@@ -123,22 +123,6 @@ enum FillFindingsFromFacts {
 		}
 	}
 
-	/// The findings of `world`'s fills, where the world answers every finding its root's tree would report and finds one:
-	/// `nil` where it declines, finds none, or its fills' trees read what the world does not make, or the judge finds a
-	/// finding of a kind it does not answer, so that only the tree can say what is reported;
-	/// and `nil` where an erased instantiator of the world may not forward the properties of the type it builds, whose
-	/// error the tree's build throws before any fill is judged (`ErasedInstantiatorForwardedPropertiesMismatchError`),
-	/// checked seeing through no other module. A fill's place is not read: the root's walk threw its error, seeing through
-	/// its hole's modules, before its records were made (`DependencyTreeGenerator.erasedInstantiatorForwardedPropertiesMismatchAtHole`).
-	static func reportedInPlaceOfTree(in world: TypeFactsGraph, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
-		switch report(in: world, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames) {
-		case let .findings(recorded):
-			recorded
-		case .declined:
-			nil
-		}
-	}
-
 	/// What a run reports of a world's fills.
 	enum Report {
 		/// The findings, or `nil` where the world finds none, or an erased instantiator whose error is thrown first.
@@ -481,7 +465,7 @@ enum FillFindingsFromFacts {
 		}
 		// The inputs of the memos a route hands a fill that the tree finds on the pass before, found here from what each fill's
 		// tree receives, the rule run again with each, as the per-type facts find them
-		// (`FillsOfCall.structBindings(receivedByFillTarget:)`): the labels a fill's tree reads only as the place's field, of
+		// (`FillsOfCall.structBindingLabels(receivedByFillTarget:)`): the labels a fill's tree reads only as the place's field, of
 		// which it is handed no memo, and then the `SendableLazilyInstantiated` a fill's tree reads beside a label it is handed
 		// a memo of, which that wrapper takes as the memo.
 		var madeFills = declaredByFills.plainCallFills(of: call, in: world)

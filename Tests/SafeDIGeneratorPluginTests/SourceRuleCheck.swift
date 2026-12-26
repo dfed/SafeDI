@@ -89,11 +89,6 @@ enum SourceRule: String, CaseIterable {
 	/// module's mocks beside its trees. Work runs one after another, or in a task group; a site where no task-local scope
 	/// opens while the child runs is waived with why.
 	case asyncLet
-	/// A mock, an override, a configuration, a seam, a hole or a fill named in a type key file (`TypeKeyBody*.swift`) or
-	/// in `PlaceRecord.swift`, in an identifier or a literal: the type key lays out any body from its places' records
-	/// and knows no feature, so a feature that needs something of it records a fact in general terms on the place, and
-	/// the layout reads the fact.
-	case engineFeatureName
 	/// `String`, `Property` or `TypeDescription` named in a fold of the per-type facts (`OrderedGraph.swift`, `ReadsFromAbove.swift`, `SiblingOrder.swift`, `TypeFactsColumns.swift`, `TypeFactsDrawnFills.swift`, `TypeFactsVariants.swift`, `TypeFactsOutcomes.swift`): a fold
 	/// works on a world's 32-bit IDs and bit sets, and only building the graph, spelling code and wording a message
 	/// touch a model of the source so a fold keeps no reference-counted value in its loops. A reader fold that still reads
@@ -170,8 +165,6 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		case .taskLocalFunction, .syncTaskLocalScopeInAsync:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
-		case .engineFeatureName:
-			path.hasPrefix("Sources/SafeDICore/Generators/Emission/TypeKeyBody") || path == "Sources/SafeDICore/Generators/Emission/PlaceRecord.swift"
 		case .typeFactsFoldModelName:
 			[
 				"Sources/SafeDICore/Generators/TypeFacts/OrderedGraph.swift",
@@ -642,16 +635,6 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind {
-		let text: String? = if case let .identifier(text) = token.tokenKind {
-			text
-		} else if case let .stringSegment(text) = token.tokenKind {
-			text
-		} else {
-			nil
-		}
-		if let text, let word = Self.featureWords(in: text).first {
-			record(.engineFeatureName, at: token, "the type key and its records name no feature, and `\(text)` names `\(word)`: record the fact in general terms on the place, and read that")
-		}
 		if case let .identifier(text) = token.tokenKind, Self.modelNames.contains(text) {
 			record(.typeFactsFoldModelName, at: token, "a fold of the per-type facts works on IDs and bit sets, and names no `\(text)`: intern the value where the graph is built, and read its ID")
 		}
@@ -821,27 +804,6 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 
 	/// The model types a fold of the per-type facts must not name (`typeFactsFoldModelName`).
 	private static let modelNames: Set = ["String", "Property", "TypeDescription"]
-
-	/// The words that name a feature the type key must not know, each in the forms an identifier spells it.
-	private static let featureWords: Set = ["mock", "mocks", "mocked", "override", "overrides", "overridden", "configuration", "configurations", "seam", "seams", "hole", "holes", "fill", "fills", "filled"]
-
-	/// The feature words `text` spells, in order: a word is a run of letters that a capital letter begins or follows,
-	/// as in `seamRoot` and `SafeDIOverrides`, so `fulfillingProperty` spells none.
-	private static func featureWords(in text: String) -> [String] {
-		var words = [String]()
-		var word = ""
-		for character in text + " " {
-			if character.isLetter, !character.isUppercase {
-				word.append(character)
-			} else {
-				if featureWords.contains(word.lowercased()) {
-					words.append(word.lowercased())
-				}
-				word = character.isLetter ? String(character) : ""
-			}
-		}
-		return words
-	}
 
 	/// The traps `text` spells, in the order they first appear: a name in `trappingFunctionNames`, or `unsafelyUnwrapped`, as
 	/// a whole word, neither preceded nor followed by a letter, a digit or `_`; or `try` or `as` as a whole word followed by

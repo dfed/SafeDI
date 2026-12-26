@@ -48,32 +48,4 @@ struct SafeDIToolGraphFuzzerSelfLoopDrawTests {
 		#expect(forwarding == 62)
 	}
 
-	@Test(arguments: [UInt64(23), 27, 36, 418, 437, 494])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_laysSelfLoopRootOutFromNodeRecordsWithWalksValues_whenPromotedLoopMemberBuildsItselfAgain(seed: UInt64) async throws {
-		// Seeds 23, 27 and 36 forward `SelfLoopRoot` through `SelfLoopOpener`, and 418, 437 and 494 do not. Each mock compiles, is laid out from node records, and builds the walk's values; refused, it keeps the walk,
-		// and the second expectation fails.
-		let fixture = GraphFuzzerGenerator.$drawsPromotedLoopMemberBuildingItselfAgain.withValueInItsOwnFrame(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
-		var files = [String: String]()
-		for (index, content) in fixture.swiftFileContent.enumerated() {
-			files[String(format: "F%03d.swift", index)] = content
-		}
-		var filesToDelete = [URL]()
-		defer { for file in filesToDelete {
-			try? FileManager.default.removeItem(at: file)
-		} }
-		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		reportContinuation.finish()
-		var selfLoopRootReports = [NodeRecordsReport]()
-		for await report in reportStream where report.isMockRoot && report.root.hasSuffix("_SelfLoopRoot") {
-			selfLoopRootReports.append(report)
-		}
-		#expect(selfLoopRootReports.count == 1)
-		let refusals = selfLoopRootReports.filter { !$0.isLaidOutFromNodeRecords }.map(\.everyRefusal)
-		#expect(refusals.isEmpty)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: files, probes: [DifferentialValueProbe("S\(seed)_SelfLoopRoot.mock()")], filesToDelete: &filesToDelete)
-	}
 }

@@ -364,8 +364,6 @@ extension MockTypeBodies {
 			declarationByRow[row] = MockHomes.Declaration(
 				text: lines.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: ScopeGenerator.standardIndent) }.joined(separator: "\n"),
 				calledRows: called,
-				callNames: [],
-				functionNames: [:],
 				heldRows: [row],
 			)
 			typeByRow[row] = instantiable.concreteInstantiable

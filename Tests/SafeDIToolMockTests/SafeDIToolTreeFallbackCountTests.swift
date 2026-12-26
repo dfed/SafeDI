@@ -44,47 +44,18 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	mutating func generate_buildsTreesBaselineCounts_onEveryPerRootScalingShape() async throws {
-		var counts = [String: Int]()
-		for (name, shape) in [
-			("callingPublicMock", SafeDIToolPerRootScalingTests.callingPublicMock),
-			("rootsSharingChain", SafeDIToolPerRootScalingTests.rootsSharingChain),
-			("rootsSharingChainAndCallingPublicMock", SafeDIToolPerRootScalingTests.rootsSharingChainAndCallingPublicMock),
-		] {
-			for fallback in try await fallbacks(generating: shape.modules(shape.rootCount, shape.sharedCount)) {
-				counts["\(name): \(fallback.kind)" + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"), default: 0] += 1
-			}
-		}
-		#expect(counts == Self.baseline)
-	}
-
-	@Test
 	func treeFallback_namesEachKindApart_forEveryCase() {
 		let fallbacks: [TreeFallback] = [
 			.seamOwnRootTree(.signatureReadsTree),
 			.seamOwnRootTree(.passedUpPlacesNotReadFromFacts),
 			.seamOwnRootTree(.ownSitesNotReadFromFacts),
-			.cycleVariantTreeView,
-			.mockKeepsTree(.treeNames),
-			.mockTreeCheck(.fills),
-			.mockCallsNeedTree,
 			.mockPublicMockHolesDeclined(.siteNotInFacts),
-			.mockBuiltAfterRecordsRefused(.notLaidOut),
-			.mockBuiltAfterRecordsRefused(nil),
-			.drawnGraphTree,
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
 			"seam own root tree: signature reads tree",
 			"seam own root tree: passed-up places not read from facts",
 			"seam own root tree: own sites not read from facts",
-			"cycle variant tree view: ",
-			"mock keeps tree: treeNames",
-			"mock tree check: fills",
-			"mock calls need tree: ",
 			"public mock holes declined: siteNotInFacts",
-			"mock built after records refused: notLaidOut",
-			"mock built after records refused: no refusal recorded",
-			"drawn graph tree: ",
 		])
 	}
 
@@ -92,29 +63,4 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Each fallback's count, by shape, kind and reason.
-	/// Empty: the called public mock of the shapes that call one holds only a hole site of its own, which its facts' builders
-	/// bind with no tree.
-	private static let baseline = [String: Int]()
-
-	/// The fallbacks generating `modules` makes, in no order.
-	private mutating func fallbacks(generating modules: [ModuleFixture]) async throws -> [TreeFallback] {
-		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { _, fallback in continuation.yield(fallback) }) {
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: modules,
-				integration: .moduleInfo,
-				compileVerification: .skipped,
-				filesToDelete: &filesMade,
-			)
-		}
-		continuation.finish()
-		var fallbacks = [TreeFallback]()
-		for await fallback in stream {
-			fallbacks.append(fallback)
-		}
-		return fallbacks
-	}
 }

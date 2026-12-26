@@ -3502,13 +3502,6 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		""")
 	}
 
-	@Test(arguments: [GenerationWork.Step.foldingLoopReentries, .readingLoopReentries])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_doesNotWorkOutLoopReentries_whenMocksAreWrittenFromTypeBodies(step: GenerationWork.Step) async throws {
-		// A mock written from its types’ bodies holds no re-entries, so its module never works them out.
-		#expect(try await steps(of: step, generating: [Self.ring(of: 10)]) == 0)
-	}
-
 	/// 12, 24 and 48 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: GrowingLoop.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

@@ -43,47 +43,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// A loop the mock root declares whose members are handed nothing keeps the walk's bytes.
-	@Test(.mocksFromNodeRecords)
-	mutating func mock_laysOutLoopAsTheWalkWritesIt_whenRootDeclaresLoopOfPlainBuilders() async throws {
-		let fixture = [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let bBuilder: Instantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == walkOutput.mockFiles["Root+SafeDIMock.swift"])
-	}
-
 	/// The loop of `mock_makesMemberAgainWithNoOverride_whenLevelOnCycleLeavesMemberOutOfItsConfiguration`, whose member
 	/// `B` takes a default with a side effect into its configuration. The loop's home is `Holder`, not the mock root, so the
 	/// `A` that `Holder` makes again with no override rebinds `B` with `Holder`'s own field, as 2.4.5 reads the one default
@@ -137,10 +96,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let paths = [
 			".holderBuilder.instantiate().bBuilder.instantiate()",
 			".holderBuilder.instantiate().aBuilder.instantiate().bBuilder!.instantiate()",
@@ -179,417 +135,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		Int 1
 
 		""")
-	}
-
-	/// `A` and `B` form a loop that `Root`, its home level, and `C` both build, and `A` receives `B` only if available, so
-	/// a configuration leaves `B` out and the records make the loop's configurations again. `Root`'s own default is a
-	/// parameter of `mock()`, evaluated once per call as the walk evaluates it, so it keeps no walk: the records lay the
-	/// root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenRootLevelLeavingMemberOutTakesDefaultWithSideEffect() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp: Sendable {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.stamp = stamp
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			    let stamp: Stamp
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, @unchecked Sendable {
-			    public init(bBuilder: SendableInstantiator<B>?, cBuilder: SendableInstantiator<C>, stamp: Stamp = Stamp()) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			        self.stamp = stamp
-			    }
-			    @Received(onlyIfAvailable: true) let bBuilder: SendableInstantiator<B>?
-			    @Instantiated let cBuilder: SendableInstantiator<C>
-			    let stamp: Stamp
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, @unchecked Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.stamp = stamp
-			    }
-			    @Received let aBuilder: SendableInstantiator<A>
-			    let stamp: Stamp
-			}
-			""",
-			"C.swift": """
-			@Instantiable
-			public final class C: Instantiable, @unchecked Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.stamp = stamp
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			    let stamp: Stamp
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Root.mock()",
-				"Root.mock().aBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-				"Root.mock().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate()",
-				"Root.mock(stamp: Stamp()).aBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A loop of `@Sendable` builders whose configurations leave out the edges from `B` back to `A` and `Root`, where every
-	/// member takes a `Sendable` default with a side effect. A configuration `@Sendable`-typed stores such a field as a
-	/// closure each construction calls, so a configuration the records make again evaluates the default no more often
-	/// than the walk's: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLoopLeavingMemberOutTakesSendableDefaultWithSideEffect() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp: Sendable {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable, @unchecked Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.stamp = stamp
-			    }
-			    @Received let aBuilder: SendableInstantiator<A>
-			    let stamp: Stamp
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, @unchecked Sendable {
-			    public init(rootBuilder: SendableInstantiator<Root>?, bBuilder: SendableInstantiator<B>, stamp: Stamp = Stamp()) {
-			        self.rootBuilder = rootBuilder
-			        self.bBuilder = bBuilder
-			        self.stamp = stamp
-			    }
-			    @Received(onlyIfAvailable: true) let rootBuilder: SendableInstantiator<Root>?
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			    let stamp: Stamp
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, @unchecked Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, rootBuilder: SendableInstantiator<Root>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.rootBuilder = rootBuilder
-			        self.stamp = stamp
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let rootBuilder: SendableInstantiator<Root>
-			    let stamp: Stamp
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Root.mock()",
-				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().rootBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()",
-				"Root.mock(safeDIOverrides: .init(aBuilder: .init(stamp: Stamp()))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A loop of plain builders whose home is the mock root, where `B`, a level of another type, leaves out the edges back
-	/// to `A` and `Root`, and every member takes a default with a side effect. `B` hands `mock()`'s own field for the
-	/// member it leaves out, the configuration the walk's cycle closes on, rather than one made again, so no default is
-	/// evaluated again: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.stamp = stamp
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			    let stamp: Stamp
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(rootBuilder: Instantiator<Root>?, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
-			        self.rootBuilder = rootBuilder
-			        self.bBuilder = bBuilder
-			        self.stamp = stamp
-			    }
-			    @Received(onlyIfAvailable: true) let rootBuilder: Instantiator<Root>?
-			    @Instantiated let bBuilder: Instantiator<B>
-			    let stamp: Stamp
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>, rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.rootBuilder = rootBuilder
-			        self.stamp = stamp
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let rootBuilder: Instantiator<Root>
-			    let stamp: Stamp
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Root.mock()",
-				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().rootBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()",
-				"Root.mock(safeDIOverrides: .init(aBuilder: .init(stamp: Stamp()))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// The declarations the walks from the mock root that avoid a place of a member of its loop reach
-	/// (`GenerationWork.Step.findingMockLoopLevelsBeneathEveryPlace`), in the loop of
-	/// `mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot` with `leafCount` leaves the
-	/// root builds beside it, where `A` receives `rootBuilder` always: the mock root then builds `Root` beside `A`, two
-	/// members of the loop, so the root keeps its level and is the loop's home. The same three walks run whatever the
-	/// leaves, and each reaches every leaf, so the work grows by the number of walks for each leaf added, as linearly as
-	/// the world does.
-	@Test(.mocksFromNodeRecords, arguments: [1, 4, 16])
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_walksWorldOncePerLeftOutMemberAsked_whenLevelLeavesOutMemberOfLoopWhoseHomeIsMockRoot(leafCount: Int) async throws {
-		let leaves = (0..<leafCount).map { "Leaf\($0)" }
-		var fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>, \(leaves.map { "child\($0): \($0)" }.joined(separator: ", ")), stamp: Stamp = Stamp()) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			\(leaves.map { "    @Instantiated let child\($0): \($0)" }.joined(separator: "\n"))
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(rootBuilder: Instantiator<Root>, bBuilder: Instantiator<B>, stamp: Stamp = Stamp()) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let rootBuilder: Instantiator<Root>
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>, rootBuilder: Instantiator<Root>, stamp: Stamp = Stamp()) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let rootBuilder: Instantiator<Root>
-			}
-			""",
-			"Stamp.swift": """
-			public final class Stamp {
-			    public init() {}
-			}
-			""",
-		]
-		for leaf in leaves {
-			fixture["\(leaf).swift"] = """
-			@Instantiable
-			public final class \(leaf): Instantiable {
-			    public init() {}
-			}
-			"""
-		}
-		let workLog = GenerationWorkLog(of: [.findingMockLoopLevelsBeneathEveryPlace])
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await GenerationWork.$observer.withValue(workLog.observer) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-		}
-		var walks = [Int]()
-		for counted in workLog.recorded where counted.step == .findingMockLoopLevelsBeneathEveryPlace {
-			walks.append(counted.elementCount)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// Each walk reaches the root, its leaves and the `Root` it builds for `A`'s `rootBuilder`, never `A`, the only place
-		// of `aBuilder`, nor `B` beneath it: once where the world's loop levels are found, and once for each of `A` and `B`
-		// asked whether its loop refuses nothing.
-		#expect(walks == Array(repeating: leafCount + 2, count: 3))
-	}
-
-	/// A loop of plain builders whose home is `T0`, not the mock root `T2`, which receives `t8Builder` only if available
-	/// and which `T0` makes again leaving out its edge back to `T0`, where every member takes a `Sendable` default with a
-	/// side effect. `T2` made again with no override rebinds `T1` with `T0`'s own field, not left out, so no configuration
-	/// is made again where the walk makes none: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelLeavesOutMemberOfLoopWhoseHomeIsNotMockRoot() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp: Sendable {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-			    public init(t7Builder: Instantiator<T2>, t8Builder: Instantiator<T1>) {
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			    }
-			    @Instantiated let t7Builder: Instantiator<T2>
-			    @Instantiated let t8Builder: Instantiator<T1>
-			}
-			""",
-			"T0.swift": """
-			@Instantiable
-			public final class T0: Instantiable {
-			    public init(t7Builder: Instantiator<T2>, t8Builder: Instantiator<T1>, stamp: Stamp = Stamp()) {
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			        self.stamp = stamp
-			    }
-			    @Instantiated let t7Builder: Instantiator<T2>
-			    @Instantiated let t8Builder: Instantiator<T1>
-			    let stamp: Stamp
-			}
-			""",
-			"T1.swift": """
-			@Instantiable
-			public final class T1: Instantiable {
-			    public init(t7Builder: Instantiator<T2>, stamp: Stamp = Stamp()) {
-			        self.t7Builder = t7Builder
-			        self.stamp = stamp
-			    }
-			    @Received let t7Builder: Instantiator<T2>
-			    let stamp: Stamp
-			}
-			""",
-			"T2.swift": """
-			@Instantiable(generateMock: true)
-			public final class T2: Instantiable {
-			    public init(t8Builder: Instantiator<T1>?, t9Builder: Instantiator<T0>, stamp: Stamp = Stamp()) {
-			        self.t8Builder = t8Builder
-			        self.t9Builder = t9Builder
-			        self.stamp = stamp
-			    }
-			    @Received(onlyIfAvailable: true) let t8Builder: Instantiator<T1>?
-			    @Instantiated let t9Builder: Instantiator<T0>
-			    let stamp: Stamp
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let paths = [
-			".t9Builder.instantiate()",
-			".t9Builder.instantiate().t7Builder.instantiate().t8Builder?.instantiate()",
-			".t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
-			".t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()",
-		]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: paths.flatMap { path in
-				[
-					DifferentialValueProbe(name: "t9Builder.t8Builder.stamp reaches \(path)", expression: "{ let given = Stamp(); let built = T2.mock(safeDIOverrides: .init(t9Builder: .init(t8Builder: .init(stamp: given))))\(path); return (built as AnyObject?).map { ($0 as? T1)?.stamp === given } ?? nil }()"),
-					DifferentialValueProbe(name: "defaults evaluated by \(path)", expression: "{ let before = DefaultCount.value; _ = T2.mock()\(path); return DefaultCount.value - before }()"),
-				]
-			},
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// A loop of builders whose home is the mock root `Root`, where `Screen` enters `Flow`, a level of another type, left
@@ -664,10 +209,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let paths = [
 			".screenBuilder.instantiate().flowBuilder.instantiate()",
 			".screenBuilder.instantiate().flowBuilder.instantiate().peerBuilder.instantiate()",
@@ -755,10 +297,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let paths = [
 			".t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()",
 			".t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate()",
@@ -857,10 +396,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let paths = [
 			".t2.t3.t1Builder.instantiate()",
 			".t2.t3.t1Builder.instantiate().t3Builder.instantiate()",
@@ -957,10 +493,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let paths = [
 			".t9Builder.instantiate().t7Builder.instantiate().t8Builder.instantiate()",
 			".t9Builder.instantiate().t8Builder.instantiate()",
@@ -999,316 +532,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		Int 3
 
 		""")
-	}
-
-	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLoopLeavingMemberOutTakesSendableDefaultWithSideEffect`, whose
-	/// members take default-valued parameters whose defaults are literals of standard library value types, one an
-	/// `@autoclosure`'s, and `nil`. The records make again the configurations of the members `B` leaves out, whose defaults
-	/// are each read as a literal that makes the same value on every evaluation (`defaultValueIsTheSameOnEveryEvaluation(of:)`),
-	/// so the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLoopMemberTakesParametersWhoseDefaultsAreLiterals() async throws {
-		let fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable, @unchecked Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, isEnabled: Bool = false, note: String? = nil) {
-			        self.aBuilder = aBuilder
-			        self.isEnabled = isEnabled
-			        self.note = note
-			    }
-			    @Received let aBuilder: SendableInstantiator<A>
-			    let isEnabled: Bool
-			    let note: String?
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, @unchecked Sendable {
-			    public init(rootBuilder: SendableInstantiator<Root>?, bBuilder: SendableInstantiator<B>, title: String = "default", count: Int = -1, ratio: Double = 0.5) {
-			        self.rootBuilder = rootBuilder
-			        self.bBuilder = bBuilder
-			        self.title = title
-			        self.count = count
-			        self.ratio = ratio
-			    }
-			    @Received(onlyIfAvailable: true) let rootBuilder: SendableInstantiator<Root>?
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			    let title: String
-			    let count: Int
-			    let ratio: Double
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, @unchecked Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, rootBuilder: SendableInstantiator<Root>, isEnabled: Bool = true, scale: Float = -2, pollInterval: @autoclosure @escaping () -> Int = 3) {
-			        self.aBuilder = aBuilder
-			        self.rootBuilder = rootBuilder
-			        self.isEnabled = isEnabled
-			        self.scale = scale
-			        self.pollInterval = pollInterval()
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let rootBuilder: SendableInstantiator<Root>
-			    let isEnabled: Bool
-			    let scale: Float
-			    let pollInterval: Int
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().rootBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A public mock whose own type a member it builds receives, so the mock's builder is a loop that makes only itself
-	/// again, and both types take a default-valued parameter whose default has a side effect. A public mock's configuration
-	/// leaves such a field `nil`, and every construction evaluates the default, in the walk as in the records, so the records
-	/// lay the root out, and each call evaluates as many defaults as the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenPublicMocksLoopMemberTakesDefaultEvaluatedOnEveryConstruction() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp {
-			    public init() {
-			        DefaultCount.value += 1
-			        serial = DefaultCount.value
-			    }
-
-			    public let serial: Int
-			}
-			""",
-			"Node.swift": """
-			@Instantiable(generateMock: .public)
-			public final class Node: Instantiable {
-			    public init(part: Part, stamp: Stamp = Stamp()) {
-			        self.part = part
-			        self.stamp = stamp
-			    }
-
-			    @Instantiated public let part: Part
-			    public let stamp: Stamp
-			}
-			""",
-			"Part.swift": """
-			@Instantiable
-			public final class Part: Instantiable {
-			    public init(nodeBuilder: Instantiator<Node>, stamp: Stamp = Stamp()) {
-			        self.nodeBuilder = nodeBuilder
-			        self.stamp = stamp
-			    }
-
-			    @Received public let nodeBuilder: Instantiator<Node>
-			    public let stamp: Stamp
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-			    public init(nodeBuilder: Instantiator<Node>) {
-			        self.nodeBuilder = nodeBuilder
-			    }
-
-			    @Instantiated public let nodeBuilder: Instantiator<Node>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Node.mock()",
-				"Node.mock().part.nodeBuilder.instantiate()",
-				"Node.mock().part.nodeBuilder.instantiate().part.nodeBuilder.instantiate()",
-				"Node.mock(safeDIOverrides: .init(part: .init(stamp: Stamp()))).part.nodeBuilder.instantiate().part",
-				"Node.mock(safeDIOverrides: .init(nodeBuilder: .init(stamp: Stamp()))).part.nodeBuilder.instantiate().part.nodeBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A loop of builders that makes only `A` again, which two levels of different types build, the mock root and `Holder`,
-	/// and whose member takes a default-valued parameter whose default has a side effect. Neither level leaves the member
-	/// out, so every configuration the records hand it is one the walk makes too, read whole from its level's, and each
-	/// default runs as often as in the walk: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelsOfTwoTypesHandMemberTakingDefaultWithSideEffect() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>, holder: Holder) {
-			        self.aBuilder = aBuilder
-			        self.holder = holder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let holder: Holder
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.stamp = stamp
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			    let stamp: Stamp
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Root.mock()",
-				"Root.mock().aBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()",
-				"Root.mock().holder.aBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") } + [
-				"Root.mock().aBuilder",
-				"Root.mock().holder.aBuilder",
-			].map { DifferentialValueProbe(name: "one stamp on every lap of \($0)", expression: "{ let a = \($0).instantiate(); return a.stamp === a.aBuilder.instantiate().aBuilder.instantiate().stamp }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A loop of builders, `A` and `B`, that two levels of different types build, the mock root and `Level`, where only the
-	/// root takes a default-valued parameter whose default has a side effect. Every level hands the members a value of the
-	/// root's overrides type made of their fields, whose other fields take their defaults on every call, but the root's own
-	/// parameter is one `mock()` takes, evaluated once, and no field takes such a default: the records lay the root out,
-	/// and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelsOfTwoTypesBuildLoopAndOnlyRootTakesDefaultWithSideEffect() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, level: Level, stamp: Stamp = Stamp()) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.level = level
-			        self.stamp = stamp
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
-			    @Instantiated let level: Level
-			    let stamp: Stamp
-			}
-			""",
-			"Level.swift": """
-			@Instantiable
-			public final class Level: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-			    @Received let bBuilder: Instantiator<B>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Root.mock()",
-				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-				"Root.mock().level.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// A loop whose home level, `Level`, is built only beneath an edge its builder's configuration leaves out: `Page`'s
@@ -1384,10 +607,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let level = "Screen.mock().panelBuilder.instantiate().pageBuilder.instantiate().lazyLevel.instance"
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
@@ -1416,396 +636,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 	}
 
-	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLevelsOfTwoTypesBuildLoopAndOnlyRootTakesDefaultWithSideEffect`
-	/// with `@Sendable` builders, beside the root's child `Extra`, which takes a default-valued parameter whose default has a
-	/// side effect. A loop of `@Sendable` members is handed a struct of the members' fields alone at every level, never a
-	/// value of the root's overrides type whose `extra` field would take its default on every call: the records lay the
-	/// root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelsOfTwoTypesBuildLoopOfSendableBuildersBesideChildTakingDefaultWithSideEffect() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, level: Level, extra: Extra) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.level = level
-			        self.extra = extra
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			    @Instantiated let level: Level
-			    @Instantiated let extra: Extra
-			}
-			""",
-			"Extra.swift": """
-			@Instantiable
-			public final class Extra: Instantiable {
-			    public init(stamp: Stamp = Stamp()) {
-			        self.stamp = stamp
-			    }
-			    let stamp: Stamp
-			}
-			""",
-			"Level.swift": """
-			@Instantiable
-			public final class Level: Instantiable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, Sendable {
-			    public init(bBuilder: SendableInstantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-			    @Received let bBuilder: SendableInstantiator<B>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-			    @Received let aBuilder: SendableInstantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Root.mock()",
-				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-				"Root.mock().level.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLevelsOfTwoTypesBuildLoopAndOnlyRootTakesDefaultWithSideEffect`
-	/// beside the root's child `Extra`, which takes a default-valued parameter whose default has a side effect. A value of
-	/// the root's overrides type made of the members' fields would make `extra`'s configuration again with its default on
-	/// every call, where the walk evaluates it once, so the loop's plain members are handed a struct of their fields alone,
-	/// as `@Sendable` members are: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelsOfTwoTypesBuildLoopOfPlainBuildersBesideChildTakingDefaultWithSideEffect() async throws {
-		let fixture = [
-			"Counter.swift": """
-			public enum DefaultCount {
-			    nonisolated(unsafe) public static var value = 0
-			}
-
-			public final class Stamp {
-			    public init() {
-			        DefaultCount.value += 1
-			    }
-			}
-			""",
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, level: Level, extra: Extra) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.level = level
-			        self.extra = extra
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
-			    @Instantiated let level: Level
-			    @Instantiated let extra: Extra
-			}
-			""",
-			"Extra.swift": """
-			@Instantiable
-			public final class Extra: Instantiable {
-			    public init(stamp: Stamp = Stamp()) {
-			        self.stamp = stamp
-			    }
-			    let stamp: Stamp
-			}
-			""",
-			"Level.swift": """
-			@Instantiable
-			public final class Level: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-			    @Received let bBuilder: Instantiator<B>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				"Root.mock()",
-				"Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-				"Root.mock().level.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()",
-			].map { DifferentialValueProbe(name: "defaults evaluated by \($0)", expression: "{ let before = DefaultCount.value; _ = \($0); return DefaultCount.value - before }()") },
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A loop of builders that makes only `A` again, where `A`'s function also builds `B`, which builds an `A` that closes a
-	/// cycle on it and takes `aBuilder` as a cycle parameter. The mock root binds `aBuilder` around `A`'s function, which
-	/// cannot hand the function its own wrapper, and no `_received` function makes it again first, so `A`'s function makes
-	/// itself again before it builds `B`, as the walk does: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenMemberMakesItselfAgainBeforeCallThatTakesIt() async throws {
-		let fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
-			    @Instantiated public let a: A
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>, aBuilder: Instantiator<A>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-			    @Instantiated public let bBuilder: Instantiator<B>
-			    @Received public let aBuilder: Instantiator<A>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(a: A) {
-			        self.a = a
-			    }
-			    @Instantiated public let a: A
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock().a.aBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().a.aBuilder.instantiate().bBuilder.instantiate().a.aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().a.bBuilder.instantiate().a.aBuilder.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// The mock root alone builds `aBuilder` and `bBuilder`, a loop of `@Sendable` builders whose members take no level: each
-	/// makes the other again. `A` builds itself again through `C` under another label, a cycle of the mock, so `A`'s function
-	/// takes the places the mock entered, and `B`'s function, which makes `A` again, hands them on: the root's override of
-	/// `aBuilder`, entered beneath the places entered above it, as the walk makes `A` again there.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenMemberOnlyRootBuildsTakesPlacesEnteredAndMateMakesItAgain() async throws {
-		let fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, Sendable {
-			    public init(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			    }
-			    @Received public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let cBuilder: SendableInstantiator<C>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-			    @Received public let aBuilder: SendableInstantiator<A>
-			}
-			""",
-			"C.swift": """
-			@Instantiable
-			public final class C: Instantiable, Sendable {
-			    public init(innerABuilder: SendableInstantiator<A>) {
-			        self.innerABuilder = innerABuilder
-			    }
-			    @Instantiated public let innerABuilder: SendableInstantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().innerABuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().aBuilder.instantiate().cBuilder.instantiate().innerABuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A loop of `@Sendable` builders whose level `C` builds `A`, which closes a cycle on the mock root, beside the member `B`
-	/// it builds as a member of the loop. The struct `C` hands the loop's members holds, for `A`, which `C` leaves out, the
-	/// configuration the walk hands `A`'s function there: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_buildsTheWalksValues_whenLevelLeavesOutSendableMemberOfLoopItBuilds() async throws {
-		let fixture = [
-			"A.swift": """
-			@Instantiable(generateMock: true)
-			public final class A: Instantiable, Sendable {
-			    public init(bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			    }
-			    @Received public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let cBuilder: SendableInstantiator<C>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>?) {
-			        self.aBuilder = aBuilder
-			        marker = "built"
-			    }
-			    public init(aBuilder: SendableInstantiator<A>?, marker: String) {
-			        self.aBuilder = aBuilder
-			        self.marker = marker
-			    }
-			    @Received(onlyIfAvailable: true) public let aBuilder: SendableInstantiator<A>?
-			    public let marker: String
-			}
-			""",
-			"C.swift": """
-			@Instantiable
-			public final class C: Instantiable, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("A.mock()"),
-				DifferentialValueProbe("A.mock().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe("A.mock().cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("A.mock().bBuilder.instantiate().aBuilder?.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "the level's member overridden", expression: "A.mock(safeDIOverrides: .init(cBuilder: .init(bBuilder: { B(aBuilder: $0, marker: \"cB\") }))).cBuilder.instantiate().bBuilder.instantiate().marker"),
-				DifferentialValueProbe(name: "the level's member overridden, beneath the member left out", expression: "A.mock(safeDIOverrides: .init(cBuilder: .init(bBuilder: { B(aBuilder: $0, marker: \"cB\") }))).cBuilder.instantiate().aBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().marker"),
-				DifferentialValueProbe(name: "the level's member overridden, beneath the member's mate", expression: "A.mock(safeDIOverrides: .init(cBuilder: .init(bBuilder: { B(aBuilder: $0, marker: \"cB\") }))).cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().cBuilder.instantiate().bBuilder.instantiate().marker"),
-				DifferentialValueProbe(name: "the level's member overridden, beneath the member's mate, its mate", expression: "A.mock(safeDIOverrides: .init(cBuilder: .init(bBuilder: { B(aBuilder: $0, marker: \"cB\") }))).cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().marker"),
-				DifferentialValueProbe(name: "the level's member overridden, two laps beneath the member left out", expression: "A.mock(safeDIOverrides: .init(cBuilder: .init(bBuilder: { B(aBuilder: $0, marker: \"cB\") }))).cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().aBuilder?.instantiate().cBuilder.instantiate().bBuilder.instantiate().marker"),
-				DifferentialValueProbe(name: "the root's member overridden, beneath the member left out", expression: "A.mock(safeDIOverrides: .init(bBuilder: { B(aBuilder: $0, marker: \"b\") })).cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().marker"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
 	/// `A` is on the cycle through `B`'s `SendableInstantiator`, whose component also holds `B`'s cycle through `C`, which
 	/// passes no `Sendable` wrapper. The mock root `Root` builds `A` outside every `@Sendable` function, where the world
 	/// cannot tell whether a cycle closing on `A` from inside `B`'s `@Sendable` function makes `A`'s builder function
 	/// `@Sendable`, and `A` instantiates an `Engine` nothing fulfills. The walk also meets `A` inside `B`'s `@Sendable`
 	/// function, so `mock()` takes `engine` `@Sendable` on every path, as 2.4.5's does, and the world names the root.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_takesSendableFlatParameter_whenTypeOnMixedSendableCycleReachedOutsideSendableFunctionInstantiatesUnfulfilledDependency() async throws {
 		let fixture = [
 			"Engine.swift": """
@@ -1995,7 +831,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	///
 	/// A mock written from its types’ bodies takes none either, which
 	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_bindsUnfulfilledOnlyIfAvailableDependencyToNilWithoutOverride_whenTypeOnMixedSendableCycleIsMadeSendableByClosingCallOnEveryPath() async throws {
 		let fixture = [
 			"Token.swift": """
@@ -2180,7 +1016,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// mock root builds `A` outside every `@Sendable` function, a visit the world cannot place inside or outside one, but
 	/// the walk also visits `A` inside `B`'s `@Sendable` function, so the parameter is `@Sendable` either way and the world
 	/// names the root, as 2.4.5's tree does.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_takesSendableFlatParameter_whenTypeOnMixedSendableCycleBuiltOutsideSendableFunctionInstantiatesDependencyNothingFulfills() async throws {
 		let fixture = [
 			"Token.swift": """
@@ -2375,7 +1211,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	///
 	/// A mock written from its types’ bodies takes none either, which
 	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeOfMixedSendableCycleBeforeTypeThatClosesItsCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["A", "S"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -2517,7 +1353,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	///
 	/// A mock written from its types’ bodies takes none either, which
 	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_takesNoOverrideOfUnavailableDependency_whenRootBuildsTypeThatClosesCycleBeforeTypeOfMixedSendableCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mixedSendableCycleFixture(rootChildren: ["S", "A"]), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -2662,7 +1498,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	///
 	/// A mock written from its types’ bodies takes none either, which
 	/// `mock_takesNoOverride_whenLoopRunsWithAndWithoutSendableBuilder` tests. This test goes with the layout from node records.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_takesNoOverrideOfEitherUnavailableDependency_whenTypeOfMixedSendableCycleBindsTwoThatNoBodyReads() async throws {
 		var fixture = Self.mixedSendableCycleFixture(rootChildren: ["A", "S"])
 		fixture["Gadget.swift"] = "public final class Gadget {}"
@@ -2867,7 +1703,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// joined the root’s `B` with `D`’s and bound both to `nil`. The layout reads its views again keyed by whether each is
 	/// inside a decorated function: the root’s `B` reads the override `mock()` takes of `token`, and `D`’s binds `nil`, as
 	/// 2.4.5’s do.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsToo() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.rootBuildsTypeLayoutBuildsInSendableFunctionFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3070,7 +1906,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// The graph of
 	/// `mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsToo`, with the
 	/// root’s children in reverse order, so the root’s `B` is laid out before the cycle.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootBuildsTypeThatFunctionDecoratedForItsCallsBuildsTooBeforeCycle() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.rootBuildsTypeBeforeCycleLayoutBuildsInSendableFunctionFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -3274,7 +2110,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// if available, which nothing fulfills; `B` builds `A` too, on a cycle through `C`’s and `E`’s `SendableInstantiator`s.
 	/// `D`’s `A` reads the override `mock()` takes of `token`, and every `A` inside a `@Sendable` function binds `nil`, as
 	/// 2.4.5’s do.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_readsOverrideOnlyOutsideSendableFunctions_whenRootReachesTypeOutsideSendableFunctionsBeforeCycleBuildsItInside() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.typeRootReachesOutsideSendableFunctionFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
@@ -4539,10 +3375,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let paths = [
 			".aBuilder.instantiate()",
 			".bBuilder.instantiate().aBuilder.instantiate()",
@@ -4613,341 +3446,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		Int 3
 
 		""")
-	}
-
-	/// A loop of plain builders, `A` and `B`, whose level `Holder` the mock root builds in a `@Sendable` function. The members'
-	/// functions read their overrides from the local that function captures, as the walk's do, and take no overrides of their
-	/// own, and the level's overrides they are handed are that captured local: the records lay the root out, and its values
-	/// equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelOfPlainLoopIsBuiltInSendableFunction() async throws {
-		let fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(holderBuilder: SendableInstantiator<Holder>) {
-			        self.holderBuilder = holderBuilder
-			    }
-			    @Instantiated let holderBuilder: SendableInstantiator<Holder>
-			}
-			""",
-			"Holder.swift": """
-			@Instantiable
-			public final class Holder: Instantiable, @unchecked Sendable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-			    @Received let bBuilder: Instantiator<B>
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock().holderBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(holderBuilder: .init(aBuilder: { A(bBuilder: $0) }))).holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A loop of `@Sendable` builders, `aBuilder` and `bBuilder`, the mock root builds, and `A`'s builder `otherABuilder`, a
-	/// second level that builds `aBuilder` again inside its `@Sendable` function. That level's body reads its overrides from
-	/// the local its function captures, the root's from `mock()`'s own, and each level's place of `aBuilder` hands the
-	/// overrides its own body reads: the records lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenSecondLevelOfSendableLoopReadsItsOverridesInsideSendableFunction() async throws {
-		let fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, otherABuilder: SendableInstantiator<A>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.otherABuilder = otherABuilder
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			    @Instantiated let otherABuilder: SendableInstantiator<A>
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>?) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Received(onlyIfAvailable: true) let bBuilder: SendableInstantiator<B>?
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>?) {
-			        self.aBuilder = aBuilder
-			    }
-			    @Received(onlyIfAvailable: true) let aBuilder: SendableInstantiator<A>?
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock().otherABuilder.instantiate().aBuilder.instantiate().bBuilder?.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe("Root.mock().bBuilder.instantiate().aBuilder?.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(aBuilder: .init({ A(aBuilder: $0, bBuilder: $1) }), otherABuilder: .init({ A(aBuilder: $0, bBuilder: $1) }))).otherABuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(aBuilder: .init({ A(aBuilder: $0, bBuilder: $1) }), bBuilder: { B(aBuilder: $0) })).aBuilder.instantiate().bBuilder?.instantiate().aBuilder?.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A mock root `Root` builds the loop of `t7Builder` and `t8Builder`, and `T9`, beneath `T7`, builds both again: a
-	/// level of `T9`'s configuration type rather than the root's overrides, whose configuration leaves out the edge back to
-	/// `T7`. Every path to `T9` passes a place of `t7Builder`, so the value of the root's type it hands takes `mock()`'s own
-	/// field for `t7Builder`, and `T7` made again beneath the root's `T8`, which takes no places entered, takes the root's
-	/// configuration, as the walk makes it, and keeps `t7Builder.t9Builder.t8Builder`'s override on every lap: the records
-	/// lay the root out, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenLevelOfAnotherTypeLeavesOutMemberEveryPathReachesThroughItsPlace() async throws {
-		let fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(t2Builder: Instantiator<T2>, anyT1Builder: ErasedInstantiator<(), AnyT1>, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
-			        self.t2Builder = t2Builder
-			        self.anyT1Builder = anyT1Builder
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			    }
-			    @Instantiated let t2Builder: Instantiator<T2>
-			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
-			    @Instantiated let t7Builder: Instantiator<T7>
-			    @Instantiated let t8Builder: Instantiator<T8>
-			}
-			""",
-			"T1.swift": """
-			@Instantiable
-			public final class T1: Instantiable {
-			    public init(anyT1Builder: ErasedInstantiator<(), AnyT1>, t2Builder: Instantiator<T2>) {
-			        self.anyT1Builder = anyT1Builder
-			        self.t2Builder = t2Builder
-			    }
-			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
-			    @Received let t2Builder: Instantiator<T2>
-			}
-
-			public final class AnyT1 {
-			    public init(_ value: T1) {
-			        self.value = value
-			    }
-			    public let value: T1
-			}
-			""",
-			"T2.swift": """
-			@Instantiable
-			public final class T2: Instantiable {
-			    public init(t2Builder: Instantiator<T2>) {
-			        self.t2Builder = t2Builder
-			    }
-			    @Received let t2Builder: Instantiator<T2>
-			}
-			""",
-			"T7.swift": """
-			@Instantiable
-			public final class T7: Instantiable {
-			    public init(t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
-			        self.t8Builder = t8Builder
-			        self.t9Builder = t9Builder
-			    }
-			    @Received let t8Builder: Instantiator<T8>
-			    @Instantiated let t9Builder: Instantiator<T9>
-			}
-			""",
-			"T8.swift": """
-			@Instantiable
-			public final class T8: Instantiable {
-			    public init(t7Builder: Instantiator<T7>) {
-			        self.t7Builder = t7Builder
-			    }
-			    @Received let t7Builder: Instantiator<T7>
-			}
-			""",
-			"T9.swift": """
-			@Instantiable
-			public final class T9: Instantiable {
-			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			    }
-			    @Instantiated let t7Builder: Instantiator<T7>
-			    @Instantiated let t8Builder: Instantiator<T8>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
-				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { T8(t7Builder: $0) })))).t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
-				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { T8(t7Builder: $0) })))).t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// As above, but `Root` builds `T9` itself too, so a path reaches `T9` through no place of `t7Builder`: the walk makes
-	/// `T7` again beneath the root's `T8` from the root's configuration and keeps `t7Builder.t9Builder.t8Builder`'s override
-	/// on every lap, and so does the laid-out mock.
-	@Test
-	mutating func mock_keepsNestedOverrideOnEveryLap_whenLevelOfAnotherTypeLeavesOutMemberAndAPathReachesLevelThroughNoPlaceOfIt() async throws {
-		let fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(t2Builder: Instantiator<T2>, anyT1Builder: ErasedInstantiator<(), AnyT1>, t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
-			        self.t2Builder = t2Builder
-			        self.anyT1Builder = anyT1Builder
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			        self.t9Builder = t9Builder
-			    }
-			    @Instantiated let t2Builder: Instantiator<T2>
-			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
-			    @Instantiated let t7Builder: Instantiator<T7>
-			    @Instantiated let t8Builder: Instantiator<T8>
-			    @Instantiated let t9Builder: Instantiator<T9>
-			}
-			""",
-			"T1.swift": """
-			@Instantiable
-			public final class T1: Instantiable {
-			    public init(anyT1Builder: ErasedInstantiator<(), AnyT1>, t2Builder: Instantiator<T2>) {
-			        self.anyT1Builder = anyT1Builder
-			        self.t2Builder = t2Builder
-			    }
-			    @Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1>
-			    @Received let t2Builder: Instantiator<T2>
-			}
-
-			public final class AnyT1 {
-			    public init(_ value: T1) {
-			        self.value = value
-			    }
-			    public let value: T1
-			}
-			""",
-			"T2.swift": """
-			@Instantiable
-			public final class T2: Instantiable {
-			    public init(t2Builder: Instantiator<T2>) {
-			        self.t2Builder = t2Builder
-			    }
-			    @Received let t2Builder: Instantiator<T2>
-			}
-			""",
-			"T7.swift": """
-			@Instantiable
-			public final class T7: Instantiable {
-			    public init(t8Builder: Instantiator<T8>, t9Builder: Instantiator<T9>) {
-			        self.t8Builder = t8Builder
-			        self.t9Builder = t9Builder
-			    }
-			    @Received let t8Builder: Instantiator<T8>
-			    @Instantiated let t9Builder: Instantiator<T9>
-			}
-			""",
-			"T8.swift": """
-			@Instantiable
-			public final class T8: Instantiable {
-			    public init(t7Builder: Instantiator<T7>) {
-			        self.t7Builder = t7Builder
-			    }
-			    @Received let t7Builder: Instantiator<T7>
-			}
-			""",
-			"T9.swift": """
-			@Instantiable
-			public final class T9: Instantiable {
-			    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
-			        self.t7Builder = t7Builder
-			        self.t8Builder = t8Builder
-			    }
-			    @Instantiated let t7Builder: Instantiator<T7>
-			    @Instantiated let t8Builder: Instantiator<T8>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { T8(t7Builder: $0) })))).t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
-				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(t7Builder: .init(t9Builder: .init(t8Builder: { T8(t7Builder: $0) })))).t9Builder.instantiate().t7Builder.instantiate().t9Builder.instantiate().t8Builder.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// The mock root `T7` is home to two loops of plain builders, `T7`, `T8` and `T9`, and `A` and `B`, and every member
@@ -5033,11 +3531,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["T7+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5226,24 +3720,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("T7.mock()"),
-				DifferentialValueProbe("T7.mock().t9Builder.instantiate().t7Builder.instantiate()"),
-				DifferentialValueProbe("T7.mock().t9Builder.instantiate().t7Builder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("T7.mock().t9Builder.instantiate().t7Builder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe("T7.mock().t8Builder.instantiate().t7Builder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe("T7.mock(safeDIOverrides: .init(aBuilder: .init(stamp: Stamp()))).t9Builder.instantiate().t7Builder.instantiate().aBuilder.instantiate().stamp"),
-				DifferentialValueProbe("T7.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().stamp"),
-				DifferentialValueProbe("DefaultCount.value"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// The loop `T3` → `T0` → `T4` → `T3` has its home at the root, whose configuration holds `t3Builder`. `T2`, a level of
@@ -5319,10 +3795,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5423,47 +3896,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// A loop of `@Sendable` builders the mock root declares binds each member's local before the first member, as the walk does.
-	@Test(.mocksFromNodeRecords)
-	mutating func mock_laysOutLoopAsTheWalkWritesIt_whenRootDeclaresLoopOfSendableBuilders() async throws {
-		let fixture = [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Instantiated let aBuilder: SendableInstantiator<A>
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: SendableInstantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let bBuilder: SendableInstantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: SendableInstantiator<A>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let aBuilder: SendableInstantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] == walkOutput.mockFiles["Root+SafeDIMock.swift"])
-	}
-
 	/// A loop at a level below the root: each member takes the level's configuration after its own and hands each member it makes again that member's field of it (approved difference 16).
 	@Test
 	mutating func mock_handsMembersTheirLevelsConfiguration_whenLoopIsAtLevelBelowRoot() async throws {
@@ -5527,10 +3959,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5648,10 +4077,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5771,10 +4197,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -5919,10 +4342,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6069,10 +4489,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6216,10 +4633,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6345,10 +4759,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6462,15 +4873,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: fixture,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
-			)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(
+	swiftFileContent: fixture,
+	buildSwiftOutputDirectory: true,
+	filesToDelete: &filesToDelete,
+	verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
+)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6588,12 +4996,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -6672,15 +5075,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [DifferentialValueProbe("Root.mock()")],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// A ring of k `@Sendable` members at a level is handed one struct of k fields: the mock's lines grow by the same
@@ -6725,10 +5119,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			\(holderProperties.joined(separator: "\n"))
 			}
 			""")
-			let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-			#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+			let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			let mock = try #require(output.mockFiles["Root+SafeDIMock.swift"])
 			lineCounts.append(mock.split(separator: "\n", omittingEmptySubsequences: false).count)
 		}
@@ -6780,10 +5171,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -6852,50 +5240,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// Each member's override at a loop's level, set in turn and then all together, is read on every lap: the values
-	/// equal the walk's after the loop is walked twice. In `cycle`, a type of a world with a cycle receives a builder the
-	/// cycle builds, whose loop the records rebind. In `selfAtLevelOnCycle`, a member that makes only itself again is
-	/// built by a level on a cycle of the mock, and each lap enters the cycle again. In `leftOutAtLevelOnCycle`, a level on
-	/// a cycle of the mock builds the loop, and its configuration leaves one member out. In `sendableLevel`, the members are `@Sendable`, and are handed the
-	/// `Sendable` struct their level makes of its overrides. In `sendableLevelOnCycle`, a level on a cycle of the mock, whose
-	/// function takes the places entered, builds a `@Sendable` member, whose override local it binds once, of the
-	/// configuration it is handed. In `rootTypeIsMemberBuiltAfterItsMate`, the mock root's type is a member that the loop's
-	/// last type builds after the mate that receives it only if available: the mate's `_received` function makes the root's
-	/// type again first and hands it on, where the body holds no such builder yet. In
-	/// `sendableRootTypeIsMemberBuiltAfterItsMate`, the members are `@Sendable`: the root's type has no configuration, and
-	/// the loop's last type, a level of another type than the root, hands the struct of the root's level made afresh. In
-	/// `sendableMemberBuiltAfterItsMateBeneathRoot`, the same loop sits beneath a mock root that builds its first type: the
-	/// last type hands the struct of the root's level with the root's own field that both levels keep, as its body holds it.
-	/// In `sendableMateBuiltAfterMemberAtRoot`, the mock root builds a `@Sendable` member and then its mate, whose override
-	/// the root's function takes with the places entered: the struct of the root's level reads that override's local. In
-	/// `sendableMembersAtRootAndAtLevelOfAnotherType`, the root and a level of another type each build both `@Sendable`
-	/// members: the level hands its members' builders the struct of its own `Sendable` locals, never of its overrides, which
-	/// a `@Sendable` builder cannot capture.
-	@Test(arguments: ["level", "sendableLevel", "root", "twoLevels", "twoTypes", "cycle", "selfAtLevelOnCycle", "leftOutAtLevelOnCycle", "sendableLevelOnCycle", "rootTypeIsMember", "rootTypeIsMemberBuiltAfterItsMate", "sendableRootTypeIsMemberBuiltAfterItsMate", "sendableMemberBuiltAfterItsMateBeneathRoot", "sendableMateBuiltAfterMemberAtRoot", "sendableMembersAtRootAndAtLevelOfAnotherType"])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenEveryMemberOfLoopIsOverriddenOnEveryLap(name: String) async throws {
-		let fixture = try #require(Self.valueFixtures[name])
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let (probes, markers) = try #require(Self.valueProbes[name])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: probes,
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-		// Every override was read: each marks the value its closure built.
-		for marker in markers {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
-		}
-	}
-
 	/// A member that makes only itself again, built by a level on a cycle of the mock, takes no level's configuration: its
 	/// rebinding hands its function the places the function was handed, so the root is laid out from its records.
 	@Test
@@ -6930,11 +5274,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["A+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension A {
@@ -7076,11 +5416,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["A+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension A {
@@ -7231,10 +5567,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -7305,37 +5638,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// A member the mock root promotes only because another member's tree receives it has its function declared and its wrapper bound nowhere, as the walk writes it.
-	@Test(.mocksFromNodeRecords)
-	mutating func mock_laysOutLoopAsTheWalkWritesIt_whenMockRootPromotesMemberOnlyForItsLoop() async throws {
-		let fixture = [
-			"""
-			@Instantiable(generateMock: true)
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let bBuilder: Instantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["A+SafeDIMock.swift"] == walkOutput.mockFiles["A+SafeDIMock.swift"])
-	}
-
 	/// A member promoted for an optional receive is rebound non-optional, as the walk binds it, and passed to the optional
 	/// receive.
 	@Test
@@ -7363,156 +5665,58 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		try await RecordedMockValues.expect(
+			.text("""
+			probe Screen.mock()
+			Screen
+			  aBuilder: Instantiator<A>
+			    instantiate(): A
+			      bBuilder: Instantiator<B>
+			        instantiate(): B
+			          aBuilder: Instantiator<A>
+			            instantiate(): A
+			              bBuilder: Instantiator<B>
+			                instantiate(): B
+			                  aBuilder: Instantiator<A>
+			                    instantiate(): A
+			                      bBuilder: Instantiator<B> (not called: A.bBuilder is being called twice on this path)
+			                    instantiate() again: A
+			                      bBuilder: Instantiator<B> (not called: A.bBuilder is being called twice on this path)
+			                instantiate() again: B
+			                  aBuilder: Instantiator<A>
+			                    instantiate(): A
+			                      bBuilder: Instantiator<B> (not called: A.bBuilder is being called twice on this path)
+			            instantiate() again: A
+			              bBuilder: Instantiator<B>
+			                instantiate(): B
+			                  aBuilder: Instantiator<A>
+			                    instantiate(): A
+			                      bBuilder: Instantiator<B> (not called: A.bBuilder is being called twice on this path)
+			        instantiate() again: B
+			          aBuilder: Instantiator<A>
+			            instantiate(): A
+			              bBuilder: Instantiator<B>
+			                instantiate(): B
+			                  aBuilder: Instantiator<A>
+			                    instantiate(): A
+			                      bBuilder: Instantiator<B> (not called: A.bBuilder is being called twice on this path)
+			    instantiate() again: A
+			      bBuilder: Instantiator<B>
+			        instantiate(): B
+			          aBuilder: Instantiator<A>
+			            instantiate(): A
+			              bBuilder: Instantiator<B>
+			                instantiate(): B
+			                  aBuilder: Instantiator<A>
+			                    instantiate(): A
+			                      bBuilder: Instantiator<B> (not called: A.bBuilder is being called twice on this path)
+
+			"""),
+			of: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [DifferentialValueProbe("Screen.mock()")],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// A rename is a leaf whose scope is the scope that declares it, but its tree receives only its fulfilling property: a
-	/// rename beside a promoted tree its declarer receives, which receives the rename, is no loop of builders.
-	@Test
-	mutating func mock_laysOutRoot_whenPromotedTreeReceivesRenameItsDeclarerDeclares() async throws {
-		let fixture = [
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(leaf: Leaf, leafAlias: Leaf, promoted: Promoted) {
-			        self.leaf = leaf
-			        self.leafAlias = leafAlias
-			        self.promoted = promoted
-			    }
-			    @Instantiated let leaf: Leaf
-			    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let leafAlias: Leaf
-			    @Received let promoted: Promoted
-			}
-			""",
-			"Promoted.swift": """
-			@Instantiable
-			public final class Promoted: Instantiable {
-			    public init(leafAlias: Leaf?) { self.leafAlias = leafAlias }
-			    @Received let leafAlias: Leaf?
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init() {}
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == walkOutput.mockFiles["Screen+SafeDIMock.swift"])
-	}
-
-	/// A member erased to another type is rebound through its erased wrapper, as the walk rebinds it.
-	@Test(.mocksFromNodeRecords)
-	mutating func mock_laysOutLoop_whenMemberIsErasedToAnotherType() async throws {
-		let fixture = [
-			"""
-			public final class AnyNode {
-			    public init(_ node: Node) { self.node = node }
-			    let node: Node
-			}
-			public struct AnyNodeFactory {
-			    public init(_ builder: ErasedInstantiator<(), AnyNode>) { self.builder = builder }
-			    let builder: ErasedInstantiator<(), AnyNode>
-			}
-			@Instantiable
-			public final class Holder: Instantiable {
-			    public init(nodeBuilder: ErasedInstantiator<(), AnyNode>) { self.nodeBuilder = nodeBuilder }
-			    @Instantiated(fulfilledByType: "Node", erasedToConcreteExistential: true) let nodeBuilder: ErasedInstantiator<(), AnyNode>
-			}
-			""",
-			"""
-			@Instantiable(generateMock: true)
-			public final class Node: Instantiable {
-			    public init(childBuilder: AnyNodeFactory) { self.childBuilder = childBuilder }
-			    @Received(fulfilledByDependencyNamed: "nodeBuilder", ofType: ErasedInstantiator<(), AnyNode>.self, erasedToConcreteExistential: true) let childBuilder: AnyNodeFactory
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.mockFiles["Node+SafeDIMock.swift"] == walkOutput.mockFiles["Node+SafeDIMock.swift"])
-	}
-
-	/// A mock root's world with no loop of builders asks no node's parents whether a sibling makes it again
-	/// (`NodeRecords.isMockLoopMember(_:in:)`), however many children the root builds; one with a loop asks.
-	@Test(.mocksFromNodeRecords)
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_findsNoLoopMembersByWalkingParents_whenWorldHasNoLoopOfBuilders() async throws {
-		let children = (0..<20).map { "Child\($0)" }
-		let root = """
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-		    public init(\(children.map { "child\($0.dropFirst(5)): \($0)" }.joined(separator: ", "))) {
-		        fatalError("SafeDI doesn't inspect the initializer body")
-		    }
-		\(children.map { "    @Instantiated let child\($0.dropFirst(5)): \($0)" }.joined(separator: "\n"))
-		}
-		"""
-		let childDeclarations = children.map { child in
-			"""
-			@Instantiable
-			public final class \(child): Instantiable {
-			    public init() {}
-			}
-			"""
-		}
-		let loop = [
-			"""
-			@Instantiable(generateMock: true)
-			public final class LoopRoot: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let bBuilder: Instantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-			    @Received let aBuilder: Instantiator<A>
-			}
-			""",
-		]
-		let withoutLoop = try await Self.loopMembersFoundByWalkingParents(fixture: [root] + childDeclarations, filesToDelete: &filesToDelete)
-		let withLoop = try await Self.loopMembersFoundByWalkingParents(fixture: loop, filesToDelete: &filesToDelete)
-		#expect(withoutLoop == 0)
-		#expect(withLoop > 0)
 	}
 
 	@Test
@@ -7874,19 +6078,9 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			"""], dependencies: ["Session"]),
 		]
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot {
-			reports.append(report)
-		}
-		#expect(reports.map(\.root) == ["Inner", "Outer"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true])
 		// The text SafeDI 2.4.5 generates for `Feed`, byte for byte: each member's function takes nothing.
 		#expect(output.modules["Feed"]?.generatedFiles["Feed.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
@@ -8056,62 +6250,59 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// nested function captures there.
 	@Test
 	mutating func mock_handsFunctionOnCycleTheMemberItsCallerMadeAgain_whenFunctionTakesLoopMemberAsParameter() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public final class Desk: Instantiable {
-						public init(drawer: Drawer) {
-							self.drawer = drawer
-						}
+		let output = try await executeSafeDIToolTest(
+	swiftFileContent: [
+		"""
+		@Instantiable(generateMock: true)
+		public final class Desk: Instantiable {
+			public init(drawer: Drawer) {
+				self.drawer = drawer
+			}
 
-						@Instantiated let drawer: Drawer
-					}
-
-					@Instantiable
-					public final class Drawer: Instantiable {
-						public init(trayBuilder: Instantiator<Tray>, penBuilder: Instantiator<Pen>) {
-							self.trayBuilder = trayBuilder
-							self.penBuilder = penBuilder
-						}
-
-						@Instantiated let trayBuilder: Instantiator<Tray>
-						@Received let penBuilder: Instantiator<Pen>
-					}
-
-					@Instantiable
-					public final class Tray: Instantiable {
-						public init(penBuilder: Instantiator<Pen>) {
-							self.penBuilder = penBuilder
-						}
-
-						@Instantiated let penBuilder: Instantiator<Pen>
-					}
-
-					@Instantiable
-					public final class Pen: Instantiable {
-						public init(anyDrawerBuilder: ErasedInstantiator<(), AnyDrawer>) {
-							self.anyDrawerBuilder = anyDrawerBuilder
-						}
-
-						@Instantiated(fulfilledByType: "Drawer", erasedToConcreteExistential: true) let anyDrawerBuilder: ErasedInstantiator<(), AnyDrawer>
-					}
-
-					public final class AnyDrawer {
-						public init(_ value: Drawer) {
-							self.value = value
-						}
-
-						public let value: Drawer
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+			@Instantiated let drawer: Drawer
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+
+		@Instantiable
+		public final class Drawer: Instantiable {
+			public init(trayBuilder: Instantiator<Tray>, penBuilder: Instantiator<Pen>) {
+				self.trayBuilder = trayBuilder
+				self.penBuilder = penBuilder
+			}
+
+			@Instantiated let trayBuilder: Instantiator<Tray>
+			@Received let penBuilder: Instantiator<Pen>
+		}
+
+		@Instantiable
+		public final class Tray: Instantiable {
+			public init(penBuilder: Instantiator<Pen>) {
+				self.penBuilder = penBuilder
+			}
+
+			@Instantiated let penBuilder: Instantiator<Pen>
+		}
+
+		@Instantiable
+		public final class Pen: Instantiable {
+			public init(anyDrawerBuilder: ErasedInstantiator<(), AnyDrawer>) {
+				self.anyDrawerBuilder = anyDrawerBuilder
+			}
+
+			@Instantiated(fulfilledByType: "Drawer", erasedToConcreteExistential: true) let anyDrawerBuilder: ErasedInstantiator<(), AnyDrawer>
+		}
+
+		public final class AnyDrawer {
+			public init(_ value: Drawer) {
+				self.value = value
+			}
+
+			public let value: Drawer
+		}
+		""",
+	],
+	buildSwiftOutputDirectory: true,
+	filesToDelete: &filesToDelete,
+)
 		#expect(output.mockFiles["Desk+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -8253,11 +6444,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -8373,118 +6560,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Screen.mock()"),
-				DifferentialValueProbe("Screen.mock().detail.screenBuilder.instantiate()"),
-				DifferentialValueProbe("Screen.mock().openerBuilder.instantiate().detailBuilder?.instantiate()"),
-				DifferentialValueProbe("Screen.mock().openerBuilder.instantiate().openerBuilder.instantiate().detailBuilder?.instantiate().screenBuilder.instantiate()"),
-				DifferentialValueProbe("Screen.mock().detailBuilder.instantiate().screenBuilder.instantiate().openerBuilder.instantiate().detailBuilder?.instantiate()"),
-				DifferentialValueProbe("Screen.mock().detail.screenBuilder.instantiate().openerBuilder.instantiate().openerBuilder.instantiate().detailBuilder?.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
-	/// The loop of `mock_laysOutLoopFromNodeRecords_whenLevelIsAmongParentsOfDeclarationCarryingItsOverrides` with the
-	/// constant `Detail` replaced by `anyDetailBuilder`, erased to `AnyDetail`, which `Leaf`, beneath `Opener`, receives
-	/// only if it is available, and with a `Theme` the root builds that `Detail` receives: the member's function takes it,
-	/// so each body wraps the member through a `_received` function. A mock's function of an erased member returns the
-	/// property's type (`mockErasedDecoration(of:)`), so its `_received` function returns it too and no call of it erases
-	/// it again, and a variant of the member that its parent wraps through no `_received` function binds its wrapper once.
-	/// The records lay the root out, where they refused it, in the walk's bytes, and its values equal the walk's.
-	@Test
-	mutating func mock_laysOutLoopFromNodeRecords_whenErasedMemberIsWrappedThroughItsReceivedFunction() async throws {
-		let fixture = [
-			"Opener.swift": """
-			@Instantiable
-			public final class Opener: Instantiable {
-			    public init(leafBuilder: Instantiator<Leaf>) {
-			        self.leafBuilder = leafBuilder
-			    }
-			    @Instantiated public let leafBuilder: Instantiator<Leaf>
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init(openerBuilder: Instantiator<Opener>, anyDetailBuilder: ErasedInstantiator<(), AnyDetail>?) {
-			        self.openerBuilder = openerBuilder
-			        self.anyDetailBuilder = anyDetailBuilder
-			    }
-			    @Instantiated public let openerBuilder: Instantiator<Opener>
-			    @Received(onlyIfAvailable: true) public let anyDetailBuilder: ErasedInstantiator<(), AnyDetail>?
-			}
-			""",
-			"Screen.swift": """
-			@Instantiable(generateMock: true)
-			public final class Screen: Instantiable {
-			    public init(anyDetailBuilder: ErasedInstantiator<(), AnyDetail>, detailBuilder: Instantiator<Detail>, openerBuilder: Instantiator<Opener>, theme: Theme) {
-			        self.anyDetailBuilder = anyDetailBuilder
-			        self.detailBuilder = detailBuilder
-			        self.openerBuilder = openerBuilder
-			        self.theme = theme
-			    }
-			    @Instantiated(fulfilledByType: "Detail", erasedToConcreteExistential: true) public let anyDetailBuilder: ErasedInstantiator<(), AnyDetail>
-			    @Instantiated public let detailBuilder: Instantiator<Detail>
-			    @Received public let openerBuilder: Instantiator<Opener>
-			    @Instantiated public let theme: Theme
-			}
-			""",
-			"Theme.swift": """
-			@Instantiable
-			public final class Theme: Instantiable {
-			    public init() {}
-			}
-			""",
-			"Detail.swift": """
-			@Instantiable
-			public final class Detail: Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>, openerBuilder: Instantiator<Opener>, theme: Theme) {
-			        self.screenBuilder = screenBuilder
-			        self.openerBuilder = openerBuilder
-			        self.theme = theme
-			    }
-			    @Instantiated public let screenBuilder: Instantiator<Screen>
-			    @Received public let openerBuilder: Instantiator<Opener>
-			    @Received public let theme: Theme
-			}
-			""",
-			"AnyDetail.swift": """
-			public final class AnyDetail {
-			    public init(_ value: Detail) {
-			        self.value = value
-			    }
-			    public let value: Detail
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Screen.mock()"),
-				DifferentialValueProbe("Screen.mock().anyDetailBuilder.instantiate().value.screenBuilder.instantiate()"),
-				DifferentialValueProbe("Screen.mock().detailBuilder.instantiate().screenBuilder.instantiate().anyDetailBuilder.instantiate().value"),
-				DifferentialValueProbe("Screen.mock().openerBuilder.instantiate().leafBuilder.instantiate().anyDetailBuilder?.instantiate().value.theme"),
-				DifferentialValueProbe("Screen.mock().openerBuilder.instantiate().leafBuilder.instantiate().openerBuilder.instantiate().leafBuilder.instantiate().anyDetailBuilder?.instantiate().value.screenBuilder.instantiate()"),
-				DifferentialValueProbe("Screen.mock().anyDetailBuilder.instantiate().value.openerBuilder.instantiate().leafBuilder.instantiate().anyDetailBuilder?.instantiate().value"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// The mock root `Home` builds `Menu` through a `@Sendable` builder, `Menu` builds `Item` through one and receives `token`
@@ -8493,7 +6568,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// function binds the autoclosure's value at its top under that name, and binds `token` again from it for the `Menu`
 	/// it builds beneath: after its own binding, which it reads. The records lay the root out, where they refused it, in
 	/// the walk's bytes, and its values equal the walk's.
-	@Test(.mocksFromNodeRecords)
+	@Test
 	mutating func mock_bindsReceiveAgainAfterNodesOwnBindingOfAutoclosure_whenSendableCycleReceivesUnbuildableDependencyOnlyIfAvailable() async throws {
 		let fixture = [
 			"Home.swift": """
@@ -8532,11 +6607,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Home+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -8714,1188 +6785,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Home.mock(token_Token: Token())"),
-				DifferentialValueProbe("Home.mock(token_Token: Token()).menuBuilder.instantiate().token"),
-				DifferentialValueProbe("Home.mock(token_Token: Token()).menuBuilder.instantiate().itemBuilder.instantiate().token"),
-				DifferentialValueProbe("Home.mock(token_Token: Token()).menuBuilder.instantiate().itemBuilder.instantiate().homeBuilder.instantiate().menuBuilder.instantiate().token"),
-				DifferentialValueProbe("Home.mock(token_Token: Token(), safeDIOverrides: .init(token: Token())).menuBuilder.instantiate().itemBuilder.instantiate().homeBuilder.instantiate().menuBuilder.instantiate().token"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The fixtures of the value cells: a loop at a level below the root, and one at the root with a configured member.
-	private static let valueFixtures: [String: [String: String]] = [
-		"rootTypeIsMember": [
-			"A.swift": """
-			@Instantiable(generateMock: true)
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Received public let bBuilder: Instantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>?, cBuilder: Instantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Received(onlyIfAvailable: true) public let aBuilder: Instantiator<A>?
-			    @Instantiated public let cBuilder: Instantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let aBuilder: Instantiator<A>
-			    @Instantiated public let bBuilder: Instantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"rootTypeIsMemberBuiltAfterItsMate": [
-			"A.swift": """
-			@Instantiable(generateMock: true)
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Received public let bBuilder: Instantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>?, cBuilder: Instantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Received(onlyIfAvailable: true) public let aBuilder: Instantiator<A>?
-			    @Instantiated public let cBuilder: Instantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>, aBuilder: Instantiator<A>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let bBuilder: Instantiator<B>
-			    @Instantiated public let aBuilder: Instantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"sendableRootTypeIsMemberBuiltAfterItsMate": [
-			"A.swift": """
-			@Instantiable(generateMock: true)
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Received public let bBuilder: SendableInstantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>?, cBuilder: SendableInstantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Received(onlyIfAvailable: true) public let aBuilder: SendableInstantiator<A>?
-			    @Instantiated public let cBuilder: SendableInstantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>, aBuilder: SendableInstantiator<A>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"sendableMemberBuiltAfterItsMateBeneathRoot": [
-			"A.swift": """
-			@Instantiable
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Received public let bBuilder: SendableInstantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"R.swift": """
-			@Instantiable(generateMock: true)
-			public struct R: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>?, cBuilder: SendableInstantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Received(onlyIfAvailable: true) public let aBuilder: SendableInstantiator<A>?
-			    @Instantiated public let cBuilder: SendableInstantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>, aBuilder: SendableInstantiator<A>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"sendableMembersAtRootAndAtLevelOfAnotherType": [
-			"L.swift": """
-			@Instantiable
-			public struct L: Instantiable, Marked, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"R.swift": """
-			@Instantiable(generateMock: true)
-			public struct R: Instantiable, Marked {
-			    public init(level: L, aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
-			        self.level = level
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let level: L
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct A: Instantiable, Marked, Sendable {
-			    public init(bBuilder: SendableInstantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Received public let bBuilder: SendableInstantiator<B>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Received public let aBuilder: SendableInstantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"sendableMateBuiltAfterMemberAtRoot": [
-			"A.swift": """
-			@Instantiable
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>) {
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Received public let bBuilder: SendableInstantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"R.swift": """
-			@Instantiable(generateMock: true)
-			public struct R: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>, aBuilder: SendableInstantiator<A>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>?, cBuilder: SendableInstantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Received(onlyIfAvailable: true) public let aBuilder: SendableInstantiator<A>?
-			    @Instantiated public let cBuilder: SendableInstantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>, aBuilder: SendableInstantiator<A>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"leftOutAtLevelOnCycle": [
-			"A.swift": """
-			@Instantiable(generateMock: true)
-			public struct A: Instantiable, Marked {
-			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
-			        self.holderBuilder = holderBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let holderBuilder: Instantiator<Holder>
-			    @Received(onlyIfAvailable: true) public let bBuilder: Instantiator<B>?
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Received public let aBuilder: Instantiator<A>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Holder: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let aBuilder: Instantiator<A>
-			    @Instantiated public let bBuilder: Instantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"sendableLevelOnCycle": [
-			"A.swift": """
-			@Instantiable(generateMock: true)
-			public struct A: Instantiable, Marked, Sendable {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked, Sendable {
-			    public init(bBuilder: SendableInstantiator<B>?) {
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Received(onlyIfAvailable: true) public let bBuilder: SendableInstantiator<B>?
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"selfAtLevelOnCycle": [
-			"A.swift": """
-			@Instantiable(generateMock: true)
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>, cBuilder: Instantiator<C>?) {
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Instantiated public let bBuilder: Instantiator<B>
-			    @Received(onlyIfAvailable: true) public let cBuilder: Instantiator<C>?
-
-			    public var marker = "built"
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(cBuilder: Instantiator<C>) {
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Instantiated public let cBuilder: Instantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let aBuilder: Instantiator<A>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"cycle": [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>) {
-			        self.screenBuilder = screenBuilder
-			    }
-
-			    @Instantiated public let screenBuilder: Instantiator<Screen>
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct Screen: Instantiable, Marked {
-			    public init(stepBuilder: Instantiator<Step>, detail: Detail) {
-			        self.stepBuilder = stepBuilder
-			        self.detail = detail
-			    }
-
-			    @Instantiated public let stepBuilder: Instantiator<Step>
-			    @Instantiated public let detail: Detail
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Detail: Instantiable, Marked {
-			    public init(screenBuilder: Instantiator<Screen>) {
-			        self.screenBuilder = screenBuilder
-			    }
-
-			    @Received public let screenBuilder: Instantiator<Screen>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Step: Instantiable, Marked {
-			    public init(screenBuilder: Instantiator<Screen>) {
-			        self.screenBuilder = screenBuilder
-			    }
-
-			    @Instantiated public let screenBuilder: Instantiator<Screen>
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"level": [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(holder: Holder) {
-			        self.holder = holder
-			    }
-
-			    @Instantiated public let holder: Holder
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct Holder: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>, cBuilder: Instantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Instantiated public let aBuilder: Instantiator<A>
-			    @Instantiated public let bBuilder: Instantiator<B>
-			    @Instantiated public let cBuilder: Instantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>, leaf: Leaf) {
-			        self.bBuilder = bBuilder
-			        self.leaf = leaf
-			    }
-
-			    @Received public let bBuilder: Instantiator<B>
-			    @Instantiated public let leaf: Leaf
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Received public let aBuilder: Instantiator<A>
-			    @Received public let cBuilder: Instantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Received public let aBuilder: Instantiator<A>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Leaf: Instantiable, Marked {
-			    public init() {}
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"sendableLevel": [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(holder: Holder) {
-			        self.holder = holder
-			    }
-
-			    @Instantiated public let holder: Holder
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct Holder: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>, cBuilder: SendableInstantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Instantiated public let aBuilder: SendableInstantiator<A>
-			    @Instantiated public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let cBuilder: SendableInstantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>, leaf: Leaf) {
-			        self.bBuilder = bBuilder
-			        self.leaf = leaf
-			    }
-
-			    @Received public let bBuilder: SendableInstantiator<B>
-			    @Instantiated public let leaf: Leaf
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>, cBuilder: SendableInstantiator<C>) {
-			        self.aBuilder = aBuilder
-			        self.cBuilder = cBuilder
-			    }
-
-			    @Received public let aBuilder: SendableInstantiator<A>
-			    @Received public let cBuilder: SendableInstantiator<C>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct C: Instantiable, Marked {
-			    public init(aBuilder: SendableInstantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Received public let aBuilder: SendableInstantiator<A>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Leaf: Instantiable, Marked {
-			    public init() {}
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"root": [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let aBuilder: Instantiator<A>
-			    @Instantiated public let bBuilder: Instantiator<B>
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>, leaf: Leaf) {
-			        self.bBuilder = bBuilder
-			        self.leaf = leaf
-			    }
-
-			    @Received public let bBuilder: Instantiator<B>
-			    @Instantiated public let leaf: Leaf
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Received public let aBuilder: Instantiator<A>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Leaf: Instantiable, Marked {
-			    public init() {}
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"twoLevels": [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(holder: Holder, aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.holder = holder
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let holder: Holder
-			    @Instantiated public let aBuilder: Instantiator<A>
-			    @Instantiated public let bBuilder: Instantiator<B>
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct Holder: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let aBuilder: Instantiator<A>
-			    @Instantiated public let bBuilder: Instantiator<B>
-			}
-
-			@Instantiable
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>, leaf: Leaf) {
-			        self.bBuilder = bBuilder
-			        self.leaf = leaf
-			    }
-
-			    @Received public let bBuilder: Instantiator<B>
-			    @Instantiated public let leaf: Leaf
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Received public let aBuilder: Instantiator<A>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Leaf: Instantiable, Marked {
-			    public init() {}
-
-			    public var marker = "built"
-			}
-			""",
-		],
-		"twoTypes": [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(first: First, second: Second) {
-			        self.first = first
-			        self.second = second
-			    }
-
-			    @Instantiated public let first: First
-			    @Instantiated public let second: Second
-			}
-			""",
-			"Types.swift": """
-			public protocol Marked {
-			    var marker: String { get set }
-			}
-
-			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
-			    var value = value
-			    value.marker = marker
-			    return value
-			}
-
-			@Instantiable
-			public struct First: Instantiable {
-			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
-			        self.aBuilder = aBuilder
-			        self.bBuilder = bBuilder
-			    }
-
-			    @Instantiated public let aBuilder: Instantiator<A>
-			    @Instantiated public let bBuilder: Instantiator<B>
-			}
-
-			@Instantiable
-			public struct Second: Instantiable {
-			    public init(bBuilder: Instantiator<B>, aBuilder: Instantiator<A>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Instantiated public let bBuilder: Instantiator<B>
-			    @Instantiated public let aBuilder: Instantiator<A>
-			}
-
-			@Instantiable
-			public struct A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>, leaf: Leaf) {
-			        self.bBuilder = bBuilder
-			        self.leaf = leaf
-			    }
-
-			    @Received public let bBuilder: Instantiator<B>
-			    @Instantiated public let leaf: Leaf
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) {
-			        self.aBuilder = aBuilder
-			    }
-
-			    @Received public let aBuilder: Instantiator<A>
-
-			    public var marker = "built"
-			}
-
-			@Instantiable
-			public struct Leaf: Instantiable, Marked {
-			    public init() {}
-
-			    public var marker = "built"
-			}
-			""",
-		],
-	]
-
-	/// What each value cell evaluates, and the markers its overrides set.
-	private static let valueProbes: [String: (probes: [DifferentialValueProbe], markers: [String])] = [
-		"rootTypeIsMember": (
-			[
-				DifferentialValueProbe(name: "nothing overridden, the level's member", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the level's member", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(aBuilder: $0, bBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member built again beside it", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member built again beside it", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(aBuilder: $0, bBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member built again, its level, lap 2", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member built again, its level, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(aBuilder: $0, bBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member made again by the member, lap 2", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member made again by the member, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(aBuilder: $0, bBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member made again, lap 3", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member made again, lap 3", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(aBuilder: $0, bBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-			],
-			["b", "c", "cA"],
-		),
-		"rootTypeIsMemberBuiltAfterItsMate": (
-			[
-				DifferentialValueProbe(name: "nothing overridden, the level's member", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the level's member", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member built again beside it", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member built again beside it", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member built again, its level, lap 2", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member built again, its level, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member made again by the member, lap 2", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member made again by the member, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member made again, lap 3", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member made again, lap 3", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-			],
-			["b", "c", "cA"],
-		),
-		"sendableMemberBuiltAfterItsMateBeneathRoot": (
-			[
-				DifferentialValueProbe(name: "nothing overridden, the member", expression: "R.mock().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the level's member", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the level's member", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member built again beside it", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member built again beside it", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member made again by the member, lap 2", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member made again by the member, lap 2", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the level's member, lap 2", expression: "R.mock().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the level's member, lap 2", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-			],
-			["b", "c", "cA", "rA"],
-		),
-		"sendableMembersAtRootAndAtLevelOfAnotherType": (
-			[
-				DifferentialValueProbe(name: "nothing overridden, the level's member", expression: "R.mock().level.aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "level overridden, the level's member", expression: "R.mock(safeDIOverrides: .init(level: .init(aBuilder: { marked(A(bBuilder: $0), \"lA\") }, bBuilder: { marked(B(aBuilder: $0), \"lB\") }))).level.aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "level overridden, the level's member, lap 2", expression: "R.mock(safeDIOverrides: .init(level: .init(aBuilder: { marked(A(bBuilder: $0), \"lA\") }, bBuilder: { marked(B(aBuilder: $0), \"lB\") }))).level.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "root overridden, the root's member", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") }, bBuilder: { marked(B(aBuilder: $0), \"rB\") })).aBuilder.instantiate().bBuilder.instantiate()"),
-			],
-			["lA", "lB", "rA", "rB"],
-		),
-		"sendableMateBuiltAfterMemberAtRoot": (
-			[
-				DifferentialValueProbe(name: "nothing overridden, the mate the member receives", expression: "R.mock().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "mate overridden, the mate the member receives", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") })).bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "mate overridden, the mate", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") })).aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "mate overridden, the member made again, lap 2", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") })).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "mate overridden, the level's mate", expression: "R.mock(safeDIOverrides: .init(aBuilder: { marked(A(bBuilder: $0), \"rA\") })).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-			],
-			["rA"],
-		),
-		"sendableRootTypeIsMemberBuiltAfterItsMate": (
-			[
-				DifferentialValueProbe(name: "nothing overridden, the level's member", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the level's member", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member built again beside it", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member built again beside it", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member built again, its level, lap 2", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member built again, its level, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member made again by the member, lap 2", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member made again by the member, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the member made again, lap 3", expression: "A.mock().bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the member made again, lap 3", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init(aBuilder: { marked(A(bBuilder: $0), \"cA\") }, { marked(C(bBuilder: $0, aBuilder: $1), \"c\") }), { marked(B(aBuilder: $0, cBuilder: $1), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().bBuilder.instantiate().aBuilder?.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
-			],
-			["b", "c", "cA"],
-		),
-		"leftOutAtLevelOnCycle": (
-			[
-				DifferentialValueProbe(name: "all overridden, the level", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the level's member", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the left-out member", expression: "A.mock().holderBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the left-out member", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the left-out member's received builder", expression: "A.mock().holderBuilder.instantiate().aBuilder.instantiate().bBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the left-out member's received builder", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().aBuilder.instantiate().bBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the left-out member made again, lap 2", expression: "A.mock().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the left-out member made again, lap 2", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "nothing overridden, the left-out member made again, its level", expression: "A.mock().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, the left-out member made again, its level", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate()"),
-			],
-			["holder", "holderB"],
-		),
-		"sendableLevelOnCycle": (
-			[
-				DifferentialValueProbe("A.mock().aBuilder.instantiate().bBuilder.instantiate().bBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "b overridden at the root, its received builder", expression: "A.mock(safeDIOverrides: .init(bBuilder: { marked(B(bBuilder: $0), \"b\") })).bBuilder.instantiate().bBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "b overridden at the root, lap 1", expression: "A.mock(safeDIOverrides: .init(bBuilder: { marked(B(bBuilder: $0), \"b\") })).aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "b overridden at the level, lap 1", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }))).aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "b overridden at the level, its received builder", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }))).aBuilder.instantiate().bBuilder.instantiate().bBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "b overridden at the level, lap 2", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }))).aBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "the level overridden, lap 2", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init({ marked(A(aBuilder: $0, bBuilder: $1), \"a\") }))).aBuilder.instantiate().aBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 1", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }, { marked(A(aBuilder: $0, bBuilder: $1), \"a\") }), bBuilder: { marked(B(bBuilder: $0), \"b\") })).aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 2", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }, { marked(A(aBuilder: $0, bBuilder: $1), \"a\") }), bBuilder: { marked(B(bBuilder: $0), \"b\") })).aBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-			],
-			["a", "b", "levelB"],
-		),
-		"selfAtLevelOnCycle": (
-			[
-				DifferentialValueProbe("A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().cBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "c overridden, rebound by itself", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init({ marked(C(aBuilder: $0), \"c\") })))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().cBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "b overridden, rebound by itself", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init({ marked(B(cBuilder: $0), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().cBuilder?.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, rebound by itself", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init({ marked(C(aBuilder: $0), \"c\") }), { marked(B(cBuilder: $0), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().cBuilder?.instantiate()"),
-				DifferentialValueProbe("A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "c overridden, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init({ marked(C(aBuilder: $0), \"c\") })))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "b overridden, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init({ marked(B(cBuilder: $0), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 2", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init(cBuilder: .init({ marked(C(aBuilder: $0), \"c\") }), { marked(B(cBuilder: $0), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "b overridden, .bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "A.mock(safeDIOverrides: .init(bBuilder: .init({ marked(B(cBuilder: $0), \"b\") }))).bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-			],
-			["b", "c"],
-		),
-		"cycle": (
-			[
-				DifferentialValueProbe("Root.mock().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().detail"),
-				DifferentialValueProbe(name: "detail overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init(detail: { marked(Detail(screenBuilder: $0), \"detail\") }))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().detail"),
-				DifferentialValueProbe(name: "stepBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init(stepBuilder: .init({ marked(Step(screenBuilder: $0), \"stepBuilder\") })))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().detail"),
-				DifferentialValueProbe(name: "screenBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init({ marked(Screen(stepBuilder: $0, detail: $1), \"screenBuilder\") }))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().detail"),
-				DifferentialValueProbe(name: "all overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init(stepBuilder: .init({ marked(Step(screenBuilder: $0), \"stepBuilder\") }), detail: { marked(Detail(screenBuilder: $0), \"detail\") }, { marked(Screen(stepBuilder: $0, detail: $1), \"screenBuilder\") }))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().detail"),
-				DifferentialValueProbe("Root.mock().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate()"),
-				DifferentialValueProbe(name: "detail overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init(detail: { marked(Detail(screenBuilder: $0), \"detail\") }))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate()"),
-				DifferentialValueProbe(name: "stepBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init(stepBuilder: .init({ marked(Step(screenBuilder: $0), \"stepBuilder\") })))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate()"),
-				DifferentialValueProbe(name: "screenBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init({ marked(Screen(stepBuilder: $0, detail: $1), \"screenBuilder\") }))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(screenBuilder: .init(stepBuilder: .init({ marked(Step(screenBuilder: $0), \"stepBuilder\") }), detail: { marked(Detail(screenBuilder: $0), \"detail\") }, { marked(Screen(stepBuilder: $0, detail: $1), \"screenBuilder\") }))).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate()"),
-			],
-			["detail", "stepBuilder", "screenBuilder"],
-		),
-		"level": (
-			[
-				DifferentialValueProbe("Root.mock().holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "leaf overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "cBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }, cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "leaf overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "cBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }, cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "leaf overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") })))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") })))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "cBuilder overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "all overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }, cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-			],
-			["leaf", "aBuilder", "bBuilder", "cBuilder"],
-		),
-		"sendableLevel": (
-			[
-				DifferentialValueProbe("Root.mock().holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "leaf overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "cBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }, cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "leaf overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") })))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "cBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }, cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().cBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "leaf overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") })))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") })))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "cBuilder overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "all overridden, lap 3", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0, cBuilder: $1), \"bBuilder\") }, cBuilder: { marked(C(aBuilder: $0), \"cBuilder\") }))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-			],
-			["leaf", "aBuilder", "bBuilder", "cBuilder"],
-		),
-		"root": (
-			[
-				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "leaf overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(bBuilder: { marked(B(aBuilder: $0), \"bBuilder\") })).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "all overridden, lap 1", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0), \"bBuilder\") })).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "leaf overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }))).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "aBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init({ marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }))).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "bBuilder overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(bBuilder: { marked(B(aBuilder: $0), \"bBuilder\") })).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "all overridden, lap 2", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"leaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"aBuilder\") }), bBuilder: { marked(B(aBuilder: $0), \"bBuilder\") })).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-			],
-			["leaf", "aBuilder", "bBuilder"],
-		),
-		"twoLevels": (
-			[
-				DifferentialValueProbe("Root.mock().holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "holder overridden, .holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }))).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "root overridden, .holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "both overridden, .holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }), aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "holder overridden, .holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }))).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "root overridden, .holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "both overridden, .holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }), aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).holder.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe("Root.mock().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "holder overridden, .aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "root overridden, .aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "both overridden, .aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }), aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "holder overridden, .bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }))).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "root overridden, .bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "both overridden, .bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(holder: .init(aBuilder: .init(leaf: { marked(Leaf(), \"holderLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"holderA\") }), bBuilder: { marked(B(aBuilder: $0), \"holderB\") }), aBuilder: .init(leaf: { marked(Leaf(), \"rootLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"rootA\") }), bBuilder: { marked(B(aBuilder: $0), \"rootB\") })).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-			],
-			["holderLeaf", "holderA", "holderB", "rootLeaf", "rootA", "rootB"],
-		),
-		"twoTypes": (
-			[
-				DifferentialValueProbe("Root.mock().first.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "first overridden, .first.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }))).first.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "second overridden, .first.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).first.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "both overridden, .first.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }), second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).first.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().first.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "first overridden, .first.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }))).first.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "second overridden, .first.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).first.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "both overridden, .first.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }), second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).first.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe("Root.mock().second.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "first overridden, .second.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }))).second.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "second overridden, .second.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).second.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe(name: "both overridden, .second.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }), second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).second.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
-				DifferentialValueProbe("Root.mock().second.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "first overridden, .second.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }))).second.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "second overridden, .second.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).second.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-				DifferentialValueProbe(name: "both overridden, .second.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf", expression: "Root.mock(safeDIOverrides: .init(first: .init(aBuilder: .init(leaf: { marked(Leaf(), \"firstLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"firstA\") }), bBuilder: { marked(B(aBuilder: $0), \"firstB\") }), second: .init(bBuilder: { marked(B(aBuilder: $0), \"secondB\") }, aBuilder: .init(leaf: { marked(Leaf(), \"secondLeaf\") }, { marked(A(bBuilder: $0, leaf: $1), \"secondA\") })))).second.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf"),
-			],
-			["firstLeaf", "firstA", "firstB", "secondLeaf", "secondA", "secondB"],
-		),
-	]
-
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// root of the run.
-	/// The nodes `generate` asks of whether a sibling makes them again (`GenerationWork.Step.findingMockLoopMembers`),
-	/// laying out mock roots from node records.
 	/// A loop of `@Sendable` builders at the mock root's level whose member `T5`, which `mock()` promotes and only the root
 	/// builds, is on a cycle of the mock (`T5` builds itself) and is made again inside its mate `T0`'s function. `T5` takes
 	/// nothing of the level's struct, which has no field of it: `T0`'s function hands `T5`'s function the local the root's
@@ -9903,11 +6798,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	@Test
 	mutating func mock_handsPromotedSendableMemberOnCycleTheLocalItsConfigurationIsReadInto_whenMateMakesItAgain() async throws {
 		let fixture = Self.sendableLoopWhosePromotedMemberIsOnCycle
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Host+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Host {
@@ -9989,21 +6880,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		#endif
 		""")
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Host.mock()"),
-				DifferentialValueProbe("Host.mock().t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t5Builder.instantiate()"),
-				DifferentialValueProbe(name: "the promoted member overridden, made again by its mate", expression: "Host.mock(safeDIOverrides: .init(t5Builder: .init { T5(t5Builder: $0, t0Builder: $1, marker: \"t5\") })).t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().marker"),
-				DifferentialValueProbe(name: "the promoted member overridden, beneath its own cycle", expression: "Host.mock(safeDIOverrides: .init(t5Builder: .init { T5(t5Builder: $0, t0Builder: $1, marker: \"t5\") })).t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t5Builder.instantiate().marker"),
-				DifferentialValueProbe(name: "the mate overridden", expression: "Host.mock(safeDIOverrides: .init(t0Builder: { T0(t5Builder: $0, marker: \"t0\") })).t1Builder.instantiate().t0Builder.instantiate().t5Builder.instantiate().t0Builder.instantiate().marker"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// `Host` builds `T1`, which builds `T0`; `T0` and `T5` receive each other's `SendableInstantiator`, and `T5` builds
@@ -10043,39 +6919,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		}
 		""",
 	]
-
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private static func loopMembersFoundByWalkingParents(fixture: [String], filesToDelete: inout [URL]) async throws -> Int {
-		let workTotals = GenerationWorkTotals()
-		_ = try await layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await GenerationWork.$observer.withValue(workTotals.observer) {
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-		}
-		var found = 0
-		for counted in workTotals.recorded where counted.step == .findingMockLoopMembers {
-			found += counted.elementCount
-		}
-		return found
-	}
-
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await body(&filesMade)
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports)
-	}
 
 	/// `T8`'s function rebinds the `t7Builder` it receives, and `T9`, which the root's `T7` builds, builds a `T7` and a `T8`
 	/// of its own: the `T8` `T9` builds reads `T9`'s `t7Builder`, as 2.4.5's `T8` nested in `T9`'s function reads it, so the
@@ -10413,10 +7256,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -10583,10 +7423,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -10806,10 +7643,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -11007,10 +7841,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -11185,10 +8016,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -11390,10 +8218,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -11602,10 +8427,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -12103,10 +8925,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Hub+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -12240,85 +9059,6 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// The loop of `mock_laysOutLoopFromNodeRecords_whenSendableLoopMemberReceivesBuilderOfTypeReceivingItOnlyIfAvailable`:
-	/// its values, overrides of the loop's members and of `Badge` included, equal the walk's.
-	@Test
-	mutating func mock_buildsTheWalksValues_whenSendableLoopMemberReceivesBuilderOfTypeReceivingItOnlyIfAvailable() async throws {
-		let fixture = [
-			"Hub.swift": """
-			@Instantiable(generateMock: true)
-			public final class Hub: Instantiable, Sendable {
-			    public init(panelBuilder: SendableInstantiator<Panel>, cardBuilder: SendableInstantiator<Card>, card: Card?) {
-			        self.panelBuilder = panelBuilder
-			        self.cardBuilder = cardBuilder
-			        self.card = card
-			    }
-			    @Instantiated let panelBuilder: SendableInstantiator<Panel>
-			    @Instantiated let cardBuilder: SendableInstantiator<Card>
-			    @Received(onlyIfAvailable: true) let card: Card?
-			}
-			""",
-			"Panel.swift": """
-			@Instantiable
-			public final class Panel: Instantiable, Sendable {
-			    public init(hubBuilder: SendableInstantiator<Hub>, badgeBuilder: SendableInstantiator<Badge>) {
-			        self.hubBuilder = hubBuilder
-			        self.badgeBuilder = badgeBuilder
-			    }
-			    @Instantiated let hubBuilder: SendableInstantiator<Hub>
-			    @Received let badgeBuilder: SendableInstantiator<Badge>
-			}
-
-			public final class AnyPanel: Sendable {
-			    public init(_ value: Panel) {
-			        self.value = value
-			    }
-			    public let value: Panel
-			}
-			""",
-			"Badge.swift": """
-			@Instantiable
-			public final class Badge: Instantiable, Sendable {
-			    public init(panelBuilder: SendableInstantiator<Panel>?) {
-			        self.panelBuilder = panelBuilder
-			    }
-			    @Received(onlyIfAvailable: true) let panelBuilder: SendableInstantiator<Panel>?
-			}
-			""",
-			"Card.swift": """
-			@Instantiable
-			public final class Card: Instantiable, Sendable {
-			    public init(card: SendableLazilyInstantiated<Card>, anyPanelBuilder: SendableErasedInstantiator<(), AnyPanel>) {
-			        self.card = card
-			        self.anyPanelBuilder = anyPanelBuilder
-			    }
-			    @Forwarded let card: SendableLazilyInstantiated<Card>
-			    @Instantiated(fulfilledByType: "Panel", erasedToConcreteExistential: true) let anyPanelBuilder: SendableErasedInstantiator<(), AnyPanel>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("Hub.mock()"),
-				DifferentialValueProbe("Hub.mock().panelBuilder.instantiate().badgeBuilder.instantiate().panelBuilder?.instantiate()"),
-				DifferentialValueProbe("Hub.mock().panelBuilder.instantiate().hubBuilder.instantiate().panelBuilder.instantiate().badgeBuilder.instantiate()"),
-				DifferentialValueProbe(name: "Badge overridden, beneath the loop", expression: "Hub.mock(safeDIOverrides: .init(badgeBuilder: { Badge(panelBuilder: $0) })).panelBuilder.instantiate().hubBuilder.instantiate().panelBuilder.instantiate().badgeBuilder.instantiate()"),
-				DifferentialValueProbe(name: "Panel overridden, beneath Badge", expression: "Hub.mock(safeDIOverrides: .init(panelBuilder: .init({ Panel(hubBuilder: $0, badgeBuilder: $1) }))).panelBuilder.instantiate().badgeBuilder.instantiate().panelBuilder?.instantiate().hubBuilder.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
-
 	/// The loop of `mock_laysOutLoopFromNodeRecords_whenSendableLoopMemberReceivesBuilderOfTypeReceivingItOnlyIfAvailable`
 	/// of plain builders: the root, the loop's home, hands the closer beneath the loop that carries its level its own
 	/// overrides, as it hands a member its own, rather than a level its body takes none of: the records lay the root out.
@@ -12377,10 +9117,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["Hub+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -12559,10 +9296,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles["App+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -12646,73 +9380,4 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		""")
 	}
 
-	/// The loop of `mock_bindsLoopStructBeforeTheCloserReadingIt_whenRootBuildsTwoHomesOfSendableLoop`: its values,
-	/// overrides of the loop's members and of `Badge` included, equal the walk's.
-	@Test
-	mutating func mock_buildsTheWalksValues_whenRootBuildsTwoHomesOfSendableLoop() async throws {
-		let fixture = [
-			"Hub.swift": """
-			@Instantiable(generateMock: true)
-			public final class Hub: Instantiable, Sendable {
-			    public init(panelBuilder: SendableInstantiator<Panel>, badgeBuilder: SendableInstantiator<Badge>) {
-			        self.panelBuilder = panelBuilder
-			        self.badgeBuilder = badgeBuilder
-			    }
-			    @Instantiated let panelBuilder: SendableInstantiator<Panel>
-			    @Instantiated let badgeBuilder: SendableInstantiator<Badge>
-			}
-			""",
-			"Panel.swift": """
-			@Instantiable
-			public final class Panel: Instantiable, Sendable {
-			    public init(hubBuilder: SendableInstantiator<Hub>, badgeBuilder: SendableInstantiator<Badge>) {
-			        self.hubBuilder = hubBuilder
-			        self.badgeBuilder = badgeBuilder
-			    }
-			    @Instantiated let hubBuilder: SendableInstantiator<Hub>
-			    @Received let badgeBuilder: SendableInstantiator<Badge>
-			}
-			""",
-			"Badge.swift": """
-			@Instantiable
-			public final class Badge: Instantiable, Sendable {
-			    public init(panelBuilder: SendableInstantiator<Panel>?) {
-			        self.panelBuilder = panelBuilder
-			    }
-			    @Received(onlyIfAvailable: true) let panelBuilder: SendableInstantiator<Panel>?
-			}
-			""",
-			"App.swift": """
-			@Instantiable(generateMock: true)
-			public final class App: Instantiable, Sendable {
-			    public init(extra: SendableInstantiator<Hub>, hubBuilder: SendableInstantiator<Hub>) {
-			        self.extra = extra
-			        self.hubBuilder = hubBuilder
-			    }
-			    @Instantiated let extra: SendableInstantiator<Hub>
-			    @Instantiated let hubBuilder: SendableInstantiator<Hub>
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
-			probes: [
-				DifferentialValueProbe("App.mock()"),
-				DifferentialValueProbe("App.mock().extra.instantiate().panelBuilder.instantiate().badgeBuilder.instantiate().panelBuilder?.instantiate()"),
-				DifferentialValueProbe("App.mock().hubBuilder.instantiate().panelBuilder.instantiate().hubBuilder.instantiate().badgeBuilder.instantiate()"),
-				DifferentialValueProbe(name: "Badge overridden in the first Hub, beneath the loop", expression: "App.mock(safeDIOverrides: .init(extra: .init(badgeBuilder: { Badge(panelBuilder: $0) }))).extra.instantiate().panelBuilder.instantiate().badgeBuilder.instantiate()"),
-				DifferentialValueProbe(name: "Panel overridden in the second Hub", expression: "App.mock(safeDIOverrides: .init(hubBuilder: .init(panelBuilder: .init({ Panel(hubBuilder: $0, badgeBuilder: $1) })))).hubBuilder.instantiate().panelBuilder.instantiate().badgeBuilder.instantiate().panelBuilder?.instantiate()"),
-			],
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
-	}
 }

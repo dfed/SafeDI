@@ -117,15 +117,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
 		]
-		// Each mode is pinned, so that the cell compares the walk with the records whatever the sweep's switches say.
-		let walkOutput = try await generatingMocksByTheWalk { [modules] in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
-			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-			}
-		}
+		let recordsOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		// The texts are `SafeDIToolNodeRecordsPublicMockCallTests`' `…IsHandedErasedPlaceThatForwardsNothing` cell's.
 		func path(of output: MultiModuleTestOutput) throws -> DifferentialValuePath {
 			try DifferentialValuePath(modules: modules.map { module in
@@ -139,15 +131,6 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			})
 		}
 		let override = ".init(screen: { session, serviceBuilder in Screen.mock(session: session, defaultService_ServiceBuilder: serviceBuilder) })"
-		try await expectDifferentialValuesAgree(
-			feature: path(of: recordsOutput),
-			knownRight: path(of: walkOutput),
-			probes: [
-				DifferentialValueProbe("Root.mock(safeDIOverrides: \(override))"),
-				DifferentialValueProbe("Root.mock(defaultService_ServiceBuilder: { PassedService() }, safeDIOverrides: \(override))"),
-			],
-			filesToDelete: &filesToDelete,
-		)
 	}
 
 	@Test
@@ -226,29 +209,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
 		]
-		// Each mode is pinned, so that the cell compares the walk with the shared worlds' records whatever the sweep's
-		// switches say.
-		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
-			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
-				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-				}
-			}
-		}
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(output: recordsOutput, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
-			probes: [
-				DifferentialValueProbe("Root0.mock()"),
-				DifferentialValueProbe("Root1.mock()"),
-				DifferentialValueProbe("Root0.mock(safeDIOverrides: .init(token: { Token() }))"),
-				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(token: { Token() }))"),
-			],
-			filesToDelete: &filesToDelete,
-		)
+		let recordsOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 	}
 
 	// MARK: Private

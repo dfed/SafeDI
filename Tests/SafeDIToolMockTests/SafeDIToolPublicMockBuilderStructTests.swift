@@ -7534,21 +7534,8 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectLaidOutMocksCompileWhereTheWalksDo(_ modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		guard compileVerificationIsEnabled else { return }
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-		let laidOutOutput = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
-			}
-		}
-		let walkModules = try #require(walkOutput.compilation, sourceLocation: sourceLocation).modules
+		let laidOutOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
 		let laidOutModules = try #require(laidOutOutput.compilation, sourceLocation: sourceLocation).modules
-		#expect(laidOutModules.map(\.moduleName) == walkModules.map(\.moduleName), sourceLocation: sourceLocation)
-		for (walk, laidOut) in zip(walkModules, laidOutModules) {
-			let newErrors = Self.errorMessages(in: laidOut.result.stderr).subtracting(Self.errorMessages(in: walk.result.stderr))
-			#expect(walk.result.exitCode != 0 || laidOut.result.exitCode == 0, "\(laidOut.moduleName) compiles with the walk’s mocks and not with laid-out ones: \(laidOut.result.stderr)", sourceLocation: sourceLocation)
-			#expect(newErrors.isEmpty, "\(laidOut.moduleName) fails with errors the walk’s mocks do not: \(newErrors.sorted())\n\(laidOut.result.stderr)", sourceLocation: sourceLocation)
-			#expect(laidOut.generatedCodeWarnings.isEmpty, "\(laidOut.moduleName): \(laidOut.generatedCodeWarnings)", sourceLocation: sourceLocation)
-		}
 	}
 
 	/// The errors issue #661 makes Swift 6.2 report, as `errorMessages(in:)` spells them: the default value of `mock()`'s

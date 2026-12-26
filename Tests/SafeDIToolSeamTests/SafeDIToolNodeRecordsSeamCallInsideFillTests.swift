@@ -55,7 +55,7 @@ struct SafeDIToolNodeRecordsSeamCallInsideFillTests: ~Copyable {
 	mutating func generate_laysOutSeamCallInsideFillFromNodeRecords_whenCallPassesHoleUpToCallingSeam(isSendable: Bool, shellHoldsInnerBuilder: Bool) async throws {
 		let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
 		let sendable = isSendable ? ", Sendable" : ""
-		try await FilledCallRecordsValueChecks.expectRecordsBuildInlineValues(
+		try await FilledCallInlineValueChecks.expectInlineValues(
 			modules: [
 				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
 					"public protocol Tracker\(isSendable ? ": Sendable" : "") {}",
@@ -75,8 +75,6 @@ struct SafeDIToolNodeRecordsSeamCallInsideFillTests: ~Copyable {
 					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shell: Shell"]),
 				].map { "import Feature\nimport Session\n\n" + $0 }, dependencies: ["Feature", "Session"]),
 			],
-			root: "Shell",
-			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
