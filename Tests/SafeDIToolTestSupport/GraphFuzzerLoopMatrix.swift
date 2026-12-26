@@ -1440,6 +1440,7 @@ extension GraphFuzzerLoopMatrixSource {
 					probes.append(DifferentialValueProbe(
 						name: "\(entry.callee)(\((required + ["safeDIOverrides: \(place.name)"]).joined(separator: ", ")))",
 						expression: "\(entry.callee)(\((required + ["safeDIOverrides: \(place.expression)"]).joined(separator: ", ")))",
+						followedLabels: place.name.components(separatedBy: "."),
 					))
 				}
 				for combination in OverridePlaces.Combination.allCases {

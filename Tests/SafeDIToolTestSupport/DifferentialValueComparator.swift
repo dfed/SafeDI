@@ -225,15 +225,20 @@ struct DifferentialValueProbe: Equatable {
 	/// - Parameter knownRightExpression: The expression the known-right path evaluates instead, where the two paths
 	///   take the same value through different declarations, such as a public mock's parameter and an internal mock's
 	///   override; `nil` when both evaluate `expression`.
-	init(name: String, expression: String, knownRightExpression: String? = nil) {
+	/// - Parameter followedLabels: The labels that lead from the probe's value to what the probe is about, such as the place
+	///   it overrides. The path along them is told apart from every other one, however alike the last calls above the two
+	///   are (`DifferentialValueLimits`).
+	init(name: String, expression: String, knownRightExpression: String? = nil, followedLabels: [String] = []) {
 		self.name = name
 		self.expression = expression
 		self.knownRightExpression = knownRightExpression
+		self.followedLabels = followedLabels
 	}
 
 	let name: String
 	let expression: String
 	let knownRightExpression: String?
+	let followedLabels: [String]
 
 	/// The expression the path in `role` evaluates.
 	func expression(in role: DifferentialValuePathRole?) -> String {
@@ -404,7 +409,8 @@ struct DifferentialValueLimits: Equatable {
 	///     type and property and by the stored properties that lead to it from the call before, beneath the same last calls,
 	///     this many of them. It bounds a probe of a small graph whose loops of builders re-enter one another, whose paths
 	///     otherwise multiply with each lap, by the number of such contexts, at the price of not judging a place that differs
-	///     from an earlier one only further up.
+	///     from an earlier one only further up. A probe that names `followedLabels` also tells apart where
+	///     a path leaves them.
 	///   - countsInstancesNotMet: Whether each probe's description also counts the stamped instances built between the first
 	///     and the last it met that it did not meet (`DifferentialValueCreationStamp`): what a builder builds and throws
 	///     away, which no line shows.
@@ -1357,7 +1363,7 @@ enum DifferentialValueOracle {
 			} + group.writtenSamples.map { sample in
 				"describer.registerWrittenSample(of: (\(sample.type)).self) { \(sample.expression) }"
 			} + group.probes.map { probe in
-				"describer.describe(probe: \(swiftStringLiteral(of: probe.name))\(group.judgesRetention ? ", judgingRetention: true" : "")) { (\(probe.expression(in: role))) as Any }"
+				"describer.describe(probe: \(swiftStringLiteral(of: probe.name))\(group.judgesRetention ? ", judgingRetention: true" : "")\(probe.followedLabels.isEmpty ? "" : ", followedLabels: [\(probe.followedLabels.map(swiftStringLiteral(of:)).joined(separator: ", "))]")) { (\(probe.expression(in: role))) as Any }"
 			}).joined(separator: "\n")
 		}.joined(separator: "\n")
 		return """
@@ -1445,12 +1451,6 @@ enum DifferentialValueOracle {
 		return value
 	}
 
-	/// An object that stands for a sample: for one taken as `AnyObject`, or for a numbered value, whose identity it is.
-	public final class DifferentialValueSampleObject {
-		public init() {}
-	}
-
-	/// The current probe's numbered samples, each with the object that stands for it, and their types. Only the probe
 	/// A sample closure that takes and returns nothing. Two closures can't be told apart, so this one says which it is when
 	/// the describer calls it: it stands for a sample object of its own.
 	public func differentialValueAction(named name: String? = nil) -> @Sendable () -> Void {
@@ -1465,6 +1465,12 @@ enum DifferentialValueOracle {
 	nonisolated(unsafe) private var sampleActionCount = 0
 	nonisolated(unsafe) private var calledSampleAction: ObjectIdentifier?
 
+	/// An object that stands for a sample: for one taken as `AnyObject`, or for a numbered value, whose identity it is.
+	public final class DifferentialValueSampleObject {
+		public init() {}
+	}
+
+	/// The current probe's numbered samples, each with the object that stands for it, and their types. Only the probe
 	/// executable's main thread reads or writes them, as `sampleObjects`.
 	nonisolated(unsafe) private var numberedSamples = [AnyHashable: DifferentialValueSampleObject]()
 	nonisolated(unsafe) private var numberedSampleTypes = Set<ObjectIdentifier>()
@@ -1625,10 +1631,12 @@ enum DifferentialValueOracle {
 
 		/// - Parameter judgingRetention: Whether to judge, after describing the probe's value, what each SafeDI wrapper it
 		///   holds keeps alive once the value is released (`describeRetention(of:)`).
-		public func describe(probe name: String, judgingRetention: Bool = false, value: () -> Any) {
+		/// - Parameter followedLabels: The labels that lead to what the probe is about (`DifferentialValueProbe`).
+		public func describe(probe name: String, judgingRetention: Bool = false, followedLabels: [String] = [], value: () -> Any) {
 			alarm(probeTimeLimitInSeconds)
 			probeName = name
 			numberedSamples.removeAll()
+			sampleActionCount = 0
 			numberedSampleTypes.removeAll()
 			openingCount = 0
 			numbersByIdentity.removeAll()
@@ -1636,8 +1644,8 @@ enum DifferentialValueOracle {
 			numbersByCreationStamp.removeAll()
 			isInstantiatedAtFirstMeetingByWrapper.removeAll()
 			traversalsLeft = traversalsPerProbe
-			sampleActionCount = 0
 			traversedContexts.removeAll()
+			self.followedLabels = followedLabels
 			emit("probe \(Self.oneLine(name))")
 			let probeValue = value()
 			self.probeValue = probeValue
@@ -1813,7 +1821,26 @@ enum DifferentialValueOracle {
 			let read: () -> Any
 			let callsOnPath: [String]
 			let routedCallsOnPath: [String]
+			let following: FollowedLabels
 			let isInsideSecondCall: Bool
+		}
+
+		/// How many of the labels a probe follows a path begins with, and whether it leads elsewhere after them.
+		private struct FollowedLabels {
+			mutating func follow(_ label: String, in followedLabels: [String]) {
+				if !hasLeft, followedLabels.indices.contains(count), followedLabels[count] == label {
+					count += 1
+				} else {
+					hasLeft = true
+				}
+			}
+
+			var description: String {
+				"\(count) followed\(hasLeft ? ", then left" : "")"
+			}
+
+			private var count = 0
+			private var hasLeft = false
 		}
 
 		/// The label of the stored property that holds a fixture class's creation stamp, which is never described.
@@ -1829,6 +1856,8 @@ enum DifferentialValueOracle {
 		private let countsInstancesNotMet: Bool
 		/// Each context the current probe traversed a wrapper in: the last calls above it, then its own.
 		private var traversedContexts = Set<[String]>()
+		/// The labels that lead to what the current probe is about.
+		private var followedLabels = [String]()
 		private let writesToStandardOutput: Bool
 		/// A rendering describer's lines.
 		private var renderedLines = [String]()
@@ -1852,6 +1881,8 @@ enum DifferentialValueOracle {
 		private var callsOnPath = [String]()
 		/// The labels of the stored properties from the last call's value, or the probe's, to the value being described.
 		private var labelsSinceLastCall = [String]()
+		/// How far the path up to the last call keeps to `followedLabels`.
+		private var followingAtLastCall = FollowedLabels()
 		/// `callsOnPath`, each with the labels that lead to it from the call before it: `Row.builder by reader.renamed.builder`.
 		/// One call's value may hold two instances of a type, whose builders are one owner type's property.
 		private var routedCallsOnPath = [String]()
@@ -1903,6 +1934,8 @@ enum DifferentialValueOracle {
 					traversalsLeft -= 1
 					callsOnPath.append(call)
 					routedCallsOnPath.append(routed(call))
+					let followingAtPreviousCall = followingAtLastCall
+					followingAtLastCall = following
 					let labelsToWrapper = labelsSinceLastCall
 					labelsSinceLastCall = []
 					let callLabel = takesSample ? "instantiate(sample)" : "instantiate()"
@@ -1915,6 +1948,7 @@ enum DifferentialValueOracle {
 					callsOnPath.removeLast()
 					routedCallsOnPath.removeLast()
 					labelsSinceLastCall = labelsToWrapper
+					followingAtLastCall = followingAtPreviousCall
 				}
 			case let .readInstanceLast(read, isInstantiatedNow):
 				// A lazily instantiated wrapper is SafeDI's storage, whose value is its instance, created once at first read:
@@ -1936,7 +1970,7 @@ enum DifferentialValueOracle {
 				} else {
 					emit("\(prefix)<\(number)> \(typeName) (\(state)instance read last)")
 					traversalsLeft -= 1
-					deferredInstances.append(DeferredInstance(number: number, read: read, callsOnPath: callsOnPath + [call], routedCallsOnPath: routedCallsOnPath + [routed(call)], isInsideSecondCall: isInsideSecondCall))
+					deferredInstances.append(DeferredInstance(number: number, read: read, callsOnPath: callsOnPath + [call], routedCallsOnPath: routedCallsOnPath + [routed(call)], following: following, isInsideSecondCall: isInsideSecondCall))
 				}
 			case let .notTraversed(reason):
 				guard let lineStart = lineStart() else { return }
@@ -1956,11 +1990,21 @@ enum DifferentialValueOracle {
 				"\(call) is being \(verb) twice on this path"
 			} else if traversalsLeft <= 0 {
 				"the probe's \(traversalsPerProbe) traversals are spent"
-			} else if let traversalContextLength, !traversedContexts.insert(routedCallsOnPath.suffix(traversalContextLength) + [routed(call), isInsideSecondCall ? "second call" : "first call"]).inserted {
+			} else if let traversalContextLength, !traversedContexts.insert(routedCallsOnPath.suffix(traversalContextLength) + [routed(call), following.description, isInsideSecondCall ? "second call" : "first call"]).inserted {
 				"\(call) was \(verb) beneath the same \(traversalContextLength) calls"
 			} else {
 				nil
 			}
+		}
+
+		/// How far the current path keeps to `followedLabels`. An override's place may be read again further round a loop,
+		/// where the last calls alone look like those of the one path that leads to the place.
+		private var following: FollowedLabels {
+			var following = followingAtLastCall
+			for label in labelsSinceLastCall where label != "some" {
+				following.follow(label, in: followedLabels)
+			}
+			return following
 		}
 
 		private func describe(nonWrapper value: Any, prefix: String, label: String, owner: String, indent: Int, note: String) {
@@ -2026,6 +2070,9 @@ enum DifferentialValueOracle {
 			case nil:
 				if value is Any.Type {
 					emit(prefix + unqualified(String(reflecting: value)))
+				} else if let sample = Self.sample(calledBy: value) {
+					let (number, isFirstVisit, _) = identity(of: sample.object)
+					emit("\(prefix)\(typeName) <\(number)>\(isFirstVisit ? " (sample\(sample.name.map { " \($0)" } ?? ""))" : " (seen)")")
 				} else {
 					emit("\(prefix)\(typeName) \(String(reflecting: value))")
 				}
@@ -2061,6 +2108,18 @@ enum DifferentialValueOracle {
 			}
 		}
 
+		/// The sample `value` stands for when it is, or calls, one of the current probe's sample closures. No closure is
+		/// called in a probe that made none.
+		///
+		/// Only a closure that returns nothing can be called here: a mirror hands a stored closure on as it is stored, and
+		/// Swift 6.2.3 then calls one that returns a value the wrong way, which crashes.
+		private static func sample(calledBy value: Any) -> (object: AnyObject, name: String?)? {
+			guard sampleActionCount > 0, let action = (value as? () -> Void) ?? (value as? @Sendable () -> Void) else { return nil }
+			calledSampleAction = nil
+			action()
+			return calledSampleAction.flatMap { sampleObjects[$0] }.map { (object: $0.object, name: $0.name) }
+		}
+
 		/// The class instance `value` is, or holds as an optional.
 		private static func classInstance(of value: Any) -> AnyObject? {
 			let mirror = Mirror(reflecting: value)
@@ -2070,9 +2129,6 @@ enum DifferentialValueOracle {
 			case .optional:
 				return mirror.children.first.flatMap { classInstance(of: $0.value) }
 			case .foreignReference, .struct, .tuple, .collection, .set, .dictionary, .enum, nil:
-				} else if let sample = Self.sample(calledBy: value) {
-					let (number, isFirstVisit, _) = identity(of: sample.object)
-					emit("\(prefix)\(typeName) <\(number)>\(isFirstVisit ? " (sample\(sample.name.map { " \($0)" } ?? ""))" : " (seen)")")
 				return nil
 			@unknown default:
 				return nil
@@ -2108,18 +2164,6 @@ enum DifferentialValueOracle {
 				var objects = Set<ObjectIdentifier>()
 				if let probeValue {
 					Self.collectObjects(heldBy: probeValue, into: &objects)
-		/// The sample `value` stands for when it is, or calls, one of the current probe's sample closures. No closure is
-		/// called in a probe that made none.
-		///
-		/// Only a closure that returns nothing can be called here: a mirror hands a stored closure on as it is stored, and
-		/// Swift 6.2.3 then calls one that returns a value the wrong way, which crashes.
-		private static func sample(calledBy value: Any) -> (object: AnyObject, name: String?)? {
-			guard sampleActionCount > 0, let action = (value as? () -> Void) ?? (value as? @Sendable () -> Void) else { return nil }
-			calledSampleAction = nil
-			action()
-			return calledSampleAction.flatMap { sampleObjects[$0] }.map { (object: $0.object, name: $0.name) }
-		}
-
 				}
 				objectsTheProbesValueHolds = objects
 				return objects
@@ -2205,6 +2249,7 @@ enum DifferentialValueOracle {
 				index += 1
 				callsOnPath = deferred.callsOnPath
 				routedCallsOnPath = deferred.routedCallsOnPath
+				followingAtLastCall = deferred.following
 				isInsideSecondCall = deferred.isInsideSecondCall
 				let instance = deferred.read()
 				// Marked here, where it is read last, whichever line saw it first, so that one early build is one
@@ -2214,6 +2259,7 @@ enum DifferentialValueOracle {
 			}
 			callsOnPath = []
 			routedCallsOnPath = []
+			followingAtLastCall = FollowedLabels()
 			isInsideSecondCall = false
 			deferredInstances.removeAll()
 		}
