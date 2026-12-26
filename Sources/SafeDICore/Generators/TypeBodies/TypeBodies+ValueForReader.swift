@@ -451,7 +451,9 @@ extension TypeBodies {
 	///
 	/// Where the body's own type needs the label in another form, the type it calls hides the value from its readers in a public
 	/// mock (`TypeBody.ReadValue.isHiddenFromReader`), unless it passes the value on to a type of the loop whose readers get it
-	/// (`rowsPassedOnInLoops`), as in 2.4.6.
+	/// (`rowsPassedOnInLoops`), as in 2.4.6. One difference is left: a type of the loop between the one that needs the label
+	/// and the one the loop returns to has one row for the readers of both, so where one of them gets the value in a later
+	/// round, the other does too, and 2.4.6 gives it `nil`.
 	///
 	/// The work grows with the type's dependencies and what the body's calls hand.
 	func rowsLeftToOverrides(ofBody index: Int, handedInLoopsAmong loops: [Int], through entries: [LoopEntry: Set<String>], rowsHandedThroughEntries: Set<RowOfBody>, rowsRead: Set<RowOfBody>, rowsPassedOnInLoops: Set<RowOfBody>, rowsCapturedByBuilders: Set<RowOfBody>, optionalRowsByBody: [[OptionalRow]]) -> [(call: Int, row: Int, above: Int32, isHanded: Bool, isHiddenFromReader: Bool)] {
@@ -622,10 +624,12 @@ extension TypeBodies {
 		var passedOn = Set<RowOfBody>()
 		/// What hands `row` on in its loop, and doesn't hide the value.
 		func rowsPassing(_ row: RowOfBody) -> [RowOfBody] {
-			steps += 1
-			return callersByRow[row, default: []].filter { $0.isInLoop && !$0.isHiddenByCaller }.map(\.row)
+			let callers = callersByRow[row, default: []]
+			steps += 1 + callers.count
+			return callers.filter { $0.isInLoop && !$0.isHiddenByCaller }.map(\.row)
 		}
-		let readInFirstRound = (Array(readByType) + read.lazy.flatMap { callersByRow[$0, default: []].lazy.filter { !$0.isInLoop }.map(\.row) }).filter { handedInFirstRound.contains(valueOfType($0)) }
+		// A type builds many readers through one row, whose callers are looked through once.
+		let readInFirstRound = readByType.union(read.lazy.flatMap { callersByRow[$0, default: []].lazy.filter { !$0.isInLoop }.map(\.row) }).filter { handedInFirstRound.contains(valueOfType($0)) }
 		pending = readInFirstRound.flatMap(rowsPassing).filter { row in
 			(mockedTypes.contains(bodies[row.body].scope.instantiable.concreteInstantiable) || handedInFirstRound.contains(valueOfType(row))) && passedOn.insert(row).inserted
 		}

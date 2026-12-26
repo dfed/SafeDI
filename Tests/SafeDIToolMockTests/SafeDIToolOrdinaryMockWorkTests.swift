@@ -166,6 +166,34 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
 	}
 
+	/// Each mocked type opens a loop whose configurations are `Sendable`, which builds an actor where they end, so which bodies
+	/// the configurations reach is asked too. More mocks add loops, and `Side` types make each loop longer.
+	@Test(arguments: [(loops: [5, 10, 20], sides: [4, 4, 4]), (loops: [2, 2, 2], sides: [10, 20, 40])])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsPlacesInWorkThatGrowsWithTheLoops_whenLoopsOfSendableConfigurationsBuildActorsWhereOverridesEnd(loops: [Int], sides: [Int]) async throws {
+		var steps = [Int]()
+		for (loopCount, sideCount) in zip(loops, sides) {
+			let types = (0..<loopCount).flatMap { Self.loopThatBuildsActor(number: $0, sideCount: sideCount) }
+			try await steps.append(cost(ofFiles: ["Caches.swift": Self.file(types)]).work[.findingPlacesOfMockTypes, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
+	/// A public mock’s loop builds one type through many others, and that type builds many readers of the value `mock()` takes:
+	/// what a later round hands on is asked once of each caller, not once for each reader.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_asksWhatLoopHandsOnInWorkThatGrowsWithCallersPlusReaders_whenTypeOfPublicMocksLoopHasManyOfBoth() async throws {
+		var steps = [Int]()
+		for count in [10, 20, 40] {
+			let types = Self.publicMocksLoop(sideCount: count, readerCount: count)
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(types)]).work[.answeringReadsFromAbove, default: 0])
+		}
+		#expect(steps[0] > 0)
+		#expect(steps[2] - steps[1] == 2 * (steps[1] - steps[0]), "\(steps)")
+	}
+
 	/// Each type a hub builds builds the hub again, so the hub is built by as many properties as it builds types itself.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -709,6 +737,39 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 	private static func padded(_ screen: Int) -> String {
 		let digits = String(screen)
 		return String(repeating: "0", count: 3 - digits.count) + digits
+	}
+
+	/// A mocked type and the loop it opens: `Cache` builds a `Feed` through a `SendableInstantiator`, and an actor whose chain
+	/// of `Side` types builds a `Cache` again.
+	private static func loopThatBuildsActor(number: Int, sideCount: Int) -> [String] {
+		var types = [
+			type("Root\(number)", ["@Instantiated cacheBuilder: Instantiator<Cache\(number)>"], hasMock: true),
+			type("Cache\(number)", ["@Instantiated feedBuilder: SendableInstantiator<Feed\(number)>", "@Instantiated banner: Banner\(number)"]),
+			type("Feed\(number)", ["@Instantiated feedBuilder: Instantiator<Feed\(number)>"]),
+			type("Banner\(number)", ["@Instantiated router: Router\(number)"]),
+			type("Router\(number)", ["@Instantiated side: Side\(number)_0"]).replacingOccurrences(of: "public final class", with: "public actor"),
+		]
+		for side in 0..<sideCount {
+			let next = side + 1 < sideCount ? "side: Side\(number)_\(side + 1)" : "cacheBuilder: Instantiator<Cache\(number)>"
+			types.append(type("Side\(number)_\(side)", ["@Instantiated \(next)"]))
+		}
+		return types
+	}
+
+	/// A type with a public mock and its loop: `Ring`, which needs `mark` as a builder, builds `Side` types that each build
+	/// `Hub`, which builds the `Reader` types and the mocked type again.
+	private static func publicMocksLoop(sideCount: Int, readerCount: Int) -> [String] {
+		let sides = (0..<sideCount).map { "@Instantiated side\($0): Side\($0)" }
+		let readers = (0..<readerCount).map { "@Instantiated reader\($0): Reader\($0)" }
+		var types = [
+			type("Screen", ["@Instantiated reader: Reader0", "@Instantiated ring: Ring"], hasMock: true).replacingOccurrences(of: "generateMock: true", with: "generateMock: .public"),
+			type("Ring", ["@Received mark: Instantiator<Mark>"] + sides),
+			type("Hub", readers + ["@Instantiated againBuilder: Instantiator<Screen>"]),
+			type("Mark"),
+		]
+		types += (0..<sideCount).map { type("Side\($0)", ["@Instantiated hub: Hub"]) }
+		types += (0..<readerCount).map { type("Reader\($0)", ["@Received(onlyIfAvailable:true) mark: Mark?"]) }
+		return types
 	}
 
 	private static func file(_ types: [String]) -> String {

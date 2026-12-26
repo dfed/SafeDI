@@ -79,7 +79,7 @@ struct TypesBuiltAsTwo: Sendable {
 ///
 /// The rules are those of `MockEnteredSlots`, asked once of the module's bodies rather than of each mock's world.
 ///
-/// Cost: four passes over the calls, and five walks that each follow a call once, all of them once per module.
+/// Cost: four passes over the calls, and seven walks that each follow a call once, all of them once per module.
 struct MockTypePlaces: Sendable {
 	/// - Parameter readsFieldBeforeNearest: Whether the mocks that enter the places build a type of their loops as two types
 	///   (`TypesBuiltAsTwo.areBuilt(inLoops:)`).
@@ -263,11 +263,14 @@ struct MockTypePlaces: Sendable {
 	private func bodiesReachedByConfigurations(in module: TypeBodies) -> [Bool] {
 		var isReached = [Bool](repeating: false, count: module.bodies.count)
 		var pending = module.roots
+		var steps = 0
 		while let body = pending.popLast() {
 			guard !isReached[body] else { continue }
 			isReached[body] = true
+			steps += 1 + calls[body].count
 			pending += module.bodies[body].calls.indices.filter { !calls[body][$0].isCut }.map { Int(module.bodies[body].calls[$0].body) }
 		}
+		GenerationWork.record(steps, by: .findingPlacesOfMockTypes)
 		return isReached
 	}
 
@@ -358,11 +361,14 @@ struct MockTypePlaces: Sendable {
 		guard !beneathSendable.isEmpty else { return }
 		let isReached = bodiesReachedByConfigurations(in: module)
 		pending = beneathSendable.filter { isReached[$0] }
+		var steps = 0
 		while let body = pending.popLast() {
 			guard takesSendablePlaces[body] else { continue }
 			takesSendablePlaces[body] = false
+			steps += 1 + callers[body].count
 			pending += callers[body].map(\.body)
 		}
+		GenerationWork.record(steps, by: .findingPlacesOfMockTypes)
 		for body in beneathSendable where takesSendablePlaces[body] {
 			leaveConfigurationOut(of: body)
 			takesPlacesAlone[body] = true
