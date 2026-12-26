@@ -2170,14 +2170,10 @@ extension DependencyTreeGenerator {
 				/// The type is built again inside a `@Sendable` function. That function can't capture the level of the library
 				/// type's builders that leads to the place, and the library type is handed none that such a function may read.
 				case insideSendableFunction
-				/// A type on the way to the type built again makes a value anew that the level leading to the place already holds,
-				/// so that the place would be handed the value of the round before.
-				case holdsValueOfAnEarlierRound
 
 				var clause: String {
 					switch self {
 					case .insideSendableFunction: "inside a `@Sendable` function, which cannot read it"
-					case .holdsValueOfAnEarlierRound: "through another library type, and what is built for it there would be handed a value from before that, instead of the one built anew on the way"
 					}
 				}
 			}
