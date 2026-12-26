@@ -121,6 +121,7 @@ extension ScopeGenerator {
 				levelForms: &forms,
 				calledRootsTakingValue: calledRootsTakingValue,
 				carrierValues: carrierValuesBySeam[scopeEnum.key.seamType] ?? SeamCarrierValues(),
+				membersSendLevels: true,
 				builder: builderParameter,
 				building: { key, builder in Self.call(ofLevel: key, in: enumsByKey, handing: builder) },
 				buildingCalledRoot: { innerKey, takesValue, fillLevel in Self.call(ofLevel: innerKey, in: enumsByKey, handing: "{ \(takesValue ? "_ in " : "")\(fillLevel) }") },
@@ -191,11 +192,14 @@ extension ScopeGenerator {
 		/// call's case for a builder it fills, the called seam's root built by `buildingCalledRoot` from a builder that builds
 		/// the fill's level (taking the value the called root's builder is handed where it takes one). A member that is a
 		/// closure ignores what it is handed.
+		/// - Parameter membersSendLevels: Whether a member returns a level an actor keeps as `sending`, as a library’s does and a
+		///   public mock’s doesn’t.
 		static func memberArgumentsWithoutScope(
 			of scopeEnum: SeamSignature.ScopeEnum,
 			levelForms: inout LevelBuilderForms,
 			calledRootsTakingValue: Set<SeamSignature.ScopeEnum.Key>,
 			carrierValues: SeamCarrierValues,
+			membersSendLevels: Bool,
 			builder builderParameter: String,
 			building: (SeamSignature.ScopeEnum.Key, String) -> String,
 			buildingCalledRoot: (SeamSignature.ScopeEnum.Key, Bool, String) -> String,
@@ -238,7 +242,17 @@ extension ScopeGenerator {
 				} else {
 					ignoredArguments = "_ in "
 				}
-				arguments.append("\(enumCase.name.spelledAsArgumentLabel): { \(ignoredArguments)\(value) }")
+				guard enumCase.isLevelSentToActor, membersSendLevels else {
+					arguments.append("\(enumCase.name.spelledAsArgumentLabel): { \(ignoredArguments)\(value) }")
+					continue
+				}
+				// The member returns the level as `sending`, and the level holds the builder a person wrote, which isn’t
+				// `Sendable`: Swift 6.2.3 refuses to give that away (“task or actor isolated value cannot be sent”), and takes
+				// what a closure returns for new. So Swift doesn’t check what that builder shares with the actor, as with SafeDI
+				// 2.4.6: only a `@Sendable` parameter would have it checked, which code that calls the initializer today may not
+				// meet.
+				let level = ReservedName.levelSentToActorName
+				arguments.append("\(enumCase.name.spelledAsArgumentLabel): { \(ignoredArguments)let \(level) = { \(value) }; return \(level)() }")
 			}
 			return arguments
 		}
