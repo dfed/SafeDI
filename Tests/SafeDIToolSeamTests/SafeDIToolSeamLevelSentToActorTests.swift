@@ -1058,6 +1058,40 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		""", "Unexpected output \(output.modules["Library"]?.generatedFiles["Page+SafeDI.swift"] ?? "")")
 	}
 
+	/// `Sheet`, an actor, keeps a builder that leads to the next `Sheet`, whose badge the app makes: `Pin` holds a `note` that
+	/// `Root` keeps, so two actors and `Root` would share it. Swift refuses the library’s code, and would say nothing if the
+	/// function read the level of the next round before the builder.
+	@Test(arguments: ["Sheet", "Page"], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorKeepsBuilderThatLeadsBackToIt(built: String, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWhoseActorKeepsBuilder(of: built, reversed: reversed),
+			integration: .swiftPackagePlugin,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "Library")
+		#expect(failure.standardError.contains("risks causing data races"), "Unexpected compiler output \(failure.standardError)")
+	}
+
+	/// The builder’s closure reads the next round’s level itself, whether it builds the actor or the library type around it.
+	@Test(arguments: ["Sheet", "Page"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsLevelInClosure_whenActorKeepsBuilderThatLeadsBackToIt(built: String) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWhoseActorKeepsBuilder(of: built, reversed: false),
+			integration: .swiftPackagePlugin,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		let code = output.modules["Library"]?.generatedFiles["Page+SafeDI.swift"]
+		#expect(code == (built == "Sheet" ? Self.codeOfActorThatBuildsItselfAgain : Self.codeOfActorThatBuildsItsPageAgain), "Unexpected output \(code ?? "")")
+	}
+
 	/// `Desk` is an actor that keeps a builder of another library, whose place `LiveNote` fills with one of its own open. A
 	/// closure that captured the level `Desk`’s function is handed would tie the builder to a value that isn’t the function’s
 	/// to give away.
@@ -1343,6 +1377,126 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// The actor `Sheet` keeps a builder of `built`, itself or the library type `Page` that builds it, and a badge that the app
+	/// makes of the `note` its root keeps.
+	private static func modulesWhoseActorKeepsBuilder(of built: String, reversed: Bool) -> [ModuleFixture] {
+		let declarations = ["@Instantiated public let badge: any Badge", "@Instantiated public let againBuilder: Instantiator<\(built)>"]
+		return [
+			ModuleFixture(
+				name: "Library",
+				packageName: "shop",
+				swiftFileContent: [
+					"public protocol Badge {}",
+					actor(named: "Sheet", declarations: reversed ? declarations.reversed() : declarations),
+					seamFixtureType(named: "Page", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let sheetBuilder: Instantiator<Sheet>"]),
+				],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "shop",
+				swiftFileContent: [
+					seamFixtureType(named: "Note", isFinalClass: true, declarations: []),
+					"import Library\n\n" + seamFixtureType(named: "Pin", isFinalClass: true, declarations: ["@Received public let note: Note"], conformances: ", Badge")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])\n"),
+					"import Library\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let note: Note", "@Instantiated public let page: Page"]),
+				],
+				dependencies: ["Library"],
+			),
+		]
+	}
+
+	private static let codeOfActorThatBuildsItselfAgain = generatedFileHeader + """
+	extension Page {
+	    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
+	        public let sheetBuilder: __safeDI_BadgeCarrier_Sheet<__safeDI_Built>
+
+	        public init(sheetBuilder: __safeDI_BadgeCarrier_Sheet<__safeDI_Built>) {
+	            self.sheetBuilder = sheetBuilder
+	        }
+	    }
+
+	    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	    nonisolated public final class __safeDI_BadgeCarrier_Sheet<__safeDI_Built> {
+	        public let badge: () -> __safeDI_Built
+	        public let againBuilder: (any Badge) -> __safeDI_BadgeCarrier_Sheet<__safeDI_Built>
+
+	        public init(badge: @escaping () -> __safeDI_Built, againBuilder: @escaping (any Badge) -> __safeDI_BadgeCarrier_Sheet<__safeDI_Built>) {
+	            self.badge = badge
+	            self.againBuilder = againBuilder
+	        }
+	    }
+
+	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+	    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+	    public convenience init(__safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
+	        @inline(never) func __safeDI_sheetBuilder(up: __safeDI_BadgeCarrier_Sheet<any Badge>) -> Sheet {
+	            let badge: any Badge = up.badge()
+	            let againBuilder = Instantiator<Sheet> {
+	                __safeDI_sheetBuilder(up: up.againBuilder(badge))
+	            }
+	            return Sheet(badge: badge, againBuilder: againBuilder)
+	        }
+	        let sheetBuilder = Instantiator<Sheet> {
+	            __safeDI_sheetBuilder(up: __safeDI_badgeBuilder.sheetBuilder)
+	        }
+	        self.init(sheetBuilder: sheetBuilder)
+	    }
+	}
+
+	extension Page {
+	    public enum __safeDI_Page_F5E18AED9998E761 {}
+	}
+	"""
+
+	private static let codeOfActorThatBuildsItsPageAgain = generatedFileHeader + """
+	extension Page {
+	    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	    nonisolated public final class __safeDI_BadgeCarrier<__safeDI_Built> {
+	        public let sheetBuilder: () -> __safeDI_BadgeCarrier_Sheet<__safeDI_Built>
+
+	        public init(sheetBuilder: @escaping () -> __safeDI_BadgeCarrier_Sheet<__safeDI_Built>) {
+	            self.sheetBuilder = sheetBuilder
+	        }
+	    }
+
+	    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	    nonisolated public final class __safeDI_BadgeCarrier_Sheet<__safeDI_Built> {
+	        public let badge: (Instantiator<Page>) -> __safeDI_Built
+	        public let againBuilder: () -> Page.__safeDI_BadgeCarrier<__safeDI_Built>
+
+	        public init(badge: @escaping (Instantiator<Page>) -> __safeDI_Built, againBuilder: @escaping () -> Page.__safeDI_BadgeCarrier<__safeDI_Built>) {
+	            self.badge = badge
+	            self.againBuilder = againBuilder
+	        }
+	    }
+
+	    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+	    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+	    public convenience init(__safeDI_badgeBuilder: __safeDI_BadgeCarrier<any Badge>) {
+	        @inline(never) func __safeDI_againBuilder(up: __safeDI_BadgeCarrier<any Badge>) -> Page {
+	            _ = Page.__safeDI_Page_4DFEF8E6F318AD04.self
+	            return Page(__safeDI_badgeBuilder: up)
+	        }
+	        @inline(never) func __safeDI_sheetBuilder(up: __safeDI_BadgeCarrier_Sheet<any Badge>) -> Sheet {
+	            let againBuilder = Instantiator<Page> {
+	                __safeDI_againBuilder(up: up.againBuilder())
+	            }
+	            let badge: any Badge = up.badge(againBuilder)
+	            return Sheet(badge: badge, againBuilder: againBuilder)
+	        }
+	        let sheetBuilder = Instantiator<Sheet> {
+	            __safeDI_sheetBuilder(up: __safeDI_badgeBuilder.sheetBuilder())
+	        }
+	        self.init(sheetBuilder: sheetBuilder)
+	    }
+	}
+
+	extension Page {
+	    public enum __safeDI_Page_4DFEF8E6F318AD04 {}
+	}
+	"""
 
 	/// Expects the code of a library type `Page`, whose loop forwards a value of the type `forwarded` and builds the actor
 	/// `Panel`, which builds `reader`, the class that holds the open place. `isSending` is whether the actor’s function takes

@@ -146,8 +146,11 @@ struct RootCode {
 	/// A member that takes no value stays in the closure, which then captures the level alone, unless that would keep alive
 	/// what other members hold (`holdsMoreThanItReads(_:in:)`). The member is a closure the library's caller wrote, so it runs once
 	/// for each object the wrapper makes, and not at all for a wrapper nobody calls.
-	/// An actor's wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures a
-	/// parameter of the function ("sending 'boardBuilder' risks causing data races").
+	/// An actor's plain wrappers read it first all the same: Swift 6.2 lets the actor's initializer take no closure that captures
+	/// a parameter of the function ("sending 'boardBuilder' risks causing data races"). Not where the wrapper may build the
+	/// actor again (`mayLeadBack(_:to:)`): the level it reads for the next round holds what the library's caller fills the places
+	/// with, and Swift 6.2.3 takes what the member returns for new, so read before the closure it would let actors share a value
+	/// that isn't `Sendable`, with no diagnostic. SafeDI 2.4.6 reads that level in the closure too.
 	///
 	/// A level whose member takes a value out of a lazy wrapper stays in the closure, so that the value is made no earlier than
 	/// the closure is called, unless what the function binds before has made it already. So does a level whose member takes a
@@ -166,6 +169,7 @@ struct RootCode {
 		return body.levelUses.map { use in
 			let wrapperType = body.items[Int(use.spot)].property.propertyType
 			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
+			      !body.constructsActor || wrapperType.isSendable || !mayLeadBack(use.spot, to: body),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
 			for read in use.fields {
@@ -218,6 +222,18 @@ struct RootCode {
 			} else {
 				step.scopeEnum.cases[step.position].isLetChildOfCarrier(inSendableEnum: step.scopeEnum.key.isSendable)
 			}
+		}
+	}
+
+	/// Whether the item `spot` of `body` builds the body's type again, or calls a library type of the root's own module, which
+	/// may lead back to it through that type's own initializer.
+	private func mayLeadBack(_ spot: Int32, to body: TypeBody) -> Bool {
+		guard case let .built(_, call, _) = body.items[Int(spot)].kind else { return false }
+		let built = module.bodies[Int(body.calls[Int(call)].body)]
+		return if built.isLibraryCall {
+			built.scope.instantiable.moduleName == module.bodies[reads.functions[0].body].scope.instantiable.moduleName
+		} else {
+			body.isInLoopOfCalls && built.loopOfCalls == body.loopOfCalls
 		}
 	}
 
