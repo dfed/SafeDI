@@ -2467,12 +2467,14 @@ struct GraphFuzzerValueOracleRun {
 	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
 	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
 	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
-	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline.
+	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline. The
+	/// places a mock's loops enter are read as the mock alone would number them, for the module numbers them for all of its
+	/// mocks (`GraphFuzzerRestoredHomes.readingPlacesAsOneMocks(_:)`).
 	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
 		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
 		return (
-			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims),
-			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims),
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims).mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims).mapValues(GraphFuzzerRestoredHomes.readingPlacesAsOneMocks),
 		)
 	}
 }
@@ -2518,12 +2520,19 @@ extension GraphFuzzerMockOverrides {
 	/// Whether `first` and `second`, two runs' mock files with their homes restored as local functions, are equal once
 	/// each merges a type's identical homes (`matchOnceHomesMerge(_:_:)`), or once each declares its builder functions in
 	/// one form whichever places share them (`GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(_:)`), then merging
-	/// homes too: every construction stays compared, each where one place builds it.
+	/// homes too, or once each reads the `mock()`'s own values in its functions and declares them as it calls them
+	/// (`GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(_:)`): every construction stays compared, each where one
+	/// place builds it.
 	static func matchOnceBuilderFunctionsAreShapedAlike(_ first: String, _ second: String) -> Bool {
 		guard !matchOnceHomesMerge(first, second) else { return true }
 		let splitFirst = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(first)
 		let splitSecond = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(second)
-		return splitFirst == splitSecond || matchOnceHomesMerge(splitFirst, splitSecond)
+		guard splitFirst != splitSecond, !matchOnceHomesMerge(splitFirst, splitSecond) else { return true }
+		// Copies of one function for two places of one label share a name, so the texts with the function whole are read too
+		// (base corpus seed 3559).
+		return [(splitFirst, splitSecond), (first, second)].contains { first, second in
+			GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(first) == GraphFuzzerRestoredHomes.declaringFunctionsAsFirstCalled(second)
+		}
 	}
 
 	/// A local function that `GraphFuzzerRestoredHomes` put back: its name, the type it returns, the indentation of its
@@ -2619,9 +2628,10 @@ extension GraphFuzzerMockOverrides {
 	/// String`; base corpus seed 3043). A root's mock that builds a type inside a `Sendable` builder makes the type's configuration
 	/// `@Sendable`-typed for every mock, so a drawn mock reads the same default through the autoclosure, and a drawn mock's
 	/// `SafeDIOverrides` that holds that configuration keeps its fields in storage that is `Sendable`
-	/// (`ConfigurationStorage`), so the storage is read without its conformance.
+	/// (`ConfigurationStorage`), so the storage is read without its conformance. A function that hands an autoclosure on
+	/// calls it through a local of its own (`readingOverridesInPlace(in:)`).
 	static func comparableWithAnotherRunsMocks(_ contents: String) -> String {
-		var comparable = removingConfigurations(from: contents)
+		var comparable = readingOverridesInPlace(in: removingConfigurations(from: contents))
 			.replacingOccurrences(of: #"(safeDIOverrides(\.[A-Za-z0-9_]+)+)\(\)"#, with: "$1", options: .regularExpression)
 			.replacingOccurrences(of: "private final class __safeDI_Storage: Sendable {", with: "private final class __safeDI_Storage {")
 		for local in localsReadingOverrides(in: comparable) {
@@ -2631,6 +2641,33 @@ extension GraphFuzzerMockOverrides {
 				.replacingOccurrences(of: #"\b\#(local): \(@Sendable \("#, with: "\(local): ((", options: .regularExpression)
 		}
 		return comparable
+	}
+
+	/// `contents` with each local a function binds to a default of the overrides it is handed, to call it more than once
+	/// (`let __safeDI_pollInterval__default = safeDIOverrides.pollInterval`), or to an override that the closure of a
+	/// `Sendable` builder reads (`let __safeDI_lazyT6__overrides = safeDIOverrides.lazyT6`), read where the local was, and
+	/// without the `return` of a function that has one statement left: a `@Sendable`-typed configuration's autoclosure is
+	/// called where it is read, and such a configuration is captured whole (base corpus seeds 154, 172 and 496).
+	private static func readingOverridesInPlace(in contents: String) -> String {
+		guard let expression = try? NSRegularExpression(pattern: #"^( *)let (__safeDI_\w+__(?:default|overrides)) = (safeDIOverrides(?:\.\w+)+)$"#) else { return contents }
+		var lines = contents.components(separatedBy: "\n")
+		// From the last local to the first, so that one a nested function binds under an outer one's name is read first.
+		for index in lines.indices.reversed() {
+			let line = lines[index] as NSString
+			guard let match = expression.firstMatch(in: lines[index], range: NSRange(location: 0, length: line.length)) else { continue }
+			let indentation = line.substring(with: match.range(at: 1))
+			let name = line.substring(with: match.range(at: 2))
+			let read = line.substring(with: match.range(at: 3))
+			lines.remove(at: index)
+			let end = lines[index...].firstIndex { !$0.isEmpty && !$0.hasPrefix(indentation) } ?? lines.endIndex
+			for use in index..<end {
+				lines[use] = lines[use].replacingOccurrences(of: #"\b\#(name)\b"#, with: read, options: .regularExpression)
+			}
+			if index > 0, lines[index - 1].hasSuffix("{"), end == index + 1, lines[index].hasPrefix(indentation + "return ") {
+				lines[index] = indentation + lines[index].dropFirst((indentation + "return ").count)
+			}
+		}
+		return lines.joined(separator: "\n")
 	}
 
 	/// The names of the locals `contents` binds to a read of the mock's overrides (`let <name> = safeDIOverrides.<path>`).

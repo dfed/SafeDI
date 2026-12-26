@@ -105,26 +105,14 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 
 	// MARK: Known issues
 
-	/// The seeds whose graphs fail today, each with its outcome. A fix that clears one fails
-	/// `outcome_failsOnlyAsKnownIssues_forTheOracleBatch` where the batch holds it, so the entry goes with the fix.
-	static let knownIssues: [UInt64: GraphFuzzerSmallRandomOracle.Outcome] = [
-		// `Two`'s mock declares one builder function of the hole twice, in a cycle of instantiators through a type that
-		// holds the hole (it draws rand seed 357's graph); 2.4.5 compiles it.
-		44_364: .generatedCodeDoesNotCompile(causeLine: "App: App.swift:228:17: error: invalid redeclaration of '__safeDI_engineBuilder_two_make'"),
-		// Node records cannot lay `Two`'s mock out, where 2.4.5 generates it.
-		179: notLaidOut(atLine: 29),
-		185: notLaidOut(atLine: 53),
-	]
-
-	/// The refusal of `Two`'s mock, declared at `line` of `Graph.swift`, as node records cannot lay it out.
-	private static func notLaidOut(atLine line: Int) -> GraphFuzzerSmallRandomOracle.Outcome {
-		.rejected(causeLine: "Graph.swift:\(line):1: error: SafeDI cannot yet generate code for `Two`: mock built after records refused (notLaidOut). Please file an issue with this graph.")
-	}
+	/// The seeds whose graphs fail today, each with its outcome: none below 200 and none of the pinned ones. A graph that
+	/// starts to fail fails the oracle batch or the long run until its fix lands or its entry stands here.
+	static let knownIssues = [UInt64: GraphFuzzerSmallRandomOracle.Outcome]()
 
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 200
-	/// 80% of the 200 2.4.5 accepts, every one of them; the tool accepts 198 today.
+	/// 80% of the 200 2.4.5 accepts, every one of them, as the tool does today.
 	private static let acceptedSeedFloor = 160
 	private static let oracleBatchSize: UInt64 = 16
 
@@ -138,7 +126,7 @@ struct SafeDIToolGraphFuzzerSmallRandomDrawTests {
 		(152_928, "A: engine=H:Engine, b=I:B\nB: a=I:A\nroot Two: b=I:B, a=I:A, two=I:Two"),
 	]
 
-	/// The seed that draws rand seed 357's graph, whose mock declares one builder function twice.
+	/// The seed that draws rand seed 357's graph, whose mock once declared one builder function twice.
 	private static let redeclaredBuilderSeed: UInt64 = 44_364
 	private static let redeclaredBuilderSource = """
 	import SafeDI

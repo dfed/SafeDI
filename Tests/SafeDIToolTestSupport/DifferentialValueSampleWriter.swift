@@ -195,7 +195,7 @@ struct DifferentialValueSampleWriter {
 			return sample(ofType: optional.wrappedType)
 		} else if let function = spelled.type.as(FunctionTypeSyntax.self) {
 			let parameters = function.parameters.isEmpty ? "" : "\(function.parameters.map { _ in "_" }.joined(separator: ", ")) in "
-			return sample(ofType: function.returnClause.type).map { "{ \(parameters)\($0) }" }
+			return sample(ofType: function.returnClause.type).map { $0 == "()" && function.parameters.isEmpty ? "differentialValueAction()" : "{ \(parameters)\($0) }" }
 		} else if let tuple = spelled.type.as(TupleTypeSyntax.self) {
 			if tuple.elements.count == 1, let element = tuple.elements.first {
 				return sample(ofType: element.type)

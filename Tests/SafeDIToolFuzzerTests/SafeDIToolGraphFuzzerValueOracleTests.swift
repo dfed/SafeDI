@@ -994,6 +994,75 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(buildingWithoutService, Self.seed1633ReadingDrawnMock))
 	}
 
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_matches_whenCorpusSeed3559sValueOracleRunHandsTheSharedFunctionTheMocksOwnValue() {
+		// Base corpus seed 3559: the value-oracle run's `mock()` of `S3559_ActorClassHost` hands `actorClassToken` to the
+		// function that builds the leaf at two places of one label, where the corpus run's function reads it from around it.
+		#expect(Self.seed3559HandingValueOracleMock != Self.seed3559ReadingDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed3559HandingValueOracleMock, Self.seed3559ReadingDrawnMock))
+		#expect(GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed3559HandingValueOracleMock, Self.seed3559ReadingDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenTheSharedFunctionIsHandedAnotherValueAtOnePlace() {
+		let handed = "__safeDI_S3559_ActorClassLeaf(actorClassToken: actorClassToken, safeDIOverrides: safeDIOverrides.actorClassShelf."
+		let anotherTokenOnTheShelf = Self.seed3559HandingValueOracleMock.replacingOccurrences(of: handed, with: handed.replacingOccurrences(of: ": actorClassToken,", with: ": S3559_ActorClassToken(),"))
+		#expect(anotherTokenOnTheShelf != Self.seed3559HandingValueOracleMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(anotherTokenOnTheShelf, Self.seed3559ReadingDrawnMock))
+	}
+
+	private static let seed3559HandingValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S3559_ActorClassHost {
+	        func __safeDI_S3559_ActorClassLeaf(actorClassToken: S3559_ActorClassToken, safeDIOverrides: S3559_ActorClassLeaf.SafeDIMockConfiguration) -> S3559_ActorClassLeaf {
+	            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorClassToken, safeDIOverrides.name) } else { S3559_ActorClassLeaf(actorClassToken: actorClassToken, name: safeDIOverrides.name) }
+	        }
+	        let actorClassToken = if let safeDIBuilder = safeDIOverrides.actorClassToken { safeDIBuilder() } else { S3559_ActorClassToken() }
+	        func __safeDI_actorClassStore() -> S3559_ActorClassStore {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_S3559_ActorClassLeaf(actorClassToken: actorClassToken, safeDIOverrides: safeDIOverrides.actorClassStore.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassStore.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassStore(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassStore: S3559_ActorClassStore = __safeDI_actorClassStore()
+	        func __safeDI_actorClassShelf() -> S3559_ActorClassShelf {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_S3559_ActorClassLeaf(actorClassToken: actorClassToken, safeDIOverrides: safeDIOverrides.actorClassShelf.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassShelf.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassShelf(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassShelf: S3559_ActorClassShelf = __safeDI_actorClassShelf()
+	        return S3559_ActorClassHost(actorClassToken: actorClassToken, actorClassStore: actorClassStore, actorClassShelf: actorClassShelf)
+	    }
+	"""
+
+	private static let seed3559ReadingDrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S3559_ActorClassHost {
+	        let actorClassToken = if let safeDIBuilder = safeDIOverrides.actorClassToken { safeDIBuilder() } else { S3559_ActorClassToken() }
+	        func __safeDI_actorClassLeafBuilder(safeDIOverrides: S3559_ActorClassLeaf.SafeDIMockConfiguration) -> S3559_ActorClassLeaf {
+	            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorClassToken, safeDIOverrides.name) } else { S3559_ActorClassLeaf(actorClassToken: actorClassToken, name: safeDIOverrides.name) }
+	        }
+	        func __safeDI_actorClassStore() -> S3559_ActorClassStore {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_actorClassLeafBuilder(safeDIOverrides: safeDIOverrides.actorClassStore.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassStore.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassStore(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassStore: S3559_ActorClassStore = __safeDI_actorClassStore()
+	        func __safeDI_actorClassShelf() -> S3559_ActorClassShelf {
+	            let actorClassLeafBuilder = Instantiator<S3559_ActorClassLeaf> {
+	                __safeDI_actorClassLeafBuilder(safeDIOverrides: safeDIOverrides.actorClassShelf.actorClassLeafBuilder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.actorClassShelf.safeDIBuilder { safeDIBuilder(actorClassLeafBuilder) } else { S3559_ActorClassShelf(actorClassLeafBuilder: actorClassLeafBuilder) }
+	        }
+	        let actorClassShelf: S3559_ActorClassShelf = __safeDI_actorClassShelf()
+	        return S3559_ActorClassHost(actorClassToken: actorClassToken, actorClassStore: actorClassStore, actorClassShelf: actorClassShelf)
+	    }
+	"""
+
 	private static let seed1544PerPlaceDrawnMock = """
 	    static func mock(
 	        safeDIOverrides: SafeDIOverrides = .init()
@@ -1273,7 +1342,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultReadIntoLocalAutoclosureCall() async throws {
 		// `S1_Ext`'s `@Sendable` autoclosure default makes `S1_Screen`'s mock read `S1_Ext`'s fields into locals before
@@ -1290,7 +1359,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultsPassedToBuilderFunctionSendableClosures() async throws {
 		// `S1_Screen`'s mock builds `S1_Detail` through an instantiator, whose builder function reads `S1_Ext`'s fields into
@@ -1303,6 +1372,57 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(drawnMock.contains("func __safeDI_ext(__safeDI_ext__detailBuilder_ext_title: String, __safeDI_ext__detailBuilder_ext_pollInterval: @escaping @Sendable () -> Int, __safeDI_ext__safeDIBuilder: ((String, Int) -> S1_Ext)?) -> S1_Ext {"))
 		#expect(valueOracleMock.contains("func __safeDI_ext(__safeDI_ext__detailBuilder_ext_title: @escaping @Sendable () -> String, __safeDI_ext__detailBuilder_ext_pollInterval: @escaping @Sendable () -> Int, __safeDI_ext__safeDIBuilder: (@Sendable (String, Int) -> S1_Ext)?) -> S1_Ext {"))
 
+		#expect(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleMock) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnMock))
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	/// A `Sendable` builder's closure captures a configuration whole where the configuration is `@Sendable`-typed, which the
+	/// roots' mocks the value oracle adds can make it, and elsewhere a local that holds the one override it reads.
+	@Test(arguments: [154, 172, 496] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenRootsMockLetsSendableBuildersReadTheConfigurationInPlace(seed: UInt64) async throws {
+		let runs = try await Self.valueOracleToolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed))
+
+		guard case let .accepted(drawnFiles, _) = runs.firstOutcome else { throw ValueOracleTestError.graphRejected("\(runs.firstOutcome)") }
+		#expect(drawnFiles.values.contains { $0.contains("__overrides = safeDIOverrides.") })
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenSendableBuildersClosureDropsTheOverrideItReadsInPlace() async throws {
+		let runs = try await Self.valueOracleToolRuns(
+			of: GraphFuzzerGenerator.fixture(forSeed: 154),
+			editingValueOracleFile: "S154_T0+SafeDIMock.swift",
+			replacing: "__safeDI_lazyT6(safeDIBuilder: safeDIOverrides.lazyT6)",
+			with: "__safeDI_lazyT6(safeDIBuilder: nil)",
+		)
+
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S154_T0+SafeDIMock.swift"])
+	}
+
+	/// Each graph's mock hands a builder a function that takes nothing in one run, and calls it in the builder's closure in
+	/// the other (252, 749, 2413, 2969, 4164), or shares two functions of one name (4077).
+	@Test(arguments: [252, 749, 2_413, 2_969, 4_077, 4_164] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenRootsMockSharesAFunctionTheDrawnMockHoldsOrHandsOnByName(seed: UInt64) async throws {
+		let runs = try await Self.valueOracleToolRuns(of: GraphFuzzerGenerator.fixture(forSeed: seed))
+
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged.isEmpty == true)
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultsASharedFunctionReadsSendableClosures() async throws {
+		// A function written from `S1_Ext`'s body takes its configuration, and calls a `@Sendable` autoclosure of it through a
+		// local where the configuration isn't `@Sendable`-typed, and in place where the root's mock makes it so.
+		let runs = try await Self.valueOracleToolRuns(of: Self.sendableRootOfMockedScreenWithAutoclosureDefaultFixture)
+		let drawnMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: runs.firstOutcome)
+		let valueOracleMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: #require(runs.valueOracle?.outcome))
+
+		#expect(drawnMock.contains("S1_Ext.instantiate(retryCount: safeDIOverrides.retryCount, pollInterval: __safeDI_pollInterval__default())"))
+		#expect(valueOracleMock.contains("S1_Ext.instantiate(retryCount: safeDIOverrides.retryCount(), pollInterval: safeDIOverrides.pollInterval())"))
 		#expect(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleMock) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnMock))
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
@@ -1376,7 +1496,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsMockIsOneCallOfItsOwnHome() async throws {
 		// The value-oracle run mocks `S1_Root`, whose world calls the screen's and the feature's homes, so each of their
@@ -1391,7 +1511,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsOwnHomeHandsItsLocalFunctionItsOverrides() async throws {
 		// The screen's own home declares the leaf's builder function taking the leaf's override as a parameter, which its
@@ -1407,7 +1527,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracleFixtureFailure == nil)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeLocalFunctionReadsAnotherOverride() async throws {
 		// The leaf's builder function in the screen's own home ignores the override it is handed.
@@ -1420,7 +1540,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeBuildsAnotherValue() async throws {
 		// The feature's home, which the screen's own home calls, builds its mark anew.
@@ -1433,7 +1553,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Feature+SafeDIMock.swift", "S1_Screen+SafeDIMock.swift"])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsHomeBuildsAnotherValue() async throws {
 		// The home's text and its claim both say the other value, so the home is put back as it was edited.
@@ -1446,6 +1566,47 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let failure = try #require(runs.valueOracleFixtureFailure)
 		#expect(failure.kind == .valueOracleFixtureChangesDrawnMocks)
 		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsMockCallsHomeWithoutClaims() async throws {
+		// The value-oracle run mocks `S1_Root`, so the screen's and the feature's functions are shared: the screen's mock,
+		// written from its types' bodies, calls the feature's home, which records no claims, where the corpus run's declares
+		// the function itself.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsWritingHomes(of: Self.rootOfTwoParentsOfMockedScreenFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		#expect(try #require(valueOracleFiles[fileName]).contains("let feature: S1_Feature = S1_Feature.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.feature)"))
+		#expect(try #require(drawnMockFiles[fileName]).contains("let feature: S1_Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)"))
+		#expect(try #require(runs.valueOracle).valueOracleHomeClaims.isEmpty)
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenHomeWithoutClaimsBuildsAnotherValue() async throws {
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfTwoParentsOfMockedScreenFixture,
+			editingValueOracleHomesReplacing: "else { S1_Feature(mark: mark) }",
+			with: "else { S1_Feature(mark: S1_Mark()) }",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenHomeWithoutClaimsReadsAnotherValueThanItIsHanded() async throws {
+		// The panel's home takes the token the screen's mock holds.
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfMockedScreenWithReceivingPanelFixture,
+			editingValueOracleHomesReplacing: "S1_Panel(token: token, leaf: leaf)",
+			with: "S1_Panel(token: S1_Token(), leaf: leaf)",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
 	}
 
 	@Test
@@ -2904,7 +3065,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 					let encoder = JSONEncoder()
 					encoder.outputFormatting = .withoutEscapingSlashes
 					let encodedClaims = try #require(String(data: encoder.encode(valueOracleHomeClaims), encoding: .utf8))
-					try #require(encodedClaims.contains(original), "\(encodedClaims)")
+					// Homes of mocks written from their types' bodies record no claims.
+					try #require(encodedClaims.contains(original) || valueOracleHomeClaims.isEmpty && valueOracleFiles.values.contains { $0.contains(original) }, "\(encodedClaims)")
 					valueOracleHomeClaims = try JSONDecoder().decode([String: MockHomeClaims].self, from: Data(encodedClaims.replacingOccurrences(of: original, with: replacement).utf8))
 					valueOracleFiles = valueOracleFiles.mapValues { $0.replacingOccurrences(of: original, with: replacement) }
 					valueOracleOutcome = .accepted(generatedFiles: valueOracleFiles, warnings: warnings)

@@ -339,7 +339,7 @@ struct SafeDIToolLoopMatrixTests {
 			}
 		}
 		"""], seed: 7).map(\.expression) == [
-			"S7_Root(name: \"name\", count: (\"count\").count, leaves: [differentialValueSample(S7_Leaf(), named: \"leaves\")], pair: (first: differentialValueSample(S7_Leaf(), named: \"pair\"), \"pair\"))",
+			"S7_Root(name: \"name\", count: differentialValueNumber(named: \"count\"), leaves: [differentialValueSample(S7_Leaf(), named: \"leaves\")], pair: (first: differentialValueSample(S7_Leaf(), named: \"pair\"), \"pair\"))",
 		])
 	}
 
