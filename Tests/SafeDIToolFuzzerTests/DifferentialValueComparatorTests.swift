@@ -1468,6 +1468,39 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_tellsClosuresApart_whenTheyAreOrCallSamples() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public struct Row {
+			    public let tap: () -> Void
+			    public let sendableTap: @Sendable () -> Void
+			    public let sameTap: (() -> Void)?
+			    public let ownTap: () -> Void
+			    public let title: () -> String
+
+			    public static func make(tap: @escaping () -> Void, sendableTap: @escaping @Sendable () -> Void) -> Row {
+			        Row(tap: tap, sendableTap: sendableTap, sameTap: { tap() }, ownTap: {}, title: { "title" })
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Row.make(tap: differentialValueAction(named: \"tap\"), sendableTap: differentialValueAction())")],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(description == """
+		probe Row.make(tap: differentialValueAction(named: "tap"), sendableTap: differentialValueAction())
+		Row
+		  tap: () -> () <1> (sample tap)
+		  sendableTap: @Sendable () -> () <2> (sample)
+		  sameTap: () -> () <1> (seen)
+		  ownTap: () -> () (Function)
+		  title: () -> String (Function)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_callsInstantiatorWithForwardedPropertiesWithAFreshSampleShownWithoutWhatItHolds_whenTheGraphRegistersASample() async throws {
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": Self.forwardingFixture(childSession: "$0")]),

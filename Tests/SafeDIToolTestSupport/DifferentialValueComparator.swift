@@ -95,9 +95,10 @@ struct DifferentialValueModule {
 /// of its parameters to the type it returns, which stores them; each of its classes stores a creation stamp, so that
 /// the comparator sees an instance a lazily instantiated wrapper's closure captures, built before the wrapper
 /// (`DifferentialValueCreationStamp`). `GraphFuzzerGenerator.fixture(forSeed:storingEveryParameter:)` gives the
-/// fuzzer's graphs that shape. A stored closure is described as `(Function)`,
-/// whatever it does, so two closures always agree and only a closure against `nil` is a difference: a fixture that
-/// needs a closure judged stores what the closure determines, such as what it returns. A set, or a dictionary whose
+/// fuzzer's graphs that shape. A stored closure that takes and
+/// returns nothing is described by the sample closure it is or calls; any other as `(Function)`, whatever it does, so
+/// that two of those always agree: a fixture that needs one judged stores what the closure determines, such as what it
+/// returns. A set, or a dictionary whose
 /// keys or values hold class instances, is compared by kind and count only: a fixture that needs its elements judged
 /// stores them in an array.
 struct DifferentialValuePath {
@@ -668,14 +669,15 @@ struct DifferentialValueOracleError: Error, CustomStringConvertible {
 /// compares against the same graph in one module. The elements of a set or dictionary that hold no class instance
 /// are described in the order of their own descriptions.
 ///
-/// Stated limits: a closure is described as `(Function)`, so closures compare only as present or `nil`; a set, or a
+/// Stated limits: a closure that neither is nor calls a sample closure is described as `(Function)`, so such closures
+/// compare only as present or `nil`; a set, or a
 /// dictionary whose keys or values hold class instances, is described as `(not compared: set of 3 class instances)`,
 /// compared by kind and count only, since which of several alike instances is described first would follow hash
 /// order; an instance an earlier probe held is identified by that probe alone, so two such instances agree; another
 /// leaf whose debug description holds an address or a hash-ordered collection is not canonical; an
 /// instantiator with forwarded properties of which the graph registers no sample and `DifferentialValueSampleWriter`
-/// can write none is not traversed, a sample is shown without what it holds, and two samples of a closure, or of a
-/// structure or enumeration case that holds nothing, are alike; a wrapper that limits with a `traversalContextLength`
+/// can write none is not traversed, a sample is shown without what it holds, and two samples of a structure or
+/// enumeration case that holds nothing are alike; a wrapper that limits with a `traversalContextLength`
 /// met beneath the same calls before is not traversed; how often an instance was built, and in what order, is not seen,
 /// so an instance built and discarded is invisible, as is a reordering; when an instance was built is judged only for a
 /// lazily built class instance itself, against the probe's value, as `DifferentialValueCreationStamp` states with what
@@ -1461,6 +1463,20 @@ enum DifferentialValueOracle {
 	}
 
 	/// The current probe's numbered samples, each with the object that stands for it, and their types. Only the probe
+	/// A sample closure that takes and returns nothing. Two closures can't be told apart, so this one says which it is when
+	/// the describer calls it: it stands for a sample object of its own.
+	public func differentialValueAction(named name: String? = nil) -> @Sendable () -> Void {
+		let sample = differentialValueSample(DifferentialValueSampleObject(), named: name)
+		let identifier = ObjectIdentifier(sample)
+		sampleActionCount += 1
+		return { calledSampleAction = identifier }
+	}
+
+	/// How many sample closures the current probe made, and the sample the last one called stands for. Only the probe
+	/// executable's main thread reads or writes them.
+	nonisolated(unsafe) private var sampleActionCount = 0
+	nonisolated(unsafe) private var calledSampleAction: ObjectIdentifier?
+
 	/// executable's main thread reads or writes them, as `sampleObjects`.
 	nonisolated(unsafe) private var numberedSamples = [AnyHashable: DifferentialValueSampleObject]()
 	nonisolated(unsafe) private var numberedSampleTypes = Set<ObjectIdentifier>()
@@ -1633,6 +1649,7 @@ enum DifferentialValueOracle {
 			numbersByCreationStamp.removeAll()
 			isInstantiatedAtFirstMeetingByWrapper.removeAll()
 			traversalsLeft = traversalsPerProbe
+			sampleActionCount = 0
 			traversedContexts.removeAll()
 			emit("probe \(Self.oneLine(name))")
 			let probeValue = value()
@@ -2066,6 +2083,9 @@ enum DifferentialValueOracle {
 			case .optional:
 				return mirror.children.first.flatMap { classInstance(of: $0.value) }
 			case .foreignReference, .struct, .tuple, .collection, .set, .dictionary, .enum, nil:
+				} else if let sample = Self.sample(calledBy: value) {
+					let (number, isFirstVisit, _) = identity(of: sample.object)
+					emit("\(prefix)\(typeName) <\(number)>\(isFirstVisit ? " (sample\(sample.name.map { " \($0)" } ?? ""))" : " (seen)")")
 				return nil
 			@unknown default:
 				return nil
@@ -2101,6 +2121,18 @@ enum DifferentialValueOracle {
 				var objects = Set<ObjectIdentifier>()
 				if let probeValue {
 					Self.collectObjects(heldBy: probeValue, into: &objects)
+		/// The sample `value` stands for when it is, or calls, one of the current probe's sample closures. No closure is
+		/// called in a probe that made none.
+		///
+		/// Only a closure that returns nothing can be called here: a mirror hands a stored closure on as it is stored, and
+		/// Swift 6.2.3 then calls one that returns a value the wrong way, which crashes.
+		private static func sample(calledBy value: Any) -> (object: AnyObject, name: String?)? {
+			guard sampleActionCount > 0, let action = (value as? () -> Void) ?? (value as? @Sendable () -> Void) else { return nil }
+			calledSampleAction = nil
+			action()
+			return calledSampleAction.flatMap { sampleObjects[$0] }.map { (object: $0.object, name: $0.name) }
+		}
+
 				}
 				objectsTheProbesValueHolds = objects
 				return objects

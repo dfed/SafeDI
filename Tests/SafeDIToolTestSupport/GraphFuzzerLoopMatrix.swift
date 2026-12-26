@@ -1910,7 +1910,11 @@ extension GraphFuzzerLoopMatrixSource {
 				return expression(of: array.element, naming: naming, visiting: visiting).map { "[\($0)]" }
 			} else if let function = type.as(FunctionTypeSyntax.self) {
 				let returnType = function.returnClause.type.trimmedDescription
-				let returned = returnType == "Void" || returnType == "()" ? "()" : expression(of: function.returnClause.type, naming: naming, visiting: visiting)
+				let returnsNothing = returnType == "Void" || returnType == "()"
+				if returnsNothing, function.parameters.isEmpty, let naming {
+					return "differentialValueAction(named: \(naming))"
+				}
+				let returned = returnsNothing ? "()" : expression(of: function.returnClause.type, naming: naming, visiting: visiting)
 				return returned.map { Self.closure(takingUnused: function.parameters.count, returning: $0) }
 			} else if let member = type.as(MemberTypeSyntax.self) {
 				let outerName = bareName(of: member.baseType.trimmedDescription)
