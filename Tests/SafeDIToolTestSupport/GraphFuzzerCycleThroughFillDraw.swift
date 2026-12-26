@@ -43,6 +43,8 @@ import Foundation
 /// Cells not drawn, each with its reason:
 /// - `LiveBadge` receives the builder and `Sidebar` the badge: each then waits on the other, and which one goes without
 ///   follows the property order, so no value is the right one.
+/// - `LiveBadge` receives the builder and `Shelf` enters the cycle at `Page` alone: `Page` then keeps the two as declared, and
+///   SafeDI refuses the app where the badge comes first.
 /// - A `Sendable` way around the cycle: `GraphFuzzerLibraryCycleEntriesDraw` draws those.
 /// - A cycle through no fill, which keeps its declared order: `GraphFuzzerLibraryCycleEntriesDraw` draws those.
 /// - The SwiftPM plugin’s integration and a mock: other draws run them, and neither decides this order.
@@ -78,7 +80,8 @@ enum GraphFuzzerCycleThroughFillDraw {
 		if entries.isEmpty || random.percentChance(75) {
 			entries.append(random.element(of: [Entry.frameBuilder, .lazyFrame, .frame]))
 		}
-		let badgeReceivesBuilder = random.percentChance(65)
+		// Where `Shelf` enters the cycle at `Page` alone, `Page` keeps the badge and the builder as declared.
+		let badgeReceivesBuilder = random.percentChance(65) && entries != [.pageBuilder]
 		return Draw(
 			seed: seed,
 			entries: random.percentChance(50) ? entries : entries.reversed(),

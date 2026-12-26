@@ -662,7 +662,8 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 	/// `Page`, which fills a place of a lower library’s `Frame`, declares a place, `badge`, beside a builder of `Frame`, which leads
 	/// back to `Page` alone. `Shelf` enters the loop at `Page`, and at `Frame` as well, in either order. `Sidebar` fills `Frame`’s
 	/// other place and builds `Frame` again. The app’s type at `badge` receives the builder where it can: not where `Sidebar`
-	/// reads `badge`, which is then built first wherever `Shelf` enters the loop.
+	/// reads `badge`, which is then built first wherever `Shelf` enters the loop, and not where `Shelf` enters it at `Page` alone,
+	/// which keeps the two as declared.
 	private static func loopsBackIntoPlacesOwnerEnteredTwice(sidebarReadsBadge: Bool) -> [LibraryApp] {
 		let badge = "@Instantiated(onlyIfAvailable: true) let badge: (any Badge)?"
 		let frameBuilder = "@Instantiated let frameBuilder: Instantiator<Frame>"
@@ -671,7 +672,7 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		let readsBuilder = "@Received(onlyIfAvailable: true) let frameBuilder: Instantiator<Frame>?"
 		let entries = [[pageBuilder], [pageBuilder, frameBuilder], [frameBuilder, pageBuilder], [pageBuilder, "@Instantiated let frame: LazilyInstantiated<Frame>"]]
 		return entries.flatMap { entries in
-			(sidebarReadsBadge ? [[], [readsBadge]] : [[], [readsBadge], [readsBuilder], [readsBadge, readsBuilder]]).map { reads in
+			(sidebarReadsBadge || entries.count == 1 ? [[], [readsBadge]] : [[], [readsBadge], [readsBuilder], [readsBadge, readsBuilder]]).map { reads in
 				LibraryApp(
 					name: "\(entries.joined(separator: ", ")); \(reads.joined(separator: ", "))",
 					protocols: ["Badge", "Content", "Panel"],
