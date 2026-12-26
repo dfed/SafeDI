@@ -2582,7 +2582,7 @@ struct TypeBodies: Sendable {
 	/// Whether each type that reads `row` instantiates its value only if available, where nothing in the module builds it, or
 	/// stands beneath a type that does.
 	func isUnprovided(_ row: TypeBody.Row) -> Bool {
-		values[Int(row.value)].passesUnprovided || !row.readers.contains(.receiving)
+		values[Int(row.value)].passesUnprovided || row.isDeclaredOnlyIfAvailable
 	}
 
 	/// A property as the calls on one loop of types tell it apart from the others that build its type: a constant and both lazy
