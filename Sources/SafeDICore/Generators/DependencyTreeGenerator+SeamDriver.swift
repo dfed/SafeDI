@@ -1694,6 +1694,7 @@ extension DependencyTreeGenerator {
 	private static func rootBindings(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot) -> TypeBody.RootBindings {
 		let signature = seamRoot.signature
 		var bindings = TypeBody.RootBindings()
+		bindings.declaresValuesByDependencies = true
 		bindings.values = ScopeGenerator.seamRootBodyDeclarations(of: seam, seamRoot: seamRoot).outerDeclarations
 		bindings.origins = [TypeBody.ValueOrigin](repeating: .declaredByType, count: bindings.values.count)
 		let calls = seamRoot.autoclosureCallByLabel(of: seam)

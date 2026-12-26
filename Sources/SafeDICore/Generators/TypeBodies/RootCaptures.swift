@@ -449,8 +449,7 @@ extension TypeBody {
 		case let .item(item), let .made(item):
 			return (items[Int(item)].property, items[Int(item)].dependency)
 		case let .forwarded(position):
-			// What a mock takes is no dependency its type is forwarded.
-			return (forwarded[Int(position)], isRoot ? -1 : forwardedDependencies[Int(position)])
+			return (forwarded[Int(position)], forwardedDependencies[Int(position)])
 		case let .field(member, field):
 			// A field is no dependency of the body's type: its declarations are the field's (`declarationsOfFields`).
 			return (members[Int(member)].fields[Int(field)], -1)
