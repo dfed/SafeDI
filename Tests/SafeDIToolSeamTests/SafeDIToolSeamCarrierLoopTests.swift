@@ -103,14 +103,16 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 		            let api: any Api = up.api(id, screenBBuilder, mark)
 		            return ScreenA(id: id, mark: mark, api: api, screenBBuilder: screenBBuilder)
 		        }
+		        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder
+		        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder
 		        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
 		            Instantiator<ScreenA> {
-		                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder.screenABuilder)
+		                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder_screenABuilder)
 		            }
 		        }
 		        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
 		            Instantiator<ScreenB> {
-		                __safeDI_screenBBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder.screenBBuilder)
+		                __safeDI_screenBBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder_screenBBuilder)
 		            }
 		        }
 		        let screenABuilder = __safeDI_make_screenABuilder()
@@ -226,19 +228,22 @@ struct SafeDIToolSeamCarrierLoopTests: ~Copyable {
 		            let api: any Api = up.api(id, screenBBuilder)
 		            return ScreenA(id: id, api: api, screenBBuilder: screenBBuilder)
 		        }
+		        let __safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder.screenABuilder
+		        let __safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder.screenBBuilder
+		        let __safeDI_apiBuilder_screenCBuilder = __safeDI_apiBuilder.screenCBuilder
 		        @inline(never) func __safeDI_make_screenABuilder() -> Instantiator<ScreenA> {
 		            Instantiator<ScreenA> {
-		                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder.screenABuilder)
+		                __safeDI_screenABuilder(id: $0, screenBBuilder: __safeDI_make_screenBBuilder(), up: __safeDI_apiBuilder_screenABuilder)
 		            }
 		        }
 		        @inline(never) func __safeDI_make_screenBBuilder() -> Instantiator<ScreenB> {
 		            Instantiator<ScreenB> {
-		                __safeDI_screenBBuilder(id: $0, screenCBuilder: __safeDI_make_screenCBuilder(), up: __safeDI_apiBuilder.screenBBuilder)
+		                __safeDI_screenBBuilder(id: $0, screenCBuilder: __safeDI_make_screenCBuilder(), up: __safeDI_apiBuilder_screenBBuilder)
 		            }
 		        }
 		        @inline(never) func __safeDI_make_screenCBuilder() -> Instantiator<ScreenC> {
 		            Instantiator<ScreenC> {
-		                __safeDI_screenCBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder.screenCBuilder)
+		                __safeDI_screenCBuilder(id: $0, screenABuilder: __safeDI_make_screenABuilder(), up: __safeDI_apiBuilder_screenCBuilder)
 		            }
 		        }
 		        let screenABuilder = __safeDI_make_screenABuilder()
