@@ -260,11 +260,11 @@ struct SafeDIToolReleaseAcceptanceTests {
 				1_134, 1_195, 1_213, 1_224, 1_235, 1_258, 1_266, 1_279, 1_282, 1_305, 1_322, 1_364,
 			]),
 			openDefects(.crossModuleFilled, .currentDoesNotCompile, reason: generatedCodeDoesNotCompileReason, seeds: [
-				37, 61, 77, 111, 128, 131, 181, 235, 236, 255, 373, 411, 430, 442, 454, 522, 825, 847, 1_009, 1_014,
+				37, 61, 77, 128, 131, 181, 235, 236, 255, 373, 411, 430, 442, 454, 522, 825, 847, 1_009, 1_014,
 				1_044, 1_065, 1_083, 1_103, 1_203, 1_208,
 			]),
 			openDefects(.crossModuleFilled, .currentDrawsNewGeneratedWarning, reason: generatedValueIsUnusedReason, seeds: [
-				69, 112, 153, 223, 264, 299, 302, 323, 342, 429, 440, 483, 513, 524, 631,
+				69, 153, 223, 264, 299, 302, 323, 342, 429, 440, 483, 513, 524, 631,
 			]),
 			openDefects(.crossModuleFilled, .valuesDiffer, reason: createsMoreInstancesReason, seeds: [
 				38,
