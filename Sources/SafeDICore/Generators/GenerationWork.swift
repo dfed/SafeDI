@@ -293,10 +293,10 @@ public struct GenerationWork: Sendable {
 		/// order the library types and once for each time a library type's scopes are made: each type listed. In a chain of library
 		/// types this grows with the chain's square, as in 2.4.6.
 		case listingTypesBeneathLibraryTypes
-		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level reached from
-		/// each level, with the places and levels it holds. A call whose levels hold one another in a chain grows with that
-		/// chain's square, and each library type makes the call of every one beneath it, so a chain of library types grows with
-		/// its fourth power, as in 2.4.6.
+		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level
+		/// once, with the places it holds and, for each level it holds, a word for every 64 places of the call. Each library type
+		/// makes the call of every one beneath it, so a chain of library types grows with its cube, where 2.4.6 grows with its
+		/// fourth power.
 		case findingPlacesOfCalledLevels
 		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
 		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
