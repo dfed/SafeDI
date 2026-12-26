@@ -346,6 +346,7 @@ struct TypeBodies: Sendable {
 			listUsesOfRows(ofBody: index)
 		}
 		findFunctionsConstructingActors()
+		markLevelsBeneathActors()
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
@@ -1933,6 +1934,54 @@ struct TypeBodies: Sendable {
 			bodies[index].handsValuesToActor = body.scope.instantiable.declarationType == .actorType
 				|| body.calls.contains { $0.isInPlace && bodies[Int($0.body)].scope.instantiable.declarationType == .actorType }
 		}
+	}
+
+	/// Marks each level whose places an `actor` keeps the objects of (`TypeBody.isBeneathActor`): the level of an `actor`, and
+	/// each one that the function of such a level forms, for the places of what the `actor` builds in turn. Where a library
+	/// between fills a place of the `actor`, or of what it builds, what that library asks its own caller for is beneath the
+	/// `actor` too: the levels that the caller makes in the closure it hands the level's function (`TypeBody.placeBuilder`).
+	///
+	/// It marks each level once, and then visits its calls and those of its callers for the same member.
+	private mutating func markLevelsBeneathActors() {
+		var toVisit = bodies.indices.filter { index in
+			if case let .level(key) = bodies[index].kind {
+				instantiables[key.describedType ?? key.seamType]?.declarationType == .actorType
+			} else {
+				false
+			}
+		}
+		guard !toVisit.isEmpty else { return }
+		for index in toVisit {
+			bodies[index].isLevelOfActor = true
+		}
+		var steps = toVisit.count
+		var callers = [[(body: Int, call: Int)]](repeating: [], count: bodies.count)
+		var levelTakingBuilder = [Int: Int]()
+		for index in bodies.indices where bodies[index].formsLevel {
+			steps += 1 + bodies[index].calls.count
+			for (call, called) in bodies[index].calls.enumerated() {
+				callers[Int(called.body)].append((index, call))
+			}
+			if bodies[index].placeBuilder >= 0 {
+				levelTakingBuilder[Int(bodies[index].placeBuilder)] = index
+			}
+		}
+		while let index = toVisit.popLast() {
+			guard bodies[index].formsLevel, !bodies[index].isBeneathActor else { continue }
+			bodies[index].isBeneathActor = true
+			steps += 1 + bodies[index].calls.count
+			toVisit += bodies[index].calls.map { Int($0.body) }
+			for (caller, call) in callers[levelTakingBuilder[index] ?? index] {
+				let calls = bodies[caller].calls
+				for later in calls[(call + 1)...].prefix(while: { $0.spot == calls[call].spot }) {
+					steps += 1
+					if later.within.contains(Int32(call)) {
+						toVisit.append(Int(later.body))
+					}
+				}
+			}
+		}
+		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
 	/// Spells each row as explicitly as the declarations that answer it, in every call of its body and of the bodies that

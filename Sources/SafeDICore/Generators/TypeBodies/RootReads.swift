@@ -144,6 +144,10 @@ struct RootReads {
 		let field: Int32
 	}
 
+	/// The builders that a place an `actor` keeps the object of reads from the code around it, which may keep them too
+	/// (`findBuildersSharedWithActors()`).
+	private(set) var buildersSharedWithActors = Set<LoopMember>()
+
 	/// The fields whose value is a parameter of the library that every call of the root hands `nil`, as far as the answers found
 	/// so far say. Empty until `leaveOutParametersThatEveryCallHandsNil()`.
 	private var parametersHandedNil = Set<FieldOfLevel>()
@@ -201,6 +205,7 @@ struct RootReads {
 		answerRows()
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findMembersMadeForActors()
+		findBuildersSharedWithActors()
 		findRootValues()
 		findValuesMadeByParameters()
 		findMakersGivingValuesToActors()
@@ -502,6 +507,60 @@ struct RootReads {
 				rows[row].capturedValue = value
 			}
 		}
+	}
+
+	// MARK: Builders shared with an actor
+
+	/// Finds the builders that a place an `actor` keeps the object of (`TypeBody.isBeneathActor`) reads from the code around it.
+	///
+	/// The code that made such a builder may keep it, and a builder that isn’t `Sendable` may still be shared: what it makes is
+	/// new at each call, unless the function it calls reads a value from around it. So the place says nothing of the builder,
+	/// and Swift checks what the builder’s function reads where the builder is made (`RootCode.shared(_:erasedTo:withActor:at:in:)`).
+	///
+	/// It visits each builder and each row on the way to one once, and each answer to such a row.
+	private mutating func findBuildersSharedWithActors() {
+		var answers = [(function: Int, answer: TypeBody.Answer)]()
+		func visit(_ call: TypeBody.Call, of caller: Int, in reads: RootReads) {
+			for (row, held) in reads.bodies[Int(call.body)].rows.enumerated() where reads.isPlainBuilder(held) {
+				answers.append((caller, call.answers[row]))
+			}
+		}
+		for (level, function) in functions.enumerated() where bodies[function.body].isBeneathActor {
+			for call in bodies[function.body].calls {
+				rowSteps += call.answers.count
+				visit(call, of: level, in: self)
+			}
+		}
+		guard !answers.isEmpty else { return }
+		var callsByFunction = [[(caller: Int, call: Int)]](repeating: [], count: functions.count)
+		for (caller, function) in functions.enumerated() {
+			rowSteps += bodies[function.body].calls.count
+			for (index, call) in bodies[function.body].calls.enumerated() where !call.isInPlace {
+				callsByFunction[self.function(ofBody: call.body)].append((caller, index))
+			}
+		}
+		var rowsVisited = Set<Int>()
+		while let (function, answer) = answers.popLast() {
+			rowSteps += 1
+			let body = bodies[functions[function].body]
+			switch answer {
+			case let .item(item), let .made(item):
+				guard case let .built(_, call, _) = body.items[Int(item)].kind, buildersSharedWithActors.insert(LoopMember(function: function, item: Int(item))).inserted else { continue }
+				rowSteps += body.calls[Int(call)].answers.count
+				visit(body.calls[Int(call)], of: function, in: self)
+			case let .row(row):
+				guard rowsVisited.insert(index(ofRow: row, in: function)).inserted else { continue }
+				answers += callsByFunction[function].map { ($0.caller, bodies[functions[$0.caller].body].calls[$0.call].answers[Int(row)]) }
+			case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
+				continue
+			}
+		}
+	}
+
+	/// Whether the value of `row` is a builder that isn’t `Sendable`.
+	func isPlainBuilder(_ row: TypeBody.Row) -> Bool {
+		let type = values[Int(row.value)].property.propertyType
+		return type.isAnyInstantiator && !type.isSendable
 	}
 
 	// MARK: Builders a function makes itself

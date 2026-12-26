@@ -892,6 +892,11 @@ struct TypeBody: Sendable {
 	var erasedInstantiatorMismatch: ErasedInstantiatorForwardedPropertiesMismatchError?
 	/// The modules a file that holds the body imports for the types the body builds (`TypeFactsImports`).
 	var fulfillers = Set<FulfillerImports.Fulfiller>()
+	/// For a level of a library, whether an `actor` keeps what its places hold: the level's own type is one, or a level that leads
+	/// here is such a level (`TypeBodies.markLevelsBeneathActors()`).
+	var isBeneathActor = false
+	/// Whether the level's own type is an `actor`.
+	var isLevelOfActor = false
 	/// Whether the function hands the initializer of an `actor` something: its own type's, or that of a type it constructs in
 	/// place. An extension’s `instantiate` method is no initializer of the type.
 	var handsValuesToActor = false
