@@ -539,7 +539,8 @@ extension DependencyTreeGenerator {
 		for finding in judgements.lazy.compactMap(\.self).flatMap(\.findings) {
 			// The message names every place the finding holds for, so it is written once for all of them.
 			var reason: SeamCall.ReasonLeftNil?
-			// Of the findings of one cycle only one is recorded, and another can be about a place of another type called.
+			// The finding of a cycle stands for others that no error names, so the run judges once more that none is left: a place
+			// missed here would be filled without an error, and with a value SafeDI 2.4.6 doesn't give it.
 			if finding.closer != nil {
 				placesLeftNil.answersEveryFinding = false
 			}

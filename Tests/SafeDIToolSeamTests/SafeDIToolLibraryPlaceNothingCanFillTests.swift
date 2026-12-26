@@ -87,6 +87,51 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[false, false, false]", splitProbe: "[\(rounds.joined(separator: ", "))]", filesToDelete: &files)
 	}
 
+	/// `Pane` opens, through `Frame` and `Glass`, the `Nook` whose `window` it fills, a loop no builder closes. Each `Street` passes that one place up, so the
+	/// same cycle is found for each, and the window of every street is left out.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesPlaceNil_whenOneLoopIsFoundForSeveralLibraryTypesCalled(eachHasAnEntryPoint: Bool, reversed: Bool) async throws {
+		let streets = ["StreetA", "StreetB", "StreetC"]
+		let entryPoints = eachHasAnEntryPoint
+			? streets.map { Self.type("\($0)Root", isRoot: true, ["@Instantiated public let street: \($0)"]) }
+			: [Self.type("Root", isRoot: true, streets.map { "@Instantiated public let \($0.lowercased()): \($0)" })]
+		let app = LibraryOwnTreeApp(name: "one-loop-of-several-library-types", text: """
+		// module: Plans package: Town
+		public protocol Window: AnyObject {}
+		public protocol Home: AnyObject {}
+		public protocol Den: AnyObject {}
+		\(Self.type("Block", isLibraryType: true, ["@Instantiated public let home: any Home"]))
+		// module: Houses package: Town
+		import Plans
+		\(Self.type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", ["@Instantiated public let den: any Den"]))
+		// module: Rooms package: Town
+		import Plans
+		\(Self.type("Nook", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		\(Self.type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", ["@Instantiated public let nookBuilder: Instantiator<Nook>"]))
+		// module: Streets package: Town
+		import Houses
+		import Plans
+		import Rooms
+		\(streets.map { Self.type($0, isLibraryType: true, ["@Instantiated public let block: Block"]) }.joined(separator: "\n"))
+		// module: App package: Town
+		import Houses
+		import Plans
+		import Rooms
+		import Streets
+		\(Self.type("Pane", conformances: ", Window", fulfilling: "Window", ["@Instantiated public let frame: Frame"]))
+		\(Self.type("Frame", ["@Instantiated public let glass: Glass"]))
+		\(Self.type("Glass", ["@Instantiated public let nookBuilder: Instantiator<Nook>"]))
+		\(entryPoints.joined(separator: "\n"))
+		""", openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+		let windows = streets.map { street in
+			"((\(eachHasAnEntryPoint ? "\(street)Root().street" : "Root().\(street.lowercased())").block.home as! House).den as! Room).nookBuilder.instantiate().window != nil"
+		}
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "[false, false, false]", splitProbe: "[\(windows.joined(separator: ", "))]", filesToDelete: &files)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesPlaceAndSaysWhyItIsNil_whenPlaceReadsWhatNoBuilderIsHanded() async throws {
