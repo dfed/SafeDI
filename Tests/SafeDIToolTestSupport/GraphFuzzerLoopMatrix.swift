@@ -520,6 +520,10 @@ struct GraphFuzzerLoopMatrixSource {
 	/// The stamp each class stores.
 	static let creationStamp = DifferentialValueCreationStamp.property(counterNamed: creationCounterName)
 
+	/// The class whose object each `@Instantiable` structure of an app with `passesOverrides` stores, and that property.
+	static let structureIdentityName = "StructureIdentity"
+	static let structureIdentity = DifferentialValueCreationStamp.identityProperty(ofTypeNamed: structureIdentityName)
+
 	/// The classes that aren't `@Instantiable`, so that a mock or a seam takes a builder of them.
 	static let builtTypeNames: Set<String> = ["Engine", "Leaf"]
 
@@ -549,6 +553,21 @@ struct GraphFuzzerLoopMatrixSource {
 	var callsBuildersOfSeveralForwardedProperties = false
 	/// Whether an entry that requires an optional no sample stands for is called with `nil`, rather than skipped.
 	var passesNilWhereAnOptionalHasNoSample = false
+	/// Whether each mock is also called once for each place `safeDIOverrides` offers, with a value there.
+	var passesOverrides = false
+	/// Whether a probe that overrides a place tells apart where a path leaves the way to it (`DifferentialValueProbe`).
+	var followsWaysToOverriddenPlaces = false
+	/// The parameters of each type's initializer, by the type's name, which say what an override that is handed what the
+	/// type is built from builds it with, and how a sample of a type the probes know no other way is built.
+	var initializerParameters = [String: [InitializerParameter]]()
+
+	/// The actors among the types whose initializers `initializerParameters` holds.
+	var actorNames = Set<String>()
+
+	struct InitializerParameter: Equatable {
+		let label: String
+		let type: String
+	}
 }
 
 /// Builds a graph's source from its properties, or finds that they contradict each other.
@@ -1356,47 +1375,86 @@ extension GraphFuzzerLoopMatrixSource {
 	/// only the generated code of the module above calls: a root above reaches its places through builders of its own, which
 	/// build one value at every place.
 	///
-	/// No probe passes `safeDIOverrides`, or calls an entry that requires a value no sample stands for.
+	/// Where the source `passesOverrides`, each mock is also called once for each place its `safeDIOverrides` offers, however
+	/// deep, with a value of that place's own there: a mock that drops an override, calls it at another place or hands it
+	/// other values than the last release does differs.
+	///
+	/// No probe calls an entry that requires a value no sample stands for.
 	func probes(generatedFiles: [String: String], seed: UInt64) -> [DifferentialValueProbe] {
+		var probes = [DifferentialValueProbe]()
+		for call in entryCalls(generatedFiles: generatedFiles, seed: seed) {
+			for probe in call.probes where !probes.contains(where: { $0.name == probe.name }) {
+				probes.append(probe)
+			}
+		}
+		return probes
+	}
+
+	/// The entries of `generatedFiles` that no probe calls, since each requires a value no sample stands for.
+	func entriesWithoutProbes(generatedFiles: [String: String], seed: UInt64) -> [String] {
+		entryCalls(generatedFiles: generatedFiles, seed: seed).filter(\.probes.isEmpty).map(\.callee)
+	}
+
+	/// The parameters of `generatedFiles`' entries that no probe passes a value, since no sample stands for one:
+	/// `Root.mock(service:)`.
+	func parametersWithoutSamples(generatedFiles: [String: String], seed: UInt64) -> [String] {
+		entryCalls(generatedFiles: generatedFiles, seed: seed).flatMap { call in call.labelsWithoutSamples.map { "\(call.callee)(\($0):)" } }
+	}
+
+	/// Each entry of `generatedFiles` with the probes that call it.
+	private func entryCalls(generatedFiles: [String: String], seed: UInt64) -> [(callee: String, probes: [DifferentialValueProbe], labelsWithoutSamples: [String])] {
 		let samples = Samples(source: self, typeNamePrefix: GraphFuzzerFixture.typeNamePrefix(forSeed: seed))
-		let typeNames = Set(types.map { samples.typeNamePrefix + $0.name })
+		let typeNames = Set((types.map(\.name) + initializerParameters.keys).map { samples.typeNamePrefix + $0 })
 		var entries = [Entry]()
 		var builderTypes = [String: BuilderType]()
+		var overrideTypes = [String: [Entry.Parameter]]()
 		for (_, contents) in generatedFiles.sorted(by: { $0.key < $1.key }) {
 			let collector = EntryCollector(typeNames: typeNames)
 			collector.walk(Parser.parse(source: contents))
 			entries += collector.entries
 			builderTypes.merge(collector.builderTypes) { first, _ in first }
+			overrideTypes.merge(collector.overrideTypes) { first, _ in first }
 		}
-		var probes = [DifferentialValueProbe]()
-		func add(_ probe: DifferentialValueProbe) {
-			if !probes.contains(where: { $0.name == probe.name }) {
-				probes.append(probe)
-			}
-		}
-		for entry in entries {
+		return entries.map { entry in
 			if entry.takesBuilderForEachPlace {
 				var places = BuilderPlaces(builderTypes: builderTypes, samples: samples)
-				if let probe = places.probe(of: entry) {
-					add(probe)
-				}
+				return (entry.callee, [places.probe(of: entry)].compactMap(\.self), [])
 			} else {
 				let arguments = entry.parameters.map { parameter in
 					samples.expression(of: parameter.type, named: parameter.label).map { "\(parameter.label): \($0)" }
 				}
-				guard zip(entry.parameters, arguments).allSatisfy({ $0.hasDefault || $1 != nil }) else { continue }
+				let labelsWithoutSamples = zip(entry.parameters, arguments).filter { $1 == nil }.map(\.0.label)
+				guard zip(entry.parameters, arguments).allSatisfy({ $0.hasDefault || $1 != nil }) else { return (entry.callee, [], labelsWithoutSamples) }
+				var probes = [DifferentialValueProbe]()
 				func addCall(passing isPassed: (_ index: Int) -> Bool) {
 					let passed = arguments.indices.filter { !entry.parameters[$0].hasDefault || isPassed($0) }.compactMap { arguments[$0] }
-					add(DifferentialValueProbe("\(entry.callee)(\(passed.joined(separator: ", ")))"))
+					probes.append(DifferentialValueProbe("\(entry.callee)(\(passed.joined(separator: ", ")))"))
 				}
 				addCall { _ in false }
 				for index in arguments.indices {
 					addCall { $0 == index }
 				}
 				addCall { _ in true }
+				guard passesOverrides, entry.parameters.contains(where: { $0.label == "safeDIOverrides" }) else { return (entry.callee, probes, labelsWithoutSamples) }
+				var overrides = OverridePlaces(overrideTypes: overrideTypes, samples: samples)
+				let required = zip(entry.parameters, arguments).compactMap { $0.hasDefault ? nil : $1 }
+				for place in overrides.places(ofStructureNamed: "\(entry.callee.prefix { $0 != "." }).\(OverridePlaces.overridesName)") {
+					probes.append(DifferentialValueProbe(
+						name: "\(entry.callee)(\((required + ["safeDIOverrides: \(place.name)"]).joined(separator: ", ")))",
+						expression: "\(entry.callee)(\((required + ["safeDIOverrides: \(place.expression)"]).joined(separator: ", ")))",
+						followedLabels: followsWaysToOverriddenPlaces ? place.name.components(separatedBy: ".") : [],
+					))
+				}
+				for combination in OverridePlaces.Combination.allCases {
+					guard let value = overrides.value(ofStructureNamed: "\(entry.callee.prefix { $0 != "." }).\(OverridePlaces.overridesName)", setting: combination) else { continue }
+					probes.append(DifferentialValueProbe(
+						name: "\(entry.callee)(\((required + ["safeDIOverrides: \(combination.rawValue)"]).joined(separator: ", ")))",
+						expression: "\(entry.callee)(\((required + ["safeDIOverrides: \(value)"]).joined(separator: ", ")))",
+					))
+				}
+				return (entry.callee, probes, labelsWithoutSamples.filter { $0 != "safeDIOverrides" } + overrides.placesWithoutSamples.map { "safeDIOverrides.\($0)" })
 			}
 		}
-		return probes
 	}
 
 	/// The sample each instantiator whose type is forwarded the label is called with.
@@ -1434,6 +1492,8 @@ extension GraphFuzzerLoopMatrixSource {
 			let label: String
 			let type: TypeSyntax
 			let hasDefault: Bool
+			/// What the parameter is called where it has no label, as a configuration's `safeDIBuilder`.
+			var name: String?
 		}
 
 		let callee: String
@@ -1487,6 +1547,9 @@ extension GraphFuzzerLoopMatrixSource {
 		private(set) var entries = [Entry]()
 		/// Each builder type, by its name beneath the extended type's, `A.SafeDIMockScope_Engine.__safeDI_Builder`.
 		private(set) var builderTypes = [String: BuilderType]()
+		/// The parameters of each structure a mock takes overrides in, by its name beneath the extended type's,
+		/// `A.SafeDIOverrides`.
+		private(set) var overrideTypes = [String: [Entry.Parameter]]()
 
 		override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
 			let typeName = node.extendedType.trimmedDescription.split(separator: ".").last.map(String.init) ?? ""
@@ -1494,12 +1557,22 @@ extension GraphFuzzerLoopMatrixSource {
 			for member in node.memberBlock.members {
 				if let function = member.decl.as(FunctionDeclSyntax.self), function.name.text == "mock" || function.name.text == "__safeDI_mock" {
 					addEntry(calling: "\(typeName).\(function.name.text)", parameters: function.signature.parameterClause.parameters, takesBuilderForEachPlace: function.name.text == "__safeDI_mock")
+				} else if let structure = member.decl.as(StructDeclSyntax.self), OverridePlaces.holdsOverrides(structureNamed: structure.name.text) {
+					addOverrideType(structure, named: "\(typeName).\(structure.name.text)")
 				} else if let initializer = member.decl.as(InitializerDeclSyntax.self) {
 					let parameters = initializer.signature.parameterClause.parameters
 					addEntry(calling: typeName, parameters: parameters, takesBuilderForEachPlace: parameters.contains { $0.firstName.text.hasPrefix("__safeDI_") })
 				}
 			}
 			addBuilderTypes(in: node.memberBlock, beneath: typeName, extendedTypeName: typeName)
+			return .skipChildren
+		}
+
+		/// A public mock's configuration of a type beneath it, which is declared outside every type.
+		override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+			if OverridePlaces.holdsOverrides(structureNamed: node.name.text) {
+				addOverrideType(node, named: node.name.text)
+			}
 			return .skipChildren
 		}
 
@@ -1511,6 +1584,12 @@ extension GraphFuzzerLoopMatrixSource {
 			entries.append(Entry(callee: callee, parameters: parameters.map { parameter in
 				Entry.Parameter(label: parameter.firstName.text, type: parameter.type, hasDefault: parameter.defaultValue != nil)
 			}, takesBuilderForEachPlace: takesBuilderForEachPlace))
+		}
+
+		private func addOverrideType(_ structure: StructDeclSyntax, named name: String) {
+			overrideTypes[name] = structure.memberBlock.members.lazy.compactMap { $0.decl.as(InitializerDeclSyntax.self) }.first?.signature.parameterClause.parameters.map { parameter in
+				Entry.Parameter(label: parameter.firstName.text, type: parameter.type, hasDefault: parameter.defaultValue != nil, name: parameter.secondName?.text)
+			}
 		}
 
 		private func addBuilderTypes(in memberBlock: MemberBlockSyntax, beneath path: String, extendedTypeName: String) {
@@ -1614,6 +1693,91 @@ extension GraphFuzzerLoopMatrixSource {
 		}
 	}
 
+	/// Writes a `safeDIOverrides` for each place a mock offers one, with a value at that place alone, and two that set
+	/// several places at once.
+	private struct OverridePlaces {
+		init(overrideTypes: [String: [Entry.Parameter]], samples: Samples) {
+			self.overrideTypes = overrideTypes
+			self.samples = samples
+		}
+
+		/// The structure a mock takes its overrides in, and the one that holds those of a type beneath it.
+		static let overridesName = "SafeDIOverrides"
+		private static let configurationName = "SafeDIMockConfiguration"
+
+		/// Whether a structure of that name holds overrides. A public mock's configurations are named for their module and
+		/// type, `__safeDI_App_Engine_MockConfiguration`.
+		static func holdsOverrides(structureNamed name: String) -> Bool {
+			name == overridesName || name == configurationName || (name.hasPrefix("__safeDI_") && name.hasSuffix("_MockConfiguration"))
+		}
+
+		/// The places no sample stands for a value of, found by `places(ofStructureNamed:)`.
+		private(set) var placesWithoutSamples = [String]()
+
+		/// The places of the structure `name` and of those beneath it, each by its path, `screenBuilder.leaf`, with the
+		/// structure that holds a value there.
+		mutating func places(ofStructureNamed name: String) -> [(name: String, expression: String)] {
+			places(ofStructureNamed: name, beneath: [], visiting: [name])
+		}
+
+		/// The places a `safeDIOverrides` sets at once, each to a value of its own. A place set alone doesn't tell which of
+		/// two builders of one type a reader was handed, since both build a new instance.
+		enum Combination: String, CaseIterable {
+			/// Every place, so that each builder of a type is handed what the places beneath it build.
+			case everyPlace = "every place"
+			/// Every place but the builders of the types that hold places themselves, so that the app's own code hands on what
+			/// the places build.
+			case everyInnermostPlace = "every innermost place"
+		}
+
+		/// The structure `name` with the places of `combination` set, or `nil` where that is none.
+		func value(ofStructureNamed name: String, setting combination: Combination) -> String? {
+			value(ofStructureNamed: name, setting: combination, beneath: [], visiting: [name])
+		}
+
+		private let overrideTypes: [String: [Entry.Parameter]]
+		private let samples: Samples
+
+		/// The name of the structure `type` names, and that name beneath the type that declares it, or `nil` where it holds
+		/// no overrides.
+		private static func structureName(of type: TypeSyntax) -> String? {
+			let typeNames = type.trimmedDescription.split(separator: ".").suffix(2)
+			return typeNames.last.flatMap { holdsOverrides(structureNamed: String($0)) ? typeNames.joined(separator: ".") : nil }
+		}
+
+		private func value(ofStructureNamed structureName: String, setting combination: Combination, beneath path: [String], visiting: Set<String>) -> String? {
+			let arguments = (overrideTypes[structureName] ?? []).compactMap { parameter -> String? in
+				let place = path + [parameter.name ?? parameter.label]
+				let value: String? = if let nestedName = Self.structureName(of: parameter.type) {
+					visiting.contains(nestedName) ? nil : self.value(ofStructureNamed: nestedName, setting: combination, beneath: place, visiting: visiting.union([nestedName]))
+				} else {
+					parameter.label == "_" && combination == .everyInnermostPlace ? nil : samples.override(of: parameter.type, named: place.joined(separator: "."))
+				}
+				return value.map { "\(parameter.label == "_" ? "" : "\(parameter.label): ")\($0)" }
+			}
+			return arguments.isEmpty ? nil : ".init(\(arguments.joined(separator: ", ")))"
+		}
+
+		private mutating func places(ofStructureNamed structureName: String, beneath path: [String], visiting: Set<String>) -> [(name: String, expression: String)] {
+			var places = [(name: String, expression: String)]()
+			for parameter in overrideTypes[structureName] ?? [] {
+				let place = path + [parameter.name ?? parameter.label]
+				func structure(holding value: String) -> String {
+					".init(\(parameter.label == "_" ? "" : "\(parameter.label): ")\(value))"
+				}
+				if let nestedName = Self.structureName(of: parameter.type) {
+					guard !visiting.contains(nestedName) else { continue }
+					places += self.places(ofStructureNamed: nestedName, beneath: place, visiting: visiting.union([nestedName])).map { ($0.name, structure(holding: $0.expression)) }
+				} else if let value = samples.override(of: parameter.type, named: place.joined(separator: ".")) {
+					places.append((place.joined(separator: "."), structure(holding: value)))
+				} else {
+					placesWithoutSamples.append(place.joined(separator: "."))
+				}
+			}
+			return places
+		}
+	}
+
 	/// Writes the values probes pass to generated code.
 	private struct Samples {
 		init(source: GraphFuzzerLoopMatrixSource, typeNamePrefix: String) {
@@ -1627,6 +1791,9 @@ extension GraphFuzzerLoopMatrixSource {
 			structureNames = source.structureNames
 			routeTypeNames = source.routeTypeNames
 			passesNilWhereAnOptionalHasNoSample = source.passesNilWhereAnOptionalHasNoSample
+			initializerParameters = source.initializerParameters
+			passesOverrides = source.passesOverrides
+			actorNames = source.actorNames
 		}
 
 		/// What the initializer of a class that records where its builder was called says, which a listed app's class of the
@@ -1639,6 +1806,45 @@ extension GraphFuzzerLoopMatrixSource {
 		/// An optional gets a value too.
 		func expression(of type: TypeSyntax, named name: String) -> String? {
 			expression(of: type, naming: "\"\(name)\"", visiting: [])
+		}
+
+		/// A value of `type` for a place `safeDIOverrides` offers, named `name`. A builder that is handed what the type's
+		/// initializer takes builds the type of it, so that what it is handed is compared too.
+		func override(of type: TypeSyntax, named name: String) -> String? {
+			if let function = Self.function(of: type), !function.parameters.isEmpty,
+			   let parameters = initializerParameters[bareName(of: function.returnClause.type.trimmedDescription)],
+			   parameters.map({ normalized($0.type) }) == function.parameters.map({ normalized($0.type.trimmedDescription) })
+			{
+				let builtType = function.returnClause.type.trimmedDescription
+				// An actor's initializer takes a value that isn't `Sendable` only where nothing else holds it, which the compiler
+				// can't tell of a closure's parameter: "sending value of non-Sendable type risks causing data races" (Swift 6.2).
+				let isActor = actorNames.contains(bareName(of: builtType))
+				let arguments = parameters.enumerated().map { index, parameter in
+					"\(parameter.label == "_" ? "" : "\(parameter.label): ")\(isActor ? "handed" : "$")\(index)"
+				}
+				let handed = isActor ? parameters.indices.map { "nonisolated(unsafe) let handed\($0) = $\($0); " }.joined() + "return " : ""
+				return "{ \(handed)differentialValueSample(\(builtType)(\(arguments.joined(separator: ", "))), named: \"\(name)\", showingWhatItHolds: true) }"
+			} else {
+				return expression(of: type, named: name)
+			}
+		}
+
+		/// The function `type` is, or holds as an optional.
+		private static func function(of type: TypeSyntax) -> FunctionTypeSyntax? {
+			if let optional = type.as(OptionalTypeSyntax.self) {
+				function(of: optional.wrappedType)
+			} else if let tuple = type.as(TupleTypeSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first {
+				function(of: element.type)
+			} else if let attributed = type.as(AttributedTypeSyntax.self) {
+				function(of: attributed.baseType)
+			} else {
+				type.as(FunctionTypeSyntax.self)
+			}
+		}
+
+		/// `type` as the app spells it, so that a generated spelling and the initializer's compare.
+		private func normalized(_ type: String) -> String {
+			type.replacingOccurrences(of: typeNamePrefix, with: "").replacingOccurrences(of: "@escaping ", with: "").replacingOccurrences(of: "sending ", with: "").filter { !$0.isWhitespace }
 		}
 
 		/// A closure that takes `parameterCount` arguments it doesn't read and returns `value`.
@@ -1676,6 +1882,9 @@ extension GraphFuzzerLoopMatrixSource {
 		private let structureNames: Set<String>
 		private let routeTypeNames: Set<String>
 		private let passesNilWhereAnOptionalHasNoSample: Bool
+		private let initializerParameters: [String: [GraphFuzzerLoopMatrixSource.InitializerParameter]]
+		private let passesOverrides: Bool
+		private let actorNames: Set<String>
 
 		/// - Parameters:
 		///   - naming: An expression of the name an object the sample holds is marked with, or `nil` for what another sample
@@ -1704,7 +1913,11 @@ extension GraphFuzzerLoopMatrixSource {
 				return expression(of: array.element, naming: naming, visiting: visiting).map { "[\($0)]" }
 			} else if let function = type.as(FunctionTypeSyntax.self) {
 				let returnType = function.returnClause.type.trimmedDescription
-				let returned = returnType == "Void" || returnType == "()" ? "()" : expression(of: function.returnClause.type, naming: naming, visiting: visiting)
+				let returnsNothing = returnType == "Void" || returnType == "()"
+				if returnsNothing, function.parameters.isEmpty, let naming {
+					return "differentialValueAction(named: \(naming))"
+				}
+				let returned = returnsNothing ? "()" : expression(of: function.returnClause.type, naming: naming, visiting: visiting)
 				return returned.map { Self.closure(takingUnused: function.parameters.count, returning: $0) }
 			} else if let member = type.as(MemberTypeSyntax.self) {
 				let outerName = bareName(of: member.baseType.trimmedDescription)
@@ -1713,6 +1926,9 @@ extension GraphFuzzerLoopMatrixSource {
 				guard !supportingTypeNames.contains("\(outerName).\(nestedName)") else {
 					let built = "\(typeNamePrefix)\(outerName).\(typeNamePrefix)\(nestedName)()"
 					return Self.marked(built, naming: naming)
+				}
+				guard !passesOverrides || nestedName != "Builder" else {
+					return builderAlias(of: member.baseType, naming: naming, visiting: visiting)
 				}
 				return expression(ofTypeNamed: member.name.text, genericArguments: member.genericArgumentClause, naming: naming, visiting: visiting)
 			} else if let identifier = type.as(IdentifierTypeSyntax.self) {
@@ -1736,7 +1952,7 @@ extension GraphFuzzerLoopMatrixSource {
 						default:
 							nil
 						}
-					}, naming: naming, visiting: visiting)
+					}, naming: naming, visiting: visiting) ?? builtOfInitializerParameters(ofTypeNamed: bareName(of: prefixedName), spelled: "\(prefixedName)\(genericArguments.trimmedDescription)", visiting: visiting).map { Self.marked($0, naming: naming) }
 				}
 			}
 			let name = bareName(of: prefixedName)
@@ -1755,16 +1971,42 @@ extension GraphFuzzerLoopMatrixSource {
 					arguments.append("\(property.label): \(value)")
 				}
 				built = "\(typeNamePrefix)\(name)(\(arguments.joined(separator: ", ")))"
-				guard naming == nil || !structureNames.contains(name) || !built.contains(Self.unreachableSample) else { return nil }
+				// Each structure of a set with overrides has an identity, by which the describer names the sample and opens nothing it holds.
+				guard naming == nil || passesOverrides || !structureNames.contains(name) || !built.contains(Self.unreachableSample) else { return nil }
 			} else if supportingTypeNames.contains(name), name.hasPrefix("Any") {
 				guard let value = expression(ofTypeNamed: typeNamePrefix + name.dropFirst("Any".count), genericArguments: nil, naming: nil, visiting: visiting) else { return nil }
 				built = "\(typeNamePrefix)\(name)(\(value))"
 			} else if supportingTypeNames.contains(name) {
 				built = "\(typeNamePrefix)\(name)(\(routeTypeNames.contains(name) ? "route: \"probe\"" : ""))"
+			} else if let value = builtOfInitializerParameters(ofTypeNamed: name, spelled: typeNamePrefix + name, visiting: visiting) {
+				built = value
+			} else if passesOverrides, name == "Bool" {
+				return "true"
+			} else if passesOverrides, name == "Float" {
+				return naming.map { "Float(differentialValueNumber(named: \($0)))" } ?? "0"
 			} else {
 				return nil
 			}
 			return Self.marked(built, naming: naming)
+		}
+
+		/// A value of the type `name` names, spelled `spelling`, built with a sample for each parameter of its initializer, or
+		/// `nil` where one has none.
+		private func builtOfInitializerParameters(ofTypeNamed name: String, spelled spelling: String, visiting: Set<String>) -> String? {
+			guard let parameters = initializerParameters[name], !visiting.contains(name) else { return nil }
+			var arguments = [String]()
+			for parameter in parameters {
+				guard let value = expression(of: type(parameter.type), naming: nil, visiting: visiting.union([name])) else { return nil }
+				arguments.append("\(parameter.label == "_" ? "" : "\(parameter.label): ")\(value)")
+			}
+			return "\(spelling)(\(arguments.joined(separator: ", ")))"
+		}
+
+		/// A closure for the `Builder` of the wrapper `type`, `ErasedInstantiator<Int, any Api>.Builder`, which takes the
+		/// forwarded properties.
+		private func builderAlias(of type: TypeSyntax, naming: String?, visiting: Set<String>) -> String? {
+			guard case let .type(builtType)? = type.as(IdentifierTypeSyntax.self)?.genericArgumentClause?.arguments.last?.argument else { return nil }
+			return expression(of: builtType, naming: naming, visiting: visiting).map { Self.closure(takingUnused: 1, returning: $0) }
 		}
 
 		/// `built`, marked with the name `naming` is an expression of.
@@ -1772,14 +2014,17 @@ extension GraphFuzzerLoopMatrixSource {
 			naming.map { "differentialValueSample(\(built), named: \($0))" } ?? built
 		}
 
-		/// A value of `String` or `Int`, which no mark tells apart, so it is the name or its length; or `nil` for another type.
+		/// A value of `String`, `Int` or `Double`, which no mark tells apart, so it is the name or the name's number; or `nil`
+		/// for another type.
 		/// Without one the describer calls no builder that forwards such a value, and nothing beneath it is compared.
 		private static func standardLibraryValue(ofTypeNamed name: String, naming: String?) -> String? {
 			switch name {
 			case "String":
 				naming ?? "\"\""
 			case "Int":
-				naming.map { "(\($0)).count" } ?? "0"
+				naming.map { "differentialValueNumber(named: \($0))" } ?? "0"
+			case "Double":
+				naming.map { "Double(differentialValueNumber(named: \($0)))" } ?? "0"
 			default:
 				nil
 			}

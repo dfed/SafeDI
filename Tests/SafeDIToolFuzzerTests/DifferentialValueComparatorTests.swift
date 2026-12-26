@@ -1446,6 +1446,75 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_showsASampleStructuresIdentityAlone_whenTheSampleIsNotToShowWhatItHolds() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public final class Identity: Instantiable {
+			    public init() {}
+			}
+			public struct Screen {
+			    public init(builder: Instantiator<Identity>) {
+			        self.builder = builder
+			    }
+			    let differentialValueIdentity = Identity()
+			    public let builder: Instantiator<Identity>
+			}
+			"""]),
+			probes: [
+				DifferentialValueProbe(name: "closed", expression: "differentialValueSample(Screen(builder: Instantiator { differentialValueUnreachableSample() }), named: \"screen\")"),
+				DifferentialValueProbe(name: "open", expression: "differentialValueSample(Screen(builder: Instantiator { Identity() }), named: \"screen\", showingWhatItHolds: true)"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(description == """
+		probe closed
+		Screen
+		  differentialValueIdentity: <1> Identity (sample screen)
+		probe open
+		Screen
+		  differentialValueIdentity: <1> Identity (sample screen)
+		  builder: Instantiator<Identity>
+		    instantiate(): <2> Identity
+		    instantiate() again: <3> Identity
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_tellsClosuresApart_whenTheyAreOrCallSamples() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public struct Row {
+			    public let tap: () -> Void
+			    public let sendableTap: @Sendable () -> Void
+			    public let sameTap: (() -> Void)?
+			    public let ownTap: () -> Void
+			    public let title: () -> String
+
+			    public static func make(tap: @escaping () -> Void, sendableTap: @escaping @Sendable () -> Void) -> Row {
+			        Row(tap: tap, sendableTap: sendableTap, sameTap: { tap() }, ownTap: {}, title: { "title" })
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe("Row.make(tap: differentialValueAction(named: \"tap\"), sendableTap: differentialValueAction())")],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(description == """
+		probe Row.make(tap: differentialValueAction(named: "tap"), sendableTap: differentialValueAction())
+		Row
+		  tap: () -> () <1> (sample tap)
+		  sendableTap: @Sendable () -> () <2> (sample)
+		  sameTap: () -> () <1> (seen)
+		  ownTap: () -> () (Function)
+		  title: () -> String (Function)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func describe_callsInstantiatorWithForwardedPropertiesWithAFreshSampleShownWithoutWhatItHolds_whenTheGraphRegistersASample() async throws {
 		let description = try await DifferentialValueOracle.describe(
 			DifferentialValuePath(fixtureFiles: ["Fixture.swift": Self.forwardingFixture(childSession: "$0")]),
@@ -2402,6 +2471,74 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		              t1Builder: Instantiator<T1> (not called: T2.t1Builder was called beneath the same 1 calls)
 		    instantiate() again: <9> T2
 		      t1Builder: Instantiator<T1> (not called: T2.t1Builder was called beneath the same 1 calls)
+
+		""")
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func describe_traversesTheBuildersAProbeFollows_whenTheyWereCalledBeneathTheSameCalls() async throws {
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Fixture.swift": """
+			public final class Leaf: Instantiable {
+			    public init(round: Int) { self.round = round }
+			    public let round: Int
+			}
+			public final class Loop: Instantiable {
+			    public init(loopBuilder: Instantiator<Loop>, leafBuilder: Instantiator<Leaf>) {
+			        self.loopBuilder = loopBuilder
+			        self.leafBuilder = leafBuilder
+			    }
+			    public let loopBuilder: Instantiator<Loop>
+			    public let leafBuilder: Instantiator<Leaf>
+			}
+			extension Loop {
+			    static func make(round: Int = 0) -> Loop {
+			        Loop(loopBuilder: Instantiator { make(round: round + 1) }, leafBuilder: Instantiator { Leaf(round: round) })
+			    }
+			}
+			"""]),
+			probes: [DifferentialValueProbe(name: "Loop.make()", expression: "Loop.make()", followedLabels: ["loopBuilder", "leafBuilder"])],
+			limits: DifferentialValueLimits(traversalContextLength: 1),
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(description == """
+		probe Loop.make()
+		<1> Loop
+		  loopBuilder: Instantiator<Loop>
+		    instantiate(): <2> Loop
+		      loopBuilder: Instantiator<Loop>
+		        instantiate(): <3> Loop
+		          loopBuilder: Instantiator<Loop> (not called: Loop.loopBuilder is being called twice on this path)
+		          leafBuilder: Instantiator<Leaf>
+		            instantiate(): <4> Leaf
+		              round: Int 2
+		            instantiate() again: <5> Leaf
+		              round: Int 2
+		        instantiate() again: <6> Loop
+		          loopBuilder: Instantiator<Loop> (not called: Loop.loopBuilder is being called twice on this path)
+		          leafBuilder: Instantiator<Leaf>
+		            instantiate(): <7> Leaf
+		              round: Int 2
+		      leafBuilder: Instantiator<Leaf>
+		        instantiate(): <8> Leaf
+		          round: Int 1
+		        instantiate() again: <9> Leaf
+		          round: Int 1
+		    instantiate() again: <10> Loop
+		      loopBuilder: Instantiator<Loop>
+		        instantiate(): <11> Loop
+		          loopBuilder: Instantiator<Loop> (not called: Loop.loopBuilder is being called twice on this path)
+		          leafBuilder: Instantiator<Leaf> (not called: Loop.leafBuilder was called beneath the same 1 calls)
+		      leafBuilder: Instantiator<Leaf>
+		        instantiate(): <12> Leaf
+		          round: Int 1
+		  leafBuilder: Instantiator<Leaf>
+		    instantiate(): <13> Leaf
+		      round: Int 0
+		    instantiate() again: <14> Leaf
+		      round: Int 0
 
 		""")
 	}
