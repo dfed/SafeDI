@@ -204,6 +204,35 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_throwsNonSendableCapture_whenTypeBetweenHandsTheLibraryItsOwnLazyValue() async {
+		// Every call of `Room` reads `room` from the function around it, and only `Middle`’s is handed one, by `Keeper`.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Rooms"]!["Room.swift"]):9:5: error: @Received property `room: LazilyInstantiated<Room>?` cannot be received inside a `@Sendable` function in chain: Keeper -> Middle -> Room -> LocalView -> Room. `Room`’s tree builds `view: SendableLazilyInstantiated<any View>` on `Room` inside a `@Sendable` function, so the function SafeDI generates to fill its builder is `@Sendable` too, and it cannot capture `room: LazilyInstantiated<Room>` on `Keeper`, because `LazilyInstantiated<Room>` is not `Sendable`. Declare `room` on `Keeper` and `Room`, and this property, as `SendableLazilyInstantiated<Room>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Room`, to be `Sendable`.
+			\(fixtures["App"]!["Keeper.swift"]):10:5: note: `room: LazilyInstantiated<Room>` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: [
+				ModuleFixture(name: "Rooms", packageName: "Shop", swiftFileContent: [
+					"public protocol View: Sendable {}",
+					"public protocol Panel: Sendable {}",
+					seamFixtureType(named: "Room", isSeam: true, isFinalClass: true, declarations: [
+						"@Received(onlyIfAvailable: true) public let room: LazilyInstantiated<Room>?",
+						"@Instantiated public let view: SendableLazilyInstantiated<any View>",
+						"@Instantiated public let panelBuilder: ErasedInstantiator<(), any Panel>",
+					], conformances: ", @unchecked Sendable"),
+				]),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+					seamFixtureType(named: "Keeper", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let room: LazilyInstantiated<Room>", "@Instantiated public let middle: Middle"]),
+					seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated public let other: Room"]),
+					seamFixtureType(named: "LocalView", isFinalClass: true, declarations: ["@Instantiated public let nextBuilder: SendableInstantiator<Room>"], conformances: ", View, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [View.self])"),
+					seamFixtureType(named: "LocalPanel", isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room>"], conformances: ", Panel, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [Panel.self])"),
+				].map { "import Rooms\n\n" + $0 }, dependencies: ["Rooms"]),
+			], integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
 	mutating func generate_throwsUnreachableDeclaration_whenTheLibrarysOwnTreeBuildsItAgainUnderItsOwnLazyValue() async {
 		// `Again` hands the `Room` it builds a lazy `room` that no caller of `Room` sees, and `Room` passes its fill on to it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
