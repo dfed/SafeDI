@@ -547,14 +547,17 @@ struct RootCode {
 		reads.rows[row].madeMember.map { makerNames[$0.function][$0.item] } ?? makerParameterNames[rowNames[row]] ?? ""
 	}
 
-	/// The function that makes the value of `answer`, which the function `function` hands to one that takes what makes it.
+	/// What makes the value of `answer`, which the function `function` hands to one that takes what makes it: its own such
+	/// parameter, or a closure that calls the function declared beside it. Swift checks what that closure gives away as it is
+	/// written, and converts no function that isn’t declared to give its result away.
 	private func maker(of answer: TypeBody.Answer, in function: Int) -> String {
 		switch answer {
 		case let .item(item), let .made(item):
-			return makerNames[function][Int(item)]
+			return "{ \(makerNames[function][Int(item)])() }"
 		case let .row(row):
 			let index = reads.index(ofRow: row, in: function)
-			return reads.rows[index].exists ? maker(ofRow: index) : "{ nil }"
+			guard reads.rows[index].exists else { return "{ nil }" }
+			return reads.rows[index].madeMember == nil ? maker(ofRow: index) : "{ \(maker(ofRow: index))() }"
 		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
 			return "{ nil }"
 		}
@@ -1098,7 +1101,10 @@ struct RootCode {
 		return if taken.isReadByClosureForActor {
 			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
 		} else if taken.takesMaker {
-			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
+			// The function hands the value to an actor. Swift 6.2.3 lets it take whatever a closure returns, so without `sending`
+			// it reports nothing where the builder holds a value that isn’t `Sendable` and that the caller keeps too. With it,
+			// Swift reports the closure that gives such a builder away (“task or actor isolated value cannot be sent”).
+			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: .attributed(type, specifiers: ["sending"], attributes: [])))
 		} else {
 			// What an actor’s initializer takes holds the level its places are read from.
 			Property(label: rowNames[index], typeDescription: taken.isSentToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type)

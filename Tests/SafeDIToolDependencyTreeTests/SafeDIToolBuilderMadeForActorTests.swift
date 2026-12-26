@@ -25,8 +25,9 @@ import Testing
 /// Loops of builders in which an `actor` receives a plain one. In the Swift 6 language mode, an actor’s initializer may
 /// take a value that isn’t `Sendable` only where nothing else can use that value. So the function that constructs the actor
 /// makes the builder itself, and takes no parameter for it. Where two types declare one loop, no function can make the builder
-/// of both, so it takes the function that makes it, `__safeDI_make_…`, and calls that. Each test compiles the fixture with the
-/// code generated from it in the Swift 6 language mode.
+/// of both, so it takes what makes it, `__safeDI_make_…`, and calls that. That parameter gives its builder away (`sending`), or
+/// Swift would let an actor take a builder that holds a value the caller still uses. Each test compiles the fixture with the code
+/// generated from it in the Swift 6 language mode.
 struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	// MARK: Initialization
 
@@ -906,7 +907,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            return Screen(serviceBuilder: serviceBuilder)
 		        }
@@ -918,7 +919,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -933,7 +934,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -942,6 +943,35 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		    }
 		}
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	/// `Root` keeps `ledger`, and the loop’s builders hold it, so an actor that took one would share `ledger` with `Root`. Swift
+	/// refuses that only because the parameter of `Screen`’s function is `sending`: it doesn’t follow what a plain closure returns.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenBuilderOfLoopsOfTwoTypesWouldShareClassWithActor() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithLedgerHeldByLoopsOfTwoTypes(ledgerConformances: ""),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerHeldByLoopsOfTwoTypes])
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("task or actor isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+	}
+
+	/// The same app and the same code, in which `Ledger` is `Sendable`, so that `Root` and an actor may share it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftAccepts_whenBuilderOfLoopsOfTwoTypesSharesSendableClassWithActor() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithLedgerHeldByLoopsOfTwoTypes(ledgerConformances: ", Sendable"),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerHeldByLoopsOfTwoTypes])
 	}
 
 	/// `Screen` only hands on what makes the builder, so it makes none.
@@ -972,11 +1002,11 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
 		            return Screen(cache: cache)
 		        }
-		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Cache {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Cache {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let settings = Settings()
 		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
@@ -989,7 +1019,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1004,7 +1034,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1042,7 +1072,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let cache = Cache(serviceBuilder: serviceBuilder)
 		            return Screen(cache: cache)
@@ -1055,7 +1085,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1070,7 +1100,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1108,7 +1138,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let holderBuilder = Instantiator<Holder> {
 		                __safeDI_holderBuilder(serviceBuilder: serviceBuilder)
@@ -1126,7 +1156,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1141,7 +1171,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1179,7 +1209,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let holder = Holder(serviceBuilder: serviceBuilder)
 		            return Screen(holder: holder)
@@ -1192,7 +1222,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1207,7 +1237,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1295,7 +1325,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let maker: Instantiator<Service> = serviceBuilder // Declared as Screen.maker
 		            return Screen(maker: maker)
@@ -1308,7 +1338,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1323,7 +1353,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1360,7 +1390,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let holder = LazilyInstantiated<Holder> {
 		                __safeDI_holder(serviceBuilder: serviceBuilder)
@@ -1378,7 +1408,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1393,7 +1423,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1429,7 +1459,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>?) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>?) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            return Screen(serviceBuilder: serviceBuilder)
 		        }
@@ -1441,7 +1471,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1456,7 +1486,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1614,18 +1644,18 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
 		            return Screen(cache: cache)
 		        }
-		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Cache {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Cache {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let settings = Settings()
 		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
 		        }
 		        func __safeDI_home() -> Home {
 		            func __safeDI_panelBuilder() -> Panel {
-		                let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                return Panel(cache: cache)
 		            }
 		            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
@@ -1635,7 +1665,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1651,7 +1681,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1691,7 +1721,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let panel: Panel = __safeDI_panel(serviceBuilder: serviceBuilder)
 		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
@@ -1701,7 +1731,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            let settings = Settings()
 		            return Panel(serviceBuilder: serviceBuilder, settings: settings)
 		        }
-		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Cache {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Cache {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let settings = Settings()
 		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
@@ -1714,7 +1744,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1729,7 +1759,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1766,7 +1796,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_cache(__safeDI_make_serviceBuilder_: @escaping () -> Instantiator<Service>?) -> Cache {
+		        func __safeDI_cache(__safeDI_make_serviceBuilder_: @escaping () -> sending Instantiator<Service>?) -> Cache {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
 		            let settings = Settings()
 		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
@@ -1780,7 +1810,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_: @escaping () -> Instantiator<Service>?) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_: @escaping () -> sending Instantiator<Service>?) -> Screen {
 		            let cache: Cache = __safeDI_cache(__safeDI_make_serviceBuilder_: __safeDI_make_serviceBuilder_)
 		            return Screen(cache: cache)
 		        }
@@ -1792,7 +1822,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_: __safeDI_make_serviceBuilder)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_: { __safeDI_make_serviceBuilder() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1831,7 +1861,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_rootCache(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>?) -> Cache {
+		        func __safeDI_rootCache(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>?) -> Cache {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let settings = Settings()
 		            return Cache(serviceBuilder: serviceBuilder, settings: settings)
@@ -1840,7 +1870,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder, rootCache: rootCache)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>?) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>?) -> Screen {
 		            let cache: Cache = __safeDI_rootCache(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_3)
 		            return Screen(cache: cache)
 		        }
@@ -1852,7 +1882,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1867,7 +1897,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -1913,7 +1943,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
 		            Service(screenBuilder: screenBuilder)
 		        }
-		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> Instantiator<Service>) -> Screen {
+		        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
 		            let serviceBuilder = __safeDI_make_serviceBuilder_3()
 		            let maker: AnyMaker = AnyMaker(serviceBuilder) // Declared as Screen.maker
 		            return Screen(maker: maker)
@@ -1926,7 +1956,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		            }
 		            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
 		                Instantiator<Screen> {
-		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder_)
+		                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
 		                }
 		            }
 		            let serviceBuilder = __safeDI_make_serviceBuilder_()
@@ -1941,7 +1971,7 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		        }
 		        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
 		            Instantiator<Screen> {
-		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: __safeDI_make_serviceBuilder)
+		                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
 		            }
 		        }
 		        let serviceBuilder = __safeDI_make_serviceBuilder()
@@ -2310,6 +2340,68 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Root` and `Home` each declare the loop of `Service` and `Screen`, an actor, and `Service` receives `Root`’s `ledger`.
+	private static func modulesWithLedgerHeldByLoopsOfTwoTypes(ledgerConformances: String) -> [ModuleFixture] {
+		let loop = ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]
+		return [
+			ModuleFixture(
+				name: "App",
+				packageName: "shop",
+				swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let ledger: Ledger", "@Instantiated public let home: Home"] + loop),
+					seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+					seamFixtureType(named: "Ledger", isFinalClass: true, declarations: [], conformances: ledgerConformances),
+					seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let ledger: Ledger", "@Received public let screenBuilder: Instantiator<Screen>"]),
+					actor(named: "Screen", declarations: ["@Received public let serviceBuilder: Instantiator<Service>"]),
+				],
+			),
+		]
+	}
+
+	private static let codeOfLedgerHeldByLoopsOfTwoTypes = generatedFileHeader + """
+	extension Root {
+	    public convenience init() {
+	        let ledger = Ledger()
+	        func __safeDI_serviceBuilder(screenBuilder: Instantiator<Screen>) -> Service {
+	            Service(ledger: ledger, screenBuilder: screenBuilder)
+	        }
+	        func __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: @escaping () -> sending Instantiator<Service>) -> Screen {
+	            let serviceBuilder = __safeDI_make_serviceBuilder_3()
+	            return Screen(serviceBuilder: serviceBuilder)
+	        }
+	        func __safeDI_home() -> Home {
+	            func __safeDI_make_serviceBuilder_() -> Instantiator<Service> {
+	                Instantiator<Service> {
+	                    __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder_())
+	                }
+	            }
+	            func __safeDI_make_screenBuilder_() -> Instantiator<Screen> {
+	                Instantiator<Screen> {
+	                    __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder_() })
+	                }
+	            }
+	            let serviceBuilder = __safeDI_make_serviceBuilder_()
+	            let screenBuilder = __safeDI_make_screenBuilder_()
+	            return Home(serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+	        }
+	        let home: Home = __safeDI_home()
+	        func __safeDI_make_serviceBuilder() -> Instantiator<Service> {
+	            Instantiator<Service> {
+	                __safeDI_serviceBuilder(screenBuilder: __safeDI_make_screenBuilder())
+	            }
+	        }
+	        func __safeDI_make_screenBuilder() -> Instantiator<Screen> {
+	            Instantiator<Screen> {
+	                __safeDI_screenBuilder(__safeDI_make_serviceBuilder_3: { __safeDI_make_serviceBuilder() })
+	            }
+	        }
+	        let serviceBuilder = __safeDI_make_serviceBuilder()
+	        let screenBuilder = __safeDI_make_screenBuilder()
+	        self.init(ledger: ledger, home: home, serviceBuilder: serviceBuilder, screenBuilder: screenBuilder)
+	    }
+	}
+	"""
 
 	private static func actor(named name: String, isSeam: Bool = false, declarations: [String]) -> String {
 		seamFixtureType(named: name, isSeam: isSeam, isFinalClass: true, declarations: declarations)
