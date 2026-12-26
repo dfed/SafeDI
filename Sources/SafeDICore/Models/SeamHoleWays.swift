@@ -260,12 +260,22 @@ extension SeamSignature.Hole {
 	/// place carries no field of it there. A fill whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A
 	/// value a public mock binds from its caller's argument is not one: the caller's own can be the same value.
 	var labelsNoFillIsHandedOnSomeWay: Set<String> {
-		func labels(_ declarations: [UncarriedDeclaration]) -> [String] {
-			declarations.filter { !$0.isBoundFromCallersArgument }.map(\.property.label)
+		var labels = Set<String>()
+		for declaration in uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
+			labels.insert(declaration.property.label)
 		}
-		return Set(labels(uncarriedDeclarations)).subtracting(fields.map(\.property.label))
-			.union(factsOfOtherWays.filter(\.fields.isEmpty).flatMap { labels($0.uncarriedDeclarations) })
-			.union(waysFromOtherRoot.flatMap(\.labelsNoFillIsHandedOnSomeWay))
+		for field in fields where !labels.isEmpty {
+			labels.remove(field.property.label)
+		}
+		for facts in factsOfOtherWays where facts.fields.isEmpty {
+			for declaration in facts.uncarriedDeclarations where !declaration.isBoundFromCallersArgument {
+				labels.insert(declaration.property.label)
+			}
+		}
+		for way in waysFromOtherRoot {
+			labels.formUnion(way.labelsNoFillIsHandedOnSomeWay)
+		}
+		return labels
 	}
 
 	/// The types a field of any way to the place may name as the one that takes it as a parameter (`Field.parameterTakingType`):

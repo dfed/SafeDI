@@ -229,9 +229,8 @@ extension DependencyTreeGenerator {
 				let ownSite = ownSiteByPlacedSite[firstSite]
 				ownSiteByPlacedSite.append(ownSite)
 				waysBySite[ownSite].append(way)
-				continue
+				guard placedSite.namesPlace else { continue }
 			}
-			ownSiteByPlacedSite.append(ownSites.count)
 			// The owner is the type the last scope on the site's path builds, or the seam where the seam declares the hole itself.
 			let owner: Instantiable
 			if let ownerType = contents.typesToOwner.last?.type {
@@ -246,7 +245,7 @@ extension DependencyTreeGenerator {
 				guard candidate.property == property, case .instantiated(_, true) = candidate.source else { return false }
 				return true
 			}
-			ownSites.append(OwnSite(
+			let ownSite = OwnSite(
 				owner: owner,
 				dependency: dependency,
 				property: property,
@@ -255,8 +254,14 @@ extension DependencyTreeGenerator {
 				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency?.declarationLocation)],
 				fillPropertyStack: contents.stack.map(\.property),
 				fillConcreteTypeStack: contents.stack.map(\.concreteType),
-			))
-			waysBySite.append([way])
+			)
+			if let firstSite = placedSite.firstSite {
+				ownSites[ownSiteByPlacedSite[firstSite]] = ownSite
+			} else {
+				ownSiteByPlacedSite.append(ownSites.count)
+				ownSites.append(ownSite)
+				waysBySite.append([way])
+			}
 		}
 		GenerationWork.record(workInsideFills, by: .presentingPassedUpPlaces)
 		var workInOrder = 0
@@ -616,6 +621,9 @@ extension DependencyTreeGenerator {
 			let declaringType: TypeDescription
 			/// The index in `pathDeclarations` of the first the scope's function binds.
 			let firstDeclarationInside: Int
+			/// Where the calls that close on it are beneath what fills another library type's place, the place that the
+			/// level leads to which the loop hands on.
+			let handedThroughFill: SeamLevelsOfSteps.Place?
 		}
 	}
 
@@ -706,8 +714,14 @@ extension DependencyTreeGenerator {
 					// builds, and the place inside, are built again beneath what the scopes between declare, as a place of this
 					// seam's own is (`fields(of:)`). A label the path binds inside the function is bound again at each level, and
 					// one the called seam's tree binds for the place is the same at every level inline too.
-					for (closedOnScope, labelsBoundInsideFunction) in zip(call.closedOnScopes, labelsBoundInsideFunctions) {
+					let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: call.isInSendableFunction || hole.isSendable ? .sendableLevel : .plainLevel)
+					for (closedOnScope, labelsBoundInsideFunction) in zip(call.closedOnScopes, labelsBoundInsideFunctions) where closedOnScope.handedThroughFill == nil || closedOnScope.handedThroughFill == place {
 						work += closedOnScope.declarationsBetween.count
+						// Here too, a level that holds one of the values isn't handed on, and leaves the place `nil`.
+						let isLeftNil = closedOnScope.handedThroughFill != nil && hole.holeType.builtType.isOptional && closedOnScope.declarationsBetween.contains { between in
+							fieldsHandedOn.contains { $0.property.label == between.property.label } && !labelsBoundInsideFunction.contains(between.property.label)
+						}
+						guard !isLeftNil else { continue }
 						additions[index].add(cycleReentryDeclarations: closedOnScope.declarationsBetween.compactMap { between in
 							guard between.property.label != hole.property.label,
 							      !labelsBoundInsideFunction.contains(between.property.label),
@@ -723,6 +737,7 @@ extension DependencyTreeGenerator {
 								closedOnDeclaringType: closedOnScope.declaringType,
 								reenteringType: between.reenteringType,
 								calledSeamType: hole.scopeSeamType,
+								placeIsInFurtherSendableFunction: closedOnScope.handedThroughFill != nil,
 							)
 						})
 					}
@@ -1421,14 +1436,14 @@ extension DependencyTreeGenerator {
 		// the message names, and one fix clears them all; a place that reaches it at another depth keeps a finding of its own,
 		// whose remedy can differ. Kept apart until every fill is judged, so the route kept never follows the order they come in.
 		private var leastFindingByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: DependencyTreeGeneratorError.FillFinding]()
-		/// The places built only if available of every finding of a closer, the ones not reported among them.
-		private var optionalPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [DependencyTreeGeneratorError.FillFinding.OptionalPlace]]()
+		/// The places of every finding of a closer, the ones not reported among them.
+		private var filledPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [DependencyTreeGeneratorError.FillFinding.FilledPlace]]()
 
 		mutating func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			if let closer = finding.closer {
-				let optionalPlaces = finding.optionalPlaces
-				GenerationWork.record(optionalPlaces.count, by: .findingPlacesLeftNil)
-				optionalPlacesByCloser[closer, default: []].append(contentsOf: optionalPlaces)
+				let filledPlaces = finding.filledPlaces
+				GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
+				filledPlacesByCloser[closer, default: []].append(contentsOf: filledPlaces)
 				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
 					return
 				} else {
@@ -1457,7 +1472,7 @@ extension DependencyTreeGenerator {
 		consuming func findings(completedBy seamTreeReceives: SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 			for finding in DependencyTreeGeneratorError.FillFinding.inSourceOrder(Array(leastFindingByCloser.values)) {
 				var finding = finding
-				finding.optionalPlacesOfFindingsStoodFor = finding.closer.flatMap { optionalPlacesByCloser[$0] }
+				finding.filledPlacesOfFindingsStoodFor = finding.closer.flatMap { filledPlacesByCloser[$0] }
 				recordMerging(finding)
 			}
 			// Every finding of a key that differs from the others in more than the places it names: each is a fact of its own, with
@@ -1526,14 +1541,17 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The places of each case of one call, judged per label by place (`placeCaseJudgement(of:call:callerModule:compilesGeneratedMocks:seamTreeReceives:)`).
-	static func caseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
-		placeCaseJudgement(of: entries, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+	/// The places of each case of one call, judged per label by place (`placeCaseJudgement(of:call:callerModule:compilesGeneratedMocks:onlyFirstOfEachCase:seamTreeReceives:)`).
+	static func caseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, onlyFirstOfEachCase: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+		placeCaseJudgement(of: entries, call: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, onlyFirstOfEachCase: onlyFirstOfEachCase, seamTreeReceives: &seamTreeReceives)
 	}
 
 	/// EXPERIMENT: the places of each case of one call judged once per distinct answer, each answer by the place whose
-	/// path sorts first in source order, against the tree of the case's emitted fill.
-	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+	/// path sorts first in source order, against the tree of the case's emitted fill. With `onlyFirstOfEachCase` a case's
+	/// labels are judged in source order until one has a finding, which says that the case's fill is an error, and why: the
+	/// places of a case are filled by one function, so a finding of any label says it of the whole case. A finding that stands at
+	/// a library type's declaration (`FillFinding.standsInFill`) is that reason only where the fill has no other.
+	private static func placeCaseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, onlyFirstOfEachCase: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 		var groupKeys = [String]()
 		var groups = [String: [CaseJudgementEntry]]()
 		for (index, entry) in entries.enumerated() {
@@ -1546,18 +1564,25 @@ extension DependencyTreeGenerator {
 		var findings = [DependencyTreeGeneratorError.FillFinding]()
 		for key in groupKeys {
 			guard let group = groups[key] else { continue }
+			// Only places of one case that are judged alike share a judgement, so a place alone is judged without comparing its labels.
+			let isPlaceAlone = group.count == 1
 			// Each label on its own: one representative per (label, what the place and its fill hold of that label, and the
 			// tree's reads of it), the place whose path sorts first in source order. A closer is judged at every place, as the
 			// graph's depths will judge it per route.
 			var representatives = [LabelJudgementKey: (entry: CaseJudgementEntry, tree: FillTreeReads, reads: [FillTreeReads.Read])]()
 			var keys = [LabelJudgementKey]()
+			var labelsOfPlaceAlone = [(entry: CaseJudgementEntry, tree: FillTreeReads, reads: [FillTreeReads.Read])]()
 			// The receives of each label a tree reads, compared once per tree: places whose fills share a tree compare a number.
 			var numberByReceives = [[LabelJudgementKey.Receive]: Int]()
 			var numbersByTree = [Int: [Int]]()
 			for entry in group {
 				guard let reads = entry.fill.reads() else { continue }
 				let receivesNumbers: [Int]
-				if let numbers = numbersByTree[reads.number] {
+				if isPlaceAlone {
+					GenerationWork.record(reads.reads.count, by: .readingFillTrees)
+					receivesNumbers = []
+					labelsOfPlaceAlone = reads.receivesOfLabels.map { (entry, reads, $0.reads) }
+				} else if let numbers = numbersByTree[reads.number] {
 					receivesNumbers = numbers
 				} else {
 					GenerationWork.record(reads.reads.count, by: .readingFillTrees)
@@ -1583,9 +1608,35 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
-			for key in keys {
-				guard let (entry, tree, reads) = representatives[key] else { continue }
-				findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+			let judgedLabels = (labelsOfPlaceAlone + keys.compactMap { representatives[$0] })
+			guard onlyFirstOfEachCase else {
+				for (entry, tree, reads) in judgedLabels {
+					findings += findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives)
+				}
+				continue
+			}
+			var firstSpanWithFinding: FillTreeReads.SourceSpan?
+			// The first finding that stands at a library type's declaration, wherever in the fill its label is received, with what
+			// this case's fill receives. It is the reason only where none stands in the fill.
+			var findingAtLibraryType: DependencyTreeGeneratorError.FillFinding?
+			var receivesOfCase = SeamTreeReceives()
+			let labelsInSourceOrder = judgedLabels.map { (entry: $0.entry, tree: $0.tree, reads: $0.reads, span: FillTreeReads.SourceSpan(of: $0.reads)) }.sorted { FillTreeReads.SourceSpan.startsBefore($0.span, $1.span) }
+			for (entry, tree, reads, span) in labelsInSourceOrder {
+				// A finding in the fill stands where a type receives its label, so none of the labels left stands before the one found.
+				if let firstSpanWithFinding, firstSpanWithFinding.ends(before: span) {
+					break
+				}
+				let findingsOfLabel = findingsOfFill(of: entry.hole, fill: entry.fill, tree: tree, reads: reads, call: call, hidden: entry.hidden, requirement: AccessLevel.required(toConstructFrom: callerModule, declaredIn: entry.hole.scopeSeamModule, isOwnFile: false), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &receivesOfCase)
+				let findingsInFill = findingsOfLabel.filter(\.standsInFill)
+				if !findingsInFill.isEmpty {
+					findings += findingsInFill
+					firstSpanWithFinding = firstSpanWithFinding ?? span
+				} else if findingAtLibraryType == nil {
+					findingAtLibraryType = findingsOfLabel.first
+				}
+			}
+			if firstSpanWithFinding == nil, let findingAtLibraryType {
+				findings.append(receivesOfCase.completing(findingAtLibraryType))
 			}
 		}
 		return findings
@@ -2351,26 +2402,50 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
-		/// The places built only if available whose fills gave the finding, each as the call that fills it holds it. A message
+
+		/// Whether the finding is reported where a type of the fill's tree reads or builds a value, not at the declaration of a
+		/// library type.
+		var standsInFill: Bool {
+			switch kind {
+			case .fieldNotReadable,
+			     .fieldHeldOnlyOptionally,
+			     .declarationHiddenByField,
+			     .sendableWrapperReadBesidePlainMemo,
+			     .declarationBoundOnCycleReentry,
+			     .declarationBoundAfterSite,
+			     .receivesInstantiatorBuildingSite,
+			     .declarationBoundOnPathToReenteringCall,
+			     .fieldOfReenteringPlace,
+			     .closesCycleInSeamTree:
+				true
+			case .fieldFormsDifferBetweenPlaces,
+			     .parameterReceivedInAnotherForm,
+			     .publicMockHandsOptionalWrapperOfRequiredValue,
+			     .placeInsideFillOfCaseOfBothRootEnums:
+				false
+			}
+		}
+
+		/// The places whose fills gave the finding, each as the call that fills it holds it. A message
 		/// names one place for many: it merges findings (`merging(_:)`), reports one of the ways that close a cycle alike
 		/// (`DependencyTreeGenerator.FillFindingsMerge`) and names the shortest way there (`namingShortestWay(readFrom:)`), which
 		/// can be another library's place. A call hands `nil` at its own, so these are kept apart from what the message names.
-		var optionalPlaces: [OptionalPlace] {
-			optionalPlacesOfFindingsStoodFor ?? (hole.builtType.isOptional ? [OptionalPlace(hole: hole, name: ownPlace)] : [])
+		var filledPlaces: [FilledPlace] {
+			filledPlacesOfFindingsStoodFor ?? [FilledPlace(hole: hole, name: ownPlace)]
 		}
 
-		/// `optionalPlaces` where the finding stands for others or names another place than its own.
-		fileprivate(set) var optionalPlacesOfFindingsStoodFor: [OptionalPlace]?
+		/// `filledPlaces` where the finding stands for others or names another place than its own.
+		fileprivate(set) var filledPlacesOfFindingsStoodFor: [FilledPlace]?
 
-		/// A place built only if available, with the place its finding names (`ownPlace`).
-		struct OptionalPlace {
+		/// A place, with the place its finding names (`ownPlace`).
+		struct FilledPlace {
 			let hole: SeamSignature.Hole
 			let name: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
 		}
 
 		/// What the first diagnostic says of `place` alone. A finding that names many places would else repeat all their names in
 		/// the comment of each.
-		func message(naming place: OptionalPlace) -> String {
+		func message(naming place: FilledPlace) -> String {
 			var finding = self
 			if mergedPlaces != nil {
 				finding.mergedPlaces = [place.name]
@@ -2464,11 +2539,12 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 		/// nothing it prints. So one diagnostic names every place it holds for, and what it names never depends on the order the
 		/// findings are recorded in, nor on where each place is declared. `nil` for no findings.
 		static func merging(_ findings: [FillFinding]) -> FillFinding? {
-			guard var merged = findings.map(Printed.init).min(by: { $0.precedesInSourceOrder($1) })?.finding, findings.count > 1 else { return findings.first }
+			// A finding alone is not printed, since it is compared with none.
+			guard findings.count > 1, var merged = findings.map(Printed.init).min(by: { $0.precedesInSourceOrder($1) })?.finding else { return findings.first }
 			let places = findings.flatMap(\.namedPlaces)
 			GenerationWork.record(places.count, by: .mergingFillFindings)
 			merged.mergedPlaces = eachPlaceOnce(places)
-			merged.optionalPlacesOfFindingsStoodFor = findings.flatMap(\.optionalPlaces)
+			merged.filledPlacesOfFindingsStoodFor = findings.flatMap(\.filledPlaces)
 			// Before the first of them, the declaration is before every one.
 			let properties = findings.compactMap(\.propertyToDeclareBefore)
 			merged.mergedPropertyToDeclareBefore = properties.count < findings.count ? nil : properties.min { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }
@@ -2519,10 +2595,17 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			findings.map(Printed.init).sorted { $0.precedesInSourceOrder($1) }.map(\.finding)
 		}
 
+		/// `findings`, each with the position of the root it is of, in source order (`precedesInSourceOrder`), each printed once
+		/// at most.
+		static func inSourceOrder(_ findings: [(root: Int, finding: FillFinding)]) -> [(root: Int, finding: FillFinding)] {
+			findings.map { (root: $0.root, printed: Printed($0.finding)) }.sorted { $0.printed.precedesInSourceOrder($1.printed) }.map { (root: $0.root, finding: $0.printed.finding) }
+		}
+
 		/// A finding with what it prints and where it is ordered, so that comparing it with many others prints it once. A cycle
 		/// a fill closes is ordered without what it prints, so it is printed only to break a tie.
 		private struct Printed {
 			init(_ finding: FillFinding) {
+				GenerationWork.record(1, by: .printingFillFindingsToOrder)
 				self.finding = finding
 				let reported: [Dependency.DeclarationLocation?]
 				if case let .closesCycleInSeamTree(_, _, declarationLocation, _, _, _, _) = finding.kind {
@@ -2598,7 +2681,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				),
 				closer: namedCloser,
 			)
-			named.optionalPlacesOfFindingsStoodFor = optionalPlaces
+			named.filledPlacesOfFindingsStoodFor = filledPlaces
 			return named
 		}
 
@@ -3393,6 +3476,37 @@ extension DependencyTreeGenerator {
 		enum Read {
 			case receive(Receive)
 			case closer(Closer)
+		}
+
+		/// Where in the source the types that receive one label declare it: from the first to the last.
+		struct SourceSpan {
+			init(of reads: [Read]) {
+				var locations = [Dependency.DeclarationLocation?]()
+				var label = ""
+				for case let .receive(receive) in reads {
+					label = receive.property.label
+					locations.append(receive.declarationLocation)
+					// A finding of a receive that a call passes on can stand at the call.
+					locations += receive.passingCall.map { [$0.declarationLocation] } ?? []
+				}
+				first = locations.min(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
+				last = locations.max(by: Dependency.DeclarationLocation.precedesInSourceOrder) ?? nil
+				self.label = label
+			}
+
+			/// Orders two labels that one position declares, such as a call’s that passes on both, by name.
+			static func startsBefore(_ lhs: SourceSpan, _ rhs: SourceSpan) -> Bool {
+				Dependency.DeclarationLocation.precedesInSourceOrder(lhs.first, rhs.first)
+					|| (!Dependency.DeclarationLocation.precedesInSourceOrder(rhs.first, lhs.first) && lhs.label < rhs.label)
+			}
+
+			func ends(before other: SourceSpan) -> Bool {
+				Dependency.DeclarationLocation.precedesInSourceOrder(last, other.first)
+			}
+
+			private let first: Dependency.DeclarationLocation?
+			private let last: Dependency.DeclarationLocation?
+			private let label: String
 		}
 
 		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.

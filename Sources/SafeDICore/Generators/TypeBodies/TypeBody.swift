@@ -163,12 +163,13 @@ struct TypeBody: Sendable {
 		/// The enum of that level and the case of it that is read; `nil` where the level itself is.
 		var member: (scopeEnum: SeamSignature.ScopeEnum, position: Int)?
 		/// The members read one after another before `member`, from the level the body is handed: none but where a library's own
-		/// root finds what a loop needs beneath the loop's first types (`Library.wayFromHandedLevel(_:to:for:sharing:)`).
+		/// root finds what a loop needs beneath the loop's first types (`Library.wayFromHandedLevel(_:to:for:sharing:)`), and where
+		/// a type reads the level of one that it builds. With `levelMadeAround`, they lead to what the made level holds.
 		var way = [LevelStep]()
 		/// What the body makes of the level it is handed, and hands on in its place (`Library.level(_:madeFrom:leadingOn:)`).
 		var made: MadeLevel?
-		/// The level the library's own root makes for the read, where nothing hands it one: all its places hold the level that
-		/// `answer` finds, or nothing where that is `nothing`. The read is then of the made level.
+		/// The level the body makes for the read, where nothing hands it one: all its places hold the level that `answer` finds and
+		/// `way` leads from, or nothing where that is `nothing`. The read is then of the made level.
 		var levelMadeAround: Level?
 		/// The body's reads of what the member is handed, in the case's order. A level's function, which has none, hands the
 		/// member what its own member is handed.
@@ -503,7 +504,10 @@ struct TypeBody: Sendable {
 		///
 		/// Every level of one enum fills the same places, whichever way leads to it. The ways hold one entry for each list of
 		/// levels that a way ends at, as `levelsHolding` does, and a list holds each level once.
-		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key) -> WaysThroughFills {
+		///
+		/// With `includingValuesOfOtherModules`, a member counts too that only the module which declares its values’ struct can
+		/// call: such ways tell why no other leads to a level.
+		func waysThroughFills(from key: SeamSignature.ScopeEnum.Key, includingValuesOfOtherModules: Bool = false) -> WaysThroughFills {
 			var ways = WaysThroughFills(from: key)
 			var next = 0
 			var steps = 0
@@ -513,13 +517,19 @@ struct TypeBody: Sendable {
 				for (position, enumCase) in (scopeEnum?.cases ?? []).enumerated() {
 					steps += 1
 					let levelsHeld = enumCase.levelsHeld
-					let levelsReached = levelsHeld + levels.dropFirst()
-					guard !levelsHeld.isEmpty, let scopeEnum, takesNothingToRead(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
+					// What a place of a called library holds is the level that the library's fill is called with.
+					let isPlace = if case .place = enumCase.kind {
+						true
+					} else {
+						false
+					}
+					let levelsReached = isPlace || !levelsHeld.isEmpty ? levelsHeld + levels.dropFirst() : []
+					guard !levelsReached.isEmpty, let scopeEnum, takesNothingToRead(enumCase, of: scopeEnum) || includingValuesOfOtherModules && isReadOnlyByItsModule(enumCase, of: scopeEnum), Set(levelsReached).count == levelsReached.count else { continue }
 					ways.append(levelsReached, reachedFrom: next, position: position)
 				}
 				next += 1
 			}
-			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			GenerationWork.record(steps, by: includingValuesOfOtherModules ? .findingPlacesAskedForBefore : .answeringReadsFromAbove)
 			return ways
 		}
 
@@ -562,12 +572,16 @@ struct TypeBody: Sendable {
 			private var indexByLevels: [[SeamSignature.ScopeEnum.Key]: Int]
 		}
 
-		/// Whether code of the library's module can read the member of `enumCase` with no value at hand. The member of a level
-		/// that is no carrier's takes a struct even then, which only the module that declares it can make: its initializer is
-		/// `internal`.
+		/// Whether code of the library's module can read the member of `enumCase` with no value at hand.
 		private func takesNothingToRead(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
-			guard enumCase.values?.fields.isEmpty ?? true else { return false }
-			return !librariesOfOtherModules.contains(scopeEnum.key.seamType) || enumCase.memberValuesTypeName == nil || ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
+			enumCase.values?.fields.isEmpty ?? true && !isReadOnlyByItsModule(enumCase, of: scopeEnum)
+		}
+
+		/// Whether another module alone can read the member of `enumCase`, whatever values the member takes, if any. The member
+		/// of a level that is no carrier's takes a struct even with no value to hand, and only the module that declares the
+		/// struct can make it: its initializer is `internal`.
+		private func isReadOnlyByItsModule(_ enumCase: SeamSignature.ScopeEnum.Case, of scopeEnum: SeamSignature.ScopeEnum) -> Bool {
+			librariesOfOtherModules.contains(scopeEnum.key.seamType) && enumCase.memberValuesTypeName != nil && ReservedName.seamCarrier(ofEnum: scopeEnum.type) == nil
 		}
 
 		/// What the members at `positions` of `scopeEnum` return without taking values.

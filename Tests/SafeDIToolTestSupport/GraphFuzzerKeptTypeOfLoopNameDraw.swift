@@ -32,6 +32,13 @@ import Testing
 /// code is the same, but for the name itself, when the kept type has a name that no type of the loop has
 /// (`GraphFuzzerKeptTypeOfLoopNameOracle`).
 ///
+/// Two cells of the shape matrix that every draw answers for:
+/// - Declaration order: drawn, the properties of the root, of the loop's `A` and `B`, and of `Panel` as listed or reversed.
+///   Every other type has at most one property.
+/// - A type reached beneath two parents: drawn. `A` is built by `Hub` and by `B`, and `Hub` by each library's kept type and,
+///   in most graphs, by the root too. The kept type itself has one parent, its library's `Upper` or the kept type before it: a
+///   second one in its module would add no call of `Hub`, and no other module can name it.
+///
 /// Cells not drawn, each with its reason:
 /// - A fill that reads the lazy wrapper of the label: the app is refused (`unpassableCycleLabel`), and hand-written tests
 ///   compare that error under such names.

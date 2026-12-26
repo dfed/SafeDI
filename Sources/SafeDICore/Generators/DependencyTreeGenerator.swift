@@ -987,6 +987,8 @@ public actor DependencyTreeGenerator {
 						of: scope.instantiable,
 						seamRoot: seamRoot,
 						narrowestTierStatements: rootCode.statements(),
+						// Only a parameter held in a wrapper asks what the code reads.
+						labelsReadOfParameters: seamRoot.signature.parameters.contains(where: \.isDeferred) ? rootCode.labelsReadOfForwarded() : [],
 						unavailableProperties: [],
 						// What the library hands its caller is spelled as any type of its tree declares it.
 						typesDeclaredEscaping: bodiesReached.reduce(into: []) { $0.formUnion($1.scope.typesDeclaredEscaping) },
