@@ -267,6 +267,34 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
 	}
 
+	/// The same loop without a fill: no property is built before the places beside it, so nothing is looked for.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_bindsTypeBodiesInWorkThatGrowsWithTheLoop_whenEachTypeOfALoopWithoutFillDeclaresAPlace() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [8, 16, 32]
+		for size in sizes {
+			try await work.append(countedWork(of: [Self.loopOfPagesWithoutFill(size: size)]))
+		}
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == [0, 0, 0])
+		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.bindingTypeBodies))
+	}
+
+	/// Library types without a loop that fill another library’s place are looked at once for each declaration and way; public
+	/// mocks keep their declared order and are never looked at.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsBuildsOnEveryWayToPlacesInWorkThatGrowsWithTheTypes_whenEachFillsAPlaceWithoutALoop(isMocked: Bool) async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		let sizes = [4, 8, 16]
+		for size in sizes {
+			try await work.append(countedWork(of: Self.shelvesThatFillAPlace(count: size, isMocked: isMocked)))
+		}
+		#expect(work.map { $0[.findingBuildsOnEveryWayToPlaces, default: 0] } == (isMocked ? [0, 0, 0] : [84, 168, 336]))
+		#expect(!Self.stepsGrowingFasterThanTheSize(work, sizes: sizes).contains(.findingBuildsOnEveryWayToPlaces))
+	}
+
 	/// A root that would capture a library's own lazy value answers its rows a second time (`RootReads`). That visits what each
 	/// call hands, so it grows with the library types an app fills, with the calls of one and with the types that read it in a fill.
 	@Test(arguments: OwnLazyValueDimension.allCases)
@@ -508,6 +536,41 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 				let next = index + 1 < size ? "@Instantiated let page\(index + 1)Builder: SendableInstantiator<Page\(index + 1)>" : "@Instantiated let screenBuilder: SendableInstantiator<Screen>"
 				let conformances = index == 0 ? ", Content, @unchecked Sendable" : ", @unchecked Sendable"
 				return "import Base\n\n" + finalClass("Page\(index)", ["@Instantiated let badge: any Badge", next, "@Instantiated let doorBuilder: SendableInstantiator<Door>"], conformances: conformances)
+			}, dependencies: ["Base"]),
+		]
+	}
+
+	/// `loopOfPages` in one module, whose last page builds the first.
+	private static func loopOfPagesWithoutFill(size: Int) -> ModuleFixture {
+		module([
+			placeProtocol("Badge"),
+			seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
+			seamFixtureType(named: "Door", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let page0Builder: Instantiator<Page0>"]),
+		] + (0..<size).map { index in
+			let next = (index + 1) % size
+			return finalClass("Page\(index)", ["@Instantiated let badge: any Badge", "@Instantiated let page\(next)Builder: Instantiator<Page\(next)>", "@Instantiated let doorBuilder: Instantiator<Door>"])
+		})
+	}
+
+	/// `count` types, each a library type or with a public mock, that build `Screen`, a type of another module of the same kind,
+	/// and fill its place with a type that holds one of its own. `Screen`’s initializer isn’t public, so a mock can only call it.
+	private static func shelvesThatFillAPlace(count: Int, isMocked: Bool) -> [ModuleFixture] {
+		func root(_ name: String, _ declaration: String) -> String {
+			seamFixtureType(named: name, isSeam: true, isFinalClass: true, declarations: [declaration])
+				.replacingOccurrences(of: "generateDependencyTree: true", with: isMocked ? "generateMock: .public" : "generateDependencyTree: true")
+		}
+		return [
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Content"),
+				root("Screen", "@Instantiated(fulfilledByType: \"Page\") let contentBuilder: ErasedInstantiator<(), any Content>")
+					.replacingOccurrences(of: "public init(", with: "init(")
+					.replacingOccurrences(of: "public let", with: "let"),
+			]),
+			ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
+				placeProtocol("Badge"),
+				"import Base\n\n" + finalClass("Page", ["@Instantiated let badge: any Badge"], conformances: ", Content"),
+			] + (0..<count).map { index in
+				"import Base\n\n" + root("Shelf\(index)", "@Instantiated let screenBuilder: Instantiator<Screen>")
 			}, dependencies: ["Base"]),
 		]
 	}
