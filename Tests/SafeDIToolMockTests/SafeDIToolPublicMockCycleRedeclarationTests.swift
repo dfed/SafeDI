@@ -561,8 +561,11 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        _ = Home.__safeDI_Home_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        let home = Home.__safeDI_mock(safeDIOverrides: safeDIOverrides.home)
+		        func __safeDI_home(safeDIOverrides: Home.SafeDIOverrides) -> Home {
+		            _ = Home.__safeDI_Home_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		        }
+		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
 		        return Root(home: home)
 		    }
 		}
@@ -691,23 +694,20 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		        apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_home() -> Home {
-		            func __safeDI_apiBuilder_Home() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                .init(screen: { values in __safeDI_apiBuilder_Home_Screen_Scope(cache: values.cache) })
-		            }
-		            func __safeDI_apiBuilder_Home_Screen_Scope(cache: Cache) -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
-		                .init(stepBuilder: { _ in __safeDI_apiBuilder_Home_Step_Scope(cache: cache) })
-		            }
-		            func __safeDI_apiBuilder_Home_Step_Scope(cache: Cache) -> Home.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
-		                .init(api: { _ in
-		                    let api: any Api = Live(cache: cache)
-		                    return api
-		                })
-		            }
-		            _ = Home.__safeDI_Home_mock_E59AA37ED2CB4611.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Home(), safeDIOverrides: safeDIOverrides.home)
+		        func __safeDI_apiBuilder() -> Home.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		            .init(screen: { values in __safeDI_screen(cache: values.cache) })
 		        }
-		        let home: Home = __safeDI_home()
+		        func __safeDI_screen(cache: Cache) -> Home.SafeDIMockScope_Api.Screen_Scope.__safeDI_Builder<any Api> {
+		            .init(stepBuilder: { values in __safeDI_stepBuilder(cache: cache) })
+		        }
+		        func __safeDI_stepBuilder(cache: Cache) -> Home.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+		            .init(api: { values in Live(cache: cache) })
+		        }
+		        func __safeDI_home(safeDIOverrides: Home.SafeDIOverrides) -> Home {
+		            _ = Home.__safeDI_Home_mock_E59AA37ED2CB4611.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Home.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
 		        return Root(home: home)
 		    }
 		}
@@ -801,10 +801,15 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
-		            _ = Cache.__safeDI_Cache_mock_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache.__safeDI_mock() }
-		            let holderBuilder = Instantiator<Holder> { __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let cache: Cache = __safeDI_cache(safeDIBuilder: __safeDI_entered.configuration.cache)
+		            let holderBuilder = Instantiator<Holder> {
+		                __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, holderBuilder) } else { Holder(cache: cache, holderBuilder: holderBuilder) }
+		        }
+		        func __safeDI_cache(safeDIBuilder: (() -> Cache)?) -> Cache {
+		            _ = Cache.__safeDI_Cache_mock_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder() } else { Cache.__safeDI_mock() }
 		        }
 		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.holder))
 		        return Screen(holder: holder)
@@ -847,62 +852,34 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
 		    let isNearestOfType: Bool
-		    let configured: Any
+		    let configured: AnyObject
 		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		    init(slot: Int, isNearestOfType: Bool, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
 		        self.isNearestOfType = isNearestOfType
 		        self.configured = configured
 		        self.above = above
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		        self.init(made: __safeDI_Made(configuration), top: top)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
 		        self.made = made
@@ -911,33 +888,36 @@ struct SafeDIToolPublicMockCycleRedeclarationTests: ~Copyable {
 		    let made: __safeDI_Made<Configuration>
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.made
+		        return next
+		    }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_Made<Handed> {
+		                return found
+		            }
+		            next = place.above
+		        }
+		        return nil
 		    }
 		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: found.made, top: place)
-		            }
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        if nearestOfType, let made = nearest(Handed.self) {
+		            return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: made, above: top))
 		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: made, above: top))
 		    }
 		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: -1, isNearestOfType: true, configured: made, above: top))
 		    }
 		}
 		#endif

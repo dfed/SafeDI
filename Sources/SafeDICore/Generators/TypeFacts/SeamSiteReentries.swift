@@ -23,12 +23,11 @@
 // `SeamBuilderParameters.declarationsBetween(closedOnScope:closedOnDeclaration:)` reads them off the tree: one list per
 // place a cycle closes on (`TypeFactsCycleFunctionParameters.Place`), each site's own read along its route.
 
-/// One build of a declaration on the way down from a place a cycle closes on: its variant beneath the members of its
-/// cycle group built above it that its place keeps (`TypeFactsVariantCycleParameters.placeMembers(of:in:)`), outermost
-/// first. A way down that reaches a call closing a cycle on the place passes only members of the place's group, and
-/// the members kept are every one a call beneath can close on, so they tell every build on it apart as the tree does.
+/// A place a cycle of a seam's tree may close on: a declaration beneath the members of its cycle group built above it
+/// that its place keeps (`TypeFactsVariantCycleParameters.placeMembers(of:in:)`), outermost first. The members kept are
+/// every one a call beneath can close on, so they decide which calls beneath close a cycle on the declaration itself.
 struct SeamCycleReentryScope: Hashable {
-	let variant: VariantID
+	let declaration: DeclarationID
 	let membersAbove: [DeclarationID]
 }
 
@@ -37,45 +36,97 @@ struct SeamCycleReentryScope: Hashable {
 struct SeamCycleReentryMemo {
 	init() {}
 
-	/// For each scope, what the calls beneath it that close on it take, with what the cycles nested inside declare.
-	fileprivate var declarationsOfNestedCycles = [ScopeID: [SeamCycleReentryDeclarationOnPath]]()
-	fileprivate var reenteringTypesOfNestedCycles = [ScopeID: [TypeDescription]]()
-	/// The same without the cycles nested deeper: what the ways down themselves declare.
-	fileprivate var declarationsOnPaths = [ScopeID: [SeamCycleReentryDeclarationOnPath]]()
+	fileprivate var declarationsByScope = [SeamCycleReentryScope: [SeamCycleReentryDeclarationOnPath]]()
+	fileprivate var callsByGroup = [Int32: SeamCycleGroupCalls]()
+}
 
-	/// The scopes met so far, each numbered by the order it is first met, with the steps down its edges: the members each
-	/// step's place keeps are found once per scope, never again by each walk that passes it.
-	typealias ScopeID = Int32
-	fileprivate private(set) var scopes = [SeamCycleReentryScope]()
-	fileprivate private(set) var stepsByScope = [[WayDownStep]?]()
-	private var idByScope = [SeamCycleReentryScope: ScopeID]()
-
-	fileprivate mutating func id(of scope: SeamCycleReentryScope) -> ScopeID {
-		if let known = idByScope[scope] {
-			return known
-		} else {
-			let id = ScopeID(scopes.count)
-			idByScope[scope] = id
-			scopes.append(scope)
-			stepsByScope.append(nil)
-			return id
+/// The calls between the types of one group of cycles in a seam's tree, each type by its cycle identity.
+private struct SeamCycleGroupCalls {
+	/// Reads the calls of the types that `declaration`, a member of `group`, leads to: those of the whole group.
+	init(from declaration: DeclarationID, group: Int32, cycles: TypeFactsVariantCycleParameters, world: TypeFactsGraph) {
+		var isMet: Set = [world.cycle(of: declaration)]
+		var declarationsToRead = [declaration]
+		var edgesRead = 0
+		while let declaration = declarationsToRead.popLast() {
+			let caller = world.cycle(of: declaration)
+			let edges = world.edges(from: declaration)
+			edgesRead += edges.count
+			// What is in no group, or another, closes no cycle on a member of this one.
+			for child in edges where cycles.cycleGroups[Int(child)] == group {
+				let cycle = world.cycle(of: child)
+				// A fill is another seam's, so it is no call of the loop, but a type of the group can stand beneath it alone.
+				if !world.graph.nodes[Int(child)].key.isFill {
+					childrenByCycle[caller, default: []].append(child)
+					builtByCycle[caller, default: []].append(cycle)
+				}
+				if isMet.insert(cycle).inserted {
+					declarationsToRead.append(child)
+				}
+			}
 		}
+		GenerationWork.record(edgesRead, by: .findingSeamReentrySteps)
+		wholeLoops = loops(among: isMet)
 	}
 
-	fileprivate mutating func setSteps(_ steps: [WayDownStep], of scope: ScopeID) {
-		stepsByScope[Int(scope)] = steps
+	/// The types of the loop that `cycle` is on once the types of `cyclesAbove` are taken out: those that it leads to and
+	/// that lead back to it without them, or `nil` where none does.
+	///
+	/// The types are taken out one after another, each from the loop it is on alone, and a loop without one of its types is
+	/// taken apart once, however many places stand beneath those types.
+	mutating func loop(of cycle: CycleID, passingNone cyclesAbove: [CycleID]) -> Set<CycleID>? {
+		var loop = wholeLoops[cycle]
+		for above in cyclesAbove {
+			guard let types = loop.map({ typesByLoop[$0] }) else { return nil }
+			guard types.contains(above) else { continue }
+			let taking = LoopWithoutType(loop: loop, type: above)
+			let loopsLeft = loopsLeftByTaking[taking] ?? loops(among: types.subtracting([above]))
+			loopsLeftByTaking[taking] = loopsLeft
+			loop = loopsLeft[cycle]
+		}
+		return loop.map { typesByLoop[$0] }
 	}
 
-	/// What a step down an edge from a build on a way down reaches.
-	fileprivate enum WayDownStep {
-		/// A call that closes a cycle on this member of the group built above.
-		case closing(on: DeclarationID)
-		/// A build of a member of the group, beneath.
-		case scope(ScopeID)
-		/// A fill, which is another seam's, or a member of another group, or what is no member: no way down to a call that
-		/// closes a cycle on a member of the group passes it.
-		case none
+	/// The loops that the calls between `types` alone make, by each type on one. Reads those types' calls once.
+	private mutating func loops(among types: Set<CycleID>) -> [CycleID: Int] {
+		var callsRead = 0
+		var builtInLoops = [CycleID: [CycleID]]()
+		for type in types {
+			let built = builtByCycle[type, default: []]
+			callsRead += built.count
+			builtInLoops[type] = built.filter { types.contains($0) }
+		}
+		let components = DependencyTreeGenerator.stronglyConnectedComponents(of: Array(types)) { builtInLoops[$0, default: []] }
+		GenerationWork.record(callsRead, by: .findingSeamReentrySteps)
+		var loopByCycle = [CycleID: Int]()
+		for component in components where component.count > 1 || component.contains(where: { builtByCycle[$0, default: []].contains($0) }) {
+			let loop = loopByTypes[component] ?? typesByLoop.count
+			if loop == typesByLoop.count {
+				typesByLoop.append(component)
+				loopByTypes[component] = loop
+			}
+			for cycle in component {
+				loopByCycle[cycle] = loop
+			}
+		}
+		return loopByCycle
 	}
+
+	/// A loop that one of its types is taken out of.
+	private struct LoopWithoutType: Hashable {
+		let loop: Int?
+		let type: CycleID
+	}
+
+	/// The calls of each type that build a type of the group, in edge order.
+	private(set) var childrenByCycle = [CycleID: [DeclarationID]]()
+	/// The types those calls build.
+	private var builtByCycle = [CycleID: [CycleID]]()
+	/// The loops found so far, each by its place in `typesByLoop`.
+	private var typesByLoop = [Set<CycleID>]()
+	private var loopByTypes = [Set<CycleID>: Int]()
+	/// The loops with no type taken out, by each type on one.
+	private var wholeLoops = [CycleID: Int]()
+	private var loopsLeftByTaking = [LoopWithoutType: [CycleID: Int]]()
 }
 
 /// One declaration between the function of a place a cycle closes on and a call beneath that closes it.
@@ -91,15 +142,17 @@ struct SeamCycleReentryBetween {
 	let reenteringType: TypeDescription
 }
 
-/// A declaration on a way down to a call that closes a cycle.
+/// A declaration of a type built between a place a cycle closes on and a call beneath that closes it.
 private struct SeamCycleReentryDeclarationOnPath {
 	let property: Property
 	let declaringType: TypeDescription
 	let declarationLocation: Dependency.DeclarationLocation?
 	/// For a parameter of a builder function a cycle closes on, the scope whose function takes it.
-	let parameterOfScope: SeamCycleReentryMemo.ScopeID?
-	/// For a declaration a cycle nested inside a scope between declares, the type that scope builds.
+	let parameterOfScope: SeamCycleReentryScope?
+	/// For a declaration a cycle nested inside a type between declares, that type.
 	var typeOfScopeNestedCyclePassesIt: TypeDescription?
+	/// The type that makes the call that closes the cycle.
+	var reenteringType: TypeDescription
 }
 
 extension SeamAssembledPlaces {
@@ -110,8 +163,8 @@ extension SeamAssembledPlaces {
 	/// site's own label and the labels whose nearest declaration at the site is inside the function, which are bound
 	/// again at each level. `answers` are the site's along its route (`SeamSignature.Places.RouteAnswers`).
 	///
-	/// Each place's declarations are read once per `memo`: the work grows with the builds on the ways down from the places
-	/// cycles close on, never with the sites.
+	/// Each place's declarations are read once per `memo`, in one pass over the calls of the place's loop, never once per
+	/// way around it.
 	func cycleReentries(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep, answers: SeamSignature.Places.RouteAnswers, memo: inout SeamCycleReentryMemo) -> [SeamSignature.Hole.CycleReentryDeclaration] {
 		let world = drafts.world
 		guard let cycles = variantCycleParameters else { return [] }
@@ -143,12 +196,12 @@ extension SeamAssembledPlaces {
 			let declaration = world.declaration(of: variant)
 			let group = cycles.cycleGroups[Int(declaration)]
 			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
+			let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
 			membersAboveByGroup[group, default: []].append(declaration)
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
 			let declaringDeclaration = walk.route[frame - 1].declaringDeclaration
 			guard declaringDeclaration >= 0 else { continue }
-			for between in declarationsBetween(closedOn: memo.id(of: scope), closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
+			for between in declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
 				where between.property.label != siteLabel
 				&& !reentries.contains(where: { $0.property.label == between.property.label })
 				&& (answers.nearest[between.property.label]?.position ?? -1) < frame
@@ -202,10 +255,10 @@ extension SeamAssembledPlaces {
 			let declaration = world.declaration(of: variant)
 			let group = cycles.cycleGroups[Int(declaration)]
 			guard group >= 0 else { continue }
-			let scope = SeamCycleReentryScope(variant: variant, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
+			let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world))
 			membersAboveByGroup[group, default: []].append(declaration)
 			guard frame > 0, let closedOnProperty = world.graph.nodes[Int(declaration)].property else { continue }
-			let declarationsBetween = declarationsBetween(closedOn: memo.id(of: scope), closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
+			let declarationsBetween = declarationsBetween(closedOn: scope, closedOnProperty: closedOnProperty, cycles: cycles, memo: &memo)
 			guard !declarationsBetween.isEmpty else { continue }
 			scopes.append(ScopeClosedOnAlongRoute(
 				frame: frame,
@@ -234,27 +287,23 @@ extension SeamAssembledPlaces {
 		return edges[edges.startIndex + Int(level.edge)]
 	}
 
-	/// The declarations between the function of `scope` and each call beneath it that closes a cycle on it
-	/// (`SeamBuilderParameters.declarationsBetween(closedOnScope:closedOnDeclaration:)`): the first of each label, less the
-	/// scope's own property and the labels it declares itself; a parameter of a scope between, which a cycle nested
-	/// inside passes, is reported as the declaration that cycle's closing call passes it.
-	private func declarationsBetween(closedOn scope: SeamCycleReentryMemo.ScopeID, closedOnProperty: Property, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryBetween] {
-		let world = drafts.world
-		let instantiable = world.graph.nodes[Int(world.declaration(of: memo.scopes[Int(scope)].variant))].scope.instantiable
+	/// The declarations between the function of `scope` and each call beneath it that closes a cycle on it, the first of
+	/// each label (`SeamLoopDeclarations`), less the scope's own property and the labels it declares itself; a parameter of
+	/// a scope between, which a cycle nested inside passes, is reported as the declaration that cycle's closing call passes
+	/// it.
+	private func declarationsBetween(closedOn scope: SeamCycleReentryScope, closedOnProperty: Property, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryBetween] {
+		let instantiable = drafts.world.graph.nodes[Int(scope.declaration)].scope.instantiable
 		var ownLabels: Set<String> = [closedOnProperty.label]
 		for dependency in instantiable.dependencies where Self.isBoundByItsScope(dependency) {
 			ownLabels.insert(dependency.property.label)
 		}
-		let (declarations, reenteringTypes) = declarationsOfCycles(closingOn: scope, cycles: cycles, memo: &memo)
-		return zip(declarations, reenteringTypes).compactMap { declaration, reenteringType in
+		return declarations(ofLoopClosingOn: scope, cycles: cycles, memo: &memo).compactMap { declaration in
 			guard !ownLabels.contains(declaration.property.label) else { return nil }
 			// A nested cycle's parameter is bound by a declaration beneath the scope that takes it, so the chain ends.
 			var binding = declaration
-			var scopesPassed = Set<SeamCycleReentryMemo.ScopeID>()
+			var scopesPassed = Set<SeamCycleReentryScope>()
 			while let parameterScope = binding.parameterOfScope, scopesPassed.insert(parameterScope).inserted {
-				let onPaths = memo.declarationsOnPaths[parameterScope] ?? joinedDeclarations(beneath: parameterScope, cycles: cycles, includesNestedCycles: false, memo: &memo).declarations
-				memo.declarationsOnPaths[parameterScope] = onPaths
-				guard let next = onPaths.first(where: { $0.property.label == binding.property.label }) else { break }
+				guard let next = declarations(ofLoopClosingOn: parameterScope, cycles: cycles, memo: &memo).first(where: { $0.property.label == binding.property.label }) else { break }
 				binding = next
 			}
 			return SeamCycleReentryBetween(
@@ -263,199 +312,267 @@ extension SeamAssembledPlaces {
 				declarationLocation: binding.declarationLocation,
 				parameterTakingType: declaration.parameterOfScope.map { _ in declaration.declaringType } ?? declaration.typeOfScopeNestedCyclePassesIt,
 				closedOnProperty: closedOnProperty,
-				reenteringType: reenteringType,
+				reenteringType: declaration.reenteringType,
 			)
 		}
 	}
 
-	/// What the calls beneath `scope` that close on it take, with what the cycles nested inside declare, and the type that
-	/// makes the call each declaration's first path reaches: first the cycles nested beneath, each after every one beneath
-	/// it, each folded once per memo.
-	private func declarationsOfCycles(closingOn scope: SeamCycleReentryMemo.ScopeID, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> (declarations: [SeamCycleReentryDeclarationOnPath], reenteringTypes: [TypeDescription]) {
-		if let known = memo.declarationsOfNestedCycles[scope], let reenteringTypes = memo.reenteringTypesOfNestedCycles[scope] {
-			return (known, reenteringTypes)
-		}
-		for nestedScope in scopesClosedOnInPostOrder(beneath: scope, cycles: cycles, memo: &memo) + [scope] where memo.declarationsOfNestedCycles[nestedScope] == nil {
-			let joined = joinedDeclarations(beneath: nestedScope, cycles: cycles, includesNestedCycles: true, memo: &memo)
-			memo.declarationsOfNestedCycles[nestedScope] = joined.declarations
-			memo.reenteringTypesOfNestedCycles[nestedScope] = joined.reenteringTypes
-		}
-		return (memo.declarationsOfNestedCycles[scope] ?? [], memo.reenteringTypesOfNestedCycles[scope] ?? [])
-	}
-
-	/// The steps down the edges of `scope`, a build of a member of `group`, in edge order. The members above it that its
-	/// key keeps are every one a call beneath it can close on, so they decide what closes where on every path to it.
-	private func wayDownSteps(from scopeID: SeamCycleReentryMemo.ScopeID, group: Int32, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryMemo.WayDownStep] {
-		if let known = memo.stepsByScope[Int(scopeID)] {
+	/// What the types between `scope` and the calls beneath that close a cycle on it declare, the first of each label, read
+	/// once per `memo`.
+	private func declarations(ofLoopClosingOn scope: SeamCycleReentryScope, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryDeclarationOnPath] {
+		if let known = memo.declarationsByScope[scope] {
 			return known
 		} else {
-			let world = drafts.world
-			let scope = memo.scopes[Int(scopeID)]
-			let declaration = world.declaration(of: scope.variant)
-			let path = scope.membersAbove + [declaration]
-			let steps: [SeamCycleReentryMemo.WayDownStep] = zip(world.edges(from: declaration), world.calls(of: scope.variant)).map { target, callee in
-				if world.graph.nodes[Int(target)].key.isFill || cycles.cycleGroups[Int(target)] != group {
-					.none
-				} else if let member = path.first(where: { world.closesCycle(target, on: $0) }) {
-					.closing(on: member)
-				} else {
-					.scope(memo.id(of: SeamCycleReentryScope(variant: callee, membersAbove: cycles.placeMembers(of: target, in: path, in: world))))
-				}
-			}
-			GenerationWork.record(steps.count, by: .findingSeamReentrySteps)
-			memo.setSteps(steps, of: scopeID)
-			return steps
-		}
-	}
-
-	/// The scopes beneath `scope` on ways down to calls closing on it that a call beneath them closes a cycle on, each
-	/// after every such scope beneath it.
-	private func scopesClosedOnInPostOrder(beneath scope: SeamCycleReentryMemo.ScopeID, cycles: TypeFactsVariantCycleParameters, memo: inout SeamCycleReentryMemo) -> [SeamCycleReentryMemo.ScopeID] {
-		let world = drafts.world
-		let group = cycles.cycleGroups[Int(world.declaration(of: memo.scopes[Int(scope)].variant))]
-		// The members the calls beneath each scope close on: one member of a cycle identity is built on a path.
-		var closedOnBeneath = [SeamCycleReentryMemo.ScopeID: Set<DeclarationID>]()
-		var closedOn = [SeamCycleReentryMemo.ScopeID]()
-		var toVisit = [(scope: scope, isEntered: false)]
-		while let (visitedScope, isEntered) = toVisit.popLast() {
-			guard closedOnBeneath[visitedScope] == nil else { continue }
-			let steps = wayDownSteps(from: visitedScope, group: group, cycles: cycles, memo: &memo)
-			if isEntered {
-				var members = Set<DeclarationID>()
-				for step in steps {
-					switch step {
-					case let .closing(member):
-						members.insert(member)
-					case let .scope(child):
-						members.formUnion(closedOnBeneath[child] ?? [])
-					case .none:
-						break
-					}
-				}
-				closedOnBeneath[visitedScope] = members
-				if visitedScope != scope, members.contains(world.declaration(of: memo.scopes[Int(visitedScope)].variant)) {
-					closedOn.append(visitedScope)
-				}
+			let group = cycles.cycleGroups[Int(scope.declaration)]
+			let types = memo.callsByGroup[group, default: SeamCycleGroupCalls(from: scope.declaration, group: group, cycles: cycles, world: drafts.world)]
+				.loop(of: drafts.world.cycle(of: scope.declaration), passingNone: scope.membersAbove.map(drafts.world.cycle(of:)))
+			let declarations: [SeamCycleReentryDeclarationOnPath]
+			if let types, let calls = memo.callsByGroup[group] {
+				var loop = SeamLoopDeclarations(closingOn: scope, passing: types, calls: calls, cycles: cycles, world: drafts.world)
+				declarations = loop.declarations()
 			} else {
-				toVisit.append((visitedScope, true))
-				for case let .scope(child) in steps.reversed() {
-					toVisit.append((child, false))
-				}
+				declarations = []
 			}
+			memo.declarationsByScope[scope] = declarations
+			return declarations
 		}
-		return closedOn
 	}
 
-	/// What the ways down from `scope` to the calls beneath that close a cycle on it declare
-	/// (`SeamBuilderParameters.declarationsToScopes(closingCycleOn:beneath:building:nestedCycles:)`): the first of each
-	/// label, the ways in a depth-first walk in edge order, and on each the nearest to the closing call first, with the
-	/// type that makes the call the declaration's first way reaches. Each scope is read once. Where `includesNestedCycles` is
-	/// `true`, a scope between that a cycle nested inside closes on stands, just above its children, for each label that
-	/// cycle declares again and the scope does not bind itself.
-	private func joinedDeclarations(beneath scope: SeamCycleReentryMemo.ScopeID, cycles: TypeFactsVariantCycleParameters, includesNestedCycles: Bool, memo: inout SeamCycleReentryMemo) -> (declarations: [SeamCycleReentryDeclarationOnPath], reenteringTypes: [TypeDescription]) {
-		let world = drafts.world
-		let closedOnDeclaration = world.declaration(of: memo.scopes[Int(scope)].variant)
-		let group = cycles.cycleGroups[Int(closedOnDeclaration)]
-
-		struct Joined {
-			var declarations = [SeamCycleReentryDeclarationOnPath]()
-			var reenteringTypes = [TypeDescription]()
-			/// How many of `declarations` the first way holds, which come first.
-			var countOnFirstPath = 0
-			let reenteringTypeOfFirstPath: TypeDescription
+	/// The declarations of the types a seam's tree builds between a place a cycle closes on and the calls that close it,
+	/// with those of every cycle nested between.
+	///
+	/// Those types are the ones that the place's type leads to and that lead back to it, passing no type built above it: a
+	/// type on a cycle nested inside a type between does too. So one pass over the calls between them finds them for every
+	/// place beneath the same types (`SeamCycleGroupCalls.loop(of:passingNone:)`), where the ways themselves multiply with each
+	/// type that builds several of the others.
+	///
+	/// Which declaration of a label stands for it, and the type that is said to close the cycle, only an error names. They
+	/// follow a depth-first walk in edge order that enters each type once: the types on the first way to a closing call
+	/// nearest that call first, then those on the later ways.
+	private struct SeamLoopDeclarations {
+		/// One type of the loop, as the walk enters it.
+		private struct Build {
+			let declaration: DeclarationID
+			let type: TypeDescription
+			/// What its scope declares, nearest to the scopes beneath first.
+			let own: [SeamCycleReentryDeclarationOnPath]
+			/// The labels its scope binds, its own property's included.
+			let boundLabels: Set<String>
+			/// The build beneath on its first way to a closing call; `nil` where it makes that call itself, or none is known.
+			var next: Int?
+			/// The builds beneath on its later ways.
+			var later = [Int]()
+			/// The builds beneath that lead back to this one alone, whose declarations the cycle on this one passes it.
+			var nested = [Int]()
+			/// The builds beneath that lead back only to types above this one, which leads no further itself.
+			var returning = [Int]()
+			/// Whether a way from it reaches a closing call and passes no type entered before it.
+			var reachesClosingCall = false
+			/// The build that makes the closing call its first way reaches.
+			var closing: Int?
 		}
-		// `nil` for a scope no way beneath which reaches a call closing on `scope`.
-		var joinedBeneath = [SeamCycleReentryMemo.ScopeID: Joined?]()
-		/// What the ways through `steps`, the steps down from a scope that builds `type` and declares `own`, nearest first,
-		/// declare; `nil` when none reaches a call that closes on `scope`.
-		func joined(_ steps: [SeamCycleReentryMemo.WayDownStep], of type: TypeDescription, declaring own: [SeamCycleReentryDeclarationOnPath]) -> Joined? {
-			var joined: Joined?
-			var labels = Set<String>()
-			for step in steps {
-				let beneathStep: Joined? = switch step {
-				case let .closing(member):
-					member == closedOnDeclaration ? Joined(reenteringTypeOfFirstPath: type) : nil
-				case let .scope(child):
-					joinedBeneath[child] ?? nil
-				case .none:
-					nil
-				}
-				guard let beneathStep else { continue }
-				if var joinedSoFar = joined {
-					for (declaration, reenteringType) in zip(beneathStep.declarations, beneathStep.reenteringTypes) where labels.insert(declaration.property.label).inserted {
-						joinedSoFar.declarations.append(declaration)
-						joinedSoFar.reenteringTypes.append(reenteringType)
+
+		private struct Frame {
+			let build: Int
+			var children: ArraySlice<DeclarationID>
+			/// The builds beneath that lead back to a build of the path alone, each with the innermost such build's depth.
+			var returning = [(build: Int, depth: Int)]()
+			/// The depth of the innermost build of the path above that a call of this one closes a cycle on.
+			var closedOnDepth: Int?
+		}
+
+		private enum Step {
+			/// Writes what the ways through a build declare, with what the walk above says of them.
+			case ways(Int, closing: Int?, passedBy: Int?)
+			/// Writes what a build on such a way declares.
+			case own(Int, closing: Int?, passedBy: Int?)
+			case write(Int, closing: Int?, passedBy: Int?)
+			case hideLabels(of: Int)
+			case showLabels(of: Int)
+		}
+
+		private let scope: SeamCycleReentryScope
+		private let cycles: TypeFactsVariantCycleParameters
+		private let world: TypeFactsGraph
+		/// The calls of the group of cycles that the place is in.
+		private let calls: SeamCycleGroupCalls
+		/// The types of the loop, by cycle identity.
+		private let types: Set<CycleID>
+		private var builds = [Build]()
+
+		init(closingOn scope: SeamCycleReentryScope, passing types: Set<CycleID>, calls: SeamCycleGroupCalls, cycles: TypeFactsVariantCycleParameters, world: TypeFactsGraph) {
+			self.scope = scope
+			self.types = types
+			self.calls = calls
+			self.cycles = cycles
+			self.world = world
+		}
+
+		/// The calls of the type of `cycle` that build a type of the loop.
+		private func children(of cycle: CycleID) -> [DeclarationID] {
+			let children = calls.childrenByCycle[cycle, default: []]
+			GenerationWork.record(children.count, by: .findingSeamReentrySteps)
+			return children.filter { types.contains(world.cycle(of: $0)) }
+		}
+
+		/// The first declaration of each label.
+		mutating func declarations() -> [SeamCycleReentryDeclarationOnPath] {
+			enterBuilds()
+			GenerationWork.record(builds.count, by: .collectingCycleReentriesFromFacts)
+			return declarationsInOrder()
+		}
+
+		/// Enters each type of the loop once, depth first in edge order.
+		private mutating func enterBuilds() {
+			var buildByCycle = [CycleID: Int]()
+			var depthByCycle = [CycleID: Int]()
+			var path = scope.membersAbove
+			var frames = [Frame]()
+			func enter(_ declaration: DeclarationID) {
+				let cycle = world.cycle(of: declaration)
+				buildByCycle[cycle] = builds.count
+				depthByCycle[cycle] = frames.count
+				frames.append(Frame(build: builds.count, children: children(of: cycle)[...]))
+				builds.append(build(of: declaration, beneath: path))
+				path.append(declaration)
+			}
+			enter(scope.declaration)
+			while var frame = frames.popLast() {
+				if let child = frame.children.popFirst() {
+					let cycle = world.cycle(of: child)
+					if let depth = depthByCycle[cycle] {
+						if depth > 0 {
+							// A call that builds its own type again leads to no type above.
+							guard depth < frames.count else {
+								frames.append(frame)
+								continue
+							}
+							frame.closedOnDepth = max(frame.closedOnDepth ?? depth, depth)
+						} else if !builds[frame.build].reachesClosingCall {
+							builds[frame.build].reachesClosingCall = true
+							builds[frame.build].closing = frame.build
+						}
+						frames.append(frame)
+					} else if buildByCycle[cycle] != nil {
+						frames.append(frame)
+					} else {
+						frames.append(frame)
+						enter(child)
 					}
-					joined = joinedSoFar
 				} else {
-					// The first way: what it declares beneath this scope, then this scope's own, then the later ways' beneath.
-					var first = Joined(reenteringTypeOfFirstPath: beneathStep.reenteringTypeOfFirstPath)
-					for index in 0..<beneathStep.countOnFirstPath where labels.insert(beneathStep.declarations[index].property.label).inserted {
-						first.declarations.append(beneathStep.declarations[index])
-						first.reenteringTypes.append(beneathStep.reenteringTypes[index])
-					}
-					for declaration in own where labels.insert(declaration.property.label).inserted {
-						first.declarations.append(declaration)
-						first.reenteringTypes.append(beneathStep.reenteringTypeOfFirstPath)
-					}
-					first.countOnFirstPath = first.declarations.count
-					for index in beneathStep.countOnFirstPath..<beneathStep.declarations.count where labels.insert(beneathStep.declarations[index].property.label).inserted {
-						first.declarations.append(beneathStep.declarations[index])
-						first.reenteringTypes.append(beneathStep.reenteringTypes[index])
-					}
-					joined = first
+					path.removeLast()
+					depthByCycle[world.cycle(of: builds[frame.build].declaration)] = nil
+					leave(frame, depth: frames.count, frames: &frames)
 				}
 			}
-			return joined
 		}
 
-		let rootSteps = wayDownSteps(from: scope, group: group, cycles: cycles, memo: &memo)
-		var toVisit = [(scope: SeamCycleReentryMemo.ScopeID, isEntered: Bool)]()
-		for case let .scope(child) in rootSteps.reversed() {
-			toVisit.append((child, false))
-		}
-		var scopesRead = 0
-		while let (visitedScope, isEntered) = toVisit.popLast() {
-			guard joinedBeneath[visitedScope] == nil else { continue }
-			let declaration = world.declaration(of: memo.scopes[Int(visitedScope)].variant)
-			let visitedSteps = wayDownSteps(from: visitedScope, group: group, cycles: cycles, memo: &memo)
-			if isEntered {
-				scopesRead += 1
-				let instantiable = world.graph.nodes[Int(declaration)].scope.instantiable
-				let builtType = instantiable.concreteInstantiable
-				var own = [SeamCycleReentryDeclarationOnPath]()
-				var labelsBoundByScope = Set(world.graph.nodes[Int(declaration)].property.map { [$0.label] } ?? [])
-				for dependency in instantiable.dependencies where Self.isBoundByItsScope(dependency) {
-					own.append(SeamCycleReentryDeclarationOnPath(property: dependency.property, declaringType: builtType, declarationLocation: dependency.declarationLocation, parameterOfScope: nil))
-					labelsBoundByScope.insert(dependency.property.label)
+		/// Settles what stands beneath the build of `frame`, and hands it to the frame above.
+		private mutating func leave(_ frame: Frame, depth: Int, frames: inout [Frame]) {
+			let build = frame.build
+			builds[build].nested = frame.returning.filter { $0.depth == depth }.map(\.build)
+			let returning = frame.returning.filter { $0.depth != depth }
+			let closedOnDepth = (returning.map(\.depth) + [frame.closedOnDepth].compactMap(\.self)).max()
+			guard let above = frames.indices.last else {
+				builds[build].later += returning.map(\.build)
+				return
+			}
+			let parent = frames[above].build
+			if builds[build].reachesClosingCall || closedOnDepth == nil {
+				builds[build].later += returning.map(\.build)
+				if builds[parent].reachesClosingCall {
+					builds[parent].later.append(build)
+				} else {
+					builds[parent].reachesClosingCall = true
+					builds[parent].next = build
+					builds[parent].closing = builds[build].closing
 				}
+			} else if let closedOnDepth {
+				builds[build].returning = returning.map(\.build)
+				frames[above].returning.append((build, closedOnDepth))
+			}
+		}
+
+		/// The build of `declaration` beneath `path`.
+		private func build(of declaration: DeclarationID, beneath path: [DeclarationID]) -> Build {
+			let node = world.graph.nodes[Int(declaration)]
+			let instantiable = node.scope.instantiable
+			let builtType = instantiable.concreteInstantiable
+			var own = [SeamCycleReentryDeclarationOnPath]()
+			var boundLabels = Set(node.property.map { [$0.label] } ?? [])
+			func declare(_ property: Property, by type: TypeDescription, at location: Dependency.DeclarationLocation?, asParameterOf scope: SeamCycleReentryScope? = nil) {
+				own.append(SeamCycleReentryDeclarationOnPath(property: property, declaringType: type, declarationLocation: location, parameterOfScope: scope, reenteringType: builtType))
+			}
+			for dependency in instantiable.dependencies where SeamAssembledPlaces.isBoundByItsScope(dependency) {
+				declare(dependency.property, by: builtType, at: dependency.declarationLocation)
+				boundLabels.insert(dependency.property.label)
+			}
+			if !cycles.parametersByPlace.isEmpty {
 				// The parameters of its function at this place, each declared, as far as a fill's reader is told, by the first
 				// type in the function's body that receives it, then as the function's own.
-				let parameters = cycles.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: memo.scopes[Int(visitedScope)].membersAbove))
+				let scope = SeamCycleReentryScope(declaration: declaration, membersAbove: cycles.placeMembers(of: declaration, in: path, in: world))
+				let parameters = cycles.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: scope.membersAbove))
 				for parameter in parameters {
-					own.append(SeamCycleReentryDeclarationOnPath(property: parameter.parameter.property, declaringType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation, parameterOfScope: nil))
+					declare(parameter.parameter.property, by: parameter.receiver.type, at: parameter.receiver.declarationLocation)
 				}
 				for parameter in parameters {
-					own.append(SeamCycleReentryDeclarationOnPath(property: parameter.parameter.property, declaringType: builtType, declarationLocation: nil, parameterOfScope: visitedScope))
-					labelsBoundByScope.insert(parameter.parameter.property.label)
-				}
-				var ownNearestFirst = [SeamCycleReentryDeclarationOnPath]()
-				for var nested in includesNestedCycles ? memo.declarationsOfNestedCycles[visitedScope, default: []] : [] where !labelsBoundByScope.contains(nested.property.label) {
-					nested.typeOfScopeNestedCyclePassesIt = builtType
-					ownNearestFirst.append(nested)
-				}
-				ownNearestFirst += own.reversed()
-				joinedBeneath[visitedScope] = .some(joined(visitedSteps, of: builtType, declaring: ownNearestFirst))
-			} else {
-				toVisit.append((visitedScope, true))
-				for case let .scope(child) in visitedSteps.reversed() {
-					toVisit.append((child, false))
+					declare(parameter.parameter.property, by: builtType, at: nil, asParameterOf: scope)
+					boundLabels.insert(parameter.parameter.property.label)
 				}
 			}
+			return Build(declaration: declaration, type: builtType, own: own.reversed(), boundLabels: boundLabels)
 		}
-		GenerationWork.record(scopesRead, by: .collectingCycleReentriesFromFacts)
-		let closedOnType = world.graph.nodes[Int(closedOnDeclaration)].scope.instantiable.concreteInstantiable
-		let result = joined(rootSteps, of: closedOnType, declaring: [])
-		return (result?.declarations ?? [], result?.reenteringTypes ?? [])
+
+		/// The first declaration of each label, in the order the ways declare them: on the first way the build nearest the
+		/// closing call first, each after what the cycles nested inside it declare, then the later ways', deepest first.
+		private func declarationsInOrder() -> [SeamCycleReentryDeclarationOnPath] {
+			let firstClosing = builds.indices.first { builds[$0].closing == $0 }
+			var declarations = [SeamCycleReentryDeclarationOnPath]()
+			var labels = Set<String>()
+			// How many builds whose nested cycles are being written bind each label: what stands there never names it.
+			var countOfHidingBuilds = [String: Int]()
+			var steps = [Step.ways(0, closing: nil, passedBy: nil)]
+			while let step = steps.popLast() {
+				switch step {
+				case let .ways(start, closing, passedBy):
+					let closing = closing ?? builds[start].closing ?? firstClosing
+					var way = [start]
+					while let next = builds[way[way.count - 1]].next {
+						way.append(next)
+					}
+					// The step taken next is the last one on the stack.
+					for build in way {
+						steps += builds[build].later.reversed().map { .ways($0, closing: builds[$0].closing ?? closing, passedBy: passedBy) }
+					}
+					steps += way.map { .own($0, closing: closing, passedBy: passedBy) }
+				case let .own(build, closing, passedBy):
+					guard build > 0 else { continue }
+					steps.append(.write(build, closing: closing, passedBy: passedBy))
+					if !builds[build].nested.isEmpty {
+						steps.append(.showLabels(of: build))
+						steps += builds[build].nested.reversed().map { .ways($0, closing: closing, passedBy: passedBy ?? build) }
+						steps.append(.hideLabels(of: build))
+					}
+					steps += builds[build].returning.reversed().map { .ways($0, closing: closing, passedBy: passedBy) }
+				case let .hideLabels(build):
+					for label in builds[build].boundLabels {
+						countOfHidingBuilds[label, default: 0] += 1
+					}
+				case let .showLabels(build):
+					for label in builds[build].boundLabels {
+						countOfHidingBuilds[label, default: 0] -= 1
+					}
+				case let .write(build, closing, passedBy):
+					for var declaration in builds[build].own where countOfHidingBuilds[declaration.property.label, default: 0] == 0 && labels.insert(declaration.property.label).inserted {
+						declaration.typeOfScopeNestedCyclePassesIt = passedBy.map { builds[$0].type }
+						if let closing {
+							declaration.reenteringType = builds[closing].type
+						}
+						declarations.append(declaration)
+					}
+				}
+			}
+			return declarations
+		}
 	}
 }

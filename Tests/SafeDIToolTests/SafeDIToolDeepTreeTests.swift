@@ -358,7 +358,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(output.mockConfigurationFile == Self.sendableInstantiatorChainMockConfiguration(depth: 5))
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
 		// Whether each node of the root's world reads its overrides beneath a child of a `@Sendable` function that captures
@@ -384,7 +384,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_climbsEachNodesParentChainToSendableNodeOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
 		// Whether each node of the root's world lies beneath a node built in a `@Sendable` function that is handed its
@@ -409,7 +409,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_findsEachNodesAncestorsBuiltInSendableFunctionOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachDeclaringAPropertyNothingFulfills() async throws {
 		// Whether a property nothing fulfills, declared by each feature of the chain, is built in a `@Sendable` function or
@@ -436,7 +436,7 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 3 + 4 * 100, 200: 3 + 4 * 200, 400: 3 + 4 * 400])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func run_findsCapturedOverridesLocalsOncePerWorld_whenTypeWhoseMockIsGeneratedBuildsManySendableBuilders() async throws {
 		// The locals of the mock root's children that capture their own overrides local are found once per world, each child
@@ -738,30 +738,33 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			"        safeDIOverrides: SafeDIOverrides = .init()",
 			"    ) -> Root {",
 			"        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }",
-			"        let __safeDI_feature0__overrides = safeDIOverrides.feature0",
 		]
-		// Laid out from node records, each feature but the first is a `@Sendable` function at the mock's top level, the
-		// last reading its override closure, and `Feature0`'s comes last.
-		var overrides = "__safeDI_feature0__overrides"
+		// Each feature but the first is a `@Sendable` function at the mock's top level, the last taking its override
+		// closure, and `Feature0`'s comes last.
 		for index in 1..<(depth - 1) {
-			overrides += ".feature\(index)"
 			lines += [
-				"        @Sendable nonisolated func __safeDI_feature\(index)() -> Feature\(index) {",
-				"            let feature\(index + 1) = SendableInstantiator<Feature\(index + 1)>(__safeDI_feature\(index + 1))",
-				"            return if let safeDIBuilder = \(overrides).safeDIBuilder { safeDIBuilder(service, feature\(index + 1)) } else { Feature\(index)(service: service, feature\(index + 1): feature\(index + 1)) }",
+				"        @Sendable nonisolated func __safeDI_feature\(index)(safeDIOverrides: Feature\(index).SafeDIMockConfiguration) -> Feature\(index) {",
+				"            let feature\(index + 1) = SendableInstantiator<Feature\(index + 1)> {",
+				"                __safeDI_feature\(index + 1)(\(index + 2 < depth ? "safeDIOverrides" : "safeDIBuilder"): safeDIOverrides.feature\(index + 1))",
+				"            }",
+				"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature\(index + 1)) } else { Feature\(index)(service: service, feature\(index + 1): feature\(index + 1)) }",
 				"        }",
 			]
 		}
-		overrides += ".feature\(depth - 1)"
 		lines += [
-			"        @Sendable nonisolated func __safeDI_feature\(depth - 1)() -> Feature\(depth - 1) {",
-			"            if let safeDIBuilder = \(overrides) { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
+			"        @Sendable nonisolated func __safeDI_feature\(depth - 1)(safeDIBuilder: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
+			"            if let safeDIBuilder { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
 			"        }",
-			"        @Sendable nonisolated func __safeDI_feature0() -> Feature0 {",
-			"            let feature1 = SendableInstantiator<Feature1>(__safeDI_feature1)",
-			"            return if let safeDIBuilder = __safeDI_feature0__overrides.safeDIBuilder { safeDIBuilder(service, feature1) } else { Feature0(service: service, feature1: feature1) }",
+			"        @Sendable nonisolated func __safeDI_feature0(safeDIOverrides: Feature0.SafeDIMockConfiguration) -> Feature0 {",
+			"            let feature1 = SendableInstantiator<Feature1> {",
+			"                __safeDI_feature1(safeDIOverrides: safeDIOverrides.feature1)",
+			"            }",
+			"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature1) } else { Feature0(service: service, feature1: feature1) }",
 			"        }",
-			"        let feature0 = SendableInstantiator<Feature0>(__safeDI_feature0)",
+			"        let __safeDI_feature0__overrides = safeDIOverrides.feature0",
+			"        let feature0 = SendableInstantiator<Feature0> {",
+			"            __safeDI_feature0(safeDIOverrides: __safeDI_feature0__overrides)",
+			"        }",
 			"        return Root(service: service, feature0: feature0)",
 			"    }",
 			"}",
@@ -1258,21 +1261,21 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			"    ) -> Root {",
 			"        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }",
 		]
-		// Laid out from node records, each feature but the last is a function at the mock's top level that builds the next
+		// Each feature but the last is a function at the mock's top level that builds the next
 		// feature's `Instantiator`, the last feature's function reads its override closure, and `Feature0`'s comes last.
 		for index in 1..<(depth - 1) {
 			lines += [
 				"        func __safeDI_feature\(index)(safeDIOverrides: Feature\(index).SafeDIMockConfiguration) -> Feature\(index) {",
 				"            let feature\(index + 1) = Instantiator<Feature\(index + 1)> {",
-				"                __safeDI_feature\(index + 1)(safeDIOverrides: safeDIOverrides.feature\(index + 1))",
+				"                __safeDI_feature\(index + 1)(\(index + 2 < depth ? "safeDIOverrides" : "safeDIBuilder"): safeDIOverrides.feature\(index + 1))",
 				"            }",
 				"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature\(index + 1)) } else { Feature\(index)(service: service, feature\(index + 1): feature\(index + 1)) }",
 				"        }",
 			]
 		}
 		lines += [
-			"        func __safeDI_feature\(depth - 1)(safeDIOverrides: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
-			"            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
+			"        func __safeDI_feature\(depth - 1)(safeDIBuilder: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
+			"            if let safeDIBuilder { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
 			"        }",
 			"        func __safeDI_feature0(safeDIOverrides: Feature0.SafeDIMockConfiguration) -> Feature0 {",
 			"            let feature1 = Instantiator<Feature1> {",

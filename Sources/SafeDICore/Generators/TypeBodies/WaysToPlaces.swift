@@ -59,7 +59,9 @@ struct WaysToPlaces {
 					}
 				}
 			}
-			if isPlaceHere || node.scope.seamCall?.calledBuilders.builders.contains(where: { !filledHoleTypes.contains($0.enumKey.holeType) }) == true {
+			let passesPlacesOn = node.scope.publicMockCall.map { !$0.passedUpBuilders.isEmpty }
+				?? node.scope.seamCall?.calledBuilders.builders.contains { !filledHoleTypes.contains($0.enumKey.holeType) }
+			if isPlaceHere || passesPlacesOn == true {
 				toVisit.append(declaration)
 			}
 		}
@@ -73,9 +75,15 @@ struct WaysToPlaces {
 		self.leadsToPlace = leadsToPlace
 		self.ways = ways
 		self.holdsPlace = holdsPlace
+		forMockGeneration = declarations.forMockGeneration
 		builds = declarations.graph.nodes.map { Build(type: $0.scope.instantiable.concreteInstantiable, property: $0.property?.asValidatedForDependencyCycles) }
 		declarationsByValue = declarations.declarationsByValue()
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
+		var typesByLoop = [Int: Set<TypeDescription>]()
+		for (loop, type) in zip(loops, builds.lazy.map(\.type)) {
+			typesByLoop[loop, default: []].insert(type)
+		}
+		self.typesByLoop = typesByLoop
 		loopsWithSendableWay = Set(sendableEdges.lazy.filter { [loops] in loops[$0.parent] == loops[$0.child] }.map { [loops] in loops[$0.parent] })
 	}
 
@@ -84,6 +92,11 @@ struct WaysToPlaces {
 	/// The loop each declaration is in, which declarations that lead to one another share.
 	private let loops: [Int]
 	private let loopsWithSendableWay: Set<Int>
+	/// The types the declarations of each loop build.
+	private let typesByLoop: [Int: Set<TypeDescription>]
+
+	/// Whether the declarations are of the module's mocks.
+	private let forMockGeneration: Bool
 
 	private struct Way {
 		let target: Int
@@ -176,8 +189,20 @@ struct WaysToPlaces {
 		return properties
 	}
 
-	/// Whether `caller` builds `called` on a way around a loop, some way around which goes through a `Sendable` builder.
+	/// Whether `caller` builds `called` on a way around a loop, some way around which goes through a `Sendable` builder. A call
+	/// that enters the loop from outside is on no such way.
 	func isInLoopWithSendableWay(from caller: Int, to called: Int) -> Bool {
-		loops[caller] == loops[called] && loopsWithSendableWay.contains(loops[caller])
+		loops[caller] == loops[called] && isInLoopWithSendableWay(called)
+	}
+
+	/// Whether `declaration` is built again on a way around a loop, some way around which goes through a `Sendable` builder.
+	func isInLoopWithSendableWay(_ declaration: Int) -> Bool {
+		loopsWithSendableWay.contains(loops[declaration])
+	}
+
+	/// Whether the type `caller` builds makes `called` on a way around a loop, whether or not `caller` itself is one of the
+	/// loop's declarations: the property a loop is entered by stands outside it, while its type is built again around it.
+	func isInLoop(typeBuiltBy caller: Int, making called: Int) -> Bool {
+		typesByLoop[loops[called]]?.contains(builds[caller].type) == true
 	}
 }

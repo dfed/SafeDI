@@ -605,6 +605,9 @@ public struct SeamSignature: Sendable {
 			/// Whether a module whose fill the reading module does not see fills one of `placesInTree`
 			/// (`resolvingBuildabilityAboveSeam(fillsOfCall:)`), so that no remedy moves the declaration.
 			public internal(set) var holdsPlaceFilledElsewhere = false
+			/// Whether the declaration was read from another module's file, which holds its label alone: `declaringType` is then
+			/// the type that holds the place, not the one that declares the label.
+			var isReadFromRecord = false
 		}
 
 		/// A declaration a cycle in the seam's tree hands the site's owner when it builds it again: the site lies in the body
@@ -1682,10 +1685,8 @@ public struct SeamSignature: Sendable {
 		}
 	}
 
-	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = [], places: Places = Places(levels: [], cases: []), caseIndexByHole: [Int] = []) {
+	public init(seamType: TypeDescription, parameters: [Parameter], tiers: [AccessLevel], noTierParameters: [Parameter] = [], holes: [Hole] = [], builders: [Builder] = [], scopeEnums: [ScopeEnum] = [], typesDeclaredEscaping: Set<TypeDescription> = []) {
 		self.seamType = seamType
-		self.places = places
-		self.caseIndexByHole = caseIndexByHole
 		self.parameters = parameters
 		self.tiers = tiers
 		self.noTierParameters = noTierParameters
@@ -1748,21 +1749,12 @@ public struct SeamSignature: Sendable {
 	/// per site. In the order the builders reach them. Kept apart from `parameters`, so a builder is never receivable in the
 	/// seam's own tree.
 	public let holes: [Hole]
-	/// The seam's places by case: the levels of its tree and one case per property of an owner level and family
-	/// (`SeamPlaces.swift`). Held beside the per-site `holes` while their readers move to cases; nothing generated reads it yet.
-	public let places: Places
-	/// The case in `places` of each of `holes`, in its order, or `-1` for a place a call passes up, which is no case yet.
-	public let caseIndexByHole: [Int]
-	/// The seam's places by case, in builder order (`CasePlace.casePlaces(of:)`): what a reader of the signature that
-	/// needs one record per case reads, never `holes` with `caseIndexByHole`. Derived on each read.
-	public var casePlaces: [CasePlace] {
-		CasePlace.casePlaces(of: holes)
-	}
-
 	/// The sites of the places the builders reach without the level of a library type that fills a place and is filled itself:
-	/// those SafeDI 2.4.6 asked for. Such a level describes a library type, which `isLibraryType` tells, and what its own
-	/// fills lead to is the rest of what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
-	func sitesReachedBesideFulfillersLevels(isLibraryType: (TypeDescription) -> Bool) -> Set<Hole.Site> {
+	/// those SafeDI 2.4.6 asked for. Such a level describes a library type and holds the fills of that type's own builders,
+	/// while any other level holds fills only of the library types its type calls, so the signature alone tells them apart: a
+	/// module that reads it can declare another type of the described type's name. What the own fills lead to is the rest of
+	/// what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
+	func sitesReachedBesideFulfillersLevels() -> Set<Hole.Site> {
 		let enumsByKey = Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var sites = Set<Hole.Site>()
 		var visitedKeys = Set<ScopeEnum.Key>()
@@ -1771,7 +1763,6 @@ public struct SeamSignature: Sendable {
 		defer { GenerationWork.record(scopeEnums.count + visitedCases, by: .findingPlacesAskedForBefore) }
 		while let visitedKey = keysToVisit.popLast() {
 			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
-			let isFulfillersLevel = visitedKey.describedType.map(isLibraryType) ?? false
 			visitedCases += scopeEnum.cases.count
 			for enumCase in scopeEnum.cases {
 				switch enumCase.kind {
@@ -1780,8 +1771,8 @@ public struct SeamSignature: Sendable {
 				case let .nested(innerKey, _, _),
 				     let .inner(innerKey, _, _):
 					keysToVisit.append(innerKey)
-				case let .fill(_, _, innerKey, _, _):
-					if !isFulfillersLevel {
+				case let .fill(filledKey, _, innerKey, _, _):
+					if filledKey.seamType != visitedKey.describedType {
 						keysToVisit.append(innerKey)
 					}
 				}
@@ -1794,13 +1785,13 @@ public struct SeamSignature: Sendable {
 	/// where `onePlacePerCase` is `false`, and otherwise one place for each case of the seam's enums (`Hole.fillCaseKey`:
 	/// the seam, the enum and the case), and the scope enums, each case of a place with that place's site alone.
 	///
-	/// A case's place is its first in builder order, the one a name made from a path is made from (`CasePlace.hole`), with
+	/// A case's place is its first in builder order, the one a name made from a path is made from, with
 	/// what the case's other places hold of each label beside it (`Hole.joining(_:)`). Those of the other root enum, whose
 	/// builder is another, are joined apart from it (`Hole.waysFromOtherRoot`). A place of another library that the seam
 	/// fills is none of the seam's own: its case keeps its first site. So what the caller does for each place it holds grows
 	/// with the seam's cases. Choosing them is one look at each place the signature publishes, as decoding it is.
-	func placesHandedToCallers(onePlacePerCase: Bool) -> (holes: [Hole], scopeEnums: [ScopeEnum], caseIndexByHole: [Int]) {
-		guard onePlacePerCase else { return (holes, scopeEnums, caseIndexByHole) }
+	func placesHandedToCallers(onePlacePerCase: Bool) -> (holes: [Hole], scopeEnums: [ScopeEnum]) {
+		guard onePlacePerCase else { return (holes, scopeEnums) }
 		var indicesByCase = [String: [Int]]()
 		var kept = [Int]()
 		for index in holes.indices {
@@ -1810,7 +1801,7 @@ public struct SeamSignature: Sendable {
 			}
 			indicesByCase[caseKey, default: []].append(index)
 		}
-		guard kept.count < holes.count else { return (holes, scopeEnums, caseIndexByHole) }
+		guard kept.count < holes.count else { return (holes, scopeEnums) }
 		let keptSites = Set(kept.map { holes[$0].site })
 		let keptEnums = scopeEnums.map { scopeEnum in
 			var scopeEnum = scopeEnum
@@ -1822,8 +1813,6 @@ public struct SeamSignature: Sendable {
 			}
 			return scopeEnum
 		}
-		// A signature made in a test may number no case (`caseIndexByHole` is empty), and then the call numbers none either.
-		let keptCaseIndices = caseIndexByHole.isEmpty ? [] : kept.map { caseIndexByHole[$0] }
 		let keptHoles = kept.map { index in
 			let first = holes[index]
 			let places = (indicesByCase[first.fillCaseKey] ?? [index]).map { holes[$0] }
@@ -1833,7 +1822,7 @@ public struct SeamSignature: Sendable {
 			handed.sitesOfOtherPlaces = places.dropFirst().map(\.site)
 			return handed
 		}
-		return (keptHoles, keptEnums, keptCaseIndices)
+		return (keptHoles, keptEnums)
 	}
 
 	/// The builders the generated initializer takes, after every parameter and on every tier: per hole type in label order,
@@ -2130,6 +2119,9 @@ public struct SeamSignature: Sendable {
 		/// once, by the seam's own module (`SeamCarrierValues.positionalLevels(of:memberAccess:)`), and recorded here, so a
 		/// caller reads the decision and never computes it again. `false` for every other enum.
 		public internal(set) var takesValuesPositionally: Bool
+		/// The labels the file of the module that declares the enum says its level withholds (`LevelsRecord.Level.labelsWithheld`),
+		/// sorted. None in an enum this run made: its places say which declarations they don't carry.
+		var labelsWithheld = [String]()
 		/// The enum's type, as a module that does not declare it spells it: qualified by the seam's type, through the root
 		/// enum.
 		var type: TypeDescription {
@@ -2660,8 +2652,6 @@ extension SeamSignature: Codable {
 			builders: container.decode([Builder].self, forKey: .builders),
 			scopeEnums: container.decode([ScopeEnum].self, forKey: .scopeEnums),
 			typesDeclaredEscaping: container.decode(Set<TypeDescription>.self, forKey: .typesDeclaredEscaping),
-			places: container.decode(Places.self, forKey: .places),
-			caseIndexByHole: container.decode([Int].self, forKey: .caseIndexByHole),
 		)
 	}
 
@@ -2675,8 +2665,6 @@ extension SeamSignature: Codable {
 		try container.encode(builders, forKey: .builders)
 		try container.encode(scopeEnums, forKey: .scopeEnums)
 		try container.encode(typesDeclaredEscaping.sorted(), forKey: .typesDeclaredEscaping)
-		try container.encode(places, forKey: .places)
-		try container.encode(caseIndexByHole, forKey: .caseIndexByHole)
 	}
 
 	/// The fields a signature is written as: `callShape` and `guardTypeName` are computed from them.
@@ -2689,8 +2677,6 @@ extension SeamSignature: Codable {
 		case builders
 		case scopeEnums
 		case typesDeclaredEscaping
-		case places
-		case caseIndexByHole
 	}
 }
 
@@ -2761,25 +2747,6 @@ struct SeamSignatureHash {
 	}
 }
 
-extension SeamSignature {
-	/// One case of a seam's places as a reader of its signature sees it: the places of one property of one owner level in
-	/// one family (`Places.Case`), which generated code is keyed by, however many paths of the seam's tree reach them.
-	public struct CasePlace: Sendable {
-		/// The case's index in `Places.cases`, or `nil` for a place that is a case of its own: one a call passes up, which
-		/// is no case yet, and every place of a signature whose graph was not built.
-		public let caseIndex: Int?
-		/// The case's first place in builder order, the one `Places.Case.namingRoute` leads to: what is equal at every
-		/// place of the case is read from it, and a name made from a path is made from its path.
-		public let hole: Hole
-
-		/// The cases of `holes`, one per hole in the order of `holes`: no signature numbers a case of its own
-		/// (`SeamBuilderParameters.HolesAndPlaces.caseIndexBySite` has no entry), so each place is a case of its own.
-		static func casePlaces(of holes: [Hole]) -> [CasePlace] {
-			holes.map { CasePlace(caseIndex: nil, hole: $0) }
-		}
-	}
-}
-
 /// How a tree that reaches a seam calls it: the parameters of the tier it calls, the enum the call refers to, and
 /// the comment the call carries saying what to do when it does not compile. A seam whose module SafeDI does not know
 /// is built inline and gets no call.
@@ -2808,11 +2775,9 @@ public struct SeamCall: Sendable {
 		callerModuleName: String? = nil,
 		seamPackageName: String? = nil,
 		callerPackageName: String? = nil,
-		places: SeamSignature.Places = SeamSignature.Places(levels: [], cases: []),
-		caseIndexByHole: [Int] = [],
 	) {
 		self.parameters = parameters
-		calledBuilders = CalledBuilders(holes: holes, builders: builders, scopeEnums: scopeEnums, places: places, caseIndexByHole: caseIndexByHole)
+		calledBuilders = CalledBuilders(holes: holes, builders: builders, scopeEnums: scopeEnums)
 		self.guardTypeName = guardTypeName
 		self.comment = comment
 		self.unreachableTierIsReported = unreachableTierIsReported
@@ -2886,14 +2851,10 @@ struct CalledBuilders: Sendable {
 		holes: [SeamSignature.Hole],
 		builders: [SeamSignature.Builder],
 		scopeEnums: [SeamSignature.ScopeEnum],
-		places: SeamSignature.Places = SeamSignature.Places(levels: [], cases: []),
-		caseIndexByHole: [Int] = [],
 	) {
 		self.holes = holes
 		self.builders = builders
 		self.scopeEnums = scopeEnums
-		self.places = places
-		self.caseIndexByHole = caseIndexByHole
 		holeTypes = holes.map(\.holeType)
 		var holeBySite = [SeamSignature.Hole.Site: SeamSignature.Hole]()
 		for hole in holes where holeBySite[hole.site] == nil {
@@ -3182,11 +3143,6 @@ struct CalledBuilders: Sendable {
 	/// Each hole by its site, the first of `holes` at a site: found once for the call, never once for each builder whose
 	/// routes are asked for, which grew a call's construction with the square of its hole types.
 	let holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
-	/// The place graph of the called seam (`SeamSignature.places`) or public mock (`StoredPublicMockPlan.places`), which
-	/// answers what the routes to a case hand its places.
-	let places: SeamSignature.Places
-	/// The case in `places` of each of `holes` (`SeamSignature.caseIndexByHole`), as given.
-	let caseIndexByHole: [Int]
 
 	/// Whether a route from the root enum of `rootKey` reaches `site` (see `routesReachOnly(_:by:)`).
 	static func isSite(_ site: SeamSignature.Hole.Site, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key, holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]) -> Bool {

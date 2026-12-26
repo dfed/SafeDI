@@ -200,6 +200,22 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func publicMockPlans_resolveWhatEachModuleSeesOnce_whenLibrariesAreStacked() async throws {
+		var resolutions = [Int]()
+		for librariesBeneath in [4, 8, 12] {
+			let workTotals = GenerationWorkTotals()
+			try await GenerationWork.$observer.withValue(workTotals.observer) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: Self.stackedLibraries(Array(0...librariesBeneath)), integration: .swiftPackagePlugin, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			resolutions.append(workTotals.recorded.filter { $0.step == .resolvingWhatAPublicMocksModuleSees }.map(\.elementCount).reduce(0, +))
+		}
+		// Each library's own run asks once for each library beneath it, so the runs of a stack of n ask n * (n + 1) / 2 times.
+		// Each library's generator once asked again for every library beneath it.
+		#expect(resolutions == [10, 36, 78])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func publicMockPlans_foldPromotionFactsOfScopesWithHolesAlone_whenComputedForModuleBeneath() async throws {
 		// `Library1`'s run computes the plan of `Library0`'s public mock. Each of the two types it builds has a scope with
 		// holes and one without, and only the first is read. Folding both counted 24.
@@ -323,19 +339,19 @@ struct SafeDIToolSharedPublicMockPlanTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        _ = NorthEntry.__safeDI_NorthEntry_mock_A3412990EA6C86CE.self // If this line does not compile, compile the code SafeDI generates for module North into North: under Bazel, add North’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_northEntryBuilder(northName: String) -> NorthEntry {
-		            NorthEntry.__safeDI_mock(northName: northName, safeDIOverrides: safeDIOverrides.northEntryBuilder)
+		        func __safeDI_northEntryBuilder(northName: String, safeDIOverrides: NorthEntry.SafeDIOverrides) -> NorthEntry {
+		            _ = NorthEntry.__safeDI_NorthEntry_mock_A3412990EA6C86CE.self // If this line does not compile, compile the code SafeDI generates for module North into North: under Bazel, add North’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return NorthEntry.__safeDI_mock(northName: northName, safeDIOverrides: safeDIOverrides)
 		        }
 		        let northEntryBuilder = Instantiator<NorthEntry> {
-		            __safeDI_northEntryBuilder(northName: $0)
+		            __safeDI_northEntryBuilder(northName: $0, safeDIOverrides: safeDIOverrides.northEntryBuilder)
 		        }
-		        _ = SouthEntry.__safeDI_SouthEntry_mock_ECA50ED060B513A0.self // If this line does not compile, compile the code SafeDI generates for module South into South: under Bazel, add South’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		        func __safeDI_southEntryBuilder(southName: String) -> SouthEntry {
-		            SouthEntry.__safeDI_mock(southName: southName, safeDIOverrides: safeDIOverrides.southEntryBuilder)
+		        func __safeDI_southEntryBuilder(southName: String, safeDIOverrides: SouthEntry.SafeDIOverrides) -> SouthEntry {
+		            _ = SouthEntry.__safeDI_SouthEntry_mock_ECA50ED060B513A0.self // If this line does not compile, compile the code SafeDI generates for module South into South: under Bazel, add South’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return SouthEntry.__safeDI_mock(southName: southName, safeDIOverrides: safeDIOverrides)
 		        }
 		        let southEntryBuilder = Instantiator<SouthEntry> {
-		            __safeDI_southEntryBuilder(southName: $0)
+		            __safeDI_southEntryBuilder(southName: $0, safeDIOverrides: safeDIOverrides.southEntryBuilder)
 		        }
 		        return Screen(northEntryBuilder: northEntryBuilder, southEntryBuilder: southEntryBuilder)
 		    }

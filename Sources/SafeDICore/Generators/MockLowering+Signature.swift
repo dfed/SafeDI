@@ -68,7 +68,7 @@ extension MockLowering {
 		let sharedValueDocumentation: [String]
 		/// The overrides of what the tree receives only if available that nothing in it provides, each a field of the
 		/// overrides and a binding of `mock()`, in the mock's order (`precedesInMockOrder`), named apart after the parameters.
-		let onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
+		var onlyIfAvailableOverrides: [ScopeGenerator.OnlyIfAvailableOverride]
 		/// The name a receive of each label and type is handed where a flat received parameter or an override of it is named
 		/// apart from its label, as the emitter's `renamedFlatParameterAndOverrideMap`.
 		let renamesByLabelAndType: [String: [TypeDescription: String]]
@@ -80,7 +80,7 @@ extension MockLowering {
 		// The wrappers an internal mock binds around the instances it is passed of the
 		// `LazilyInstantiated` values its tree receives and cannot build, each name, value and type, optional where the
 		// instance is, in property order.
-		let lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
+		var lazilyInstantiatedBindings: [(name: String, value: String, boundType: TypeDescription)]
 		/// The name each receive of such a wrapper, by label and type, is passed by, never bound again under its label.
 		let lazilyInstantiatedBindingNamesByLabelAndType: [String: [TypeDescription: String]]
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
@@ -523,7 +523,7 @@ extension ScopeGenerator {
 		// receive the wrapper, the mocked type included, are passed by name (`mockRootTopLevelNames`).
 		let topLevelNames = Self.mockRootTopLevelNames(of: parameters, parameterNames: parameterNames)
 		var lazilyInstantiatedBindings = [(name: String, value: String, boundType: TypeDescription)]()
-		for (property, bindingName) in zip(topLevelNames.lazilyInstantiatedPropertiesToBind, topLevelNames.lazilyInstantiatedBindingNames) where !wrappersTakenAsParameters.contains(property) {
+		for (property, bindingName) in zip(topLevelNames.lazilyInstantiatedPropertiesToBind, topLevelNames.lazilyInstantiatedBindingNames) where !wrappersTakenAsParameters.contains(property) && !inputs.offeredUnread.contains(property.asUnwrappedProperty) {
 			let instanceProperty = property.asValidatedForDependencyCycles
 			let wrapperTypeSource = property.typeDescription.asSource
 			// The parameter may be named apart from its label; an optional instance, or an override, is mapped.
@@ -632,4 +632,37 @@ struct MockRootParameterInputs {
 	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
 	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
 	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
+	/// Of `receivedProperties`, unwrapped, what nothing in the tree reads: no type requires it, each that receives it only if
+	/// available gets `nil` (`TypeFactsReceives.offeredUnread`), and no type instantiates it where the mock can’t build it.
+	private(set) var offeredUnread: Set<Property>
+
+	/// These inputs, where a type of the tree reads what `names` says it instantiates and the mock can’t build.
+	func readingUnbuiltDependencies(of names: ScopeGenerator.MockTreeNames) -> MockRootParameterInputs {
+		guard !offeredUnread.isEmpty else { return self }
+		var inputs = self
+		for property in names.uncoveredDependencies.map(\.dependency.property) + names.unavailableDependencyProperties {
+			let unwrapped = property.asUnwrappedProperty
+			inputs.offeredUnread.remove(unwrapped)
+			inputs.offeredUnread.remove(unwrapped.asValidatedForDependencyCycles)
+		}
+		return inputs
+	}
+
+	/// Of `overrides`, those something in the tree reads, as themselves or through a wrapper of them. `mock()` binds no
+	/// other, since the compiler warns of a value nothing reads.
+	func overridesRead(among overrides: [ScopeGenerator.OnlyIfAvailableOverride]) -> [ScopeGenerator.OnlyIfAvailableOverride] {
+		guard !offeredUnread.isEmpty else { return overrides }
+		var received = Set<Property>()
+		var read = Set<Property>()
+		for property in receivedProperties.lazy.map(\.asUnwrappedProperty) {
+			received.insert(property.asValidatedForDependencyCycles)
+			if !offeredUnread.contains(property) {
+				read.insert(property.asValidatedForDependencyCycles)
+			}
+		}
+		return overrides.filter { override in
+			let instance = override.receivedProperty.asUnwrappedProperty.asValidatedForDependencyCycles
+			return !received.contains(instance) || read.contains(instance)
+		}
+	}
 }

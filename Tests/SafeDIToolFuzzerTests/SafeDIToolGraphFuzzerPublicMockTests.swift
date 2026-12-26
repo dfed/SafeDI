@@ -786,6 +786,30 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func outputFeatures_readErasedCallAndErasedInlineConstruction_whenErasersWrapFunctionsThatBuildLeaves() {
+		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [])
+		let features = GraphFuzzerPublicMockDraw.outputFeatures(of: fixture, generatedFiles: [
+			"FuzzApp/S1_T7+SafeDIMock.swift": """
+			extension S1_T7 {
+			    static func mock() -> S1_T7 {
+			        func __safeDI_t1(safeDIBuilder: (() -> S1_T1)?) -> S1_T1 {
+			            if let safeDIBuilder { safeDIBuilder() } else { S1_T1.__safeDI_mock() }
+			        }
+			        func __safeDI_t2(safeDIBuilder: (() -> S1_T2)?) -> S1_T2 {
+			            if let safeDIBuilder { safeDIBuilder() } else { S1_T2() }
+			        }
+			        let t1 = S1_AnyT1(__safeDI_t1(safeDIBuilder: nil))
+			        let t2 = S1_AnyT2(__safeDI_t2(safeDIBuilder: nil))
+			        return S1_T7(t1: t1, t2: t2)
+			    }
+			}
+			""",
+		])
+		#expect(features == [.consumerCall, .consumerInline, .consumerErasedCall, .consumerErasedInline])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outputFeatures_readIsolatedGeneratedOnlyFunction_whenMockAttributesIsolateMockToMainActor() {
 		let fixture = GraphFuzzerFixture(seed: 1, swiftFileContent: [])
 		let isolated = GraphFuzzerPublicMockDraw.outputFeatures(of: fixture, generatedFiles: [

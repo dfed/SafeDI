@@ -124,10 +124,10 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        func __safeDI_service() -> Service {
-				            return Service.__safeDI_init(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Core_Service_MockConfiguration) -> Service {
+				            Service.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let service: Service = __safeDI_service()
+				        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(service) } else { Leaf(service: service) }
 				        return Screen(service: service, leaf: leaf)
 				    }
@@ -280,10 +280,10 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        func __safeDI_service() -> Service {
-				            return Service.__safeDI_init(name: safeDIOverrides.service.name, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+				        func __safeDI_service(safeDIOverrides: __safeDI_Core_Service_MockConfiguration) -> Service {
+				            Service.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let service: Service = __safeDI_service()
+				        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(service) } else { Leaf(service: service) }
 				        return Screen(service: service, leaf: leaf)
 				    }
@@ -372,7 +372,7 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 			    ) -> Home {
 			        let title = title ?? ("home")
 			        func __safeDI_service(safeDIOverrides: __safeDI_App_Service_MockConfiguration) -> Service {
-			            return Service.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			            Service.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
 			        func __safeDI_screen(safeDIOverrides: __safeDI_App_Screen_MockConfiguration) -> Screen {
 			            let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
@@ -605,9 +605,12 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Page {
-			        func __safeDI_panel(safeDIOverrides: __safeDI_App_Panel_MockConfiguration) -> Panel {
+			        func __safeDI_card(safeDIOverrides: Card.SafeDIOverrides) -> Card {
 			            _ = Card.__safeDI_Card_mock_546AE63BE69A02EC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            let card = Card.__safeDI_mock(safeDIOverrides: safeDIOverrides.card)
+			            return Card.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        func __safeDI_panel(safeDIOverrides: __safeDI_App_Panel_MockConfiguration) -> Panel {
+			            let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
 			            return Panel.__safeDI_init(card: card, name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
 			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)

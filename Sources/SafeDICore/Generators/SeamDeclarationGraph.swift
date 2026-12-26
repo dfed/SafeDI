@@ -186,8 +186,22 @@ enum SeamDeclarationGraph {
 	enum PlaceEdge: Hashable {
 		/// A declaration whose children the graph reads, built in a `@Sendable` function of its own when `inSendableFunction`.
 		case declaration(inSendableFunction: Bool)
+		/// The same declaration in the plain copy of a function that only a cycle's closing call makes `@Sendable`: the code of a
+		/// type that isn't in such a function itself builds the property there, with the plain builders. It counts only where it
+		/// leads to a plain place through no `Sendable` wrapper: beneath one, the place takes the `Sendable` builder.
+		case declarationInPlainCopyOfCycleFunction
 		/// A call's fill of one of the inner seam's builders (`fillEdges`).
 		case fill(FillEdge)
+
+		/// Whether the edge, for `property`, builds its target behind a `Sendable` wrapper, or in a fill's `@Sendable` function.
+		func crossesSendableWrapper(of property: Property) -> Bool {
+			switch self {
+			case .declaration, .declarationInPlainCopyOfCycleFunction:
+				property.propertyType.isSendable
+			case let .fill(fillEdge):
+				fillEdge.inSendableFunction
+			}
+		}
 
 		/// Whether the edge is a call's reuse of an enclosing call's fill (`FillEdge.reusesEnclosingFill`).
 		var reusesEnclosingFill: Bool {
@@ -212,6 +226,10 @@ enum SeamDeclarationGraph {
 			let property: Property
 			let target: Int
 			let kind: PlaceEdge
+
+			var crossesSendableWrapper: Bool {
+				kind.crossesSendableWrapper(of: property)
+			}
 		}
 
 		/// A build the walk reads: the generator, the node of its declaration, and the hole types whose graph does not read it.
@@ -230,7 +248,7 @@ enum SeamDeclarationGraph {
 		/// `fillEdges` says, for a call and whether it fills a place itself, which of its fills the graph enters: each an edge
 		/// from the declaration of the type that makes the call, or for a call that fills a place from its own, to the
 		/// declaration of the type the fill builds, read as any. `fulfillersHaveLevels` says whether the graph reads the fills of
-		/// a call that fills a place.
+		/// a call that fills a place, as a library type’s does and a public mock’s doesn’t.
 		init(
 			treeRootedAt root: Node,
 			fulfillersHaveLevels: Bool,
@@ -344,12 +362,24 @@ enum SeamDeclarationGraph {
 					if let type = types[node] {
 						builtTypeByTypeAndProperty.setValue(builtType, for: TypeAndProperty(type: type, property: property))
 					}
-					let edge = KindedEdge(property: property, target: nodeIndex(of: Declaration(property: property.asValidatedForDependencyCycles, concreteType: builtType)), kind: .declaration(inSendableFunction: inSendableFunction))
-					if seenEdges[node].insert(edge).inserted {
-						successors[node].append(edge)
+					let target = nodeIndex(of: Declaration(property: property.asValidatedForDependencyCycles, concreteType: builtType))
+					// Only a cycle’s closing call makes the function of a property without a `Sendable` wrapper `@Sendable`.
+					// A public mock (`fulfillersHaveLevels` is false) builds that function’s places with the `@Sendable` builder in
+					// every round, as in SafeDI 2.4.6, so its plain builder takes no level for them. Item 132 of the 2.4.8 list gives
+					// both this rule for libraries (see `TypeBodies.bind`).
+					let kinds: [PlaceEdge] = if fulfillersHaveLevels, inSendableFunction, !property.propertyType.isSendable {
+						[.declaration(inSendableFunction: true), .declarationInPlainCopyOfCycleFunction]
+					} else {
+						[.declaration(inSendableFunction: inSendableFunction)]
+					}
+					for kind in kinds {
+						let edge = KindedEdge(property: property, target: target, kind: kind)
+						if seenEdges[node].insert(edge).inserted {
+							successors[node].append(edge)
+						}
 					}
 					if !child.closesPropertyCycle {
-						generatorsToVisit.append((child, edge.target, Set(places.map(\.holeType)), false))
+						generatorsToVisit.append((child, target, Set(places.map(\.holeType)), false))
 					}
 				}
 			}
@@ -361,16 +391,29 @@ enum SeamDeclarationGraph {
 			let immediateDominators = ImmediateDominators.find(from: entry, successors: successors.map { edges in
 				edges.filter { !$0.kind.reusesEnclosingFill }.map { Edge(property: $0.property, target: $0.target) }
 			}, target: \.target)
+			// The declarations built outside every `Sendable` wrapper on some way from the entry: only the code of their types can
+			// build a property in the plain copy of a cycle's function.
+			var isBuiltOutsideSendable = Array(repeating: false, count: successors.count)
+			var nodesOutsideSendable = [entry]
+			while let node = nodesOutsideSendable.popLast() {
+				guard !isBuiltOutsideSendable[node] else { continue }
+				isBuiltOutsideSendable[node] = true
+				for edge in successors[node] where !edge.crossesSendableWrapper {
+					nodesOutsideSendable.append(edge.target)
+				}
+			}
 			// An edge whose target dominates its source closes a cycle on every build: it is removed. A reuse of an enclosing
 			// call's fill closes the tree by name, so it is left.
 			var predecessorsByLeftEdges = Array(repeating: [PredecessorEdge](), count: successors.count)
 			for (source, edges) in successors.enumerated() {
 				for edge in edges where edge.kind.reusesEnclosingFill || !SeamDeclarationGraph.dominates(edge.target, source, immediateDominators: immediateDominators) {
+					guard isBuiltOutsideSendable[source] || edge.kind != .declarationInPlainCopyOfCycleFunction else { continue }
 					predecessorsByLeftEdges[edge.target].append(PredecessorEdge(source: source, property: edge.property, kind: edge.kind))
 				}
 			}
 			self.types = types
 			self.predecessorsByLeftEdges = predecessorsByLeftEdges
+			hasPlainCopyOfCycleFunction = predecessorsByLeftEdges.contains { $0.contains { $0.kind == .declarationInPlainCopyOfCycleFunction } }
 			self.placesByHoleType = placesByHoleType
 			self.firstBuildsByType = firstBuildsByType
 			self.builtTypeByTypeAndProperty = builtTypeByTypeAndProperty
@@ -388,17 +431,44 @@ enum SeamDeclarationGraph {
 			// `@Sendable` function of its own; the places held in `Sendable` wrappers have no edges out.
 			var reachesPlain = Array(repeating: false, count: types.count)
 			var nodesToVisit = [Int]()
-			for place in places where place.kind == .plainPlace && !reachesPlain[place.source] {
-				reachesPlain[place.source] = true
-				reachedNodes.append(place.source)
-				nodesToVisit.append(place.source)
+			func reachPlain(_ node: Int) {
+				guard !reachesPlain[node] else { return }
+				reachesPlain[node] = true
+				reachedNodes.append(node)
+				nodesToVisit.append(node)
 			}
-			while let node = nodesToVisit.popLast() {
-				for predecessor in predecessorsByLeftEdges[node] where !reachesPlain[predecessor.source] && !SeamDeclarationGraph.buildsInSendableFunction(predecessor.kind) {
-					reachesPlain[predecessor.source] = true
-					reachedNodes.append(predecessor.source)
-					nodesToVisit.append(predecessor.source)
+			func reachPlainThroughEveryEdge() {
+				while let node = nodesToVisit.popLast() {
+					for predecessor in predecessorsByLeftEdges[node] where predecessor.kind != .declarationInPlainCopyOfCycleFunction && !SeamDeclarationGraph.buildsInSendableFunction(predecessor.kind) {
+						reachPlain(predecessor.source)
+					}
 				}
+			}
+			for place in places where place.kind == .plainPlace {
+				reachPlain(place.source)
+			}
+			reachPlainThroughEveryEdge()
+			// The nodes that lead to a plain place through no `Sendable` wrapper, the plain copies of a cycle's functions included. They
+			// count only where the seam takes a plain builder without them: where it takes the `Sendable` one alone, that one is
+			// every place's, and a second would be a parameter more that code people write has to pass.
+			var reachesPlainOutsideSendable = Array(repeating: false, count: types.count)
+			if hasPlainCopyOfCycleFunction, reachesPlain[SeamDeclarationGraph.entry] {
+				var nodesOutsideSendable = [Int]()
+				func reachPlainOutsideSendable(_ node: Int) {
+					guard !reachesPlainOutsideSendable[node] else { return }
+					reachesPlainOutsideSendable[node] = true
+					nodesOutsideSendable.append(node)
+				}
+				for place in places where place.kind == .plainPlace {
+					reachPlainOutsideSendable(place.source)
+				}
+				while let node = nodesOutsideSendable.popLast() {
+					reachPlain(node)
+					for predecessor in predecessorsByLeftEdges[node] where !predecessor.crossesSendableWrapper {
+						reachPlainOutsideSendable(predecessor.source)
+					}
+				}
+				reachPlainThroughEveryEdge()
 			}
 			// The nodes whose type has a `@Sendable` enum: a left edge reaches a place built in a `@Sendable` function.
 			var reachesSendable = Array(repeating: false, count: types.count)
@@ -467,6 +537,10 @@ enum SeamDeclarationGraph {
 						if reachesSendable[target] {
 							sendableBeneathCasePropertiesByType[type, default: []].insert(edge.property)
 						}
+					case .declarationInPlainCopyOfCycleFunction:
+						if reachesPlainOutsideSendable[target] {
+							plainCasePropertiesByType[type, default: []].insert(edge.property)
+						}
 					}
 				}
 			}
@@ -489,6 +563,8 @@ enum SeamDeclarationGraph {
 		private let types: [TypeDescription?]
 		/// The left edges into each node from a declaration, the places' aside.
 		private let predecessorsByLeftEdges: [[PredecessorEdge]]
+		/// Whether an edge leads into the plain copy of a cycle's function (`PlaceEdge.declarationInPlainCopyOfCycleFunction`).
+		private let hasPlainCopyOfCycleFunction: Bool
 		/// The edges into the places of each hole type, each once.
 		private let placesByHoleType: [SeamSignature.HoleType: [HeldPlace]]
 		private let firstBuildsByType: [TypeDescription: [FirstBuild<Node>]]
@@ -502,6 +578,10 @@ enum SeamDeclarationGraph {
 		let source: Int
 		let property: Property
 		let kind: PlaceEdge
+
+		var crossesSendableWrapper: Bool {
+			kind.crossesSendableWrapper(of: property)
+		}
 	}
 
 	/// A place of one hole type as the graph reads it: the declaration that holds it, the child's property, and its kind.
@@ -532,6 +612,8 @@ enum SeamDeclarationGraph {
 		switch kind {
 		case let .declaration(inSendableFunction):
 			inSendableFunction
+		case .declarationInPlainCopyOfCycleFunction:
+			false
 		case let .fill(fillEdge):
 			fillEdge.inSendableFunction
 		}

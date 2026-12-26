@@ -376,8 +376,11 @@ struct SafeDIToolModuleInfoViewTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> AppFeature {
-				        _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let feedService = FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides.feedService)
+				        func __safeDI_feedService(safeDIOverrides: FeedService.SafeDIOverrides) -> FeedService {
+				            _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+				        }
+				        let feedService: FeedService = __safeDI_feedService(safeDIOverrides: safeDIOverrides.feedService)
 				        return AppFeature(feedService: feedService)
 				    }
 				}
@@ -430,8 +433,11 @@ struct SafeDIToolModuleInfoViewTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> AppFeature {
-				        _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, add the SafeDI plugin to the target that declares FeedService.
-				        let feedService = FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides.feedService)
+				        func __safeDI_feedService(safeDIOverrides: FeedService.SafeDIOverrides) -> FeedService {
+				            _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, add the SafeDI plugin to the target that declares FeedService.
+				            return FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+				        }
+				        let feedService: FeedService = __safeDI_feedService(safeDIOverrides: safeDIOverrides.feedService)
 				        return AppFeature(feedService: feedService)
 				    }
 				}
@@ -814,8 +820,11 @@ struct SafeDIToolModuleInfoViewTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> AppFeature {
-			        _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			        let feedService = FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides.feedService)
+			        func __safeDI_feedService(safeDIOverrides: FeedService.SafeDIOverrides) -> FeedService {
+			            _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        let feedService: FeedService = __safeDI_feedService(safeDIOverrides: safeDIOverrides.feedService)
 			        return AppFeature(feedService: feedService)
 			    }
 			}
@@ -863,8 +872,11 @@ struct SafeDIToolModuleInfoViewTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> AppFeature {
-			        _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, add the SafeDI plugin to the target that declares FeedService.
-			        let feedService = FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides.feedService)
+			        func __safeDI_feedService(safeDIOverrides: FeedService.SafeDIOverrides) -> FeedService {
+			            _ = FeedService.__safeDI_FeedService_mock_51799E6AA5E7B634.self // If this line does not compile, add the SafeDI plugin to the target that declares FeedService.
+			            return FeedService.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        let feedService: FeedService = __safeDI_feedService(safeDIOverrides: safeDIOverrides.feedService)
 			        return AppFeature(feedService: feedService)
 			    }
 			}

@@ -29,8 +29,7 @@ import Testing
 /// `@Sendable` function reads a wrapper that is not `Sendable` from outside it, and whether a cycle's function may be
 /// handed a label no one parameter can pass. The executors' oracle (`MockRootTreeChecksOracle`) holds every test to the
 /// answers' soundness; these tests pin what the fold and the world answer where the call's fills hold each shape.
-/// Where a root laid out from node records keeps its tree for its fills, its world is asked for its labels once before
-/// the tree is built and once as it is built, which the laid-out counts hold.
+/// Only a mock the walk writes asks its world, so they generate by the walk.
 struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	// MARK: Initialization
 
@@ -46,14 +45,14 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: MockLayout.allCases)
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_worldAnswersNoToCycleLabelAndFindsNoCapture_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
+	mutating func mock_worldAnswersNoToCycleLabelAndFindsNoCapture_whenRootCallsPublicMockWhoseFillHoldsNoWrapper() async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. `Root`
 		// asks its world only for cycle labels, so it hands the fold no wrapper parameters and the fold is held to no capture
 		// clearance (`worldAnswers(of:…comparesWithFold:…)`); the world finds no capture. The fold clears the cycle label
 		// question, since no cycle is reached through any edge. The count holds `F`’s own two questions too (`answersOfRoot`).
-		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
+		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
 		    public init() {}
@@ -61,8 +60,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: []))
 		""")
-		// Its world also answers the check of its fills (`MockRootTreeChecks.asksWorldForFillFindings`), however the mock
-		// is laid out.
+		// Its world also answers the check of its fills (`MockRootTreeChecks.asksWorldForFillFindings`).
 		#expect(answers == Answers(
 			questionsAskedOfWorld: 4,
 			sendableCapture: CaptureFinding(foldClears: false, world: false),
@@ -70,13 +68,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		))
 	}
 
-	@Test(arguments: MockLayout.allCases)
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func mock_worldHoldsNoUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInFormsOneParameterPasses(layout: MockLayout) async throws {
+	mutating func mock_worldHoldsNoUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInFormsOneParameterPasses() async throws {
 		// The fill `A` requires `x: X`, and `B` beneath it receives `x: X?`; `S` declares `x` again on the cycle that closes
 		// on `A`: one parameter `x: X` passes both forms, whichever of them the function's body receives or requires, so the
 		// world, which holds the fill's subtree along the fill's edge, holds no label no one parameter passes.
-		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
+		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
 		@Instantiable public final class X: Instantiable { public init() {} }
 
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
@@ -100,9 +98,8 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: ["x: X"]))
 		""")
-		// The count holds `F`’s own two questions too (`answersOfRoot`). The records lay the fill out, `x` inside it built as
-		// production builds it though the root builds `x` too, so its world answers the check of its fills
-		// (`MockRootTreeChecks.asksWorldForFillFindings`), however the mock is laid out.
+		// The count holds `F`’s own two questions too (`answersOfRoot`), and its world answers the check of its fills
+		// (`MockRootTreeChecks.asksWorldForFillFindings`).
 		#expect(answers == Answers(
 			questionsAskedOfWorld: 4,
 			sendableCapture: CaptureFinding(foldClears: false, world: false),
@@ -138,7 +135,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	/// which declares `Api`, `Feat`, holding `feat`, and `App`, holding `app`, which reports an error exactly where
 	/// `expectsError`.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	private mutating func answersOfRoot(layout: MockLayout = .laidOut, feat: String, app: String, expectsError: Bool = false) async throws -> Answers? {
+	private mutating func answersOfRoot(feat: String, app: String, expectsError: Bool = false) async throws -> Answers? {
 		let modules = [
 			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: [
 				"BaseTypes.swift": """
@@ -158,7 +155,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		let workTotals = GenerationWorkTotals()
 		await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { foldContinuation.yield($0) }) {
 			await GenerationWork.$observer.withValue(workTotals.observer) {
-				await layout.generating {
+				await MockLayout.byTheWalk.generating {
 					do {
 						_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 						#expect(!expectsError)

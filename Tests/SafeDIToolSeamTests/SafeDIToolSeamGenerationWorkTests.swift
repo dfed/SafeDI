@@ -185,9 +185,17 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Finding the member of the level that a library type has in another library type's tree runs only where a library type
 		// fills the place of another and its own places are filled too, which no seam shape here draws:
 		// `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it.
+		// Finding the places a `Sendable` builder fills for a plain one is a public mock's: `SafeDIToolPublicMockOverLoopWorkTests`
+		// counts it.
 		// Listing the places a library type leaves `nil` runs only where its initializer can't ask for a place that SafeDI 2.4.6
 		// left `nil` without a word, which no seam shape here holds: `SafeDIToolLibraryOwnTreeHandOverGrowthTests` counts it
 		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
+		// Finding what a type builds on every way to its places runs only where a type leads back to itself, which no seam
+		// shape here does: `SafeDIToolLibraryOwnTreeGrowthTests` counts it.
+		// The forms that ways to one place tell of a label are hashed only where there are more than nine, which no seam shape
+		// here reaches: `SafeDIToolMockLoopVariantReentryTests` counts it.
+		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
+		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -230,10 +238,18 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
 			.findingFillThatStandsForPlace,
+			.findingHomesOfMockTypes,
 			.findingInlinePlaceBuildersOfMockRoot,
+			.findingInlinePlacesOfMockTypes,
 			.findingLabelsReceivedInCycles,
 			.findingCapturesOfRoot,
 			.findingLazyWrapperPassed,
+			.findingLoopsEnteredWithSendableWay,
+			.findingLoopsOfMock,
+			.findingBuildsOnEveryWayToPlaces,
+			.findingPlacesSendableBuildersFill,
+			.hashingFormsOfSeamWays,
+			.findingClosuresOfValues,
 			.findingMembersOfFillersLevels,
 			.findingMockLoopLevelsBeneathEveryPlace,
 			.findingMockLoopMembers,
@@ -242,11 +258,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingMockSendableCapture,
 			.findingMockWorldsRowArrivals,
 			.findingOwedFacts,
+			.findingMockValuesAnsweredApart,
 			.findingPlacesAskedForBefore,
+			.findingPlacesOfMockTypes,
 			.findingPlaceWays,
 			.findingPublicMockActorExtractionLocals,
 			.findingPublicMockExtractionLocalsOfAnotherBody,
 			.findingReceivedValueSupplies,
+			.findingReceivesHandedOnInLoops,
 			.findingReceivesOfOwnLabel,
 			.findingRecordsMockRootCycleWalksReach,
 			.findingRootEnumOfAFamily,
@@ -254,6 +273,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingRoutesOfFilledCalls,
 			.findingSeamReceivers,
 			.findingSeamReentrySteps,
+			.findingSeamWays,
 			.findingSendableAutoclosureExtractionNodes,
 			.findingSendableCaptures,
 			.findingSendableCloserCallSites,
@@ -274,6 +294,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.foldingPromotedTreesHiddenReceives,
 			.foldingPromotionRecordFacts,
 			.foldingReceivedCycleFacts,
+			.foldingReceivesBeneathOwnLabel,
 			.foldingRowsGraphForCandidacy,
 			.foldingSharedDeclarationParents,
 			.foldingTwinsLabelsTakenBetween,
@@ -286,6 +307,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.handingOutMockWorldTopGraphs,
 			.hashingWorldValues,
 			.hidingOnlyIfAvailableReceives,
+			.holdingBodiesPublicMocksShare,
 			.holdingEdgeColumns,
 			.holdingReadColumns,
 			.holdingWorldFacts,
@@ -305,6 +327,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.listingFilledFamiliesOfCalls,
 			.keepingHiddenValuesOfPlaces,
 			.listingPlacesLeftNil,
+			.listingTreesOfPublicMocks,
 			.listingVariantsOfFilledCalls,
 			.makingBuildersOfFilledFamilies,
 			.makingFilledCallPlaceRecord,
@@ -321,9 +344,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.namingMockRoots,
 			.namingMockRootsLeftOutOfRows,
 			.namingValuesBindings,
+			.numberingFormsOfPublicMocks,
 			.orderingCycleParameters,
 			.orderingHiddenValuesOfOwnPlaces,
 			.orderingPromotedChildren,
+			.readingLevelsRecords,
 			.placingHolesOnSeveralPaths,
 			.placingRoutesToHolesOnSeveralPaths,
 			.presentingPassedUpPlaces,
@@ -337,8 +362,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingLabelsOfBodiesWrappingMates,
 			.readingLoopReentries,
 			.readingParametersOfMatesTriedFirst,
+			.passingOptionalReads,
 			.readingParametersReceivedOnlyIfAvailable,
 			.readingMockRootBuiltNodes,
+			.readingForwardedValuesOfOverrides,
 			.readingMockRootInputs,
 			.readingMockTreeNamesHidden,
 			.readingMockTreeNamesInDeclarationOrder,
@@ -348,6 +375,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.readingOverridesLocalParentChain,
 			.readingParameterLabelsOfFacts,
 			.readingTopGraphsBeforeNames,
+			.recordingConfigurationsOfMockTypes,
 			.rebuildingTopGraphInputs,
 			.rebuildingTopGraphInputsForTests,
 			.refusingMockWorldCandidatesForWantOfFact,
@@ -355,6 +383,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.scanningMockWorldForErased,
 			.searchingMockTreeNamesHiddenOnCycle,
 			.seedingRootReadArrivals,
+			.settlingReadsOfMock,
 			.settlingValueReadsOfViews,
 			.sharingFillFieldsAsPrefixes,
 			.sizingClosableCycles,
@@ -371,6 +400,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.walkingMockWorldsForRows,
 			.walkingMockWorldsRows,
 			.walkingTreeForFills,
+			.workingOutMockParameters,
 			.writingLoopsOfRoot,
 			.writingMockWorldsRowColumns,
 		])
@@ -515,14 +545,13 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsLevelsOfInnerSeamOnce_whenItsLevelsAndPlacesReadingThemGrow() async throws {
 		// `Outer` calls `Inner`, whose `Model` stands beneath N pages and beside them: only the first route holds `onRefresh`.
 		// `Outer`'s fill of `Model`'s place has N places, each filled by a type that reads `onRefresh`. Reading `Inner`'s levels
-		// again for each place made it grow with N².
+		// again for each place made it grow by a factor. What is left of N², N(N - 1) / 2, is the size of the stored places: each
+		// holds the places its type builds before it, and each is read once ("Listed growth debt" in `generator-design.md`).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
-			// Each place's case holds the places its type builds before it: fields of the signature itself, read once each.
-			let earlierPlacesHeld = count * (count - 1) / 2
-			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo) - earlierPlacesHeld)
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count), under: .moduleInfo))
 		}
-		#expect(steps == [43, 59, 91, 155])
+		#expect(steps == [49, 87, 211, 651])
 	}
 
 	@Test
@@ -530,13 +559,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	func generate_readsInnerRoutesNoFasterThanLevelsAndLabelsPair_whenEachLevelHoldsALabelOfItsOwn() async throws {
 		// The seams of the test above, where each of the N pages holds a label of its own, which one of the N places reads: the
 		// k pages above a label's each lead to it, so N² / 2 pairs of a level and a label are read, each a fixed number of
-		// times (4N² + 15N + 12 steps).
+		// times (4N² + 15N + 12 steps, and N(N - 1) / 2 for the places each place holds, as above).
 		var steps = [Int]()
 		for count in [4, 8, 16, 32] {
-			let earlierPlacesHeld = count * (count - 1) / 2
-			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true), under: .moduleInfo) - earlierPlacesHeld)
+			try await steps.append(Self.work(in: .readingInnerRoutes, ofModules: Self.placesReadingInnerRoutes(count: count, eachPageHoldsLabel: true), under: .moduleInfo))
 		}
-		#expect(steps == [136, 388, 1_276, 4_588])
+		#expect(steps == [142, 416, 1_396, 5_084])
 	}
 
 	@Test
@@ -668,13 +696,15 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_findsSendableCapturesFlatPerSeam_whenSeamsWhoseHoleFillReadsLazyCycleLabelDouble() async throws {
-		// One, two and then four copies in one module of a seam whose hole's fill reads a lazy cycle's label
-		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). The layout of each seam's mock finds what its `@Sendable` calls capture in
-		// the visits of its own call sites: one layout of four visits per seam, its mock's.
+	mutating func mock_findsHomesAndPlacesFlatPerSeam_whenSeamsWhoseHoleFillReadsLazyCycleLabelDouble() async throws {
+		// Two, four and then eight copies in one module of a seam whose hole's fill reads a lazy cycle's label
+		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own mock is written from the bodies of its types, which
+		// finds where each type is built and what fills each place once per seam. The mock of a seam alone in its
+		// module has no function another mock could share, so no home is looked for there. Its calls are looked at twice: once for
+		// the places and once for what the module’s shared functions are asked.
 		var countsBySeams = [[Int]]()
-		for seamCount in [1, 2, 4] {
-			let workLog = GenerationWorkLog(of: [.findingSendableCaptures])
+		for seamCount in [2, 4, 8] {
+			let workLog = GenerationWorkLog(of: [.findingHomesOfMockTypes, .findingPlacesOfMockTypes])
 			_ = try await GenerationWork.$observer.withValue(workLog.observer) {
 				try await executeSafeDIToolTest(
 					swiftFileContent: (0..<seamCount).map(Self.seamWhoseHoleFillReadsLazyCycleLabel(index:)),
@@ -684,13 +714,11 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 					moduleMembershipArguments: ["--module-name", "Feature"],
 				)
 			}
-			var counts = [Int]()
-			for work in workLog.recorded where work.step == .findingSendableCaptures {
-				counts.append(work.elementCount)
-			}
-			countsBySeams.append(counts)
+			countsBySeams.append([GenerationWork.Step.findingHomesOfMockTypes, .findingPlacesOfMockTypes].map { step in
+				workLog.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
+			})
 		}
-		#expect(countsBySeams == [[4], [4, 4], [4, 4, 4, 4]])
+		#expect(countsBySeams == [[12, 44], [24, 88], [48, 176]])
 	}
 
 	// MARK: Private

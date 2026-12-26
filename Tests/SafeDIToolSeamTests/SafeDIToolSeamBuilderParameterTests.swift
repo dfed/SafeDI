@@ -5405,12 +5405,13 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		        userServiceBuilder: @escaping () -> any UserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
+		        let __safeDI_userService: () -> any UserService = { userServiceBuilder() }
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_profile() -> Profile {
-		            let userService: any UserService = userServiceBuilder()
-		            return if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService, analytics) } else { Profile(userService: userService, analytics: analytics) }
+		        func __safeDI_profile(safeDIBuilder: ((any UserService, Analytics) -> Profile)?) -> Profile {
+		            let userService = __safeDI_userService()
+		            return if let safeDIBuilder { safeDIBuilder(userService, analytics) } else { Profile(userService: userService, analytics: analytics) }
 		        }
-		        let profile: Profile = __safeDI_profile()
+		        let profile: Profile = __safeDI_profile(safeDIBuilder: safeDIOverrides.profile)
 		        return Service(analytics: analytics, profile: profile)
 		    }
 		}

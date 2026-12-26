@@ -227,10 +227,12 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_serviceBuilder() -> Service {
-			            if let safeDIBuilder = safeDIOverrides.serviceBuilder.safeDIBuilder { safeDIBuilder(safeDIOverrides.serviceBuilder.retries()) } else { Service(retries: safeDIOverrides.serviceBuilder.retries()) }
+			        func __safeDI_serviceBuilder(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.retries()) } else { Service(retries: safeDIOverrides.retries()) }
 			        }
-			        let serviceBuilder = Instantiator<Service>(__safeDI_serviceBuilder)
+			        let serviceBuilder = Instantiator<Service> {
+			            __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides.serviceBuilder)
+			        }
 			        return Root(serviceBuilder: serviceBuilder)
 			    }
 			}
@@ -353,10 +355,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_service() -> Service {
-			            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(safeDIOverrides.service.retries()) } else { Service.instantiate(retries: safeDIOverrides.service.retries()) }
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.retries()) } else { Service.instantiate(retries: safeDIOverrides.retries()) }
 			        }
-			        let service: Service = __safeDI_service()
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return Root(service: service)
 			    }
 			}
@@ -482,11 +484,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_serviceBuilder(retries: Int) -> Service {
-			            if let safeDIBuilder = safeDIOverrides.serviceBuilder.safeDIBuilder { safeDIBuilder(retries, safeDIOverrides.serviceBuilder.attempts()) } else { Service.mock(retries: retries, attempts: safeDIOverrides.serviceBuilder.attempts()) }
+			        func __safeDI_serviceBuilder(retries: Int, safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(retries, safeDIOverrides.attempts()) } else { Service.mock(retries: retries, attempts: safeDIOverrides.attempts()) }
 			        }
 			        let serviceBuilder = Instantiator<Service> {
-			            __safeDI_serviceBuilder(retries: $0)
+			            __safeDI_serviceBuilder(retries: $0, safeDIOverrides: safeDIOverrides.serviceBuilder)
 			        }
 			        return Root(serviceBuilder: serviceBuilder)
 			    }
@@ -607,11 +609,13 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let __safeDI_serviceBuilder__overrides = safeDIOverrides.serviceBuilder
-			        @Sendable nonisolated func __safeDI_serviceBuilder() -> Service {
-			            if let safeDIBuilder = __safeDI_serviceBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_serviceBuilder__overrides.retries()) } else { Service(retries: __safeDI_serviceBuilder__overrides.retries()) }
+			        @Sendable nonisolated func __safeDI_serviceBuilder(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.retries()) } else { Service(retries: safeDIOverrides.retries()) }
 			        }
-			        let serviceBuilder = SendableInstantiator<Service>(__safeDI_serviceBuilder)
+			        let __safeDI_serviceBuilder__overrides = safeDIOverrides.serviceBuilder
+			        let serviceBuilder = SendableInstantiator<Service> {
+			            __safeDI_serviceBuilder(safeDIOverrides: __safeDI_serviceBuilder__overrides)
+			        }
 			        return Root(serviceBuilder: serviceBuilder)
 			    }
 			}
@@ -713,6 +717,40 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 		#expect(output.generatedFiles == [
 			"SafeDIMockConfiguration.swift": generatedFileHeader + """
 			#if DEBUG
+			extension Session {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            title: String = defaultTitle("Session"),
+			            _ safeDIBuilder: ((Instantiator<Screen>, String) -> Session)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                title: title,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var title: String { __safeDI_storage.title }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Instantiator<Screen>, String) -> Session)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                title: String,
+			                safeDIBuilder: ((Instantiator<Screen>, String) -> Session)?
+			            ) {
+			                self.title = title
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let title: String
+			            let safeDIBuilder: ((Instantiator<Screen>, String) -> Session)?
+			        }
+			    }
+			}
+
 			extension Screen {
 			    /// Configuration for how this type is constructed within a mock tree.
 			    struct SafeDIMockConfiguration {
@@ -759,98 +797,34 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    }
 			}
 
-			extension Session {
-			    /// Configuration for how this type is constructed within a mock tree.
-			    struct SafeDIMockConfiguration {
-			        init(
-			            title: String = defaultTitle("Session"),
-			            _ safeDIBuilder: ((Instantiator<Screen>, String) -> Session)? = nil
-			        ) {
-			            __safeDI_storage = __safeDI_Storage(
-			                title: title,
-			                safeDIBuilder: safeDIBuilder
-			            )
-			        }
-
-			        var title: String { __safeDI_storage.title }
-			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
-			        var safeDIBuilder: ((Instantiator<Screen>, String) -> Session)? { __safeDI_storage.safeDIBuilder }
-
-			        private let __safeDI_storage: __safeDI_Storage
-
-			        private final class __safeDI_Storage {
-			            init(
-			                title: String,
-			                safeDIBuilder: ((Instantiator<Screen>, String) -> Session)?
-			            ) {
-			                self.title = title
-			                self.safeDIBuilder = safeDIBuilder
-			            }
-
-			            let title: String
-			            let safeDIBuilder: ((Instantiator<Screen>, String) -> Session)?
-			        }
-			    }
-			}
-
-			final class __safeDI_Made<Configuration> {
+			nonisolated final class __safeDI_Made<Configuration> {
 			    init(_ make: @escaping () -> Configuration) {
 			        self.make = make
 			    }
-			    lazy var configuration: Configuration = make()
+			    var configuration: Configuration {
+			        if let kept { return kept }
+			        let made = make()
+			        kept = made
+			        return made
+			    }
+			    private var kept: Configuration?
 			    let make: () -> Configuration
 			}
-			struct __safeDI_Configured<Configuration> {
-			    let made: __safeDI_Made<Configuration>
-			}
-			final class __safeDI_Place {
-			    let slot: Int?
-			    let isNearestOfType: Bool
-			    let configured: Any
-			    let above: __safeDI_Place?
-			    let jump: __safeDI_Place?
-			    let nearestOfTypeAbove: __safeDI_Place?
-			    let configuredType: ObjectIdentifier
-			    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-			    let depth: Int
+			nonisolated final class __safeDI_Place {
+			    let slot: Int
 			    let isLeftOut: Bool
-			    let entered0: UInt64
-			    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+			    let configured: AnyObject
+			    let above: __safeDI_Place?
+			    init(slot: Int, isLeftOut: Bool, configured: AnyObject, above: __safeDI_Place?) {
 			        self.slot = slot
-			        self.isNearestOfType = isNearestOfType
+			        self.isLeftOut = isLeftOut
 			        self.configured = configured
 			        self.above = above
-			        self.isLeftOut = isLeftOut
-			        let depthAbove = above?.depth ?? 0
-			        let near = above?.jump
-			        let nearDepth = near?.depth ?? 0
-			        depth = depthAbove + 1
-			        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-			        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			        nearestOfTypeAbove = nearestAbove
-			        configuredType = ObjectIdentifier(type(of: configured))
-			        if isNearestOfType, let nearestAbove {
-			            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-			            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-			            nearestOfEachTypeAbove = nearestOfEachType
-			        } else {
-			            nearestOfEachTypeAbove = [:]
-			        }
-			        let word = slot.map { $0 >> 6 } ?? -1
-			        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-			        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-			    }
-			    func has(_ slot: Int) -> Bool {
-			        let bit: UInt64 = 1 << UInt64(slot & 63)
-			        switch slot >> 6 {
-			        case 0: return entered0 & bit != 0
-			        default: return false
-			        }
 			    }
 			}
-			struct __safeDI_Entered<Configuration> {
-			    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
-			        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+			nonisolated struct __safeDI_Entered<Configuration> {
+			    init(configuration: @autoclosure @escaping () -> Configuration) {
+			        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 			    }
 			    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
 			        self.made = made
@@ -861,30 +835,20 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    var configuration: Configuration { made.configuration }
 			    let top: __safeDI_Place?
 			    let isLeftOut: Bool
-			    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
-			    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-			        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-			        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-			        if let candidate = place, candidate.configuredType != type {
-			            place = candidate.nearestOfEachTypeAbove[type]
+			    var leavingOut: __safeDI_Entered<Configuration> { __safeDI_Entered<Configuration>(made: made, top: top, isLeftOut: true) }
+			    func place(of slot: Int) -> __safeDI_Place? {
+			        var next = top
+			        while let place = next, place.slot != slot {
+			            next = place.above
 			        }
-			        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-			        return found.made
+			        return next
 			    }
-			    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-			        if var place = top, place.has(slot) {
-			            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-			                place = next
-			            }
-			            if let found = place.configured as? __safeDI_Configured<Handed> {
-			                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
-			            }
+			    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+			        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+			            return __safeDI_Entered<Handed>(made: place.isLeftOut && isLeftOut ? __safeDI_Made<Handed>(handed) : found, top: place, isLeftOut: place.isLeftOut)
 			        }
-			        if nearestOfType, let nearest = nearest(Handed.self) {
-			            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
-			        }
-			        let made = __safeDI_Made(handed)
-			        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+			        let made = __safeDI_Made<Handed>(handed)
+			        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
 			    }
 			}
 			#endif
@@ -924,12 +888,16 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    ) -> Window {
 			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        func __safeDI_session(__safeDI_entered: __safeDI_Entered<Session.SafeDIMockConfiguration>) -> Session {
-			            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Screen.SafeDIMockConfiguration())) }
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Screen.SafeDIMockConfiguration()))
+			            }
 			            return if __safeDI_entered.isLeftOut { Session(screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screenBuilder, __safeDI_entered.configuration.title) } else { Session(screenBuilder: screenBuilder, title: __safeDI_entered.configuration.title) }
 			        }
 			        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
-			            let session: Session = __safeDI_session(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Session.SafeDIMockConfiguration() : __safeDI_entered.configuration.session))
-			            return Screen(session: session)
+			            let session: Session = __safeDI_session(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.session))
+			            guard !__safeDI_entered.isLeftOut else { return Screen(session: session) }
+			            let __safeDI_pollInterval__default = __safeDI_entered.configuration.pollInterval
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, __safeDI_pollInterval__default(), __safeDI_entered.configuration.title) } else { Screen(session: session, pollInterval: __safeDI_pollInterval__default(), title: __safeDI_entered.configuration.title) }
 			        }
 			        let session: Session = __safeDI_session(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.session))
 			        return Window(session: session, title: title)
@@ -1013,10 +981,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			        retries: @escaping @autoclosure () -> Int = 3,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_service() -> Service {
-			            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(safeDIOverrides.service.retries()) } else { Service(retries: safeDIOverrides.service.retries()) }
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.retries()) } else { Service(retries: safeDIOverrides.retries()) }
 			        }
-			        let service: Service = __safeDI_service()
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return Root(service: service, retries: retries())
 			    }
 			}
@@ -1266,10 +1234,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
 			        let retries = retries ?? ({ 3 })
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(capacity: safeDIOverrides.capacity, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Service(child: child, retries: retries())
 			    }
 			}
@@ -1369,10 +1337,12 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			        limit: @escaping @autoclosure () -> Int? = 5,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_serviceBuilder() -> Service {
-			            if let safeDIBuilder = safeDIOverrides.serviceBuilder.safeDIBuilder { safeDIBuilder(safeDIOverrides.serviceBuilder.limit(), safeDIOverrides.serviceBuilder.onFinish(), safeDIOverrides.serviceBuilder.formatter()) } else { Service(limit: safeDIOverrides.serviceBuilder.limit(), onFinish: safeDIOverrides.serviceBuilder.onFinish(), formatter: safeDIOverrides.serviceBuilder.formatter()) }
+			        func __safeDI_serviceBuilder(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.limit(), safeDIOverrides.onFinish(), safeDIOverrides.formatter()) } else { Service(limit: safeDIOverrides.limit(), onFinish: safeDIOverrides.onFinish(), formatter: safeDIOverrides.formatter()) }
 			        }
-			        let serviceBuilder = Instantiator<Service>(__safeDI_serviceBuilder)
+			        let serviceBuilder = Instantiator<Service> {
+			            __safeDI_serviceBuilder(safeDIOverrides: safeDIOverrides.serviceBuilder)
+			        }
 			        return Root(serviceBuilder: serviceBuilder, limit: limit())
 			    }
 			}
@@ -1553,12 +1523,13 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        let __safeDI_childBuilder__childBuilder_limit = safeDIOverrides.childBuilder.limit
-			        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder
-			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
-			            Child.__safeDI_init(limit: __safeDI_childBuilder__childBuilder_limit(), safeDIBuilder: __safeDI_childBuilder__safeDIBuilder)
+			        @Sendable nonisolated func __safeDI_childBuilder(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(limit: safeDIOverrides.limit(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+			        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+			        let childBuilder = SendableInstantiator<Child> {
+			            __safeDI_childBuilder(safeDIOverrides: __safeDI_childBuilder__overrides)
+			        }
 			        return Service(childBuilder: childBuilder)
 			    }
 			}
@@ -1682,8 +1653,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        _ = Service.__safeDI_Service_mock_88F7917B74D30085.self\(pluginComment)
-			        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+			            _ = Service.__safeDI_Service_mock_88F7917B74D30085.self\(pluginComment)
+			            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			        }
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return Screen(service: service)
 			    }
 			}
@@ -1861,8 +1835,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-				        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+				        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+				            _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+				            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+				        }
+				        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        return Screen(service: service)
 				    }
 				}
@@ -1917,8 +1894,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 				    static func mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Screen {
-				        _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
-				        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+				        func __safeDI_service(safeDIOverrides: Service.SafeDIOverrides) -> Service {
+				            _ = Service.__safeDI_Service_mock_88F7917B74D30085.self // If this line does not compile, add the SafeDI plugin to the target that declares Service.
+				            return Service.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+				        }
+				        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 				        return Screen(service: service)
 				    }
 				}
@@ -2127,10 +2107,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_service() -> Service {
-			            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(safeDIOverrides.service.retries()) } else { Service(retries: safeDIOverrides.service.retries()) }
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.retries()) } else { Service(retries: safeDIOverrides.retries()) }
 			        }
-			        let service: Service = __safeDI_service()
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return Root(service: service)
 			    }
 			}
@@ -2244,10 +2224,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_service() -> Service {
-			            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(safeDIOverrides.service.limit) } else { Service(limit: safeDIOverrides.service.limit) }
+			        func __safeDI_service(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.limit) } else { Service(limit: safeDIOverrides.limit) }
 			        }
-			        let service: Service = __safeDI_service()
+			        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 			        return Root(service: service)
 			    }
 			}
@@ -2364,11 +2344,13 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let __safeDI_serviceBuilder__overrides = safeDIOverrides.serviceBuilder
-			        @Sendable nonisolated func __safeDI_serviceBuilder() -> Service {
-			            if let safeDIBuilder = __safeDI_serviceBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_serviceBuilder__overrides.retries()) } else { Service(retries: __safeDI_serviceBuilder__overrides.retries()) }
+			        @Sendable nonisolated func __safeDI_serviceBuilder(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+			            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.retries()) } else { Service(retries: safeDIOverrides.retries()) }
 			        }
-			        let serviceBuilder = SendableInstantiator<Service>(__safeDI_serviceBuilder)
+			        let __safeDI_serviceBuilder__overrides = safeDIOverrides.serviceBuilder
+			        let serviceBuilder = SendableInstantiator<Service> {
+			            __safeDI_serviceBuilder(safeDIOverrides: __safeDI_serviceBuilder__overrides)
+			        }
 			        return Root(serviceBuilder: serviceBuilder)
 			    }
 			}
@@ -2537,10 +2519,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
 			        let retries = retries ?? ({ 3 })
-			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            Child.__safeDI_init(capacity: safeDIOverrides.capacity, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Service(child: child, retries: retries())
 			    }
 			}
@@ -2702,12 +2684,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Host {
-			        let __safeDI_screen__safeDIBuilder = safeDIOverrides.screen.safeDIBuilder
-			        let __safeDI_screen__screen_tag = safeDIOverrides.screen.tag
-			        func __safeDI_screen() -> Screen {
-			            return if let safeDIBuilder = __safeDI_screen__safeDIBuilder { safeDIBuilder(__safeDI_screen__screen_tag()) } else { Screen(tag: __safeDI_screen__screen_tag()) }
+			        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+			            let __safeDI_tag__default = safeDIOverrides.tag
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_tag__default()) } else { Screen(tag: __safeDI_tag__default()) }
 			        }
-			        let screen: Screen = __safeDI_screen()
+			        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 			        return Host(screen: screen)
 			    }
 			}
@@ -2829,10 +2810,10 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Host {
-			        func __safeDI_screen() -> Screen {
-			            return Screen.__safeDI_init(tag: safeDIOverrides.screen.tag, safeDIBuilder: safeDIOverrides.screen.safeDIBuilder)
+			        func __safeDI_screen(safeDIOverrides: __safeDI_Screen_MockConfiguration) -> Screen {
+			            Screen.__safeDI_init(tag: safeDIOverrides.tag, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let screen: Screen = __safeDI_screen()
+			        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 			        return Host(screen: screen)
 			    }
 			}
@@ -2912,12 +2893,11 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let __safeDI_anyScreen__safeDIBuilder = safeDIOverrides.anyScreen.safeDIBuilder
-		        let __safeDI_anyScreen__anyScreen_pollInterval = safeDIOverrides.anyScreen.pollInterval
-		        func __safeDI_anyScreen() -> AnyScreen {
-		            return if let safeDIBuilder = __safeDI_anyScreen__safeDIBuilder { AnyScreen(safeDIBuilder(__safeDI_anyScreen__anyScreen_pollInterval())) } else { AnyScreen(Screen(pollInterval: __safeDI_anyScreen__anyScreen_pollInterval())) }
+		        func __safeDI_anyScreen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let __safeDI_pollInterval__default = safeDIOverrides.pollInterval
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_pollInterval__default()) } else { Screen(pollInterval: __safeDI_pollInterval__default()) }
 		        }
-		        let anyScreen: AnyScreen = __safeDI_anyScreen()
+		        let anyScreen = AnyScreen(__safeDI_anyScreen(safeDIOverrides: safeDIOverrides.anyScreen))
 		        return Root(anyScreen: anyScreen)
 		    }
 		}

@@ -38,10 +38,14 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	init(roots: [Node], edges: (Node) -> [Node]) {
 		var walk = Walk()
 		var rootNodes = [Int]()
+		var rootsShareNodes = false
 		for root in roots where walk.indexByNode[root] == nil {
-			rootNodes.append(walk.nodes.count)
+			let start = walk.nodes.count
+			let finishedTargetCount = walk.finishedNodeTargets.count
+			rootNodes.append(start)
 			walk.reach(root, from: nil, edges: edges)
 			walk.run(edges: edges)
+			rootsShareNodes = rootsShareNodes || walk.finishedNodeTargets[finishedTargetCount...].contains { $0 < start }
 		}
 		var edgeOffsets = [Int32]()
 		edgeOffsets.reserveCapacity(walk.nodes.count + 1)
@@ -60,6 +64,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			parentByNode: walk.parentByNode.trimmedToCount(),
 			finishedNodeTargets: walk.finishedNodeTargets.trimmedToCount(),
 			rootNodes: rootNodes,
+			rootsShareNodes: rootsShareNodes,
 		)
 		components = Components(componentByNode: walk.componentByNode.trimmedToCount(), componentSizes: walk.componentSizes.trimmedToCount())
 	}
@@ -458,6 +463,17 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		storage.rootNodes
 	}
 
+	/// Whether a root's walk met a node an earlier root's walk had reached: the nodes from a root on up to the next root
+	/// are then not all that the later root reaches.
+	var rootsShareNodes: Bool {
+		storage.rootsShareNodes
+	}
+
+	/// The node the walk first reached the node at `index` from, `nil` for a root.
+	func firstParent(of index: Int) -> Int? {
+		isRoot(index) ? nil : Int(parentByNode[index])
+	}
+
 	/// Whether the node is a root the walk started from, which no earlier root's walk reached.
 	func isRoot(_ index: Int) -> Bool {
 		Int(parentByNode[index]) == index
@@ -511,7 +527,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	private let storage: Storage
 
 	private final class Storage: Sendable {
-		init(nodes: [Node], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], finishedNodeTargets: [Int32], rootNodes: [Int]) {
+		init(nodes: [Node], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], finishedNodeTargets: [Int32], rootNodes: [Int], rootsShareNodes: Bool) {
 			self.nodes = nodes
 			self.slotsByHash = slotsByHash
 			self.edgeOffsets = edgeOffsets
@@ -519,6 +535,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			self.parentByNode = parentByNode
 			self.finishedNodeTargets = finishedNodeTargets
 			self.rootNodes = rootNodes
+			self.rootsShareNodes = rootsShareNodes
 		}
 
 		let nodes: [Node]
@@ -533,6 +550,8 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		let finishedNodeTargets: [Int32]
 		/// The nodes the walk started from, in order.
 		let rootNodes: [Int]
+		/// Whether a root's walk met a node an earlier root's walk had reached.
+		let rootsShareNodes: Bool
 	}
 
 	/// Each node's strongly connected component and each component's size, numbered alike. It lives as long as the graph

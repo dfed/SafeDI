@@ -143,6 +143,41 @@ struct BitRows: Sendable {
 		return columns
 	}
 
+	/// The first column set in a row that `held`, a bit per column, lacks, and whether it is the only one: `nil` where it
+	/// lacks none. For rows with no space, whose columns are their IDs.
+	///
+	/// - Parameters:
+	///   - passedWordCount: How many of the row's first words `held` is known to hold, raised to what this read finds.
+	///   - readWordCount: Raised by how many words this reads.
+	func firstColumn(inRow row: Int, lackedBy held: [UInt64], passedWordCount: inout Int, readWordCount: inout Int) -> (column: Int32, isOnlyOne: Bool)? {
+		let words = wordRange(ofRow: row)
+		var first: Int32?
+		for index in words.dropFirst(passedWordCount) {
+			readWordCount += 1
+			let word = wordIndices[index]
+			let lacked = wordBits[index] & ~held[Int(word)]
+			if lacked != 0 {
+				if let first {
+					return (first, false)
+				} else {
+					passedWordCount = index - words.lowerBound
+					let column = word * 64 + Int32(lacked.trailingZeroBitCount)
+					guard lacked & (lacked - 1) == 0 else { return (column, false) }
+					first = column
+				}
+			}
+		}
+		if first == nil {
+			passedWordCount = words.count
+		}
+		return first.map { ($0, true) }
+	}
+
+	/// How many IDs a row holds.
+	func columnCount(inRow row: Int) -> Int {
+		wordRange(ofRow: row).reduce(0) { $0 + wordBits[$1].nonzeroBitCount }
+	}
+
 	/// Hands each ID set in a row to `body`, in increasing order, with its rank: how many IDs of the row precede it.
 	func forEachColumn(inRow row: Int, _ body: (_ column: Int32, _ rank: Int) -> Void) {
 		var rank = 0

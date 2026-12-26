@@ -2852,13 +2852,14 @@ extension DifferentialValuePath {
 		}
 		let presentModules = Set(fileModules)
 		let modulesWithoutPackage = fixture.modulesOmittingPackageName
+		let fileNames = fixture.fileNames
 		self.init(modules: GraphFuzzerModule.allCases.filter(presentModules.contains).map { module in
 			DifferentialValueModule(
 				name: module.name,
 				// A module without a package compiles without `-package-name`, as the oracle compiles it.
 				packageName: modulesWithoutPackage.contains(module) ? nil : module.packageName,
 				dependencyModuleNames: module.dependencies.filter(presentModules.contains).map(\.name),
-				fixtureFiles: Dictionary(uniqueKeysWithValues: fileModules.indices.filter { fileModules[$0] == module }.map { (fixture.fileNames[$0], fixture.swiftFileContent[$0]) }),
+				fixtureFiles: Dictionary(uniqueKeysWithValues: fileModules.indices.filter { fileModules[$0] == module }.map { (fileNames[$0], fixture.swiftFileContent[$0]) }),
 				generatedFiles: Dictionary(uniqueKeysWithValues: generatedFiles.compactMap { fileName, contents in
 					fileName.hasPrefix(module.name + "/") ? (String(fileName.dropFirst(module.name.count + 1)), contents) : nil
 				}),

@@ -225,7 +225,7 @@ final class SeamFactsNode: SeamShapingNode {
 			let parameters = cycleParameters.solved.map { solved in
 				solved.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: solved.placeMembers(of: declaration, in: declarationsAbove, in: world)))
 			} ?? []
-			let reboundProperties = cycleParameters.reboundProperties(atVariant: variant, rootVariant: rootVariant, takingCycleParameters: parameters, in: world).map(\.property)
+			let reboundProperties = cycleParameters.reboundProperties(atVariant: variant, in: walk.tree, rootVariant: rootVariant, takingCycleParameters: parameters, of: world).map(\.property)
 			return BuilderFunction(
 				cycleParameters: parameters.map { parameter in
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)

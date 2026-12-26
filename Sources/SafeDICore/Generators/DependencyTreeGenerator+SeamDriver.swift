@@ -525,15 +525,16 @@ extension DependencyTreeGenerator {
 		// The sites SafeDI 2.4.6 asked for, of each type called, found once.
 		var sitesAskedForBefore = [TypeDescription: Set<SeamSignature.Hole.Site>]()
 		for finding in judgements.lazy.compactMap(\.self).flatMap(\.findings) {
-			for hole in [finding.hole] + finding.holesOfMergedFindings where hole.builtType.isOptional {
+			for place in finding.optionalPlaces {
+				let hole = place.hole
 				let calledType = hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType
 				guard placesLeftNil[calledType]?[hole.fillCaseKey] == nil,
 				      let signature = (seamRoots[calledType] ?? nil)?.signature
 				else { continue }
-				let sitesOfCalledType = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels { typeDescriptionToFulfillingInstantiableMap[$0]?.generatesDependencyTree == true }
+				let sitesOfCalledType = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels()
 				sitesAskedForBefore[calledType] = sitesOfCalledType
 				guard !sitesOfCalledType.contains(hole.site) else { continue }
-				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = finding.sourceDiagnostics.prefix(1).map(\.message).joined()
+				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = finding.message(naming: place)
 			}
 		}
 		return placesLeftNil
@@ -603,7 +604,7 @@ extension DependencyTreeGenerator {
 		}
 		// A root whose fills the judge finds findings of generates nothing: the run reports them before the roots after it.
 		// The module's declarations judge every root's fills at once.
-		let judgements = FillFindingsFromFacts.Recorded.namingShortestWays(in: FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames), readFrom: placeWays)
+		let judgements = FillFindingsFromFacts.Recorded.namingShortestWays(in: FillFindingsFromFacts.reportedInPlaceOfTrees(ofRoots: moduleBodies.rootDeclarations.map(DeclarationID.init), in: moduleBodies.fillJudgeWorld, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, declaredTypeNames: declaredTypeNames), readFrom: placeWays)
 		return JudgedSeamWorld(
 			generatedSeams: generatedSeams,
 			rootScopesToGenerate: rootScopesToGenerate,
@@ -1265,7 +1266,7 @@ extension DependencyTreeGenerator {
 		var world: SeamFactsView?
 		var assembledPlaces: SeamAssembledPlaces?
 		var siteWalk: SeamSiteWalk?
-		var holesAndPlaces = HolesAndPlaces()
+		var holes = [SeamSignature.Hole]()
 		var shapedBuilders = ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
 		/// The places the seam's tree gives `nil` because the seam's widest initializer can't take a builder for them.
 		var placesLeftNil = [PlaceLeftNil]()
@@ -1394,7 +1395,7 @@ extension DependencyTreeGenerator {
 		step { reading in
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			// Where the facts decline a place, the seam is refused: a seam with no signature to go on must not generate code.
-			reading.holesAndPlaces = try Self.ownHolesFromFacts(
+			reading.holes = try Self.ownHolesFromFacts(
 				of: reading.seam,
 				assembledPlaces: assembledPlaces,
 				factsView: world,
@@ -1409,12 +1410,12 @@ extension DependencyTreeGenerator {
 			)
 		}
 		step { reading in
-			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
+			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
 					of: reading.seam,
 					generator: SeamFactsNode.root(of: world, walk: reading.siteWalk, cycleParameters: cycleParameters, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
-					holesAndPlaces: reading.holesAndPlaces,
+					holes: reading.holes,
 					parameters: parameters.parameters,
 					treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
 					proof: proof,
@@ -1440,7 +1441,6 @@ extension DependencyTreeGenerator {
 				of: reading.seam,
 				reads: reads,
 				parameters: parameters,
-				holesAndPlaces: reading.holesAndPlaces,
 				shapedBuilders: reading.shapedBuilders,
 				placesLeftNil: reading.placesLeftNil,
 				instantiables: instantiables,
@@ -1706,7 +1706,9 @@ extension DependencyTreeGenerator {
 	private static func rootBindings(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot) -> TypeBody.RootBindings {
 		let signature = seamRoot.signature
 		var bindings = TypeBody.RootBindings()
+		bindings.declaresValuesByDependencies = true
 		bindings.values = ScopeGenerator.seamRootBodyDeclarations(of: seam, seamRoot: seamRoot).outerDeclarations
+		bindings.origins = [TypeBody.ValueOrigin](repeating: .declaredByType, count: bindings.values.count)
 		let calls = seamRoot.autoclosureCallByLabel(of: seam)
 		for value in bindings.values where calls[value.label] != nil {
 			bindings.callsByValue[value] = calls[value.label]
@@ -1727,7 +1729,7 @@ extension DependencyTreeGenerator {
 	/// - Parameter bindings: What each root's initializer binds before its tree, in the roots' order.
 	private func moduleBodies(of roots: [Scope], boundBy bindings: [TypeBody.RootBindings], in scopeMap: [TypeDescription: Scope], typeFacts: inout TypeFactsModuleSet) throws -> ModuleBodies {
 		let rootScopes = frozen(roots, in: scopeMap)
-		let declarations = typeFacts.declarations(of: rootScopes)
+		let declarations = typeFacts.declarations(of: rootScopes, forMockGeneration: false)
 		return try ModuleBodies(
 			bodies: TypeBodies(of: declarations, boundByRoots: bindings, declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap),
 			fillJudgeWorld: declarations.fillJudgeWorld,
@@ -1858,8 +1860,6 @@ extension DependencyTreeGenerator {
 					callerModuleName: callerModule.moduleName,
 					seamPackageName: instantiable.packageName,
 					callerPackageName: callerModule.packageName,
-					places: signature.places,
-					caseIndexByHole: handed.caseIndexByHole,
 				)
 				seamCall.reasonsLeftNil = placesLeftNil[instantiable.concreteInstantiable] ?? [:]
 				scope = Scope(instantiable: leafInstantiable, builtInlineSeamComment: builtInlineSeamComment(leafInstantiable), seamCall: seamCall)
@@ -2308,7 +2308,6 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		reads: SeamTreeReads,
 		parameters seamParameters: SeamParameters,
-		holesAndPlaces: HolesAndPlaces,
 		shapedBuilders: ShapedBuilders,
 		placesLeftNil: [PlaceLeftNil],
 		instantiables: [TypeDescription: Instantiable],
@@ -2425,8 +2424,6 @@ extension DependencyTreeGenerator {
 				builders: shapedBuilders.builders,
 				scopeEnums: shapedBuilders.scopeEnums,
 				typesDeclaredEscaping: reads.typesDeclaredEscaping.intersection(parameters.map(\.property.typeDescription)),
-				places: holesAndPlaces.places,
-				caseIndexByHole: holesAndPlaces.caseIndices(of: holes),
 			),
 		)
 		seamRoot.buildersBesideFulfillersLevels = shapedBuilders.buildersBesideFulfillersLevels

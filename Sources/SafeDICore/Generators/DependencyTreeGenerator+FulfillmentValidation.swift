@@ -169,7 +169,7 @@ extension DependencyTreeGenerator {
 
 	/// Throws the error for each place among `places`, the places of the public mock of `instantiable`, that forwards another
 	/// value than the first place of the builder among `builders` whose enums reach it, since a builder's places must forward
-	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`)
+	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:names:childrenInBuildOrder:tree:in:mockDefaults:publicMockContext:namesMemberBindings:planParameters:)`)
 	/// both shape its builders and ask this.
 	func throwIfPublicMockBuildersPlacesForwardOtherValues(of instantiable: Instantiable, places: [SeamSignature.Hole], builders: ShapedBuilders) throws {
 		let enumsByKey = Dictionary(builders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
@@ -2543,6 +2543,8 @@ extension DependencyTreeGenerator {
 				closedOnStackCount: closedOnDepth,
 			)]
 			while let scopeToWalk = scopesToWalk.popLast() {
+				// One such tree can hold as many routes as the walk that found it, so it ends where that walk does.
+				try Task.checkCancellation()
 				let walkedScope = scopeToWalk.scope
 				let instantiationStack = [scopeToWalk.property] + scopeToWalk.propertyStack
 				if validatesHiddenProperties {

@@ -859,17 +859,19 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_userService = userService
-		        let __safeDI_zebraBuilder__safeDIBuilder = safeDIOverrides.zebraBuilder
-		        @Sendable nonisolated func __safeDI_zebraBuilder() -> Zebra {
+		        @Sendable nonisolated func __safeDI_zebraBuilder(safeDIBuilder: ((AnyUserService) -> Zebra)?) -> Zebra {
 		            let userService = __safeDI_userService()
-		            return if let safeDIBuilder = __safeDI_zebraBuilder__safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
 		        }
-		        let zebraBuilder = SendableInstantiator<Zebra>(__safeDI_zebraBuilder)
-		        func __safeDI_apple() -> Apple {
+		        let __safeDI_zebraBuilder__overrides = safeDIOverrides.zebraBuilder
+		        let zebraBuilder = SendableInstantiator<Zebra> {
+		            __safeDI_zebraBuilder(safeDIBuilder: __safeDI_zebraBuilder__overrides)
+		        }
+		        func __safeDI_apple(safeDIBuilder: ((AnyUserService) -> Apple)?) -> Apple {
 		            let userService = __safeDI_userService()
-		            return if let safeDIBuilder = safeDIOverrides.apple { safeDIBuilder(userService) } else { Apple(userService: userService) }
+		            return if let safeDIBuilder { safeDIBuilder(userService) } else { Apple(userService: userService) }
 		        }
-		        let apple: Apple = __safeDI_apple()
+		        let apple: Apple = __safeDI_apple(safeDIBuilder: safeDIOverrides.apple)
 		        return Screen(zebraBuilder: zebraBuilder, apple: apple)
 		    }
 		}
@@ -968,22 +970,24 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
 		        let __safeDI_engine_Engine = engine_Engine
-		        func __safeDI_car(safeDIOverrides: ((Engine) -> Car)?) -> Car {
-		            let engine_Engine = __safeDI_engine_Engine()
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
+		        func __safeDI_car(safeDIBuilder: ((Engine) -> Car)?) -> Car {
+		            let engine = __safeDI_engine_Engine()
+		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Car(engine: engine) }
 		        }
 		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
 		            let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Toolbox() }
-		            let car: Car = __safeDI_car(safeDIOverrides: safeDIOverrides.car)
+		            let car: Car = __safeDI_car(safeDIBuilder: safeDIOverrides.car)
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, car) } else { Garage(engine: engine, car: car) }
 		        }
 		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
-		        let __safeDI_truckBuilder__safeDIBuilder = safeDIOverrides.truckBuilder
-		        @Sendable nonisolated func __safeDI_truckBuilder() -> Truck {
-		            let engine_Engine = __safeDI_engine_Engine()
-		            return if let safeDIBuilder = __safeDI_truckBuilder__safeDIBuilder { safeDIBuilder(engine_Engine) } else { Truck(engine: engine_Engine) }
+		        @Sendable nonisolated func __safeDI_truckBuilder(safeDIBuilder: ((Engine) -> Truck)?) -> Truck {
+		            let engine = __safeDI_engine_Engine()
+		            return if let safeDIBuilder { safeDIBuilder(engine) } else { Truck(engine: engine) }
 		        }
-		        let truckBuilder = SendableInstantiator<Truck>(__safeDI_truckBuilder)
+		        let __safeDI_truckBuilder__overrides = safeDIOverrides.truckBuilder
+		        let truckBuilder = SendableInstantiator<Truck> {
+		            __safeDI_truckBuilder(safeDIBuilder: __safeDI_truckBuilder__overrides)
+		        }
 		        return Dashboard(garage: garage, truckBuilder: truckBuilder)
 		    }
 		}
@@ -1422,12 +1426,12 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        func __safeDI_zebra(safeDIOverrides: Zebra.SafeDIMockConfiguration) -> Zebra {
-		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            let userService: AnyUserService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
 		        }
 		        let zebra: Zebra = __safeDI_zebra(safeDIOverrides: safeDIOverrides.zebra)
 		        func __safeDI_apple(safeDIOverrides: Apple.SafeDIMockConfiguration) -> Apple {
-		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            let userService: AnyUserService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService) } else { Apple(userService: userService) }
 		        }
 		        let apple: Apple = __safeDI_apple(safeDIOverrides: safeDIOverrides.apple)
@@ -1625,14 +1629,20 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		    ) -> Screen {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
-		            let y = Instantiator<A> { __safeDI_y(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration())) }
+		            let y = Instantiator<A> {
+		                __safeDI_y(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(y) } else { B(y: y) }
 		        }
 		        func __safeDI_y(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
-		            let z = Instantiator<B> { __safeDI_b(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.z, nearestOfType: true)) }
-		            return A(z: z, engine: engine)
+		            let z = Instantiator<B> {
+		                __safeDI_b(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.z, nearestOfType: true))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(z, engine) } else { A(z: z, engine: engine) }
 		        }
-		        let b = Instantiator<B> { __safeDI_b(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.b)) }
+		        let b = Instantiator<B> {
+		            __safeDI_b(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.b))
+		        }
 		        let kiwi = if let safeDIBuilder = safeDIOverrides.kiwi { safeDIBuilder(engine) } else { Kiwi(engine: engine) }
 		        return Screen(b: b, kiwi: kiwi)
 		    }
@@ -1737,14 +1747,14 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		        let userService: AnyUserService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
 		        func __safeDI_zebra(safeDIOverrides: Zebra.SafeDIMockConfiguration) -> Zebra {
-		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            let userService: AnyUserService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
 		        }
 		        let zebra: Zebra = __safeDI_zebra(safeDIOverrides: safeDIOverrides.zebra)
 		        func __safeDI_apple(safeDIOverrides: Apple.SafeDIMockConfiguration) -> Apple {
-		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            let userService: AnyUserService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
 		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(userService) } else { Reader(userService: userService) }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService, reader) } else { Apple(userService: userService, reader: reader) }
 		        }

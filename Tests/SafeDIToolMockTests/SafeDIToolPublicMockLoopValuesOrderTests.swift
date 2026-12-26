@@ -235,123 +235,43 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		        badgeBuilder __safeDI_badgeBuilder: Atrium.SafeDIMockScope_Badge.__safeDI_Builder<Badge>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Atrium {
-		        final class __safeDI_Made<Configuration> {
-		            init(_ make: @escaping () -> Configuration) {
-		                self.make = make
-		            }
-		            lazy var configuration: Configuration = make()
-		            let make: () -> Configuration
-		        }
-		        struct __safeDI_Configured<Configuration> {
-		            let made: __safeDI_Made<Configuration>
-		        }
-		        final class __safeDI_Place {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: Any
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
-		        }
-		        struct __safeDI_Entered<Configuration> {
-		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
-		                self.init(made: __safeDI_Made(configuration), top: top)
-		            }
-		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
-		                self.made = made
-		                self.top = top
-		            }
-		            let made: __safeDI_Made<Configuration>
-		            var configuration: Configuration { made.configuration }
-		            let top: __safeDI_Place?
-		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
-		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.made
-		            }
-		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(made: found.made, top: place)
-		                    }
-		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
-		                }
-		                let made = __safeDI_Made(handed)
-		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
-		            }
-		        }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        let __safeDI_badgeBuilder_deskBuilder = __safeDI_badgeBuilder.deskBuilder(SafeDIMockScope_Badge.deskBuilder_Values())
-		        func __safeDI_deskBuilder(__safeDI_badgeBuilder_deskBuilder: SafeDIMockScope_Badge.Desk_Scope.__safeDI_Builder<Badge>, __safeDI_lampBuilder_reenter: Instantiator<Lamp>?, __safeDI_entered: __safeDI_Entered<__safeDI_App_Desk_MockConfiguration>) -> Desk {
-		            let __safeDI_deskBuilder_reenter: Instantiator<Desk> = Instantiator<Desk> { __safeDI_deskBuilder(__safeDI_badgeBuilder_deskBuilder: __safeDI_badgeBuilder_deskBuilder, __safeDI_lampBuilder_reenter: __safeDI_lampBuilder_reenter, __safeDI_entered: __safeDI_entered) }
-		            let __safeDI_badgeBuilder_drawerBuilder = __safeDI_badgeBuilder_deskBuilder.drawerBuilder(SafeDIMockScope_Badge.Desk_Scope.drawerBuilder_Values())
-		            let drawerBuilder = Instantiator<Drawer> { __safeDI_drawerBuilder(__safeDI_deskBuilder_reenter: __safeDI_deskBuilder_reenter, __safeDI_badgeBuilder_drawerBuilder: __safeDI_badgeBuilder_drawerBuilder, __safeDI_lampBuilder_reenter: __safeDI_lampBuilder_reenter, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.drawerBuilder, nearestOfType: true)) }
-		            let lampBuilder = if let __safeDI_lampBuilder_reenter { __safeDI_lampBuilder_reenter } else { Instantiator<Lamp> { __safeDI_lampBuilder(__safeDI_deskBuilder_reenter: __safeDI_deskBuilder_reenter, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.lampBuilder)) } }
+		        func __safeDI_deskBuilder(up: SafeDIMockScope_Badge.Desk_Scope.__safeDI_Builder<Badge>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Desk_MockConfiguration>) -> Desk {
+		            let up_drawerBuilder = up.drawerBuilder(SafeDIMockScope_Badge.Desk_Scope.drawerBuilder_Values())
+		            let drawerBuilder = Instantiator<Drawer> {
+		                __safeDI_drawerBuilder(up: up_drawerBuilder, up_above: up, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.drawerBuilder))
+		            }
+		            let up_lampBuilder = up.lampBuilder(SafeDIMockScope_Badge.Desk_Scope.lampBuilder_Values(drawerBuilder: drawerBuilder))
+		            let lampBuilder = Instantiator<Lamp> {
+		                __safeDI_lampBuilder(up: up_lampBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.lampBuilder))
+		            }
 		            return Desk.__safeDI_init(drawerBuilder: drawerBuilder, lampBuilder: lampBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_drawerBuilder(__safeDI_deskBuilder_reenter: Instantiator<Desk>, __safeDI_badgeBuilder_drawerBuilder: SafeDIMockScope_Badge.Drawer_Scope.__safeDI_Builder<Badge>, __safeDI_lampBuilder_reenter: Instantiator<Lamp>?, __safeDI_entered: __safeDI_Entered<__safeDI_App_Drawer_MockConfiguration>) -> Drawer {
-		            let deskBuilder = __safeDI_deskBuilder_reenter
-		            let lampBuilder = if let __safeDI_lampBuilder_reenter { __safeDI_lampBuilder_reenter } else { Instantiator<Lamp> { __safeDI_lampBuilder(__safeDI_deskBuilder_reenter: __safeDI_deskBuilder_reenter, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.lampBuilder)) } }
-		            let badge: Badge = __safeDI_badgeBuilder_drawerBuilder.badge(SafeDIMockScope_Badge.Drawer_Scope.badge_Values(deskBuilder: deskBuilder, lampBuilder: lampBuilder))
+		        func __safeDI_drawerBuilder(up: SafeDIMockScope_Badge.Drawer_Scope.__safeDI_Builder<Badge>, up_above: SafeDIMockScope_Badge.Desk_Scope.__safeDI_Builder<Badge>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Drawer_MockConfiguration>) -> Drawer {
+		            let deskBuilder = Instantiator<Desk> {
+		                __safeDI_deskBuilder(up: up_above, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Desk_MockConfiguration()))
+		            }
+		            let up_lampBuilder = up.lampBuilder(SafeDIMockScope_Badge.Drawer_Scope.lampBuilder_Values(deskBuilder: deskBuilder))
+		            let lampBuilder = Instantiator<Lamp> {
+		                __safeDI_lampBuilder(up: up_lampBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.lampBuilder))
+		            }
+		            let badge: Badge = up.badge(SafeDIMockScope_Badge.Drawer_Scope.badge_Values(deskBuilder: deskBuilder, lampBuilder: lampBuilder))
 		            return Drawer.__safeDI_init(deskBuilder: deskBuilder, lampBuilder: lampBuilder, badge: badge, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        func __safeDI_lampBuilder(__safeDI_deskBuilder_reenter: Instantiator<Desk>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Lamp_MockConfiguration>) -> Lamp {
-		            let deskBuilder = __safeDI_deskBuilder_reenter
+		        func __safeDI_lampBuilder(up: SafeDIMockScope_Badge.Lamp_Scope.__safeDI_Builder<Badge>, __safeDI_entered: __safeDI_Entered<__safeDI_App_Lamp_MockConfiguration>) -> Lamp {
+		            let deskBuilder = Instantiator<Desk> {
+		                __safeDI_deskBuilder(up: up.deskBuilder(SafeDIMockScope_Badge.Lamp_Scope.deskBuilder_Values()), __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Desk_MockConfiguration()))
+		            }
 		            return Lamp.__safeDI_init(deskBuilder: deskBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let deskBuilder = Instantiator<Desk> { __safeDI_deskBuilder(__safeDI_badgeBuilder_deskBuilder: __safeDI_badgeBuilder_deskBuilder, __safeDI_lampBuilder_reenter: nil, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.deskBuilder)) }
+		        let __safeDI_badgeBuilder_deskBuilder = __safeDI_badgeBuilder.deskBuilder(SafeDIMockScope_Badge.deskBuilder_Values())
+		        let deskBuilder = Instantiator<Desk> {
+		            __safeDI_deskBuilder(up: __safeDI_badgeBuilder_deskBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.deskBuilder))
+		        }
 		        let __safeDI_badgeBuilder_lampBuilder = __safeDI_badgeBuilder.lampBuilder(SafeDIMockScope_Badge.lampBuilder_Values(deskBuilder: deskBuilder))
-		        func __safeDI_lampBuilder_(__safeDI_entered: __safeDI_Entered<__safeDI_App_Lamp_MockConfiguration>) -> Lamp {
-		            let __safeDI_lampBuilder_reenter: Instantiator<Lamp> = Instantiator<Lamp> { __safeDI_lampBuilder_(__safeDI_entered: __safeDI_entered) }
-		            let __safeDI_badgeBuilder_deskBuilder = __safeDI_badgeBuilder_lampBuilder.deskBuilder(SafeDIMockScope_Badge.Lamp_Scope.deskBuilder_Values())
-		            let deskBuilder = Instantiator<Desk> { __safeDI_deskBuilder(__safeDI_badgeBuilder_deskBuilder: __safeDI_badgeBuilder_deskBuilder, __safeDI_lampBuilder_reenter: __safeDI_lampBuilder_reenter, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_App_Desk_MockConfiguration())) }
-		            return Lamp.__safeDI_init(deskBuilder: deskBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+		        let lampBuilder = Instantiator<Lamp> {
+		            __safeDI_lampBuilder(up: __safeDI_badgeBuilder_lampBuilder, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.lampBuilder))
 		        }
-		        let lampBuilder = Instantiator<Lamp> { __safeDI_lampBuilder_(__safeDI_entered: __safeDI_entered.entering(2, safeDIOverrides.lampBuilder)) }
 		        return Atrium(deskBuilder: deskBuilder, lampBuilder: lampBuilder)
 		    }
 		}
@@ -473,6 +393,56 @@ struct SafeDIToolPublicMockLoopValuesOrderTests: ~Copyable {
 		extension Desk {
 		    static func __safeDI_init(drawerBuilder: Instantiator<Drawer>, lampBuilder: Instantiator<Lamp>, safeDIBuilder: ((Instantiator<Drawer>, Instantiator<Lamp>) -> Desk)?) -> Desk {
 		        if let safeDIBuilder { safeDIBuilder(drawerBuilder, lampBuilder) } else { Desk(drawerBuilder: drawerBuilder, lampBuilder: lampBuilder) }
+		    }
+		}
+
+		nonisolated final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
+		    let make: () -> Configuration
+		}
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, configured: AnyObject, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.configured = configured
+		        self.above = above
+		    }
+		}
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
+		        }
+		        return next
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: found, top: place)
+		        }
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, configured: made, above: top))
 		    }
 		}
 		#endif

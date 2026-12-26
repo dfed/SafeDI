@@ -57,7 +57,7 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		#expect(stepsThatGrowFaster == library.stepsThatGrowFasterThanTheLayers)
 		for step in stepsThatGrowFaster {
 			let counts = work.map { $0[step, default: 0] }
-			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue)")
+			#expect(Double(counts[2] - counts[1]) <= library.mostGrowthForTwoFurtherLayers * Double(counts[1] - counts[0]), "\(step.rawValue) \(counts)")
 		}
 	}
 
@@ -146,13 +146,53 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		}
 		#expect(listedPlaces == [1, 1, 1])
 		#expect(work == [27, 35, 43])
-		// The library's run finds what a loop hands on once for the ways and the places together. It looks at each screen beneath
-		// each order in which other screens can be being built above it, as 2.4.6's did, so that grows by a factor with each
-		// further screen. That is a defect, which the look at a screen by what its place reads ends. These counts are twice the
-		// tool's, since a test's run looks at each library a second time to confirm what the tool skips.
-		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [170, 812, 4_694])
+		// The library's run finds what a loop hands on once for the ways and the places together, and reads the loop's calls once
+		// for each loop that is left when screens built above are taken out, never for each order of them. These counts are twice
+		// the tool's, since a test's run looks at each library a second time to confirm what the tool skips.
+		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [426, 1_422, 4_070])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
+	}
+
+	/// Each screen opens the next two, the last ones the first again, so the ways around the loop grow by a factor with each
+	/// screen. What the loop hands on is read off its calls, two for each screen, for each place a cycle closes on, so the work
+	/// grows with the square of the screens.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLoopsCallsInProportionToTheSquareOfTheScreens_whenEachScreenOpensTheNextTwo() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for screens in [6, 9, 12, 15] {
+			try await work.append(countedWork(of: [libraryOfScreens(screens) { [($0 + 1) % screens, ($0 + 2) % screens] }]))
+		}
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [254, 544, 938, 1_444])
+		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [54, 122, 216, 338])
+	}
+
+	/// Each screen opens every screen, so the calls grow with the square of the screens and the ways around the loop with their
+	/// factorial. The loops left when screens built above are taken out are read once each, which makes the work grow with about
+	/// the sixth power of the screens. A walk of each way counted 1,000,109 for nine screens in one look at the library.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsLoopsCallsOnceForEachLoopLeft_whenEveryScreenOpensEveryScreen() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for screens in [6, 7, 8, 9] {
+			try await work.append(countedWork(of: [libraryOfScreens(screens) { _ in Array(0..<screens) }]))
+		}
+		#expect(work.map { $0[.findingSeamReentrySteps, default: 0] } == [4_070, 9_998, 21_682, 42_626])
+		#expect(work.map { $0[.collectingCycleReentriesFromFacts, default: 0] } == [502, 1_126, 2_228, 4_010])
+	}
+
+	/// A library whose `Home` opens the first of `count` screens. Each opens the screens that `opened` gives for it and builds a
+	/// title of its own, and the last one holds the place.
+	private func libraryOfScreens(_ count: Int, opened: (Int) -> [Int]) -> ModuleFixture {
+		let screens = (0..<count).map { index in
+			let place = index == count - 1 ? ["@Instantiated let place: any Place"] : []
+			let builders = opened(index).map { "@Instantiated let screen\($0)Builder: Instantiator<Screen\($0)>" }
+			return seamFixtureType(named: "Screen\(index)", isFinalClass: true, declarations: place + builders + ["@Instantiated let title\(index): Title"])
+		}
+		let home = seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screen0Builder: Instantiator<Screen0>"])
+		let title = seamFixtureType(named: "Title", isFinalClass: true, declarations: [])
+		return ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: ["public protocol Place: AnyObject {}", home] + screens + [title])
 	}
 
 	/// `Home` builds the screens, which all build `Panel`, and `Panel` holds the places. Each place tells of every other one and

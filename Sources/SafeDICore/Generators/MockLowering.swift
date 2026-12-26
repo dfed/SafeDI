@@ -194,6 +194,8 @@ public enum MockLowering {
 		/// Whether the record describes the type's module-level configuration too, as the node that records the
 		/// configuration's does.
 		var describesConfiguration = true
+		/// Whether the type's configuration tells whether a test set it (`MockOverridesBeforePassedValues`).
+		var tellsWhetherSet = false
 		// What the construction function and the module-level configuration make the shared file
 		// import: the record's own fulfillers, and the mocked type of the root whose walk recorded it.
 		/// The declarations whose modules the construction's code needs imported (`ConfigurationRecord.fulfillers`).
@@ -222,6 +224,9 @@ public enum MockLowering {
 		struct ChildMember: Sendable, Equatable {
 			/// The member's name, which is also its initializer parameter's label.
 			let name: String
+			/// The property the member overrides, where that override comes before the value a caller passes, so that the mock
+			/// asks whether a test set it (`MockOverridesBeforePassedValues`).
+			var propertyBeforePassedValue: Property?
 			/// The concrete type the child builds, whose module a closure member's access admits.
 			let concreteType: TypeDescription
 			let source: Source

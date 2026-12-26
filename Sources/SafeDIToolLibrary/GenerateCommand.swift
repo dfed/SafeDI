@@ -1407,7 +1407,8 @@ public struct Generate: AsyncParsableCommand {
 				}
 			}
 			let trees = await result(of: treesRequest, on: treesGenerator)
-			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`).
+			// A test that compares the walk with the fold needs each walk to end (`ValidationWalkObservation.foldComparison`),
+			// one of the exceptions "Observers record and never choose a path" in `.claude/rules/test-design.md` names.
 			if case .failure = trees, ValidationWalkObservation.foldComparison == nil {
 				taskGroup.cancelAll()
 			}

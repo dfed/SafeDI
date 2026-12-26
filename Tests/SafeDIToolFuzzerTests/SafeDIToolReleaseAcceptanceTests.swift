@@ -690,6 +690,11 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// Against 2.4.6 neither is listed: which builder object a type holds is no longer compared.
 	static let freshOrSharedInstantiatorOfOneFunctionReason = "a new or a shared Instantiator over the same function and captures, where 2.3.0 and 2.4.6 share or make another; values equal, builder identity only"
 
+	/// Seam seed 627: `CycleSeam`’s builder of `CycleA` hands the seam’s `LazilyInstantiated<CycleTag>` on, and
+	/// `CycleA`’s builder of `CycleB` reads its instance. 2.4.6 reads the instance where `CycleA` is built, so it creates
+	/// the tag before `CycleA` even if no `CycleB` is ever built; this tree creates it at that first read.
+	static let lazyValueCreatedAtFirstReadInSeamsCycleReason = "a lazy value a seam’s cycle hands on is created at its first read, where 2.4.6 creates it one builder earlier; values equal, creation order only"
+
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 
 	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.drawnCorpora)

@@ -24,7 +24,7 @@ extension DependencyTreeGenerator {
 	/// call leads back to waits for the facts of that loop there. One world holds the declarations of all of `roots`, as a
 	/// module's production roots have one, where each call makes its own fills and nothing waits. The roots are judged there
 	/// as one, once more where a message leaves out types of a way, and never each alone
-	/// (`FillFindingsFromFacts.reportedTogether(ofRoots:in:callerModule:declaredTypeNames:)`).
+	/// (`FillFindingsFromFacts.reportedTogether(ofRoots:in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`).
 	///
 	/// The findings of every root, with `recordedFindings`, those of the mock roots whose own worlds answered, are one error,
 	/// each finding reported once. A root without any can't be written for a reason SafeDI doesn't know, and says so.
@@ -39,7 +39,7 @@ extension DependencyTreeGenerator {
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> [DependencyTreeGeneratorError] {
 		guard !roots.isEmpty || !recordedFindings.isEmpty else { return [] }
-		let (recorded, positionsOfRootsWithoutFindings) = fillJudgement(ofMockRoots: roots, recordFacts: &recordFacts)
+		let (recorded, positionsOfRootsWithoutFindings) = fillJudgement(ofMockRoots: roots, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &recordFacts)
 		var errors = positionsOfRootsWithoutFindings.map { DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(.treeCheck), root: roots[$0].instantiable) }
 		let findings = Self.fillFindings(
 			of: (recordedFindings + [recorded].compactMap(\.self)).map(FillFindingsSource.facts),
@@ -56,15 +56,17 @@ extension DependencyTreeGenerator {
 	/// without a finding.
 	private func fillJudgement(
 		ofMockRoots roots: [(instantiable: Instantiable, scope: ConstructionScope)],
+		compilesGeneratedMocks: Bool,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> (recorded: FillFindingsFromFacts.Recorded?, positionsOfRootsWithoutFindings: [Int]) {
 		guard !roots.isEmpty else { return (nil, []) }
 		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0.scope, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
-		let world = ModuleFillJudgeWorld(walk: TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFacts))
+		let world = ModuleFillJudgeWorld(walk: TypeFactsWalk(roots: rootDeclarations, frontierRows: { _ in nil }, recordFacts: &recordFacts), forMockGeneration: true)
 		return FillFindingsFromFacts.reportedTogether(
 			ofRoots: rootDeclarations.compactMap(world.graph.index(of:)).map(DeclarationID.init),
 			in: world,
 			callerModule: seams.currentModule,
+			compilesGeneratedMocks: compilesGeneratedMocks,
 			declaredTypeNames: declaredTypeNames,
 		)
 	}

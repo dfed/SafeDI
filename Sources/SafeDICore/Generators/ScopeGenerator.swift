@@ -200,11 +200,13 @@ actor ScopeGenerator: Sendable {
 		for field in fields where readsDeferredFieldsFromStruct || !field.isDeferredParameter || handedMemoByLabel[field.property.label] != nil {
 			boundLabels.insert(field.property.label)
 		}
+		// A public mock's caller decides on each way to the place what the fill reads, so it hands what one way lacks.
+		let labelsSomeOtherWayLacks = passedByPublicMockCall ? hole.labelsSomeOtherWayLacks : []
 		// Most fills read no bound label of the caller's scope, so what hides the fill's reads is what it binds.
-		let hiddenLabels: Set<String>? = if labelsSomeInnerRouteLacks.isEmpty, callerReadLabels.isEmpty {
+		let hiddenLabels: Set<String>? = if labelsSomeInnerRouteLacks.isEmpty, callerReadLabels.isEmpty, labelsSomeOtherWayLacks.isEmpty {
 			nil
 		} else {
-			boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)
+			boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels).subtracting(labelsSomeOtherWayLacks)
 		}
 		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels?.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole))
 	}
@@ -1188,9 +1190,14 @@ actor ScopeGenerator: Sendable {
 
 	/// Those of `onlyIfAvailableReceivedProperties` that are among `receivedOnlyByPublicMockCalls`, each matched by the value
 	/// it stands for, since a mock spells each as the most explicit of its receivers' spellings and takes a lazily received
-	/// one as its instance.
-	static func onlyIfAvailableReceivedProperties(_ onlyIfAvailableReceivedProperties: [Property], receivedOnlyBy receivedOnlyByPublicMockCalls: Set<Property>) -> Set<Property> {
-		let receivedOnlyByPublicMockCallsByValue = Set(receivedOnlyByPublicMockCalls.map(\.asValidatedForDependencyCycles.asUnwrappedProperty))
+	/// one as its instance. One that another receiver among `receivedProperties` reads in its other form is not only the
+	/// calls’: an alias received only if available names `any Service` where a call receives `(any Service)?`.
+	static func onlyIfAvailableReceivedProperties(_ onlyIfAvailableReceivedProperties: [Property], receivedOnlyBy receivedOnlyByPublicMockCalls: Set<Property>, among receivedProperties: Set<Property>) -> Set<Property> {
+		func isReceivedByOthersInItsOtherForm(_ property: Property) -> Bool {
+			let otherForm = property.typeDescription.isOptional ? property.asUnwrappedProperty : property.asOptionalProperty
+			return receivedProperties.contains(otherForm) && !receivedOnlyByPublicMockCalls.contains(otherForm)
+		}
+		let receivedOnlyByPublicMockCallsByValue = Set(receivedOnlyByPublicMockCalls.lazy.filter { !isReceivedByOthersInItsOtherForm($0) }.map(\.asValidatedForDependencyCycles.asUnwrappedProperty))
 		var properties = Set<Property>()
 		for property in onlyIfAvailableReceivedProperties where receivedOnlyByPublicMockCallsByValue.contains(property.asValidatedForDependencyCycles.asUnwrappedProperty) {
 			properties.insert(property)
@@ -1777,7 +1784,7 @@ actor ScopeGenerator: Sendable {
 		let onlyIfAvailableReceivedPropertiesOnlyPublicMockCallsReceive: Set<Property> = if instantiable.generateMock == .public || receivedOnlyByPublicMockCalls.isEmpty {
 			[]
 		} else {
-			Self.onlyIfAvailableReceivedProperties(onlyIfAvailableReceivedProperties, receivedOnlyBy: receivedOnlyByPublicMockCalls)
+			Self.onlyIfAvailableReceivedProperties(onlyIfAvailableReceivedProperties, receivedOnlyBy: receivedOnlyByPublicMockCalls, among: inputs.receivedProperties)
 		}
 		let seamMockBuilderLabelsOfOtherParameters = Set(forwardedDependencies.map(\.property.label))
 			.union(rootDefaultParameters.map(\.label))

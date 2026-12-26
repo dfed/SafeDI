@@ -274,8 +274,11 @@ struct SeamSiteWays {
 		firstVisitByScope = builder.firstVisitByScope
 		keysVisited = Set(builder.visits.map(\.key))
 		keysByScope = builder.numberByScope.mapValues { builder.visitsByScope[$0].map { builder.visits[$0].key } }
+		reentryMemo = builder.reentryMemo
 	}
 
+	/// What the search for the ways read of the calls that close cycles, which the reader of the places goes on from.
+	let reentryMemo: SeamCycleReentryMemo
 	private let visits: [Visit]
 	private let visitCountByScope: [Int]
 	/// By visit, the visit of each child the walk enters from it, by the child's index.
@@ -310,6 +313,7 @@ struct SeamSiteWays {
 		private var reentries = Numbered<Reentry>()
 		private var fillsOnRoutes = Numbered<FillsOnRoute>()
 		private(set) var reentryMemo = SeamCycleReentryMemo()
+
 		init(graph: SeamRouteGraph, places: SeamAssembledPlaces) {
 			self.graph = graph
 			self.places = places
@@ -499,7 +503,8 @@ struct SeamSiteWays {
 			var broughtBefore = broughtByScope.removeValue(forKey: scope) ?? []
 			// What each route not yet visited brings that no visit did, the route that brings the most visited next: a static order
 			// visits several routes that each repeat most of another's forms.
-			let brought = candidates.map { broughtUnlike(firstVisit, by: $0.visit).subtracting(broughtBefore) }
+			// Looked up one by one, since subtracting a set reads all of it, and what was brought before grows with every route.
+			let brought = candidates.map { broughtUnlike(firstVisit, by: $0.visit).filter { !broughtBefore.contains($0) } }
 			GenerationWork.record(candidates.reduce(firstVisit.forms.count) { $0 + $1.visit.forms.count }, by: .comparingFormsOfSeamWays)
 			var routesByBrought = [Brought: [Int]]()
 			for (route, brought) in brought.enumerated() {

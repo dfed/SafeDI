@@ -541,7 +541,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNilAsTheWalkWritesIt_whenOnlySendableFunctionBuildsTypeThatDeclaresUnavailableDependency() async throws {
 		// `mock()` takes no override of a property declared only inside a `@Sendable` function, so the record is
@@ -556,7 +556,7 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenTypeThatDeclaresUnavailableDependencyIsBuiltBothInsideAndOutsideSendableFunction() async throws {
 		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function and by value. `Car`'s `radio`, which

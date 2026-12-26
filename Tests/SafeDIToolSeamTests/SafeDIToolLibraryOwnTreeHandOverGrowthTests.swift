@@ -167,7 +167,10 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 			// Only a member that shares its name is named apart. A place takes one name to try for each but the first and one more
 			// for the second, and the second of the places of the titles one more, each time the level’s members are named: twice.
 			#expect(work[.namingMembersOfLevels, default: 0] - workOfLabelsApart[.namingMembersOfLevels, default: 0] == 2 * lists + 2)
-			#expect(GenerationWork.Step.allCases.filter { $0 != .namingMembersOfLevels && work[$0, default: 0] > workOfLabelsApart[$0, default: 0] } == [])
+			// Places of one label are ways that have to be told apart, so their forms are hashed, but fewer than are compared.
+			let mayDoMore: Set<GenerationWork.Step> = [.namingMembersOfLevels, .hashingFormsOfSeamWays]
+			#expect(GenerationWork.Step.allCases.filter { !mayDoMore.contains($0) && work[$0, default: 0] > workOfLabelsApart[$0, default: 0] } == [])
+			#expect(work[.hashingFormsOfSeamWays, default: 0] < work[.comparingFormsOfSeamWays, default: 0])
 		}
 	}
 
@@ -183,7 +186,8 @@ struct SafeDIToolLibraryOwnTreeHandOverGrowthTests: ~Copyable {
 		// lists, as they do with the calls above, and are held to the exact counts. So does the form of every label `Home`
 		// declares, which the walk of the ways to the places holds on the way to each list, and each place says of every list
 		// bound on the way to it that a caller can’t read it.
-		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .presentingPassedUpPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(Set(GenerationWork.Step.allCases.filter { step in !Self.growsNoFasterThanTheChain(work.map { $0[step, default: 0] }) }) == [.comparingFormsOfSeamWays, .hashingFormsOfSeamWays, .presentingPassedUpPlaces, .answeringReadsFromAbove, .orderingRowsOfTypeBodies])
+		#expect(work.map { $0[.hashingFormsOfSeamWays, default: 0] } == [0, 0, 30])
 		#expect(work.map { $0[.presentingPassedUpPlaces, default: 0] } == [48, 160, 576])
 		#expect(work.map { $0[.comparingFormsOfSeamWays, default: 0] } == [418, 1_354, 4_762])
 		#expect(work.map { $0[.answeringReadsFromAbove, default: 0] } == [41, 91, 239])

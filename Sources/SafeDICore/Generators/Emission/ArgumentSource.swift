@@ -116,6 +116,24 @@ extension Initializer {
 		}
 	}
 
+	/// The arguments a mock's construction with this function passes, in the function's order, each with the dependency it
+	/// passes: the dependency its label names, whatever type it has, since a hand-written mock may take `shared: Shared? = nil`
+	/// beside `@Received let shared: Shared`; and no dependency for an argument without a default value that no label names,
+	/// which only a build that compiles no generated mock leaves to a mock, and which is passed the value of its own name
+	/// (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`). An argument left to its default value, or read from the
+	/// type's configuration, is left out.
+	func createMockArguments(given dependencies: [Dependency]) -> [(argument: CallArgument, dependency: Dependency?)] {
+		let dependencyByLabel = Dictionary(dependencies.map { ($0.property.label, $0) }, uniquingKeysWith: { first, _ in first })
+		return arguments.compactMap { argument in
+			let dependency = dependencyByLabel[argument.innerLabel]
+			return if dependency == nil, argument.hasDefaultValue {
+				nil
+			} else {
+				(argument: CallArgument(label: argument.label, source: .binding(label: argument.innerLabel)), dependency: dependency)
+			}
+		}
+	}
+
 	/// `argument` of a generated call, passed `dependency`: `nil` where it is unavailable, the instance of a received
 	/// property held as a `LazilyInstantiated` property's instance, and the property of its label otherwise. It reads the
 	/// argument's labels alone, so a dependency is read alike whichever function's argument it is passed to: the

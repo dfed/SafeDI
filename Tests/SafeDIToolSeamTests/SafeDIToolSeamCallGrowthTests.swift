@@ -317,7 +317,7 @@ struct SafeDIToolSeamCallGrowthTests: ~Copyable {
 			}
 			placesRead.append(work.recorded.filter { $0.step == .mergingFillFindings }.reduce(0) { $0 + $1.elementCount })
 		}
-		#expect(placesRead == [60, 120, 240])
+		#expect(placesRead == [30, 60, 120])
 	}
 
 	/// The error for a value that a library built again doesn’t hand on has a clause for each declaration and call, which

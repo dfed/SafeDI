@@ -94,40 +94,34 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		        liveApi_ApiBuilder: ErasedInstantiator<Int, any Api>.Builder? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_panel() -> Panel {
-		            func __safeDI_liveApi_ApiBuilder_Panel_apiBuilder() -> ErasedInstantiator<Int, any Api>.Builder {
-		                func __safeDI_apiBuilder(id: Int) -> LiveApi {
-		                    func __safeDI_part(safeDIOverrides: (() -> Part)?) -> Part {
-		                        Part()
-		                    }
-		                    let part = Instantiator<Part> {
-		                        __safeDI_part(safeDIOverrides: nil)
-		                    }
-		                    return LiveApi(id: id, part: part)
-		                }
-		                return { forwarded in __safeDI_apiBuilder(id: forwarded) }
-		            }
-		            func __safeDI_liveApi_ApiBuilder_Panel() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
-		                .init(apiBuilder: { _ in __safeDI_liveApi_ApiBuilder_Panel_apiBuilder() })
-		            }
-		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(liveApi_ApiBuilder ?? __safeDI_liveApi_ApiBuilder_Panel_apiBuilder()) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder_Panel()) }
+		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        func __safeDI_apiBuilder(id: Int, safeDIOverrides: LiveApi.SafeDIMockConfiguration) -> any Api {
-		            if let liveApi_ApiBuilder, safeDIOverrides.safeDIBuilder == nil { return liveApi_ApiBuilder(id) }
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
+		            let part = Instantiator<Part>(__safeDI_part)
+		            return LiveApi(id: id, part: part)
+		        }
+		        func __safeDI_part() -> Part {
+		            Part()
+		        }
+		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
+		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+		        func __safeDI_apiBuilder_(id: Int, safeDIOverrides: LiveApi.SafeDIMockConfiguration) -> LiveApi {
 		            let part = Instantiator<Part> {
-		                __safeDI_part(safeDIOverrides: safeDIOverrides.part)
+		                __safeDI_part_(safeDIBuilder: safeDIOverrides.part)
 		            }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, part) } else { LiveApi(id: id, part: part) }
 		        }
-		        func __safeDI_part(safeDIOverrides: (() -> Part)?) -> Part {
-		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Part() }
+		        func __safeDI_part_(safeDIBuilder: (() -> Part)?) -> Part {
+		            if let safeDIBuilder { safeDIBuilder() } else { Part() }
 		        }
 		        func __safeDI_gauge(safeDIOverrides: Gauge.SafeDIMockConfiguration) -> Gauge {
-		            let apiBuilder = ErasedInstantiator<Int, any Api> {
-		                __safeDI_apiBuilder(id: $0, safeDIOverrides: safeDIOverrides.apiBuilder)
-		            }
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, safeDIOverrides.apiBuilder.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder_(id: $0, safeDIOverrides: safeDIOverrides.apiBuilder)
+		            } }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
 		        }
 		        let gauge: Gauge = __safeDI_gauge(safeDIOverrides: safeDIOverrides.gauge)
@@ -259,47 +253,40 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_panel() -> Panel {
-		            func __safeDI_liveApi_ApiBuilder_Panel_apiBuilder() -> ErasedInstantiator<Int, any Api>.Builder {
-		                func __safeDI_apiBuilder(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
-		                    func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
-		                        return Dep(tag: __safeDI_entered.configuration.tag)
-		                    }
-		                    let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>(configuration: Dep.SafeDIMockConfiguration()))
-		                    let gaugeBuilder = Instantiator<Gauge> { __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true)) }
-		                    return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
-		                }
-		                func __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
-		                    let apiBuilder = ErasedInstantiator<Int, any Api> {
-		                        __safeDI_apiBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? LiveApi.SafeDIMockConfiguration() : __safeDI_entered.configuration.apiBuilder))
-		                    }
-		                    return if __safeDI_entered.isLeftOut { Gauge(apiBuilder: apiBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
-		                }
-		                return { forwarded in __safeDI_apiBuilder(id: forwarded, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, LiveApi.SafeDIMockConfiguration())) }
-		            }
-		            func __safeDI_liveApi_ApiBuilder_Panel() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
-		                .init(apiBuilder: { _ in __safeDI_liveApi_ApiBuilder_Panel_apiBuilder() })
-		            }
+		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
+		        }
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
+		            let dep = Dep()
+		            let gaugeBuilder = Instantiator<Gauge>(__safeDI_gaugeBuilder)
+		            return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
+		        }
+		        func __safeDI_gaugeBuilder() -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder(id: $0)
+		            } }
+		            return Gauge(apiBuilder: apiBuilder)
+		        }
+		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(liveApi_ApiBuilder ?? __safeDI_liveApi_ApiBuilder_Panel_apiBuilder()) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder_Panel()) }
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        func __safeDI_apiBuilder(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> any Api {
-		            if let liveApi_ApiBuilder, __safeDI_entered.configuration.safeDIBuilder == nil { return liveApi_ApiBuilder(id) }
-		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Dep.SafeDIMockConfiguration() : __safeDI_entered.configuration.dep))
-		            let gaugeBuilder = Instantiator<Gauge> { __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            return if __safeDI_entered.isLeftOut { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder).configuration.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder_(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder))
+		            } }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
 		        }
-		        func __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
-		            let apiBuilder = ErasedInstantiator<Int, any Api> { __safeDI_apiBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? LiveApi.SafeDIMockConfiguration() : __safeDI_entered.configuration.apiBuilder)) }
-		            return if __safeDI_entered.isLeftOut { Gauge(apiBuilder: apiBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		        func __safeDI_apiBuilder_(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
+		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.dep))
+		            let gaugeBuilder = Instantiator<Gauge> {
+		                __safeDI_gauge(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
 		        }
 		        func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
-		            return if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }
-		        }
-		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
-		            let apiBuilder = ErasedInstantiator<Int, any Api> { __safeDI_apiBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		            if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }
 		        }
 		        let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.gauge))
 		        return Root(panel: panel, gauge: gauge)
@@ -410,64 +397,36 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
 		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
 		    let isLeftOut: Bool
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, isNearestOfType: Bool, isLeftOut: Bool, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
 		        self.isNearestOfType = isNearestOfType
+		        self.isLeftOut = isLeftOut
 		        self.configured = configured
 		        self.above = above
-		        self.isLeftOut = isLeftOut
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
-		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
 		        self.made = made
@@ -478,37 +437,40 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
 		    let isLeftOut: Bool
-		    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    var leavingOut: __safeDI_Entered<Configuration> { __safeDI_Entered<Configuration>(made: made, top: top, isLeftOut: true) }
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		        return found.made
+		        return next
+		    }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_Made<Handed> {
+		                return place.isLeftOut ? nil : found
+		            }
+		            next = place.above
+		        }
+		        return nil
 		    }
 		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
-		            }
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: place.isLeftOut && isLeftOut ? __safeDI_Made<Handed>(handed) : found, top: place, isLeftOut: place.isLeftOut)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+		        if nearestOfType, let made = nearest(Handed.self) {
+		            return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: true, isLeftOut: false, configured: made, above: top), isLeftOut: false)
 		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
 		    }
 		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: -1, isNearestOfType: true, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
 		    }
 		    func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
-		        .init(made: __safeDI_Made(handed), top: top, isLeftOut: isLeftOut)
+		        __safeDI_Entered<Handed>(made: __safeDI_Made<Handed>(handed), top: top, isLeftOut: isLeftOut)
 		    }
 		}
 		#endif
@@ -568,47 +530,40 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        func __safeDI_panel() -> Panel {
-		            func __safeDI_liveApi_ApiBuilder_Panel_apiBuilder() -> ErasedInstantiator<Int, any Api>.Builder {
-		                func __safeDI_apiBuilder(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
-		                    func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
-		                        return Dep(tag: __safeDI_entered.configuration.tag)
-		                    }
-		                    let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>(configuration: Dep.SafeDIMockConfiguration()))
-		                    let gaugeBuilder = Instantiator<Gauge> { __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true)) }
-		                    return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
-		                }
-		                func __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
-		                    let apiBuilder = ErasedInstantiator<Int, any Api> {
-		                        __safeDI_apiBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? LiveApi.SafeDIMockConfiguration() : __safeDI_entered.configuration.apiBuilder))
-		                    }
-		                    return if __safeDI_entered.isLeftOut { Gauge(apiBuilder: apiBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
-		                }
-		                return { forwarded in __safeDI_apiBuilder(id: forwarded, __safeDI_entered: __safeDI_entered.leavingOut.entering(0, LiveApi.SafeDIMockConfiguration())) }
-		            }
-		            func __safeDI_liveApi_ApiBuilder_Panel() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
-		                .init(apiBuilder: { _ in __safeDI_liveApi_ApiBuilder_Panel_apiBuilder() })
-		            }
+		        func __safeDI_liveApi_ApiBuilder() -> Panel.SafeDIMockScope_LiveApi_Api.__safeDI_Builder<any Api> {
+		            .init(apiBuilder: { _ in { __safeDI_apiBuilder(id: $0) } })
+		        }
+		        func __safeDI_apiBuilder(id: Int) -> LiveApi {
+		            let dep = Dep()
+		            let gaugeBuilder = Instantiator<Gauge>(__safeDI_gaugeBuilder)
+		            return LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder)
+		        }
+		        func __safeDI_gaugeBuilder() -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder(id: $0)
+		            } }
+		            return Gauge(apiBuilder: apiBuilder)
+		        }
+		        func __safeDI_panel(safeDIBuilder: ((@escaping ErasedInstantiator<Int, any Api>.Builder) -> Panel)?) -> Panel {
 		            _ = Panel.__safeDI_Panel_mock_AE12EB7DBD30D7D2.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(liveApi_ApiBuilder ?? __safeDI_liveApi_ApiBuilder_Panel_apiBuilder()) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder_Panel()) }
+		            return if let safeDIBuilder { safeDIBuilder(liveApi_ApiBuilder ?? { __safeDI_apiBuilder(id: $0) }) } else { Panel.__safeDI_mock(liveApi_ApiBuilder: liveApi_ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_liveApi_ApiBuilder()) }
 		        }
-		        let panel: Panel = __safeDI_panel()
-		        func __safeDI_apiBuilder(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> any Api {
-		            if let liveApi_ApiBuilder, __safeDI_entered.configuration.safeDIBuilder == nil { return liveApi_ApiBuilder(id) }
-		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Dep.SafeDIMockConfiguration() : __safeDI_entered.configuration.dep))
-		            let gaugeBuilder = Instantiator<Gauge> { __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true)) }
-		            return if __safeDI_entered.isLeftOut { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
+		        let panel: Panel = __safeDI_panel(safeDIBuilder: safeDIOverrides.panel)
+		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
+		            let apiBuilder: ErasedInstantiator<Int, any Api> = if let liveApi_ApiBuilder, __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder).configuration.safeDIBuilder == nil { ErasedInstantiator<Int, any Api>(liveApi_ApiBuilder) } else { ErasedInstantiator<Int, any Api> {
+		                __safeDI_apiBuilder_(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder))
+		            } }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
 		        }
-		        func __safeDI_gaugeBuilder(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
-		            let apiBuilder = ErasedInstantiator<Int, any Api> { __safeDI_apiBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? LiveApi.SafeDIMockConfiguration() : __safeDI_entered.configuration.apiBuilder)) }
-		            return if __safeDI_entered.isLeftOut { Gauge(apiBuilder: apiBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		        func __safeDI_apiBuilder_(id: Int, __safeDI_entered: __safeDI_Entered<LiveApi.SafeDIMockConfiguration>) -> LiveApi {
+		            let dep: Dep = __safeDI_dep(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.dep))
+		            let gaugeBuilder = Instantiator<Gauge> {
+		                __safeDI_gauge(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Gauge.SafeDIMockConfiguration(), nearestOfType: true))
+		            }
+		            return if !__safeDI_entered.isLeftOut, let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(id, dep, gaugeBuilder) } else { LiveApi(id: id, dep: dep, gaugeBuilder: gaugeBuilder) }
 		        }
 		        func __safeDI_dep(__safeDI_entered: __safeDI_Entered<Dep.SafeDIMockConfiguration>) -> Dep {
-		            return if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }
-		        }
-		        func __safeDI_gauge(__safeDI_entered: __safeDI_Entered<Gauge.SafeDIMockConfiguration>) -> Gauge {
-		            let apiBuilder = ErasedInstantiator<Int, any Api> { __safeDI_apiBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.apiBuilder)) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(apiBuilder) } else { Gauge(apiBuilder: apiBuilder) }
+		            if __safeDI_entered.isLeftOut { Dep() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.tag) } else { Dep(tag: __safeDI_entered.configuration.tag) }
 		        }
 		        let gauge: Gauge = __safeDI_gauge(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.gauge))
 		        return Root(panel: panel, gauge: gauge)
@@ -719,64 +674,36 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		    }
 		}
 
-		final class __safeDI_Made<Configuration> {
+		nonisolated final class __safeDI_Made<Configuration> {
 		    init(_ make: @escaping () -> Configuration) {
 		        self.make = make
 		    }
-		    lazy var configuration: Configuration = make()
+		    var configuration: Configuration {
+		        if let kept { return kept }
+		        let made = make()
+		        kept = made
+		        return made
+		    }
+		    private var kept: Configuration?
 		    let make: () -> Configuration
 		}
-		struct __safeDI_Configured<Configuration> {
-		    let made: __safeDI_Made<Configuration>
-		}
-		final class __safeDI_Place {
-		    let slot: Int?
+		nonisolated final class __safeDI_Place {
+		    let slot: Int
 		    let isNearestOfType: Bool
-		    let configured: Any
-		    let above: __safeDI_Place?
-		    let jump: __safeDI_Place?
-		    let nearestOfTypeAbove: __safeDI_Place?
-		    let configuredType: ObjectIdentifier
-		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		    let depth: Int
 		    let isLeftOut: Bool
-		    let entered0: UInt64
-		    init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+		    let configured: AnyObject
+		    let above: __safeDI_Place?
+		    init(slot: Int, isNearestOfType: Bool, isLeftOut: Bool, configured: AnyObject, above: __safeDI_Place?) {
 		        self.slot = slot
 		        self.isNearestOfType = isNearestOfType
+		        self.isLeftOut = isLeftOut
 		        self.configured = configured
 		        self.above = above
-		        self.isLeftOut = isLeftOut
-		        let depthAbove = above?.depth ?? 0
-		        let near = above?.jump
-		        let nearDepth = near?.depth ?? 0
-		        depth = depthAbove + 1
-		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        nearestOfTypeAbove = nearestAbove
-		        configuredType = ObjectIdentifier(type(of: configured))
-		        if isNearestOfType, let nearestAbove {
-		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		            nearestOfEachTypeAbove = nearestOfEachType
-		        } else {
-		            nearestOfEachTypeAbove = [:]
-		        }
-		        let word = slot.map { $0 >> 6 } ?? -1
-		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		    }
-		    func has(_ slot: Int) -> Bool {
-		        let bit: UInt64 = 1 << UInt64(slot & 63)
-		        switch slot >> 6 {
-		        case 0: return entered0 & bit != 0
-		        default: return false
-		        }
 		    }
 		}
-		struct __safeDI_Entered<Configuration> {
-		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
-		        self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+		nonisolated struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration) {
+		        self.init(made: __safeDI_Made<Configuration>(configuration), top: nil)
 		    }
 		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
 		        self.made = made
@@ -787,37 +714,40 @@ struct SafeDIToolCallingMockFillOnlyLeafTests: ~Copyable {
 		    var configuration: Configuration { made.configuration }
 		    let top: __safeDI_Place?
 		    let isLeftOut: Bool
-		    var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
-		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
-		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		        if let candidate = place, candidate.configuredType != type {
-		            place = candidate.nearestOfEachTypeAbove[type]
+		    var leavingOut: __safeDI_Entered<Configuration> { __safeDI_Entered<Configuration>(made: made, top: top, isLeftOut: true) }
+		    func place(of slot: Int) -> __safeDI_Place? {
+		        var next = top
+		        while let place = next, place.slot != slot {
+		            next = place.above
 		        }
-		        guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
-		        return found.made
+		        return next
+		    }
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        var next = top
+		        while let place = next {
+		            if place.isNearestOfType, let found = place.configured as? __safeDI_Made<Handed> {
+		                return place.isLeftOut ? nil : found
+		            }
+		            next = place.above
+		        }
+		        return nil
 		    }
 		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		        if var place = top, place.has(slot) {
-		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                place = next
-		            }
-		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(made: place.isLeftOut && isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
-		            }
+		        if let place = place(of: slot), let found = place.configured as? __safeDI_Made<Handed> {
+		            return __safeDI_Entered<Handed>(made: place.isLeftOut && isLeftOut ? __safeDI_Made<Handed>(handed) : found, top: place, isLeftOut: place.isLeftOut)
 		        }
-		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+		        if nearestOfType, let made = nearest(Handed.self) {
+		            return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: true, isLeftOut: false, configured: made, above: top), isLeftOut: false)
 		        }
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
 		    }
 		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
-		        let made = __safeDI_Made(handed)
-		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		        let made = __safeDI_Made<Handed>(handed)
+		        return __safeDI_Entered<Handed>(made: made, top: __safeDI_Place(slot: -1, isNearestOfType: true, isLeftOut: isLeftOut, configured: made, above: top), isLeftOut: isLeftOut)
 		    }
 		    func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
-		        .init(made: __safeDI_Made(handed), top: top, isLeftOut: isLeftOut)
+		        __safeDI_Entered<Handed>(made: __safeDI_Made<Handed>(handed), top: top, isLeftOut: isLeftOut)
 		    }
 		}
 		#endif

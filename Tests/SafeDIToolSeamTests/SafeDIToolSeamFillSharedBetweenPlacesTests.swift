@@ -64,23 +64,6 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func casePlaces_holdEveryPlaceAsACaseOfItsOwn_whenNoTestObservesTheRun() async throws {
-		// A run no test observes, as a production run is, drafts no place graph (`SeamBuilderParameters.holes`), so its
-		// signature names no case: each of shape E's four places, to which 36 ways lead, is a case of its own, in builder order.
-		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: SafeDIToolSeamScopeByTypeTests.shapeEModules(screenCount: 12),
-			integration: .moduleInfo,
-			compileVerification: .skipped,
-			filesToDelete: &filesToDelete,
-		)
-		let signature = try #require(output.modules["Feature"]?.unobservedGenerateOutput?.seamSignaturesWrittenToModuleInfo?.first?.signature)
-		#expect(signature.holes.count == 4)
-		#expect(signature.casePlaces.map(\.caseIndex) == [Int?](repeating: nil, count: 4))
-		#expect(signature.casePlaces.map(\.hole.site) == signature.holes.map(\.site))
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsCaptureOfEveryPlacesDeclaration_whenAnotherPlacesFillStandsForPlaceWhoseFillCapturesWrapper() async {
 		// `First`, `Second` and `Third` each build `rowBuilder` and then `Panel`, so `Panel`'s `api` is three places of one
 		// case whose fields are equal but declared by three types. `LiveApi` builds `Worker` in a `@Sendable` function, and

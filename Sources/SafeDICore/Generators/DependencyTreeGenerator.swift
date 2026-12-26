@@ -651,8 +651,6 @@ public actor DependencyTreeGenerator {
 		/// table is freed with the build. A production root, of a module with seams or without, or a seam's own root,
 		/// whose records a test only compares.
 		let rootScope: ConstructionScope?
-		/// For a seam's own tree, its root, held only where `rootScope` is; `nil` for every other root.
-		let ownSeamRoot: ScopeGenerator.SeamRoot?
 
 		/// Whether a root's scope is kept after its tree is built (`rootScope`): set where the run names what node records
 		/// refuse (`GenerationRequest.namesNodeRecordRefusals`).
@@ -685,14 +683,13 @@ public actor DependencyTreeGenerator {
 		/// See `GeneratedRoot.functionsDeclaredOncePerModule`.
 		var functionsDeclaredOncePerModule = [FunctionDeclaredOncePerModule]()
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission] = [], unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, rootScope: ConstructionScope?, treeForcers: [TreeForcer] = [], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission] = [], unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
 			self.built = built
 			self.fulfillers = fulfillers
 			self.rootScope = rootScope
-			self.ownSeamRoot = ownSeamRoot
 			self.treeForcers = treeForcers
 			self.sendableCaptures = sendableCaptures
 			self.seamTierOmissions = seamTierOmissions
@@ -770,7 +767,7 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// A root of a module with seams whose world answers the findings of its fills in place of its tree
-	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`). It holds the findings and, where a test compares
+	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:compilesGeneratedMocks:declaredTypeNames:)`). It holds the findings and, where a test compares
 	/// them with the tree's, that tree, until the run reports them, which it always does before any code is planned.
 	struct FillFindingsFromFactsRoot {
 		/// The number of the module's roots (`DependencyTrees.roots`) before this one, where its findings are reported among
@@ -884,7 +881,7 @@ public actor DependencyTreeGenerator {
 				for constructionScope in constructionScopes {
 					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				}
-				let declarations = typeFacts.declarations(of: constructionScopes)
+				let declarations = typeFacts.declarations(of: constructionScopes, forMockGeneration: false)
 				let bodies = try TypeBodies(of: declarations, boundByRoots: [], declaredTypeNames: declaredTypeNames, instantiables: typeDescriptionToFulfillingInstantiableMap)
 				if readsSuppliesOnly {
 					receivedValueSupplies = ReceivedValues(in: bodies, around: unfulfilledReceiveLocations).supplies()
@@ -944,7 +941,7 @@ public actor DependencyTreeGenerator {
 	) async throws -> [RootScopeInfo] {
 		// Made once for all the roots, which only name those they call.
 		let functionsDeclaredOnce = try Dictionary(
-			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
+			RootReads(functionsDeclaredOnceIn: bodies).map { try RootCode(of: $0, in: bodies, writtenAs: ProductionTypeCodeForm()).functionsDeclaredOncePerModule() }?.map { ($0.name, $0) } ?? [],
 			uniquingKeysWith: { first, _ in first },
 		)
 		var jobs = [RootWritingJob]()
@@ -985,14 +982,14 @@ public actor DependencyTreeGenerator {
 		let root = job.root
 		let scope = root.scope
 		var reads = RootReads(root: job.body, in: bodies)
-		if findsCaptures, reads.mayCaptureNonSendableWrapper {
+		if findsCaptures, reads.mayCaptureNonSendableWrapper() {
 			reads.leaveOutParametersThatEveryCallHandsNil()
 		}
 		let bodiesReached = reads.functions.map { bodies.bodies[$0.body] }
 		if let mismatch = bodiesReached.lazy.compactMap(\.erasedInstantiatorMismatch).first {
 			throw mismatch
 		} else {
-			let rootCode = RootCode(of: reads, in: bodies)
+			let rootCode = RootCode(of: reads, in: bodies, writtenAs: ProductionTypeCodeForm())
 			let code: GeneratedCode = if let seamRoot = root.ownSeamRoot {
 				// Only a library's code declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 				try LocalFunctionInlining.$isNeverInlined.withValueInItsOwnFrame(true) {
@@ -1015,8 +1012,7 @@ public actor DependencyTreeGenerator {
 				built: .nodeRecords(NodeRecordsLayout(code: code)),
 				fulfillers: bodiesReached.reduce(into: []) { $0.formUnion($1.fulfillers) },
 				rootScope: RootScopeInfo.kept(scope),
-				ownSeamRoot: root.ownSeamRoot,
-				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper ? RootCaptures(of: reads, in: bodies).captures : [],
+				sendableCaptures: !findsCaptures ? nil : reads.mayCaptureNonSendableWrapper() ? RootCaptures(of: reads, in: bodies).captures : [],
 				seamTierOmissions: job.seamTierOmissions,
 				unpassableCycleLabels: [],
 				dotGraph: job.dotGraph,

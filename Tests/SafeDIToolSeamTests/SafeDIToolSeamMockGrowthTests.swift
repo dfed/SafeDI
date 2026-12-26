@@ -24,8 +24,8 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// How the work of mocks grows in the steps that only mocks still record. Production roots and the initializers of library
-/// types are written from the bodies of their types and record none of them.
+/// How the work of mocks grows with what their modules repeat: in every step for mocks written from the bodies of their types,
+/// and in the steps of their own for mocks laid out from node records.
 struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 	// MARK: Initialization
 
@@ -41,7 +41,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheCalls_whenMockCallsPublicMocksWhosePlacesTheAppFills() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCalls, by: Self.stepsOfFilledCalls)
@@ -55,7 +55,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheCalls_whenTypesThatFillThePlacesReadValueOfTheMockedType() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockMakingFilledCallsThatReadCaller, by: Self.stepsOfFilledCalls)
@@ -69,7 +69,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheDepth_whenEachTypeThatFillsPlaceCallsTheNextPublicMock() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfNestedFills, by: Self.stepsOfFilledCalls)
@@ -83,19 +83,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
-	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_worksInProportionToTheLoops_whenEachLoopOfPublicMockHoldsPlaceTwice() async throws {
-		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfTanglesBesidePlace, by: [.placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .foldingEdgeBindingParameters])
-
-		#expect(work == [
-			.placingHolesOnSeveralPaths: [8, 16, 32],
-			.placingRoutesToHolesOnSeveralPaths: [12, 24, 48],
-			.foldingEdgeBindingParameters: [80, 160, 320],
-		])
-	}
-
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_placesEachPlaceOfPublicMockOnce_whenLayersHoldItOnSeveralPaths() async throws {
 		// A mock asks for a builder per place, and three, four and six layers hold 13, 40 and 364 of them.
@@ -107,12 +95,88 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLoops_whenTypeOfEachLoopReadsLazyValueOnlyIfAvailable() async throws {
 		let work = try await countedWork(ofSizes: [4, 8, 16], in: Self.mockOfCyclesThatSeeLazyValue, by: [.foldingOnlyIfAvailableCallContexts])
 
 		#expect(work == [.foldingOnlyIfAvailableCallContexts: [34, 66, 130]])
+	}
+
+	/// 4, 8 and 16 of what each shape repeats, whose mocks are written from the bodies of their types.
+	@Test(arguments: Shape.allCases)
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_growsFasterThanTheShapeOnlyInListedDebt_whenShapeOfMocksDoubles(shape: Shape) async throws {
+		let work = try await countedWork(ofSizes: [4, 8, 16], in: shape.modules, by: GenerationWork.Step.allCases)
+
+		// A step in line with the size adds twice as much from 8 to 16 as from 4 to 8.
+		let stepsThatGrowFaster = work.filter { _, counts in counts[2] - counts[1] > 2 * (counts[1] - counts[0]) }
+		#expect(stepsThatGrowFaster == shape.growthDebt)
+		// A step that grows with the square of the size adds four times as much from 8 to 16 as from 4 to 8, one that counts each pair of
+		// two loops a little more (6, 28 and 120 pairs), and one that grows with the cube eight times.
+		#expect(stepsThatGrowFaster.filter { _, counts in counts[2] - counts[1] > 5 * (counts[1] - counts[0]) } == [:])
+		#expect(work.values.contains { counts in counts[2] > counts[0] })
+	}
+
+	// MARK: Shapes
+
+	enum Shape: CaseIterable {
+		/// A mock that calls a public mock several times, whose places the app fills.
+		case filledCalls
+		/// The same where the type that fills the places reads a value of the mocked type.
+		case filledCallsThatReadCaller
+		/// Types that fill the places of public mocks and each call the next.
+		case nestedFills
+		/// Loops of a public mock that each hold a place twice.
+		case loopsBesidePlaces
+		/// Layers of a public mock that each build three of the next and hold a place.
+		case placeOnSeveralPaths
+		/// Loops of a public mock that read a lazy value only if available.
+		case loopsThatSeeLazyValue
+
+		/// Growth debt that 2.4.6 has too: the steps that grow faster than the size, each held to its counts at every size so that
+		/// none gets worse.
+		@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+		var growthDebt: [GenerationWork.Step: [Int]] {
+			switch self {
+			case .filledCalls, .filledCallsThatReadCaller, .loopsThatSeeLazyValue:
+				[:]
+			case .nestedFills:
+				// A fill’s tree holds the fills inside it, so this grows as the fills times their depth.
+				[.readingFillTrees: [82, 208, 604]]
+			case .loopsBesidePlaces:
+				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
+				// the place, so each loop adds a line for each loop before it.
+				[
+					.answeringReadsFromAbove: [598, 1_642, 5_074],
+					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
+					.findingSeamWays: [336, 1_056, 3_648],
+					.holdingFieldsOfSeamWays: [48, 224, 960],
+					.orderingRowsOfTypeBodies: [136, 400, 1_312],
+					.readingLevelsRecords: [1_304, 4_400, 15_968],
+				]
+			case .placeOnSeveralPaths:
+				// Each layer’s levels tell their caller the values of the layers above.
+				[.readingLevelsRecords: [516, 1_224, 2_928]]
+			}
+		}
+
+		var modules: (Int) -> [ModuleFixture] {
+			switch self {
+			case .filledCalls:
+				SafeDIToolSeamMockGrowthTests.mockMakingFilledCalls
+			case .filledCallsThatReadCaller:
+				SafeDIToolSeamMockGrowthTests.mockMakingFilledCallsThatReadCaller
+			case .nestedFills:
+				SafeDIToolSeamMockGrowthTests.mockOfNestedFills
+			case .loopsBesidePlaces:
+				SafeDIToolSeamMockGrowthTests.mockOfTanglesBesidePlace
+			case .placeOnSeveralPaths:
+				SafeDIToolSeamMockGrowthTests.mockOfPlaceOnSeveralPaths
+			case .loopsThatSeeLazyValue:
+				SafeDIToolSeamMockGrowthTests.mockOfCyclesThatSeeLazyValue
+			}
+		}
 	}
 
 	// MARK: Private
@@ -203,7 +267,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [seamFixtureType(named: "Hub", isSeam: true, declarations: builders).replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: .public")])]
 	}
 
-	/// A library type with a mock that builds `count` loops, in each of which one type declares `tag` as a lazy value and
+	/// A type with a public mock that builds `count` loops, in each of which one type declares `tag` as a lazy value and
 	/// another builds a reader of it only if available.
 	private static func mockOfCyclesThatSeeLazyValue(count: Int) -> [ModuleFixture] {
 		var types = [seamFixtureType(named: "Tag", declarations: [], conformances: ", Sendable")]
@@ -213,7 +277,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 			types.append(seamFixtureType(named: "Owner\(cycle)", declarations: ["@Instantiated let tag: SendableLazilyInstantiated<Tag>", "@Instantiated let page\(cycle)Builder: SendableInstantiator<Page\(cycle)>"], conformances: ", Sendable"))
 			types.append(seamFixtureType(named: "Reader\(cycle)", declarations: ["@Received(onlyIfAvailable: true) let tag: Tag?"], conformances: ", Sendable"))
 		}
-		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [seamFixtureType(named: "Hub", isSeam: true, declarations: (0..<count).map { "@Instantiated let entry\($0): SendableLazilyInstantiated<Entry\($0)>" }, conformances: ", Sendable").replacingOccurrences(of: "generateDependencyTree: true", with: "generateDependencyTree: true, generateMock: true")])]
+		return [ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: types + [publiclyMocked(seamFixtureType(named: "Hub", isSeam: true, declarations: (0..<count).map { "@Instantiated let entry\($0): SendableLazilyInstantiated<Entry\($0)>" }, conformances: ", Sendable"))])]
 	}
 
 	/// `type`, a library type, with a public mock and an initializer that no other module can call.

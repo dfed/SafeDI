@@ -1,0 +1,257 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+
+// What a module info file says of the builders each of its libraries takes (`LevelsRecord`), each type written field by
+// field in the order it stores them.
+
+extension LevelsRecord: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("builders", \.builders),
+				BinaryLayoutField("levels", \.levels),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		try self.init(builders: reader.read(), levels: reader.read())
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		writer.write(builders)
+		writer.write(levels)
+	}
+}
+
+extension LevelsRecord.Level: BinarySchemaMember {
+	static let writesFieldFlags = true
+
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("key", \.key),
+				BinaryLayoutField("moduleName", \.moduleName),
+				BinaryLayoutField("typeName", \.typeName),
+				BinaryLayoutField("rootTypeName", \.rootTypeName),
+				BinaryLayoutField("builderLabel", \.builderLabel),
+				BinaryLayoutField("takesValuesPositionally", \.takesValuesPositionally),
+				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
+				BinaryLayoutField("members", \.members),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		var fieldFlags = try reader.readFieldFlags()
+		try self.init(
+			key: reader.read(),
+			moduleName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			typeName: reader.read(),
+			rootTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+			builderLabel: reader.read(),
+			takesValuesPositionally: fieldFlags.next(),
+			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
+			members: reader.read(),
+		)
+		try fieldFlags.finish()
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		var fieldFlags = BinaryFieldFlags()
+		let fieldsStart = writer.startFields()
+		writer.write(key)
+		writer.writeOptional(moduleName, flaggedIn: &fieldFlags)
+		writer.write(typeName)
+		writer.writeOptional(rootTypeName, flaggedIn: &fieldFlags)
+		writer.write(builderLabel)
+		fieldFlags.append(takesValuesPositionally)
+		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
+		writer.write(members)
+		writer.finishFields(fieldFlags, startingAt: fieldsStart)
+	}
+}
+
+extension LevelsRecord.Member: BinarySchemaMember {
+	static let writesFieldFlags = true
+
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("name", \.name),
+				BinaryLayoutField("property", \.property),
+				BinaryLayoutField("kind", \.kind),
+				BinaryLayoutField("values", \.values),
+				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		var fieldFlags = try reader.readFieldFlags()
+		try self.init(
+			name: reader.read(),
+			property: reader.read(),
+			kind: reader.read(),
+			values: reader.readOptional(flaggedIn: &fieldFlags) as SeamSignature.ScopeEnum.Values?,
+			memberValuesTypeName: reader.readOptional(flaggedIn: &fieldFlags) as String?,
+		)
+		try fieldFlags.finish()
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		var fieldFlags = BinaryFieldFlags()
+		let fieldsStart = writer.startFields()
+		writer.write(name)
+		writer.write(property)
+		writer.write(kind)
+		writer.writeOptional(values, flaggedIn: &fieldFlags)
+		writer.writeOptional(memberValuesTypeName, flaggedIn: &fieldFlags)
+		writer.finishFields(fieldFlags, startingAt: fieldsStart)
+	}
+}
+
+extension LevelsRecord.Kind: BinarySchemaMember {
+	static var binaryLayout: BinaryLayout<Self> {
+		.enumeration(writtenAs: Tag.self) { tag in
+			switch tag {
+			case .place: [.init(nil, LevelsRecord.Place?.self)]
+			case .nested: [.init("level", SeamSignature.ScopeEnum.Key.self), .init("levelType", TypeDescription.self), .init("isIndirect", Bool.self)]
+			case .inner: [.init("level", SeamSignature.ScopeEnum.Key.self), .init("levelType", TypeDescription.self), .init("isIndirect", Bool.self)]
+			case .fill: [.init("innerLevel", SeamSignature.ScopeEnum.Key.self), .init("innerLevelType", TypeDescription?.self), .init("level", SeamSignature.ScopeEnum.Key.self), .init("levelType", TypeDescription.self), .init("isIndirect", Bool.self)]
+			}
+		}
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		self = switch try reader.readTag() as Tag {
+		case .place:
+			try .place(reader.read() as LevelsRecord.Place?)
+		case .nested:
+			try .nested(level: reader.read(), levelType: reader.read(), isIndirect: reader.read())
+		case .inner:
+			try .inner(level: reader.read(), levelType: reader.read(), isIndirect: reader.read())
+		case .fill:
+			try .fill(innerLevel: reader.read(), innerLevelType: reader.read() as TypeDescription?, level: reader.read(), levelType: reader.read(), isIndirect: reader.read())
+		}
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		switch self {
+		case let .place(place):
+			writer.writeTag(Tag.place)
+			writer.write(place)
+		case let .nested(level, levelType, isIndirect):
+			writer.writeTag(Tag.nested)
+			writer.write(level)
+			writer.write(levelType)
+			writer.write(isIndirect)
+		case let .inner(level, levelType, isIndirect):
+			writer.writeTag(Tag.inner)
+			writer.write(level)
+			writer.write(levelType)
+			writer.write(isIndirect)
+		case let .fill(innerLevel, innerLevelType, level, levelType, isIndirect):
+			writer.writeTag(Tag.fill)
+			writer.write(innerLevel)
+			writer.write(innerLevelType)
+			writer.write(level)
+			writer.write(levelType)
+			writer.write(isIndirect)
+		}
+	}
+
+	enum Tag: UInt8, BinaryTag {
+		case place
+		case nested
+		case inner
+		case fill
+	}
+}
+
+extension LevelsRecord.Place: BinarySchemaMember {
+	static let writesFieldFlags = true
+
+	static var binaryLayout: BinaryLayout<Self> {
+		.structure(
+			fields: [
+				BinaryLayoutField("ownerType", \.ownerType),
+				BinaryLayoutField("property", \.property),
+				BinaryLayoutField("instantiatedType", \.instantiatedType),
+				BinaryLayoutField("declarationLocation", \.declarationLocation),
+				BinaryLayoutField("erasedToConcreteExistential", \.erasedToConcreteExistential),
+				BinaryLayoutField("declaringModuleNames", \.declaringModuleNames),
+				BinaryLayoutField("libraryModule", \.libraryModule),
+				BinaryLayoutField("tierAccess", \.tierAccess),
+				BinaryLayoutField("accessCause", \.accessCause),
+				BinaryLayoutField("labelsWithheld", \.labelsWithheld),
+				BinaryLayoutField("labelsReplaced", \.labelsReplaced),
+				BinaryLayoutField("wrappersHiddenByFields", absentWhenEmpty: \.wrappersHiddenByFields),
+				BinaryLayoutField("boundFromCallersArgument", absentWhenEmpty: \.boundFromCallersArgument),
+			],
+			unwrittenProperties: [],
+		)
+	}
+
+	init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+		var fieldFlags = try reader.readFieldFlags()
+		try self.init(
+			ownerType: reader.read(),
+			property: reader.read(),
+			instantiatedType: reader.read(),
+			declarationLocation: reader.readOptional(flaggedIn: &fieldFlags) as Dependency.DeclarationLocation?,
+			erasedToConcreteExistential: fieldFlags.next(),
+			declaringModuleNames: reader.read(),
+			libraryModule: reader.read(),
+			tierAccess: reader.read(),
+			accessCause: reader.readOptional(flaggedIn: &fieldFlags) as TypeAccessProof.Cause?,
+			labelsWithheld: reader.readDifference(in: .labelsBoundLater),
+			labelsReplaced: reader.readDifference(in: .labelsBoundLater),
+			wrappersHiddenByFields: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+			boundFromCallersArgument: reader.readAbsentWhenEmpty(flaggedIn: &fieldFlags),
+		)
+		try fieldFlags.finish()
+	}
+
+	func write(to writer: inout BinaryWriter) {
+		var fieldFlags = BinaryFieldFlags()
+		let fieldsStart = writer.startFields()
+		writer.write(ownerType)
+		writer.write(property)
+		writer.write(instantiatedType)
+		writer.writeOptional(declarationLocation, flaggedIn: &fieldFlags)
+		fieldFlags.append(erasedToConcreteExistential)
+		writer.write(declaringModuleNames)
+		writer.write(libraryModule)
+		writer.write(tierAccess)
+		writer.writeOptional(accessCause, flaggedIn: &fieldFlags)
+		writer.writeDifference(of: labelsWithheld, in: .labelsBoundLater)
+		writer.writeDifference(of: labelsReplaced, in: .labelsBoundLater)
+		writer.writeAbsentWhenEmpty(wrappersHiddenByFields, flaggedIn: &fieldFlags)
+		writer.writeAbsentWhenEmpty(boundFromCallersArgument, flaggedIn: &fieldFlags)
+		writer.finishFields(fieldFlags, startingAt: fieldsStart)
+	}
+}

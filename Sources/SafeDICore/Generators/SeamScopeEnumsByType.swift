@@ -175,7 +175,7 @@ extension DependencyTreeGenerator {
 	/// wrapper; its case `p_Sendable` holds the `@Sendable` enum of the type `p` builds. A call of an inner seam whose enum
 	/// reaches a place the call passes up holds a place: its plain enum in the family the call is made in, with what the
 	/// seam forwards where its own body makes the call, and its `@Sendable` enum in the `@Sendable` family, with what the
-	/// inner seam is forwarded, which only the call has. A public mock's tree hands the inner enum alone. A call one of whose
+	/// inner seam is forwarded, which only the call has. A public mock's tree hands both the same way. A call one of whose
 	/// builders the seam's tree fills with a type whose tree leads to a place has a case per such builder after its own,
 	/// `<call>_<builder>`, which holds the scope value the inner seam handed the fill and the enum of the type the fill
 	/// builds, nested by type as any type of the tree: a place inside a fill is a place of that type. A place the inner seam
@@ -220,9 +220,9 @@ extension DependencyTreeGenerator {
 			return isSendable ? keys?.sendable : keys?.plain
 		}
 		// What a case of the `@Sendable` family that leads into the seam `call` builds is handed: what that seam is forwarded, which
-		// places beneath read and only the call has. A public mock's case holds the inner enum alone.
+		// places beneath read and only the call has.
 		func fieldsForwarded(toCall call: Node) -> [SeamSignature.Hole.Field]? {
-			guard !bindsReceivesAgain, let calledSeam = call.builtInstantiable else { return nil }
+			guard let calledSeam = call.builtInstantiable else { return nil }
 			let fields = levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] ?? Self.forwardedFields(ofCalledSeam: calledSeam, seam: seam, seamTypeAccess: seamTypeAccess, proof: proof)
 			levels.forwardedFieldsByCalledSeam[calledSeam.concreteInstantiable] = fields
 			return fields.isEmpty ? nil : fields
@@ -348,7 +348,7 @@ extension DependencyTreeGenerator {
 				instantiables: instantiables,
 			)
 			// What the seam forwards, which every call its own body makes hands on.
-			let forwardedFields = type == seamType && !bindsReceivesAgain ? declarations.filter { forwardedLabels.contains($0.property.label) } : []
+			let forwardedFields = type == seamType ? declarations.filter { forwardedLabels.contains($0.property.label) } : []
 			let childrenByProperty = levels.childrenByProperty(of: build)
 			var plainCases = [DraftCase]()
 			var sendableCases = [DraftCase]()
@@ -393,8 +393,8 @@ extension DependencyTreeGenerator {
 					} else if isCall, let innerKey = innerKey(handedUpBy: child, isSendable: false) {
 						// The fill of a place the call passes up reads what the seam forwards, which only the seam's caller has. A value
 						// the tree binds before the call is refused where the place is filled (`boundByPassingUpSeam`), and one the seam
-						// receives the fill reads from the scope that hands it to the seam. A public mock's case holds the inner enum
-						// alone.
+						// receives the fill reads from the scope that hands it to the seam. So it is with a public mock, which another
+						// public mock can call: whoever fills the place then calls neither.
 						plainCases.append(DraftCase(property: property, kind: .inner(innerKey), fields: forwardedFields.isEmpty ? nil : forwardedFields))
 					} else if !isCall, let builtType = builtType(of: property) {
 						plainCases.append(DraftCase(property: property, kind: .nested(builtType, isSendable: false), fields: fields, labelsBoundLater: labelsBoundLater))
@@ -981,7 +981,10 @@ extension DependencyTreeGenerator {
 				guard !child.reboundProperties.isEmpty else { continue }
 				var properties = propertiesByType[type, default: []]
 				for property in child.reboundProperties where !properties.contains(where: { $0.label == property.label }) {
-					properties.append(child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty) ? property.asOptionalProperty : property)
+					let isReceivedOnlyIfAvailable = child.onlyIfAvailableUnwrappedReceivedProperties.contains(property.asUnwrappedProperty)
+					// A public mock can rebind what `mock()` takes, which is optional already: a second optional would let no fill
+					// read the field, and its caller's check would not know the property by it.
+					properties.append(isReceivedOnlyIfAvailable && !property.typeDescription.isOptional ? property.asOptionalProperty : property)
 				}
 				propertiesByType[type] = properties
 			}
@@ -1000,7 +1003,6 @@ extension DependencyTreeGenerator {
 	/// that form, leaves the fill's own receive of it unprovided: the place is passed up, and the caller's builder can capture
 	/// the value. `fields(of:)` decides the same way.
 	static func receivesBoundAgainOfAnyBuild(inTreeRootedAt root: some SeamShapingNode, rootFields: [Property], namesApartAtRoot: PublicMockRootLevel.NamesApart) -> [TypeDescription: [Property]] {
-		var propertiesByType = [TypeDescription: [Property]]()
 		// The nearest declaration of each label above each scope, as `fields(of:)` declares them on a place's path: the root's
 		// children, then each scope's forwarded properties, its builder function's cycle parameters, the receives the mock
 		// binds again and its children.
@@ -1018,34 +1020,144 @@ extension DependencyTreeGenerator {
 		// A child the mock promotes is declared as the non-optional value the root binds (`mockRootBinding(ofChild:of:)`).
 		let rootChildren = root.children.compactMap(\.property).filter { !namesApartAtRoot.labels.contains($0.label) && !rootFieldLabels.contains($0.label) }
 		declaring(root.builtInstantiable.map { mockedType in rootChildren.map { mockRootBinding(ofChild: $0, of: mockedType) } } ?? rootChildren, in: &rootDeclarations)
-		var generatorsToVisit = root.children.map { (generator: $0, nearestDeclarations: rootDeclarations) }
-		while let (generator, inheritedDeclarations) = generatorsToVisit.popLast() {
-			guard generator.fillHole == nil, generator.holeSite == nil, !generator.closesPropertyCycle, let instantiable = generator.builtInstantiable else { continue }
-			var nearestDeclarations = inheritedDeclarations
-			declaring(instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property), in: &nearestDeclarations)
-			// A scope that closes no cycle declares every parameter of its builder function a lazy cycle closes on.
-			declaring(generator.levelCycleParameters.map(\.property), in: &nearestDeclarations)
-			// Every build of a type has its dependencies, so the type's are kept in their declaration order, whichever build
-			// binds each again.
-			var boundAgain = Set(propertiesByType[instantiable.concreteInstantiable, default: []])
-			// A wrapper the root binds apart is handed by name, never bound again.
-			for dependency in instantiable.dependencies where !namesApartAtRoot.wrappers.contains(dependency.property) {
-				let bindsAgain = if let nearest = nearestDeclarations[dependency.property.label] {
-					mockBindsAgain(receiving: dependency, beneath: nearest)
-				} else {
-					dependency.source.isReceived && namesApartAtRoot.labels.contains(dependency.property.label)
+		let tree = BuildsOfTree(beneath: root)
+		// What a build binds of one label depends on that label's nearest declaration alone, so each label is followed by
+		// itself: with the declarations of all the labels held together, layers of types that each declare a value of their own
+		// doubled the builds with every layer. Only a label that some receive can't read from some declaration, or that names
+		// apart alone bind, is followed.
+		var boundAgain = Set<BoundReceive>()
+		for label in tree.labelsWithSeveralForms(besides: rootDeclarations).union(namesApartAtRoot.labels) {
+			var buildsToVisit = tree.rootBuilds.map { AnsweredBuild(build: $0, nearestDeclaration: rootDeclarations[label]) }
+			var visited = Set<AnsweredBuild>()
+			while let answered = buildsToVisit.popLast() {
+				guard visited.insert(answered).inserted else { continue }
+				GenerationWork.record(1, by: .walkingTreeForBuilders)
+				let build = tree.builds[answered.build]
+				var nearestDeclaration = build.declaredBeforeReceives[label] ?? answered.nearestDeclaration
+				// A wrapper the root binds apart is handed by name, never bound again.
+				if let receive = build.receives[label], !namesApartAtRoot.wrappers.contains(receive.property),
+				   nearestDeclaration.map({ mockBindsAgain(receiving: receive, beneath: $0) }) ?? namesApartAtRoot.labels.contains(label)
+				{
+					nearestDeclaration = receive.property
+					boundAgain.insert(BoundReceive(type: build.type, property: receive.property))
 				}
-				guard bindsAgain else { continue }
-				nearestDeclarations[dependency.property.label] = dependency.property
-				boundAgain.insert(dependency.property)
+				nearestDeclaration = build.declaredByChildren[label] ?? nearestDeclaration
+				buildsToVisit += build.children.map { AnsweredBuild(build: $0, nearestDeclaration: nearestDeclaration) }
 			}
-			if !boundAgain.isEmpty {
-				propertiesByType[instantiable.concreteInstantiable] = instantiable.dependencies.map(\.property).filter(boundAgain.contains)
+		}
+		// Every build of a type has its dependencies, so the type's are kept in their declaration order, whichever build binds
+		// each again.
+		var propertiesByType = [TypeDescription: [Property]]()
+		for build in tree.builds where propertiesByType[build.type] == nil {
+			let properties = build.dependencyProperties.filter { boundAgain.contains(BoundReceive(type: build.type, property: $0)) }
+			if !properties.isEmpty {
+				propertiesByType[build.type] = properties
 			}
-			declaring(generator.children.compactMap(\.property), in: &nearestDeclarations)
-			generatorsToVisit.append(contentsOf: generator.children.map { (generator: $0, nearestDeclarations: nearestDeclarations) })
 		}
 		return propertiesByType
+	}
+
+	/// A receive that some build of a type binds again.
+	private struct BoundReceive: Hashable {
+		let type: TypeDescription
+		let property: Property
+	}
+
+	/// A build of a tree (`BuildsOfTree.builds`), beneath one nearest declaration of a label, or beneath none.
+	private struct AnsweredBuild: Hashable {
+		let build: Int
+		let nearestDeclaration: Property?
+	}
+
+	/// What each build of a tree outside its fills declares and receives, by label. A tree read from facts shares a node among
+	/// the routes that build one subtree, which is one build here.
+	private struct BuildsOfTree {
+		init<Node: SeamShapingNode>(beneath root: Node) {
+			var indexByNode = [ObjectIdentifier: Int]()
+			var nodes = [(node: Node, instantiable: Instantiable)]()
+			var builds = [Build]()
+			func indicesOfBuilds(among children: [Node]) -> [Int] {
+				children.compactMap { child in
+					guard child.fillHole == nil, child.holeSite == nil, !child.closesPropertyCycle, let instantiable = child.builtInstantiable else { return nil }
+					let index = indexByNode[ObjectIdentifier(child), default: nodes.count]
+					if index == nodes.count {
+						indexByNode[ObjectIdentifier(child)] = index
+						nodes.append((child, instantiable))
+					}
+					return index
+				}
+			}
+			rootBuilds = indicesOfBuilds(among: root.children)
+			while builds.count < nodes.count {
+				let (node, instantiable) = nodes[builds.count]
+				GenerationWork.record(1, by: .walkingTreeForBuilders)
+				let children = node.children
+				builds.append(Build(of: instantiable, node: node, children: children, childBuilds: indicesOfBuilds(among: children)))
+			}
+			self.builds = builds
+		}
+
+		/// The builds the root's children are.
+		let rootBuilds: [Int]
+		let builds: [Build]
+
+		/// The labels of which some receive in the tree can't be read from some declaration there or among `rootDeclarations`
+		/// (`mockBindsAgain(receiving:beneath:)`): no build binds a receive of any other label again.
+		func labelsWithSeveralForms(besides rootDeclarations: [String: Property]) -> Set<String> {
+			var declarationsByLabel = rootDeclarations.mapValues { Set([$0]) }
+			for build in builds {
+				for (label, property) in build.declaredBeforeReceives {
+					declarationsByLabel[label, default: []].insert(property)
+				}
+				for (label, property) in build.declaredByChildren {
+					declarationsByLabel[label, default: []].insert(property)
+				}
+			}
+			var receivesByLabel = [String: Set<Receive>]()
+			for build in builds {
+				for (label, dependency) in build.receives {
+					receivesByLabel[label, default: []].insert(Receive(property: dependency.property, source: dependency.source))
+				}
+			}
+			return Set(receivesByLabel.lazy.filter { label, receives in
+				let declarations = declarationsByLabel[label, default: []]
+				return receives.contains { receive in
+					declarations.contains { mockBindsAgain(receiving: Dependency(property: receive.property, source: receive.source), beneath: $0) }
+				}
+			}.map(\.key))
+		}
+
+		/// A receive as `mockBindsAgain(receiving:beneath:)` reads it.
+		private struct Receive: Hashable {
+			let property: Property
+			let source: Dependency.Source
+		}
+
+		struct Build {
+			init<Node: SeamShapingNode>(of instantiable: Instantiable, node: Node, children: [Node], childBuilds: [Int]) {
+				type = instantiable.concreteInstantiable
+				let dependencies = instantiable.dependencies
+				dependencyProperties = dependencies.map(\.property)
+				// A scope that closes no cycle declares every parameter of its builder function a lazy cycle closes on.
+				declaredBeforeReceives = Self.lastByLabel(dependencies.filter { $0.source == .forwarded }.map(\.property) + node.levelCycleParameters.map(\.property))
+				receives = Dictionary(dependencies.lazy.filter(\.source.isReceived).map { ($0.property.label, $0) }) { $1 }
+				declaredByChildren = Self.lastByLabel(children.compactMap(\.property))
+				self.children = childBuilds
+			}
+
+			let type: TypeDescription
+			let dependencyProperties: [Property]
+			/// What the build declares before its receives are bound: its forwarded properties, then its builder function's cycle
+			/// parameters.
+			let declaredBeforeReceives: [String: Property]
+			let receives: [String: Dependency]
+			let declaredByChildren: [String: Property]
+			let children: [Int]
+
+			private static func lastByLabel(_ properties: [Property]) -> [String: Property] {
+				Dictionary(properties.map { ($0.label, $0) }) { $1 }
+			}
+		}
 	}
 
 	/// What `scopeEnumsByType` reads alike for every hole type of one tree: the hole type of each place by its owner and

@@ -252,115 +252,62 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> A {
-		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
+		        let __safeDI_enteredSendable = __safeDI_SendableEntered(configuration: ())
+		        @Sendable nonisolated func __safeDI_bBuilder(aBuilder: SendableInstantiator<A>, safeDIBuilder: ((SendableInstantiator<A>) -> B)?) -> B {
+		            if let safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
-		        nonisolated final class __safeDI_Place: Sendable {
-		            let slot: Int?
-		            let isNearestOfType: Bool
-		            let configured: any Sendable
-		            let above: __safeDI_Place?
-		            let jump: __safeDI_Place?
-		            let nearestOfTypeAbove: __safeDI_Place?
-		            let configuredType: ObjectIdentifier
-		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
-		            let depth: Int
-		            let entered0: UInt64
-		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
-		                self.slot = slot
-		                self.isNearestOfType = isNearestOfType
-		                self.configured = configured
-		                self.above = above
-		                let depthAbove = above?.depth ?? 0
-		                let near = above?.jump
-		                let nearDepth = near?.depth ?? 0
-		                depth = depthAbove + 1
-		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
-		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                nearestOfTypeAbove = nearestAbove
-		                configuredType = ObjectIdentifier(type(of: configured))
-		                if isNearestOfType, let nearestAbove {
-		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
-		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
-		                    nearestOfEachTypeAbove = nearestOfEachType
-		                } else {
-		                    nearestOfEachTypeAbove = [:]
-		                }
-		                let word = slot.map { $0 >> 6 } ?? -1
-		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
-		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
-		            }
-		            func has(_ slot: Int) -> Bool {
-		                let bit: UInt64 = 1 << UInt64(slot & 63)
-		                switch slot >> 6 {
-		                case 0: return entered0 & bit != 0
-		                default: return false
-		                }
-		            }
+		        @Sendable nonisolated func __safeDI_aBuilder(bBuilder: SendableInstantiator<B>, __safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
+		            let bBuilder2: SendableInstantiator<B> = bBuilder // Declared as A.bBuilder2
+		            let c: C = __safeDI_c(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.c))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder2, c) } else { A(bBuilder2: bBuilder2, c: c) }
 		        }
-		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
-		            let configuration: Configuration
-		            var top: __safeDI_Place?
-		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
-		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
-		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
-		                if let candidate = place, candidate.configuredType != type {
-		                    place = candidate.nearestOfEachTypeAbove[type]
+		        @Sendable nonisolated func __safeDI_c(__safeDI_entered: __safeDI_SendableEntered<C.SafeDIMockConfiguration>) -> C {
+		            let __safeDI_bBuilder__overrides = __safeDI_entered.configuration.bBuilder
+		            @Sendable nonisolated func __safeDI_make_aBuilder_() -> SendableInstantiator<A> {
+		                SendableInstantiator<A> {
+		                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder_(), __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		                }
-		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		                return found.configuration
 		            }
-		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
-		                if var place = top, place.has(slot) {
-		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
-		                        place = next
-		                    }
-		                    if let found = place.configured as? __safeDI_Configured<Handed> {
-		                        return .init(configuration: found.configuration, top: place)
-		                    }
+		            @Sendable nonisolated func __safeDI_make_bBuilder_() -> SendableInstantiator<B> {
+		                SendableInstantiator<B> {
+		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder_(), safeDIBuilder: __safeDI_bBuilder__overrides)
 		                }
-		                if nearestOfType, let nearest = nearest(Handed.self) {
-		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
-		                }
-		                let configuration = handed()
-		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
 		            }
-		            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		                .init(configuration: handed, top: top)
-		            }
-		        }
-		        let __safeDI_entered = __safeDI_Entered(configuration: ())
-		        nonisolated struct __safeDI_A_LoopOverrides: Sendable {
-		            let bBuilder: (@Sendable (SendableInstantiator<A>) -> B)?
-		            let aBuilder: A.SafeDIMockConfiguration
+		            let aBuilder = __safeDI_make_aBuilder_()
+		            let bBuilder = __safeDI_make_bBuilder_()
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { C(aBuilder: aBuilder, bBuilder: bBuilder) }
 		        }
 		        let __safeDI_bBuilder__overrides = safeDIOverrides.bBuilder
 		        let __safeDI_aBuilder__overrides = safeDIOverrides.aBuilder
-		        let __safeDI_A_loopConfiguration = __safeDI_A_LoopOverrides(bBuilder: __safeDI_bBuilder__overrides, aBuilder: __safeDI_aBuilder__overrides)
-		        @Sendable nonisolated func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<(@Sendable (SendableInstantiator<A>) -> B)?>, __safeDI_A_loopConfiguration: __safeDI_A_LoopOverrides) -> B {
-		            let aBuilder = SendableInstantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_A_loopConfiguration.aBuilder, nearestOfType: true), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		        @Sendable nonisolated func __safeDI_make_bBuilder() -> SendableInstantiator<B> {
+		            SendableInstantiator<B> {
+		                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), safeDIBuilder: __safeDI_bBuilder__overrides)
+		            }
 		        }
-		        @Sendable nonisolated func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>, __safeDI_A_loopConfiguration: __safeDI_A_LoopOverrides) -> A {
-		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_A_loopConfiguration.bBuilder), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
-		            let bBuilder2: SendableInstantiator<B> = bBuilder // Declared as A.bBuilder2
-		            let c: C = __safeDI_c(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.c))
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder2, c) } else { A(bBuilder2: bBuilder2, c: c) }
+		        @Sendable nonisolated func __safeDI_make_aBuilder() -> SendableInstantiator<A> {
+		            SendableInstantiator<A> {
+		                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), __safeDI_entered: __safeDI_enteredSendable.entering(0, __safeDI_aBuilder__overrides))
+		            }
 		        }
-		        @Sendable nonisolated func __safeDI_c(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
-		            let aBuilder = SendableInstantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_A_loopConfiguration: __safeDI_A_LoopOverrides(bBuilder: __safeDI_entered.configuration.bBuilder, aBuilder: .init())) }
-		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.bBuilder), __safeDI_A_loopConfiguration: __safeDI_A_LoopOverrides(bBuilder: __safeDI_entered.configuration.bBuilder, aBuilder: .init())) }
-		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { C(aBuilder: aBuilder, bBuilder: bBuilder) }
-		        }
-		        let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_bBuilder__overrides), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
+		        let bBuilder = __safeDI_make_bBuilder()
 		        let bBuilder2: SendableInstantiator<B> = bBuilder // Declared as A.bBuilder2
-		        func __safeDI_c_(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
-		            let __safeDI_A_loopConfiguration = __safeDI_A_LoopOverrides(bBuilder: __safeDI_entered.configuration.bBuilder, aBuilder: .init())
-		            let aBuilder = SendableInstantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration(), nearestOfType: true), __safeDI_A_loopConfiguration: __safeDI_A_loopConfiguration) }
-		            let bBuilder = SendableInstantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.bBuilder), __safeDI_A_loopConfiguration: __safeDI_A_LoopOverrides(bBuilder: __safeDI_entered.configuration.bBuilder, aBuilder: .init())) }
+		        func __safeDI_c_(__safeDI_entered: __safeDI_SendableEntered<C.SafeDIMockConfiguration>) -> C {
+		            let __safeDI_bBuilder__overrides = __safeDI_entered.configuration.bBuilder
+		            @Sendable nonisolated func __safeDI_make_aBuilder_3() -> SendableInstantiator<A> {
+		                SendableInstantiator<A> {
+		                    __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder_3(), __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+		                }
+		            }
+		            @Sendable nonisolated func __safeDI_make_bBuilder_3() -> SendableInstantiator<B> {
+		                SendableInstantiator<B> {
+		                    __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder_3(), safeDIBuilder: __safeDI_bBuilder__overrides)
+		                }
+		            }
+		            let aBuilder = __safeDI_make_aBuilder_3()
+		            let bBuilder = __safeDI_make_bBuilder_3()
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { C(aBuilder: aBuilder, bBuilder: bBuilder) }
 		        }
-		        let c: C = __safeDI_c_(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.c))
+		        let c: C = __safeDI_c_(__safeDI_entered: __safeDI_enteredSendable.entering(1, safeDIOverrides.c))
 		        return A(bBuilder2: bBuilder2, c: c)
 		    }
 		}
@@ -434,6 +381,81 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 		            let bBuilder: (@Sendable (SendableInstantiator<A>) -> B)?
 		            let safeDIBuilder: (@Sendable (SendableInstantiator<A>, SendableInstantiator<B>) -> C)?
 		        }
+		    }
+		}
+
+		nonisolated struct __safeDI_SendableConfigured<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		}
+		nonisolated final class __safeDI_SendablePlace: Sendable {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: any Sendable
+		    let above: __safeDI_SendablePlace?
+		    let jump: __safeDI_SendablePlace?
+		    let nearestOfTypeAbove: __safeDI_SendablePlace?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_SendablePlace]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_SendablePlace?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		nonisolated struct __safeDI_SendableEntered<Configuration: Sendable>: Sendable {
+		    let configuration: Configuration
+		    var top: __safeDI_SendablePlace?
+		    func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		        let type = ObjectIdentifier(__safeDI_SendableConfigured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_SendableConfigured<Handed> else { return nil }
+		        return found.configuration
+		    }
+		    func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_SendableEntered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_SendableConfigured<Handed> {
+		                return .init(configuration: found.configuration, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(configuration: nearest, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: true, configured: __safeDI_SendableConfigured(configuration: nearest), above: top))
+		        }
+		        let configuration = handed()
+		        return .init(configuration: configuration, top: __safeDI_SendablePlace(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_SendableConfigured(configuration: configuration), above: top))
 		    }
 		}
 		#endif
@@ -703,23 +725,15 @@ struct SafeDIToolGraphFuzzerRootLoopMemberDrawTests {
 
 	// MARK: Known issues
 
-	/// The seeds whose graphs fail today, each with its outcome: a `SendableInstantiator` level over a loop of
-	/// `Instantiator`s is refused with the fix and without it, where 2.4.5 and 2.4.6 generate it (board cause
-	/// fam-IS-instantiator-loop-sendable-level-notLaidOut). A fix that clears one fails
-	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`, so the entry goes with the fix.
-	static let knownIssues: [UInt64: GraphFuzzerRootLoopMemberOracle.Outcome] = [
-		0: .rejected(causeLine: "Feature.swift:36:1: error: SafeDI cannot yet generate code for `M0_Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		12: .rejected(causeLine: "Feature.swift:5:1: error: SafeDI cannot yet generate code for `M12_A`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		16: .rejected(causeLine: "Feature.swift:5:1: error: SafeDI cannot yet generate code for `M16_A`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		18: .rejected(causeLine: "Feature.swift:5:1: error: SafeDI cannot yet generate code for `M18_A`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-		23: .rejected(causeLine: "Feature.swift:5:1: error: SafeDI cannot yet generate code for `M23_A`: mock built after records refused (notLaidOut). Please file an issue with this graph."),
-	]
+	/// The seeds whose graphs fail today, each with its outcome; none does. A graph that starts to fail fails
+	/// `outcomes_failOnlyAsKnownIssues_inTheFloorsSeeds`.
+	static let knownIssues = [UInt64: GraphFuzzerRootLoopMemberOracle.Outcome]()
 
 	// MARK: Private
 
 	private static let floorSeedCount: UInt64 = 60
-	/// 55 of the 60 are accepted today; the five known issues are refused.
-	private static let acceptedSeedFloor = 50
+	/// All 60 are accepted today.
+	private static let acceptedSeedFloor = 55
 	/// The floor on the graphs whose values the oracle compares, and on those of the fix's shape among them
 	/// (`fuzzer-corpora.md`, "Floors beside the pins").
 	private static let judgedSeedFloor = 10

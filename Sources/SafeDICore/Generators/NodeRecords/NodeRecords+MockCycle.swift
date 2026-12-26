@@ -259,14 +259,14 @@ extension NodeRecords {
 		}
 		let value: ValuePath = if slots.readsFieldBeforeNearest, mockEnteredSlot(of: declaration, in: slots) != nil {
 			// Its own field before the nearest of its type (`MockEnteredSlots.readsFieldBeforeNearest`), unless a place of a
-			// slot the walk keys as this one is entered above (`MockEnteredSlots.slotsSharingWalkKeyBySlot`).
+			// slot the walk keys as this one is entered above (`MockEnteredSlots.sharedWalkKeyBySlot`).
 			.callHanding(
 				ReservedName.mockEnteringFieldFirstFunctionName,
 				of: entered,
 				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
 				value: configuration,
 				flags: ownFieldLeftOut ? [ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel] : [],
-				slots: slots.slotsSharingWalkKey(with: declaration).map { (ReservedName.mockEnteringSharingWalkKeyArgumentLabel, $0) },
+				number: slots.sharedWalkKey(of: declaration).map { (ReservedName.mockEnteringSharingWalkKeyArgumentLabel, $0) },
 			)
 		} else if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
@@ -409,7 +409,13 @@ extension NodeRecords {
 		// trees write, which no override reaches (`NodeRecords.buildsTreeRecordsMake(_:in:)`). A leaf built in a function of
 		// its own that reads a default-valued parameter of its configuration is handed a configuration made afresh, whose
 		// fields hold the defaults production's call takes, since no configuration around the fill's body holds its field.
-		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, !built.alternatives.isEmpty || !built.passedArguments.isEmpty {
+		if isWrittenInsideFillOnly, world.edges(from: declaration).isEmpty, case var .built(built)? = record, built.target.isPublicMockCall || !built.alternatives.isEmpty || !built.passedArguments.isEmpty {
+			if built.passedArguments.isEmpty {
+				built = built.callingPublicMockWithNoOverride
+			}
+			if built.target.isPublicMockCall {
+				built.target = .mock(built.concreteType, name: ReservedName.publicMockFunctionName)
+			}
 			built.alternatives = []
 			built.passedArguments = built.passedArguments.map { argument in
 				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: configurationMadeAfresh(argument.type, handedAsPlacesEntered: argument.parameterName == ReservedName.mockEnteredPlacesParameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)

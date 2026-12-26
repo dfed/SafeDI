@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Which builds every way from a declaration of a library's own tree to one of its open places goes through.
+/// Which builds every way from a declaration of a library's or a public mock's own tree to one of its open places goes through.
 ///
 /// A property that leads to a place only through what fills another library's place, and there only through the type that
 /// declares it, further around a cycle, is built before the places beside it (`SiblingOrder.Start.afterSiblings`).

@@ -43,6 +43,12 @@ extension SeamSignature.Hole {
 			self.init(label: label, fields: [], uncarriedDeclarations: [], cycleReentryDeclarations: [], reenteringCallDeclarations: [], reenteringPlaceFields: [], declarationsHiddenByFields: [], typesTakingParameters: [])
 		}
 
+		/// The facts of `label` where `field` alone is handed under it, or nothing where there is none.
+		init(label: String, field: Field?) {
+			self.init(label: label)
+			fields = field.map { [$0] } ?? []
+		}
+
 		public let label: String
 		public fileprivate(set) var fields: [Field]
 		public var uncarriedDeclarations: [UncarriedDeclaration]
@@ -53,14 +59,6 @@ extension SeamSignature.Hole {
 		/// The types on that way that a field's `parameterTakingType` names, each with its module: they may stand on no other
 		/// way, so the hole's `typesToOwner`, which are its first way's, can lack them.
 		public fileprivate(set) var typesTakingParameters: [PathType]
-
-		/// The facts with no sibling named that a declaration is built after.
-		fileprivate var namingNoSiblingBuiltBefore: Self {
-			guard uncarriedDeclarations.contains(where: { $0.builtAfter != nil }) else { return self }
-			var facts = self
-			facts.uncarriedDeclarations = uncarriedDeclarations.map(\.namingNoSiblingBuiltBefore)
-			return facts
-		}
 
 		/// Whether the facts are those of `other` but for the sibling a declaration is built after.
 		fileprivate func tellsAlike(_ other: Self) -> Bool {
@@ -122,8 +120,7 @@ extension SeamSignature.Hole {
 	}
 
 	/// What the ways looked at so far tell of one label, each form once. A few forms are compared one by one, the first and
-	/// the last new one before the others, since most ways tell a label as one of those did: hashing a form costs as much as
-	/// comparing it with many.
+	/// the last new one before the others, since most ways tell a label as one of those did.
 	private struct KnownFacts {
 		init(first: FactsOfOtherWay) {
 			self.first = first
@@ -136,9 +133,9 @@ extension SeamSignature.Hole {
 				guard !others.dropLast().contains(where: facts.tellsAlike) else { return false }
 			} else {
 				if hashedForms.isEmpty {
-					hashedForms = Set(others.map(\.namingNoSiblingBuiltBefore))
+					hashedForms = Set(others.map(HashedForm.init(facts:)))
 				}
-				guard hashedForms.insert(facts.namingNoSiblingBuiltBefore).inserted else { return false }
+				guard hashedForms.insert(HashedForm(facts: facts)).inserted else { return false }
 			}
 			others.append(facts)
 			return true
@@ -150,7 +147,48 @@ extension SeamSignature.Hole {
 		/// The forms other than the first.
 		private var others = [FactsOfOtherWay]()
 		/// `others`, once there are more than are compared one by one.
-		private var hashedForms = Set<FactsOfOtherWay>()
+		private var hashedForms = Set<HashedForm>()
+	}
+
+	/// The facts one way tells of a label, equal to those that tell it alike (`FactsOfOtherWay.tellsAlike(_:)`).
+	private struct HashedForm: Hashable {
+		init(facts: FactsOfOtherWay) {
+			self.facts = facts
+			// A declaration can name every place of the tree it builds, each with its path, and the set hashes a form again
+			// whenever it grows. So a form is hashed once, by what tells forms apart, and only equal hashes compare the rest.
+			var hasher = Hasher()
+			for field in facts.fields {
+				hasher.combine(field.property)
+			}
+			for declaration in facts.uncarriedDeclarations {
+				hasher.combine(declaration.property)
+				hasher.combine(declaration.declaringType)
+				hasher.combine(declaration.declarationLocation)
+				hasher.combine(declaration.reason)
+				hasher.combine(declaration.placesInTree.count)
+			}
+			for declaration in facts.cycleReentryDeclarations {
+				hasher.combine(declaration.declaringType)
+				hasher.combine(declaration.closedOnBuiltType)
+				hasher.combine(declaration.reenteringType)
+			}
+			hasher.combine(facts.reenteringCallDeclarations.count)
+			hasher.combine(facts.reenteringPlaceFields.count)
+			hasher.combine(facts.declarationsHiddenByFields.count)
+			hashOfContents = hasher.finalize()
+			GenerationWork.record(facts.fields.count + facts.uncarriedDeclarations.count + facts.cycleReentryDeclarations.count, by: .hashingFormsOfSeamWays)
+		}
+
+		static func == (left: Self, right: Self) -> Bool {
+			left.facts.tellsAlike(right.facts)
+		}
+
+		func hash(into hasher: inout Hasher) {
+			hasher.combine(hashOfContents)
+		}
+
+		private let facts: FactsOfOtherWay
+		private let hashOfContents: Int
 	}
 
 	/// The hole as ways to its place hold it, together every fact the hole holds of each label: the hole's own way first,
@@ -246,6 +284,15 @@ extension SeamSignature.Hole {
 		return labels.compactMap { factsByLabel[$0] }
 	}
 
+	/// The labels of the hole's own fields that some other way hands nothing under, so that a fill which decides on each way
+	/// what it reads takes them of its caller there.
+	var labelsSomeOtherWayLacks: Set<String> {
+		guard !factsOfOtherWays.isEmpty || !waysFromOtherRoot.isEmpty else { return [] }
+		return ways.dropFirst().reduce(into: Set()) { labels, way in
+			labels.formUnion(Set(fields.map(\.property.label)).subtracting(way.fields.map(\.property.label)))
+		}
+	}
+
 	/// The fields the place carries on any way to it: the hole's own, then those its other ways tell differently.
 	var fieldsOfEveryWay: [Field] {
 		fields + factsOfOtherWays.flatMap(\.fields) + waysFromOtherRoot.flatMap(\.fieldsOfEveryWay)
@@ -254,6 +301,18 @@ extension SeamSignature.Hole {
 	/// The declarations the place leaves uncarried on any way to it, as `fieldsOfEveryWay`.
 	var uncarriedDeclarationsOfEveryWay: [UncarriedDeclaration] {
 		uncarriedDeclarations + factsOfOtherWays.flatMap(\.uncarriedDeclarations) + waysFromOtherRoot.flatMap(\.uncarriedDeclarationsOfEveryWay)
+	}
+
+	/// The labels no fill of the place can be handed on some way to it: a declaration on that way binds the label, and the
+	/// place carries no field of it there. A fill whose tree reads one is refused (`DependencyTreeGenerator.fillFindings`). A
+	/// value a public mock binds from its caller's argument is not one: the caller's own can be the same value.
+	var labelsNoFillIsHandedOnSomeWay: Set<String> {
+		func labels(_ declarations: [UncarriedDeclaration]) -> [String] {
+			declarations.filter { !$0.isBoundFromCallersArgument }.map(\.property.label)
+		}
+		return Set(labels(uncarriedDeclarations)).subtracting(fields.map(\.property.label))
+			.union(factsOfOtherWays.filter(\.fields.isEmpty).flatMap { labels($0.uncarriedDeclarations) })
+			.union(waysFromOtherRoot.flatMap(\.labelsNoFillIsHandedOnSomeWay))
 	}
 
 	/// The types a field of any way to the place may name as the one that takes it as a parameter (`Field.parameterTakingType`):

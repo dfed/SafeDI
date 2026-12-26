@@ -43,7 +43,7 @@ struct SafeDIToolMockHomeUnfilledValueTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func homes_keepRowLocal_whenRowBuildsPropertyNothingInModuleFulfills() async throws {
 		let rows = try await Self.homesReport {

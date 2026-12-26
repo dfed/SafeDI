@@ -18,30 +18,26 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-extension TypeFactsGraph {
-	/// What `passUpColumns(of:)` finds of the holes a world’s calls pass up.
-	struct PassUpColumns {
-		let passUpOffsets: [Int32]
-		let passUps: [TypeFactsPassUp]
+import SafeDICore
+import Testing
+
+/// Lays every mock out from node records while a test runs, as `generate` does in a module whose mocks hold a place or
+/// call another module's library type or public mock, rather than writing it from its types' bodies. The tests of what node records observe, share and place
+/// carry it, and they go with that layout in 2.4.7.
+struct MocksFromNodeRecordsTrait: SuiteTrait, TestTrait, TestScoping {
+	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+		try await NodeRecordsObservation.$writesMocksFromTypeBodies.withValue(false) {
+			try await function()
+		}
 	}
 
-	/// The holes each call of a world passes up, which the caller’s declarations hold no type to fill, each with the case
-	/// of the called signature that holds it.
-	static func passUpColumns(
-		of nodes: [TypeFactsDeclaration],
-	) -> PassUpColumns {
-		var passUpOffsets: [Int32] = [0]
-		var passUps = [TypeFactsPassUp]()
-		for node in nodes {
-			// A called signature numbers no case of its own (`HolesAndPlaces.caseIndexBySite` is never set), so no place a call
-			// passes up is a case of the called graph.
-			if node.key.leaf == .none, node.scope.calledBuilders != nil {
-				for case let (index, .passUp) in node.scope.holeArguments.enumerated() {
-					passUps.append(TypeFactsPassUp(holeIndex: Int32(index), calledCaseIndex: -1))
-				}
-			}
-			passUpOffsets.append(Int32(passUps.count))
-		}
-		return PassUpColumns(passUpOffsets: passUpOffsets, passUps: passUps)
+	var isRecursive: Bool {
+		true
+	}
+}
+
+extension Trait where Self == MocksFromNodeRecordsTrait {
+	static var mocksFromNodeRecords: Self {
+		Self()
 	}
 }
