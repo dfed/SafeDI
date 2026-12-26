@@ -2668,7 +2668,9 @@ struct TypeBodies: Sendable {
 					case .row, .forwarded, .field, .handed:
 						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
 					case .item, .made, .level, .nothing, .notBoundYet:
-						// A member is handed only values that its type binds before the place, so none of the last three is read here.
+						// A member takes only what its type binds before the place (`SeamPlacesLevelDraft.bindingsBefore`), which the
+						// body binds first too (`children(of:inTreeOf:isRoot:in:)`), so no read of it finds nothing or a value not
+						// bound yet. Nor is a level read: a member takes properties.
 						return property.propertyType.isConstant && !isSurelySendable(property)
 					}
 				}

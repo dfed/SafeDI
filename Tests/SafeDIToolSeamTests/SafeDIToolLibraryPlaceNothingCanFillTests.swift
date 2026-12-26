@@ -465,6 +465,24 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		#expect(steps == [82, 154, 298])
 	}
 
+	/// The function that each level on the way to a filled place leads to is found by its key, however many functions the call has.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsFunctionsOfLevelsInProportionToPlaces_whenEveryWindowIsFilled() async throws {
+		var steps = [Int]()
+		for windows in [8, 16, 32] {
+			let work = GenerationWorkTotals()
+			var files = [URL]()
+			defer { filesToDelete += files }
+			let modules = Self.app(lampMadeBy: .house, windows: windows, paneReceivesLamp: false).modules(reversed: false)
+			_ = try await GenerationWork.$observer.withValue(work.observer) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &files)
+			}
+			steps.append(work.recorded.reduce(0) { $1.step == .findingFunctionsOfCarriedLevels ? $0 + $1.elementCount : $0 })
+		}
+		#expect(steps == [72, 144, 288])
+	}
+
 	/// Each place is compared with the labels that its fill can't be handed, and what the one type that fills them all reads is
 	/// gathered once, not once for each place.
 	@Test
