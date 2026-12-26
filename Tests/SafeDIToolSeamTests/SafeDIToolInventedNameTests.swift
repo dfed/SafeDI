@@ -122,7 +122,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 			labelsNamesAreInventedFor(kind).flatMap { inventedFor in
 				let spellings = (0...1).map { InventedName(kind, of: inventedFor).spelling($0) }
 				let labels = switch kind {
-				case .function, .maker, .run:
+				case .function, .giver, .maker, .run, .takers:
 					// The macro reserves the prefix, so the label of a value with such a function ends like the invented name.
 					(spellings + ["\(spellings[1].spelledWithoutBackticks)_"]).map { String($0.spelledWithoutBackticks.dropFirst(ReservedName.builderFunctionNamePrefix.count)).spelledAsIdentifier }
 				case .fromAbove, .handed, .level:
@@ -138,11 +138,11 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		/// The labels whose parameter of a library’s generated initializer, `__safeDI_` and the label, is spelled like a name
 		/// the code invents or the one it takes instead, and the label the name is invented for.
 		static let ofParameters: [InventedLabel] = {
-			let kinds: [InventedName.Kind] = [.function, .maker, .run]
+			let kinds: [InventedName.Kind] = [.function, .maker, .run, .giver, .takers]
 			var labels = [InventedLabel]()
 			for kind in kinds {
 				labels += all.filter { $0.kind == kind }
-				if kind != .run {
+				if kind == .function || kind == .maker {
 					labels += labelsNamesAreInventedFor(kind).map { InventedLabel(kind: kind, inventedFor: $0, spelling: $0) }
 				}
 			}
@@ -160,6 +160,8 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		case .values: ["token", "`my token`", "`default`"]
 		case .level: ["up_tileBuilder"]
 		case .run: ["__safeDI__values10"]
+		case .giver: ["serviceBuilder"]
+		case .takers: ["serviceBuilder", "`service builder`"]
 		}
 	}
 
@@ -315,7 +317,7 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 	}
 
 	/// An app whose library types take a value labeled `inventedLabel` for their `Reader`, beside types the code of their own trees
-	/// invents names of its kind for: `Shelf`, and for a function or a maker `Rack` too, which leaves a place open. The
+	/// invents names of its kind for: `Shelf`, and for each kind but a run `Rack` too, which leaves a place open. The
 	/// app builds no value under the label the names are invented for, which the types beside `Reader` declare.
 	private static func appWhoseLibraryTakes(_ inventedLabel: InventedLabel, reversed: Bool) -> App {
 		let (kind, label, named) = (inventedLabel.kind, inventedLabel.spelling, inventedLabel.inventedFor)
@@ -324,16 +326,18 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		}
 		let place = "@Instantiated public let place: any Place"
 		let reader = "@Instantiated public let reader: Reader"
+		let holders = ["@Instantiated public let holder: Holder", "@Instantiated public let cover: Cover"]
 		let libraries: [String]
 		let typesBeside: [String]
 		if kind == .run {
 			// `Shelf` hands its place the nine tokens as one struct.
 			libraries = [type("Shelf", isSeam: true, (1...9).map { "@Instantiated public let token\($0): Token" } + [reader, place])]
 			typesBeside = []
+		} else if kind == .giver || kind == .takers {
+			libraries = [type("Shelf", isSeam: true, [reader] + holders), type("Rack", isSeam: true, [reader] + holders + [place])]
+			typesBeside = loopsWithActor(of: named, reversed: reversed) + ["Holder", "Cover"].map { type($0, loops(of: named)) }
 		} else {
-			let beside = "@Instantiated public let holder: Holder"
-			let cover = "@Instantiated public let cover: Cover"
-			libraries = [type("Shelf", isSeam: true, [reader, beside, cover]), type("Rack", isSeam: true, [reader, beside, cover, place])]
+			libraries = [type("Shelf", isSeam: true, [reader] + holders), type("Rack", isSeam: true, [reader] + holders + [place])]
 			typesBeside = [
 				type("First", isSendable: true, kind == .function ? [] : ["@Received public let secondBuilder: Instantiator<Second>"]),
 				type("Second", isSendable: true, ["@Received public let \(named): Instantiator<First>"]),
@@ -361,6 +365,24 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		)
 	}
 
+	/// The builders of the loop of `loopsWithActor(of:reversed:)`, which two types have to declare: only then a function that
+	/// constructs the actor takes what makes the builder labeled `label`.
+	private static func loops(of label: String) -> [String] {
+		["@Instantiated public let \(label): Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]
+	}
+
+	/// The types of a loop of builders in which two children of the actor `Screen`, and not `Screen` itself, receive the
+	/// builder labeled `label`.
+	private static func loopsWithActor(of label: String, reversed: Bool) -> [String] {
+		[
+			type("Service", isSeam: false, isRoot: false, fulfilling: nil, declaring: ["@Received public let screenBuilder: Instantiator<Screen>"], reversed: reversed),
+			type("Screen", isSeam: false, isRoot: false, fulfilling: nil, declaring: ["@Instantiated public let first: First", "@Instantiated public let second: Second"], reversed: reversed)
+				.replacingOccurrences(of: "public final class", with: "public actor"),
+		] + ["First", "Second"].map {
+			type($0, isSeam: false, isRoot: false, fulfilling: nil, isSendable: true, declaring: ["@Received public let \(label): Instantiator<Service>"], reversed: reversed)
+		}
+	}
+
 	private static func type(_ name: String, isSeam: Bool, isRoot: Bool, fulfilling fulfilled: String?, isSendable: Bool = false, declaring declarations: [String], reversed: Bool) -> String {
 		seamFixtureType(named: name, isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: reversed ? declarations.reversed() : declarations, conformances: "\(fulfilled.map { ", \($0)" } ?? "")\(isSendable ? ", @unchecked Sendable" : "")")
 			.replacingOccurrences(of: "@Instantiable\n", with: fulfilled.map { "@Instantiable(fulfillingAdditionalTypes: [\($0).self])\n" } ?? "@Instantiable\n")
@@ -371,6 +393,9 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 		let (label, named) = (inventedLabel.spelling, inventedLabel.inventedFor)
 		func type(_ name: String, isSeam: Bool = false, isRoot: Bool = false, fulfilling fulfilled: String? = nil, isSendable: Bool = false, _ declarations: String...) -> String {
 			self.type(name, isSeam: isSeam, isRoot: isRoot, fulfilling: fulfilled, isSendable: isSendable, declaring: declarations, reversed: reversed)
+		}
+		func type(_ name: String, isRoot: Bool = false, _ declarations: [String]) -> String {
+			self.type(name, isSeam: false, isRoot: isRoot, fulfilling: nil, declaring: declarations, reversed: reversed)
 		}
 		return switch inventedLabel.kind {
 		case .function:
@@ -399,6 +424,18 @@ struct SafeDIToolInventedNameTests: ~Copyable {
 				])],
 				setUp: ["let root = Root()"],
 				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).\(label).instantiate().\(named).instantiate().secondBuilder.instantiate().user === \($0).user"] },
+			)
+		case .giver, .takers:
+			// `Root` and `Holder` each declare the loop, and a function builds `label`’s `Bud` for both.
+			App(
+				modules: [("App", loopsWithActor(of: named, reversed: reversed) + [
+					type("User"),
+					type("Bud", "@Received public let user: User"),
+					type("Holder", ["@Instantiated public let user: User", "@Instantiated public let \(label): Instantiator<Bud>"] + loops(of: named)),
+					type("Root", isRoot: true, ["@Instantiated public let user: User", "@Instantiated public let \(label): Instantiator<Bud>", "@Instantiated public let holder: Holder"] + loops(of: named)),
+				])],
+				setUp: ["let root = Root()"],
+				checks: ["root", "root.holder"].flatMap { ["\($0).\(label).instantiate().user === \($0).user", "\($0).screenBuilder.instantiate().first.\(named).instantiate().screenBuilder.instantiate().second !== \($0).screenBuilder.instantiate().second"] },
 			)
 		case .fromAbove:
 			// The function of `Leaf` takes `theme` as `Leaf` reads it and as `Sub` does, and `Leaf` declares `label` itself.
