@@ -221,6 +221,8 @@ struct RootsHandingValues {
 	/// one beneath it so.
 	private func mocksBuildingSendableFunctionOtherwise() -> PositionSet {
 		let buildingLoop = buildingLoop
+		let buildsInFunction = module.bodies.indices.map(buildsInFunction)
+		let buildsTypeThatBuildsInFunction = module.bodies.map { $0.calls.contains { buildsInFunction[Int($0.body)] } }
 		var otherwise = empty
 		/// By body that a `@Sendable` function of its own builds: the mocks, and those in which another type than the mocked one builds it.
 		var mocksByFunction = [Int: (all: PositionSet, builtByAnother: PositionSet)]()
@@ -229,7 +231,7 @@ struct RootsHandingValues {
 				let built = built(by: call, of: body)
 				guard built.property.propertyType.isSendable else { continue }
 				let called = module.bodies[Int(call.body)]
-				if called.calls.contains(where: { buildsInFunction(Int($0.body)) }) {
+				if buildsTypeThatBuildsInFunction[Int(call.body)] {
 					otherwise.formUnion(mocks[body].intersection(mocksByType[called.scope.instantiable.concreteInstantiable, default: empty]))
 				}
 				// The mocked type’s own record is on a loop of calls, which its records lay out.
