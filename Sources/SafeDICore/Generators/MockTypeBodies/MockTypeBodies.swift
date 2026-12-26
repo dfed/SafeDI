@@ -336,13 +336,6 @@ struct MockTypeBodies: Sendable {
 				}
 			}
 		}
-		// A function that isn’t `@Sendable` reads the `@Sendable` builder of a mock that takes no other.
-		for builder in signature.seamMockBuilders where builder.family.isSendable {
-			for place in builder.fillPlaces {
-				guard let plain = buildersOfFillPlaces[place.dependency.property]?.plain, positionByValue[plain] == nil else { continue }
-				bind(plain, as: builder.internalName, from: .takenForTypesBeneath)
-			}
-		}
 		for override in signature.onlyIfAvailableOverrides {
 			let property = Property(label: override.receivedProperty.label, typeDescription: override.typeDescription)
 			if override.forwardedParameterName != nil, let position = positionByValue[property] {

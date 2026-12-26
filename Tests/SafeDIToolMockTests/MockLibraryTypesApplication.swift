@@ -1393,6 +1393,49 @@ struct MockLibraryTypesApplication: Sendable {
 		"""# },
 	)
 
+	/// `Leaf` instantiates a `Lamp` nothing in the module builds. The mock of the library type `Hall` builds `Leaf` with a plain
+	/// builder alone, and the mock of `Screen` with a thread-safe builder and with a plain one.
+	static let valueNothingBuildsBeneathPlainAndThreadSafeBuilders = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public final class Lamp: Sendable {
+			    public init(name: String) { self.name = name }
+			    public let name: String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(leafBuilder: SendableInstantiator<Leaf>, spareBuilder: Instantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			        self.spareBuilder = spareBuilder
+			    }
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			    @Instantiated let spareBuilder: Instantiator<Leaf>
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: true)
+			public final class Hall: Instantiable {
+			    public init(leafBuilder: Instantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(lamp: Lamp) {
+			        self.lamp = lamp
+			    }
+			    @Instantiated let lamp: Lamp
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Screen.mock", Screen.mock(lamp: Lamp(name: "screen")))
+		describe("Hall.mock", Hall.mock(lampBuilder: { Lamp(name: "hall") }))
+		"""# },
+	)
+
 	static let typeOutOfSightBuiltTwice = Self(
 		modules: [
 			Module(name: "Feature", dependencies: [], types: #"""
