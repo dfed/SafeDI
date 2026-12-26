@@ -153,7 +153,7 @@ extension SeamAssembledPlaces {
 			let isFilled = declaringDeclaration < 0
 			let closedOnDeclaringType: TypeDescription? = if isFilled {
 				// The step before `.filled` is the call's `.fill`.
-				walk.filledHole(ofEdge: walk.route[frame - 2].level)?.ownerType
+				walk.route.prefix(frame - 1).last.flatMap { walk.filledHole(ofEdge: $0.level)?.ownerType }
 			} else {
 				concreteType(of: declaringDeclaration)
 			}
