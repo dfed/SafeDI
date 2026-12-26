@@ -1,0 +1,5 @@
+kind matrix
+set openapp
+texts 3
+limit 5400
+asked 2026-12-26T02:23:58Z
