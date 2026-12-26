@@ -66,7 +66,7 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 	mutating func mock_laysOutRootFromNodeRecords_whenLaterCallerOfDrawnCyclePlaceDeclaresLabelTheFirstCallSeesStillBeingBuilt() async throws {
 		// Base seed 3502 draws `S3502_T1`, whose mock first enters the cycle of its `T2` place while `anyT0Builder` is still
 		// being built, and enters it again beneath a place that declares it: the place's one function takes `anyT0Builder`,
-		// which the first call passes `nil` and the later call its own declaration, as the walk passes each.
+		// which the first call passes `nil` and the later call its own declaration.
 		var files = [String: String]()
 		for (index, content) in GraphFuzzerGenerator.fixture(forSeed: 3_502).swiftFileContent.enumerated() {
 			files["F\(index).swift"] = content
@@ -76,15 +76,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		filesToDelete += filesMade
 		let generatedFiles = try #require(output.generatedFiles)
 		try await RecordedMockValues.expect(
-			.text("""
-			probe S3502_T1.mock()
-			<1> S3502_T1
-			  anyT0Builder: ErasedInstantiator<(), S3502_AnyT0> (not traversed)
-			  t3: <2> S3502_T3
-			    t2Builder: Instantiator<S3502_T2> (not traversed: forwarded arguments)
-			  service: <3> S3502_Service
-
-			"""),
+			// The values of the code SafeDI 2.4.6 generates.
+			.digest("899a3ff8d58a2bb9"),
 			of: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
 			probes: [DifferentialValueProbe("S3502_T1.mock()")],
 			filesToDelete: &filesToDelete,
