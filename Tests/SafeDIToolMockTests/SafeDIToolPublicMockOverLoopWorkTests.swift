@@ -45,6 +45,28 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func mock_findsPlacesSendableBuilderFillsInLineWithLoops_whenMockedTypeHoldsBothTypesOfEachLoop() async throws {
+		// Each loop adds the members of its own levels, which are read once for the mock and once for the plain builder: 13
+		// steps for each loop and 2 for the place of the mocked type itself.
+		var workByLoopCount = [Int: Int]()
+		for loopCount in [2, 4, 8] {
+			let workTotals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(workTotals.observer) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.estateOverLoops(count: loopCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			workByLoopCount[loopCount] = workTotals.recorded.filter { $0.step == .findingPlacesSendableBuildersFill }.map(\.elementCount).reduce(0, +)
+		}
+		#expect(workByLoopCount == [2: 28, 4: 54, 8: 106])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_walksNoCycleFunctionBody_whenNoLoopMemberReceivesLabelLoopDeclares() async throws {
 		// No function the loop closes on can take a parameter, so no place of one is kept apart, however many routes lead to
 		// it. Walked, the places counted one per route.
@@ -483,6 +505,46 @@ struct SafeDIToolPublicMockOverLoopWorkTests: ~Copyable {
 
 		\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
 		}
+		"""
+	}
+
+	/// A public mock's type that holds a place and both types of `count` loops, `Garden0` and `Shed0` to `Garden<count - 1>`
+	/// and `Shed<count - 1>`, each closed by a `Sendable` builder and holding the same kind of place, so that the plain and
+	/// the `Sendable` builder of the place both lead through every loop.
+	private static func estateOverLoops(count: Int) -> String {
+		let properties = (0..<count).flatMap { ["garden\($0): Garden\($0)", "shed\($0): Shed\($0)"] }
+		let loops = (0..<count).map { index in
+			"""
+			@Instantiable
+			public final class Garden\(index): Instantiable {
+			    public init(shed\(index)Builder: SendableInstantiator<Shed\(index)>, gnome: (any Gnome)?) {
+			        self.shed\(index)Builder = shed\(index)Builder
+			        self.gnome = gnome
+			    }
+			    @Instantiated let shed\(index)Builder: SendableInstantiator<Shed\(index)>
+			    @Instantiated(onlyIfAvailable: true) let gnome: (any Gnome)?
+			}
+			@Instantiable
+			public final class Shed\(index): Instantiable {
+			    public init(garden\(index)Builder: Instantiator<Garden\(index)>) {
+			        self.garden\(index)Builder = garden\(index)Builder
+			    }
+			    @Instantiated let garden\(index)Builder: Instantiator<Garden\(index)>
+			}
+			"""
+		}
+		return """
+		public protocol Gnome: Sendable {}
+		@Instantiable(generateMock: .public)
+		public final class Estate: Instantiable {
+		    public init(\(properties.joined(separator: ", ")), mascot: (any Gnome)?) {
+		        \((0..<count).map { "self.garden\($0) = garden\($0); self.shed\($0) = shed\($0)" }.joined(separator: "\n        "))
+		        self.mascot = mascot
+		    }
+		    \(properties.map { "@Instantiated let \($0)" }.joined(separator: "\n    "))
+		    @Instantiated(onlyIfAvailable: true) let mascot: (any Gnome)?
+		}
+		\(loops.joined(separator: "\n"))
 		"""
 	}
 

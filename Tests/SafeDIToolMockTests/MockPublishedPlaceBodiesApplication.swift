@@ -107,6 +107,58 @@ extension MockLibraryTypesApplication {
 		"""# },
 	)
 
+	/// A public mock whose type holds a place of its own beside both types of a loop, which a thread-safe builder closes. The
+	/// loop's type that holds a place too is built inside and outside a thread-safe function.
+	static let publishedPlacesOfMockedTypeAndOfChildInThreadSafeLoop = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Gnome: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Estate: Instantiable {
+			    public init(garden: Garden, shed: Shed, mascot: (any Gnome)?, acres: Int = 5) {
+			        self.garden = garden
+			        self.shed = shed
+			        self.mascot = mascot
+			        self.acres = acres
+			    }
+			    @Instantiated let garden: Garden
+			    @Instantiated let shed: Shed
+			    @Instantiated(onlyIfAvailable: true) let mascot: (any Gnome)?
+			    let acres: Int
+			}
+
+			@Instantiable
+			public final class Garden: Instantiable {
+			    public init(shedBuilder: SendableInstantiator<Shed>, gnome: (any Gnome)?, beds: Int = 4) {
+			        self.shedBuilder = shedBuilder
+			        self.gnome = gnome
+			        self.beds = beds
+			    }
+			    @Instantiated let shedBuilder: SendableInstantiator<Shed>
+			    @Instantiated(onlyIfAvailable: true) let gnome: (any Gnome)?
+			    let beds: Int
+			}
+
+			@Instantiable
+			public final class Shed: Instantiable {
+			    public init(gardenBuilder: Instantiator<Garden>, shelves: Int = 3) {
+			        self.gardenBuilder = gardenBuilder
+			        self.shelves = shelves
+			    }
+			    @Instantiated let gardenBuilder: Instantiator<Garden>
+			    let shelves: Int
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		final class Statue: Gnome { init(_ height: Int) { self.height = height }; let height: Int }
+		describe("Estate.mock, statue 1 in a plain builder", Estate.mock(gnomeOptionalBuilder: { Statue(1) }))
+		describe("Estate.mock, statue 2 in a thread-safe builder", Estate.mock(gnomeOptionalSendableBuilder: { Statue(2) }))
+		describe("Estate.mock, statue 1 in a plain builder, 2 in a thread-safe one", Estate.mock(gnomeOptionalBuilder: { Statue(1) }, gnomeOptionalSendableBuilder: { Statue(2) }))
+		"""# },
+	)
+
 	/// A public mock of a type outside the loop its child is in: the child holds a place, a thread-safe builder of itself and
 	/// a type whose plain builder builds the child again, so the place is one of both builders `mock()` takes.
 	static let publishedPlaceOfBothBuildersBeneathChildOfMockedType = Self(
