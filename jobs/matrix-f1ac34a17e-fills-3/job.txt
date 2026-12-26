@@ -1,5 +1,0 @@
-kind matrix
-set fills
-texts 20
-limit 5400
-asked 2026-12-26T02:44:09Z
