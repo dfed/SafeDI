@@ -248,7 +248,7 @@ enum SeamDeclarationGraph {
 		/// `fillEdges` says, for a call and whether it fills a place itself, which of its fills the graph enters: each an edge
 		/// from the declaration of the type that makes the call, or for a call that fills a place from its own, to the
 		/// declaration of the type the fill builds, read as any. `fulfillersHaveLevels` says whether the graph reads the fills of
-		/// a call that fills a place.
+		/// a call that fills a place, as a library type’s does and a public mock’s doesn’t.
 		init(
 			treeRootedAt root: Node,
 			fulfillersHaveLevels: Bool,
@@ -364,7 +364,9 @@ enum SeamDeclarationGraph {
 					}
 					let target = nodeIndex(of: Declaration(property: property.asValidatedForDependencyCycles, concreteType: builtType))
 					// Only a cycle’s closing call makes the function of a property without a `Sendable` wrapper `@Sendable`.
-					let kinds: [PlaceEdge] = if inSendableFunction, !property.propertyType.isSendable {
+					// A public mock (`fulfillersHaveLevels` is false) builds that function’s places with the `@Sendable` builder from
+					// the second round on, so its plain builder takes no level for them.
+					let kinds: [PlaceEdge] = if fulfillersHaveLevels, inSendableFunction, !property.propertyType.isSendable {
 						[.declaration(inSendableFunction: true), .declarationInPlainCopyOfCycleFunction]
 					} else {
 						[.declaration(inSendableFunction: inSendableFunction)]
