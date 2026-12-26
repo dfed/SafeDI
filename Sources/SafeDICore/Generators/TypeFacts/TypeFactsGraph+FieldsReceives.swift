@@ -323,12 +323,12 @@ extension TypeFactsGraph {
 			}
 			var hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
 			var rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)
-			// A place built only if available that SafeDI 2.4.6 never asked for stays `nil` where its fill reads a label no fill
-			// of it is handed (`DependencyTreeGenerator.placesLeftNil(for:of:)`), so all its fill reads is hidden from the
-			// caller. Found here and not from the findings, because every module that calls a library type works out that type's
-			// signature, and only the type's own module judges its fills. Every place is judged by the reads as they are with
-			// every fill made, as the findings are; a place that 2.4.6 asked for is never left `nil`, and what a place beneath
-			// it left `nil` would read is hidden from its own reads by the second fold.
+			// A fill that reads a label it isn’t handed is an error, and a place that SafeDI 2.4.6 never asked for stays `nil`
+			// where its fill is one or leads to one (`PlacesLeftNil`), so all its fill reads is hidden from the caller. Found
+			// here and not from the findings (`DependencyTreeGenerator.placesLeftNil(for:in:of:)`), because every module that
+			// calls a library type works out that type's signature, and only the type's own module judges its fills. Every fill is
+			// judged by the reads as they are with every fill made, as the findings are; what a fill left out would read is
+			// hidden from the fills around it by the second fold.
 			// The labels each fill's tree reads, once however many places the type fills.
 			var labelsReadByTarget = [Int32: (required: Set<String>, onlyIfAvailable: Set<String>)]()
 			var comparedLabelCount = 0
@@ -355,12 +355,27 @@ extension TypeFactsGraph {
 				let readLabels = labelsRead(byTarget: graph.edgeTargets[Int(edge)])
 				return contain(readLabels.required) { _ in true } || contain(readLabels.onlyIfAvailable) { $0 != ownLabel }
 			}
-			let edgesOfPlacesLeftNil = fillsOfCalls.flatMap { $0.edgesOfPlacesLeftNil(fillReads: fillReads) }
+			let edgesOfRefusedFills = fillsOfCalls.flatMap { $0.edgesOfRefusedFills(fillReads: fillReads) }
 			GenerationWork.record(comparedLabelCount, by: .findingPlacesLeftNil)
-			if !edgesOfPlacesLeftNil.isEmpty {
-				for edge in edgesOfPlacesLeftNil {
-					let target = Int(graph.edgeTargets[Int(edge)])
-					hiddenFromCallerIDsByEdge[edge, default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
+			let placesNeverAskedFor = edgesOfRefusedFills.isEmpty ? [:] : Dictionary(
+				fillsOfCalls.flatMap { $0.fillsOfPlacesNeverAskedFor() }.map { (Int($0.edge), $0.place) },
+				uniquingKeysWith: { first, _ in first },
+			)
+			if placesNeverAskedFor.values.contains(.leftNil) {
+				var edgesByTarget = [Int: [Int]]()
+				for (edge, target) in graph.edgeTargets.enumerated() {
+					edgesByTarget[Int(target), default: []].append(edge)
+				}
+				GenerationWork.record(graph.edgeCount, by: .findingPlacesLeftNil)
+				let stepsLeftNil = PlacesLeftNil.steps(
+					for: edgesOfRefusedFills.map(Int.init),
+					stepsInto: { edgesByTarget[$0] ?? [] },
+					source: graph.source(ofEdge:),
+					place: { placesNeverAskedFor[$0] },
+				)
+				for (step, _) in stepsLeftNil {
+					let target = Int(graph.edgeTargets[step])
+					hiddenFromCallerIDsByEdge[Int32(step), default: []] += rowsIncludingFills.required.columns(inRow: target) + rowsIncludingFills.onlyIfAvailable.columns(inRow: target)
 				}
 				hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
 				rowsIncludingFills = foldedIncludingFills(hiddenAtEdge: hiddenFromCaller)

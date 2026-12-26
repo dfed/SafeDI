@@ -1421,14 +1421,14 @@ extension DependencyTreeGenerator {
 		// the message names, and one fix clears them all; a place that reaches it at another depth keeps a finding of its own,
 		// whose remedy can differ. Kept apart until every fill is judged, so the route kept never follows the order they come in.
 		private var leastFindingByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: DependencyTreeGeneratorError.FillFinding]()
-		/// The places built only if available of every finding of a closer, the ones not reported among them.
-		private var optionalPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [DependencyTreeGeneratorError.FillFinding.OptionalPlace]]()
+		/// The places of every finding of a closer, the ones not reported among them.
+		private var filledPlacesByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: [DependencyTreeGeneratorError.FillFinding.FilledPlace]]()
 
 		mutating func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			if let closer = finding.closer {
-				let optionalPlaces = finding.optionalPlaces
-				GenerationWork.record(optionalPlaces.count, by: .findingPlacesLeftNil)
-				optionalPlacesByCloser[closer, default: []].append(contentsOf: optionalPlaces)
+				let filledPlaces = finding.filledPlaces
+				GenerationWork.record(filledPlaces.count, by: .findingPlacesLeftNil)
+				filledPlacesByCloser[closer, default: []].append(contentsOf: filledPlaces)
 				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
 					return
 				} else {
@@ -1457,7 +1457,7 @@ extension DependencyTreeGenerator {
 		consuming func findings(completedBy seamTreeReceives: SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 			for finding in DependencyTreeGeneratorError.FillFinding.inSourceOrder(Array(leastFindingByCloser.values)) {
 				var finding = finding
-				finding.optionalPlacesOfFindingsStoodFor = finding.closer.flatMap { optionalPlacesByCloser[$0] }
+				finding.filledPlacesOfFindingsStoodFor = finding.closer.flatMap { filledPlacesByCloser[$0] }
 				recordMerging(finding)
 			}
 			// Every finding of a key that differs from the others in more than the places it names: each is a fact of its own, with
@@ -2327,26 +2327,26 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 
 		let hole: SeamSignature.Hole
 		let kind: Kind
-		/// The places built only if available whose fills gave the finding, each as the call that fills it holds it. A message
+		/// The places whose fills gave the finding, each as the call that fills it holds it. A message
 		/// names one place for many: it merges findings (`merging(_:)`), reports one of the ways that close a cycle alike
 		/// (`DependencyTreeGenerator.FillFindingsMerge`) and names the shortest way there (`namingShortestWay(readFrom:)`), which
 		/// can be another library's place. A call hands `nil` at its own, so these are kept apart from what the message names.
-		var optionalPlaces: [OptionalPlace] {
-			optionalPlacesOfFindingsStoodFor ?? (hole.builtType.isOptional ? [OptionalPlace(hole: hole, name: ownPlace)] : [])
+		var filledPlaces: [FilledPlace] {
+			filledPlacesOfFindingsStoodFor ?? [FilledPlace(hole: hole, name: ownPlace)]
 		}
 
-		/// `optionalPlaces` where the finding stands for others or names another place than its own.
-		fileprivate(set) var optionalPlacesOfFindingsStoodFor: [OptionalPlace]?
+		/// `filledPlaces` where the finding stands for others or names another place than its own.
+		fileprivate(set) var filledPlacesOfFindingsStoodFor: [FilledPlace]?
 
-		/// A place built only if available, with the place its finding names (`ownPlace`).
-		struct OptionalPlace {
+		/// A place, with the place its finding names (`ownPlace`).
+		struct FilledPlace {
 			let hole: SeamSignature.Hole
 			let name: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace
 		}
 
 		/// What the first diagnostic says of `place` alone. A finding that names many places would else repeat all their names in
 		/// the comment of each.
-		func message(naming place: OptionalPlace) -> String {
+		func message(naming place: FilledPlace) -> String {
 			var finding = self
 			if mergedPlaces != nil {
 				finding.mergedPlaces = [place.name]
@@ -2444,7 +2444,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 			let places = findings.flatMap(\.namedPlaces)
 			GenerationWork.record(places.count, by: .mergingFillFindings)
 			merged.mergedPlaces = eachPlaceOnce(places)
-			merged.optionalPlacesOfFindingsStoodFor = findings.flatMap(\.optionalPlaces)
+			merged.filledPlacesOfFindingsStoodFor = findings.flatMap(\.filledPlaces)
 			// Before the first of them, the declaration is before every one.
 			let properties = findings.compactMap(\.propertyToDeclareBefore)
 			merged.mergedPropertyToDeclareBefore = properties.count < findings.count ? nil : properties.min { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }
@@ -2574,7 +2574,7 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				),
 				closer: namedCloser,
 			)
-			named.optionalPlacesOfFindingsStoodFor = optionalPlaces
+			named.filledPlacesOfFindingsStoodFor = filledPlaces
 			return named
 		}
 

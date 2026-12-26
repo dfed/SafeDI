@@ -82,6 +82,7 @@ extension LevelsRecord {
 								)
 							},
 							memberValuesTypeName: enumCase.memberValuesTypeName,
+							fillsPlaceNeverAskedForBefore: enumCase.fillsPlaceNeverAskedForBefore,
 						)
 					},
 				)
@@ -117,6 +118,7 @@ extension LevelsRecord {
 							kind: .place(place.listing(labelsWithheld: labels.withheld.sorted(), labelsReplaced: labels.replaced.sorted(), wrappersHiddenByFields: labels.wrappersHiddenByFields.sorted(), boundFromCallersArgument: boundFromCallersArgument)),
 							values: member.values,
 							memberValuesTypeName: member.memberValuesTypeName,
+							fillsPlaceNeverAskedForBefore: member.fillsPlaceNeverAskedForBefore,
 						)
 					},
 				)

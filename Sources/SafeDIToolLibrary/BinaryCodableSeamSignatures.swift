@@ -1361,6 +1361,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 				BinaryLayoutField("kind", \.kind),
 				BinaryLayoutField("values", \.values),
 				BinaryLayoutField("memberValuesTypeName", \.memberValuesTypeName),
+				BinaryLayoutField("fillsPlaceNeverAskedForBefore", \.fillsPlaceNeverAskedForBefore),
 			],
 			unwrittenProperties: ["property"],
 		)
@@ -1372,6 +1373,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 			kind: reader.read(),
 			values: reader.read() as SeamSignature.ScopeEnum.Values?,
 			memberValuesTypeName: reader.read() as String?,
+			fillsPlaceNeverAskedForBefore: reader.read(),
 		)
 	}
 
@@ -1380,6 +1382,7 @@ extension SeamSignature.ScopeEnum.Case: BinarySchemaMember {
 		writer.write(kind)
 		writer.write(values)
 		writer.write(memberValuesTypeName)
+		writer.write(fillsPlaceNeverAskedForBefore)
 	}
 }
 

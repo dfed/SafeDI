@@ -146,6 +146,39 @@ extension DependencyTreeGenerator {
 		static let publicMock = ScopeTypeNames(plain: ReservedName.publicMockScopeTypeNamePrefix, sendable: ReservedName.sendablePublicMockScopeTypeNamePrefix, areQualified: true)
 	}
 
+	/// Marks the cases of the first `firstCount` of `scopeEnums`, a library type's own, that fill a place SafeDI 2.4.6 never asked for
+	/// (`SeamSignature.ScopeEnum.Case.fillsPlaceNeverAskedForBefore`), where the place's enum is none of `handedToCallers`. The
+	/// enums such cases name are read once each, with those they lead to.
+	private static func markFillsOfPlacesNeverAskedForBefore(in scopeEnums: inout [SeamSignature.ScopeEnum], firstCount: Int, handedToCallers: Set<SeamSignature.ScopeEnum.Key>, reachedEnum: (SeamSignature.ScopeEnum.Key) -> SeamSignature.ScopeEnum?) {
+		var fills = [(enumIndex: Int, caseIndex: Int, filledKey: SeamSignature.ScopeEnum.Key)]()
+		for enumIndex in 0..<firstCount {
+			for (caseIndex, enumCase) in scopeEnums[enumIndex].cases.enumerated() {
+				if case let .fill(filledKey, _, _, _, _) = enumCase.kind, !handedToCallers.contains(filledKey) {
+					fills.append((enumIndex, caseIndex, filledKey))
+				}
+			}
+		}
+		guard !fills.isEmpty else { return }
+		var enumsByKey = [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]()
+		var keysToVisit = fills.map(\.filledKey)
+		while let key = keysToVisit.popLast() {
+			guard enumsByKey[key] == nil, let scopeEnum = reachedEnum(key) else { continue }
+			enumsByKey[key] = scopeEnum
+			for enumCase in scopeEnum.cases {
+				if let heldKey = SeamSignature.ScopeEnum.heldKey(of: enumCase) {
+					keysToVisit.append(heldKey)
+				}
+				if case let .fill(filledKey, _, _, _, _) = enumCase.kind {
+					keysToVisit.append(filledKey)
+				}
+			}
+		}
+		let keysLeadingToPlaces = SeamSignature.keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		for (enumIndex, caseIndex, filledKey) in fills where !keysLeadingToPlaces.contains(filledKey) {
+			scopeEnums[enumIndex].cases[caseIndex].fillsPlaceNeverAskedForBefore = true
+		}
+	}
+
 	/// Shapes `holes`, every place of `seam`'s tree `generator` the seam's initializer must take a builder for, into builders.
 	///
 	/// A place the seam builds in plain code is a case of its hole type's plain enum, and a place it builds inside a
@@ -650,6 +683,7 @@ extension DependencyTreeGenerator {
 			}
 			nextEnumIndex += 1
 		}
+		markFillsOfPlacesNeverAskedForBefore(in: &scopeEnums, firstCount: ownEnums.count, handedToCallers: seenKeys, reachedEnum: reachedEnum)
 		// The places in the order the builders reach them, with an explicit stack: cases can recurse.
 		var orderedHoles = [SeamSignature.Hole]()
 		var seenSites = Set<SeamSignature.Hole.Site>()
