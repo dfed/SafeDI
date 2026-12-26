@@ -102,6 +102,43 @@ struct SafeDIToolMockConfigurationOrderTests: ~Copyable {
 		""")
 	}
 
+	/// `App` reads one field of what the mock publishes with each builder of a dependency cycle that leads to an open place, as
+	/// code written for 2.4.6 may, so it compiles only while each value is published where 2.4.6 publishes it.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_publishesValuesOfReleasedVersion_whenBuildersOfCycleStandBesidePlace(isReversed: Bool) async throws {
+		let booth = "@Instantiated let boothBuilder: Instantiator<Booth>"
+		let clerk = "@Instantiated let clerkBuilder: Instantiator<Clerk>"
+		let drawer = "@Instantiated let drawerBuilder: Instantiator<Drawer>"
+		let ledger = "@Instantiated let ledger: Ledger"
+		func type(_ name: String, _ declarations: [String]) -> String {
+			seamFixtureType(named: name, isFinalClass: true, declarations: isReversed ? declarations.reversed() : declarations)
+		}
+		let library = [
+			"public final class Ledger {\n    public init(title: String) {}\n}",
+			type("Kiosk", [booth, drawer, ledger]).replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
+			type("Booth", [clerk, drawer]),
+			type("Clerk", [booth, drawer, ledger]),
+			type("Drawer", [booth]),
+		]
+		let readers = isReversed ? """
+		func drawerBuilder(_ values: Kiosk.SafeDIMockScope_Ledger.Booth_Scope.clerkBuilder_Values) -> Instantiator<Drawer> { values.drawerBuilder }
+		func ledger(_ values: Kiosk.SafeDIMockScope_Ledger.Clerk_Scope.drawerBuilder_Values) -> Ledger { values.ledger }
+		""" : """
+		func clerkBuilder(_ values: Kiosk.SafeDIMockScope_Ledger.Booth_Scope.drawerBuilder_Values) -> Instantiator<Clerk> { values.clerkBuilder }
+		func drawerBuilder(_ values: Kiosk.SafeDIMockScope_Ledger.Clerk_Scope.ledger_Values) -> Instantiator<Drawer> { values.drawerBuilder }
+		"""
+		_ = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Library", packageName: "Shop", swiftFileContent: library),
+				ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ["import Library\nimport SafeDI\n\n\(readers)"], dependencies: ["Library"]),
+			],
+			integration: .moduleInfo,
+			compileVerification: .recordingIssues,
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
