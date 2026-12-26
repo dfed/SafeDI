@@ -100,6 +100,34 @@ struct SafeDIToolGraphFuzzerPlaceBeneathLoopDrawTests: ~Copyable {
 		#expect(acceptedSeeds == Self.acceptedSeeds)
 	}
 
+	/// Two apps that differ in one declaration alone get different answers, so a floor whose two property orders differ would
+	/// be seen.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func isAccepted_tellsTwoAppsApart_whenOnlyOneDeclaresTheValueTheFillRequires() async throws {
+		var answers = [Bool]()
+		for declarers in [[GraphFuzzerPlaceBeneathLoopDraw.Declarer.root], []] {
+			for isReversed in [false, true] {
+				let draw = GraphFuzzerPlaceBeneathLoopDraw.Draw(
+					seed: 0,
+					declarers: declarers,
+					ways: [.album, .settings, .widget],
+					albumInHome: .instantiator,
+					settingsInHome: .instantiator,
+					widgetInHome: .value,
+					photoInSettings: .instantiator,
+					photoInAlbum: .instantiator,
+					albumInPhoto: .instantiator,
+					avatarInAlbum: .value,
+					avatarInWidget: .value,
+					readIsOnlyIfAvailable: false,
+				)
+				try await answers.append(isAccepted(GraphFuzzerPlaceBeneathLoopDraw.modules(of: draw, isReversed: isReversed)))
+			}
+		}
+		#expect(answers == [true, true, false, false])
+	}
+
 	/// Judges the values of every app the floor accepts, in both property orders, in one batch of the comparator.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
