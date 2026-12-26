@@ -410,7 +410,8 @@ struct TypeBody: Sendable {
 		/// Whether the value is a level that goes to the initializer of an `actor`, the body's own or one beneath it, and that
 		/// every caller can give away (`TypeBodies.markLevelsSentToActors()`).
 		var isSentToActor = false
-		/// Whether only types beneath the body's read the value here, where the body's own type reads it through another row.
+		/// Whether only types beneath the body's, or what fills its open places, read the value here, where the body's own type
+		/// reads it through another row.
 		var isReadOnlyBeneath = false
 		/// Whether each type that reads the value through the row needs the label in another form, in its own body or beneath it.
 		var isHiddenFromReaders = false
