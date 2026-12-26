@@ -590,7 +590,7 @@ struct SafeDIToolCrossModuleMatrixTests {
 	func forwardedPropertiesSamples_writeEveryForwardedProperty_whenBuilderTakesTwo() throws {
 		let samples = try GraphFuzzerCrossModuleListedSet.closures.source(forSeed: 2).source.forwardedPropertiesSamples(seed: 2)
 		#expect(samples.filter { $0.type == "S2_Root.ForwardedProperties" } == [
-			DifferentialValueSample(type: "S2_Root.ForwardedProperties", expression: "(tap0: { () }, tap1: { () })"),
+			DifferentialValueSample(type: "S2_Root.ForwardedProperties", expression: #"(tap0: differentialValueAction(named: "tap0"), tap1: differentialValueAction(named: "tap1"))"#),
 		])
 	}
 
