@@ -50,6 +50,14 @@ struct TypeKeyBodyLaterStatementTests {
 		#expect(Self.placesOfViews(named: "__safeDI_aBuilder", in: layout) == [1, 1])
 	}
 
+	@Test
+	func keyed_findsNothing_whenNoStatementDeclaresTheLabelWhereTheReadResolved() throws {
+		let layout = Self.layout(ofXTypes: ["Int"])
+		let position = try #require(layout.bodies[1].positionsByLabel["x"]?.first)
+		#expect(layout.keyed(.statement(body: 1, index: position), label: "x", byKind: true) == .outside(kind: .statement, type: "Int"))
+		#expect(layout.keyed(.statement(body: 1, index: layout.bodies[1].statements.count), label: "x", byKind: true) == nil)
+	}
+
 	// MARK: Private
 
 	/// What the walk reads of a root that builds one place for each of `xTypes`, the type of its `x`. Each builds `aBuilder`,

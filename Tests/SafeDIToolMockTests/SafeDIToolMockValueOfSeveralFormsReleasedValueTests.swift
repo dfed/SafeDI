@@ -889,18 +889,22 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 	/// In a loop of plain builders, `Ring1` or `Ring2` needs the label as a builder. A reader beneath that type gets `nil`, and one
 	/// above it gets the `Mark` that the public mock takes. In a later round the type that the loop’s builder builds gives its
 	/// own reader `nil`, and hands the `Mark` on to `Ring1`, which the mock hands it in the first round too. So does published
-	/// SafeDI 2.4.6. `print` writes a word per round: the readers of `Screen`, `Ring1` and `Ring2`.
+	/// SafeDI 2.4.6. That a type of the loop has a mock too changes none of it. `print` writes a word per round: the readers of
+	/// `Screen`, `Ring1` and `Ring2`.
 	@Test(arguments: [
 		(needing: "Ring1", closedAt: "Screen", printed: "100 000 000"),
 		(needing: "Ring1", closedAt: "Ring1", printed: "100 00 00"),
 		(needing: "Ring2", closedAt: "Screen", printed: "110 010 010"),
 		(needing: "Ring2", closedAt: "Ring1", printed: "110 00 00"),
-	], [false, true])
+	], [(false, nil), (true, nil), (false, "Ring1"), (true, "Ring2")] as [(reversesProperties: Bool, secondMock: String?)])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsReaderBeneathTypeNeedingLabelAsBuilderNothing_whenPlainBuilderClosesLoop(form: (needing: String, closedAt: String, printed: String), reversesProperties: Bool) async throws {
+	mutating func mock_handsReaderBeneathTypeNeedingLabelAsBuilderNothing_whenPlainBuilderClosesLoop(form: (needing: String, closedAt: String, printed: String), variant: (reversesProperties: Bool, secondMock: String?)) async throws {
 		let reader = [("@Instantiated", "reader", "Reader")]
 		func needed(by type: String) -> [(String, String, String)] {
 			form.needing == type ? [("@Received", "mark", "Instantiator<Mark>")] : []
+		}
+		func mockArgument(of type: String) -> String {
+			variant.secondMock == type ? "generateMock: true" : ""
 		}
 		let startsAtScreen = form.closedAt == "Screen"
 		try await expectReleasedPrint(
@@ -908,10 +912,10 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				FixtureType("Screen", arguments: "generateMock: .public", properties: reader + [
 					("@Instantiated", "ring1", "Ring1"),
 				]),
-				FixtureType("Ring1", properties: needed(by: "Ring1") + reader + [
+				FixtureType("Ring1", arguments: mockArgument(of: "Ring1"), properties: needed(by: "Ring1") + reader + [
 					("@Instantiated", "ring2", "Ring2"),
 				]),
-				FixtureType("Ring2", properties: needed(by: "Ring2") + reader + [
+				FixtureType("Ring2", arguments: mockArgument(of: "Ring2"), properties: needed(by: "Ring2") + reader + [
 					("@Instantiated", "againBuilder", "Instantiator<\(form.closedAt)>"),
 				]),
 				FixtureType("Reader", properties: [
@@ -919,7 +923,7 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 				]),
 				FixtureType("Mark", properties: []),
 			],
-			reversesProperties: reversesProperties,
+			reversesProperties: variant.reversesProperties,
 			running: """
 			let mark = Mark()
 			let screen = Screen.mock(mark_Mark: mark)
@@ -934,6 +938,47 @@ struct SafeDIToolMockValueOfSeveralFormsReleasedValueTests: ~Copyable {
 			print(marks(screen, mark), marks(next, mark), marks(last, mark))
 			""",
 			printed: form.printed,
+		)
+	}
+
+	/// The loop returns to a type above the one that needs the label as a builder. `Ring3`, beneath that one, has a mock of its
+	/// own, which is handed the `Mark` that its readers read. It isn’t public, and the public mock of `Screen` gives the readers
+	/// `nil` from there on, as published SafeDI 2.4.6 does. `print` writes a word per round: the readers of `Screen` and the rings.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsReaderInLaterRoundNothing_whenLastTypeOfPublicMocksLoopHasMockToo(reversesProperties: Bool) async throws {
+		let reader = [("@Instantiated", "reader", "Reader")]
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", arguments: "generateMock: .public", properties: reader + [
+					("@Instantiated", "ring1", "Ring1"),
+				]),
+				FixtureType("Ring1", properties: reader + [
+					("@Instantiated", "ring2", "Ring2"),
+				]),
+				FixtureType("Ring2", properties: [("@Received", "mark", "Instantiator<Mark>")] + reader + [
+					("@Instantiated", "ring3", "Ring3"),
+				]),
+				FixtureType("Ring3", arguments: "generateMock: true", properties: reader + [
+					("@Instantiated", "againBuilder", "Instantiator<Ring1>"),
+				]),
+				FixtureType("Reader", properties: [
+					("@Received(onlyIfAvailable: true)", "mark", "Mark?"),
+				]),
+				FixtureType("Mark", properties: []),
+			],
+			reversesProperties: reversesProperties,
+			running: """
+			let mark = Mark()
+			let screen = Screen.mock(mark_Mark: mark)
+			let next = screen.ring1.ring2.ring3.againBuilder.instantiate()
+			let last = next.ring2.ring3.againBuilder.instantiate()
+			func marks(_ ring: Ring1, _ mark: Mark) -> String {
+				[ring.reader, ring.ring2.reader, ring.ring2.ring3.reader].map { $0.mark === mark ? "1" : "0" }.joined()
+			}
+			print((screen.reader.mark === mark ? "1" : "0") + marks(screen.ring1, mark), marks(next, mark), marks(last, mark))
+			""",
+			printed: "1100 000 000",
 		)
 	}
 

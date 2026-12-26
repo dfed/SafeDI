@@ -188,6 +188,26 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// Where the overrides end, that loop also builds `Helper`, whose mock declares the default that its construction takes.
+	/// No configuration holds a place for `Banner`, which builds `Helper`, but both still have one that a test can name. Each
+	/// round prints `Helper`’s value.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTypeWithDefaultOfItsMock_whenLoopThatBuildsActorBuildsItWhereOverridesEnd(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: Self.actorInLoopFixture(propertyOrder: propertyOrder, buildsHelper: true),
+			running: #"""
+			var cache = Root.mock().cacheBuilder.instantiate()
+			for _ in 1...3 {
+			    print(cache.banner.helper.tries)
+			    cache = await cache.banner.router.table.cacheBuilder.instantiate()
+			}
+			print(Banner.SafeDIMockConfiguration().helper.tries)
+			"""#,
+			printed: "5\n5\n5\n5",
+		)
+	}
+
 	/// `Cache` builds an actor whose argument builds `Cache` again, so its configuration is `Sendable`, and builds `Banner`,
 	/// whose configuration is not, at the call where the configurations leave the loop. The mock overrides `Banner` above the
 	/// loop too, and every round builds it with that override.
@@ -259,7 +279,11 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 	print("both:", await rounds(from: Root.mock(safeDIOverrides: .init(cacheBuilder: .init(feedBuilder: .init { Feed(feedBuilder: $0, mark: "F") }, { Cache(feedBuilder: $0, banner: $1, mark: "C") }))).cacheBuilder.instantiate()))
 	"""#
 
-	private static func actorInLoopFixture(propertyOrder: PropertyOrder) -> String {
+	/// `buildsHelper` has `Banner` build `Helper` too, an extension whose construction and whose mock each declare a default.
+	private static func actorInLoopFixture(propertyOrder: PropertyOrder, buildsHelper: Bool = false) -> String {
+		let router = (label: "router", type: "Router")
+		let helper = (label: "helper", type: "Helper")
+		let built = buildsHelper ? propertyOrder == .declared ? [helper, router] : [router, helper] : [router]
 		let feedBuilder = "@Instantiated public let feedBuilder: SendableInstantiator<Feed>"
 		let banner = "@Instantiated public let banner: Banner"
 		return #"""
@@ -309,11 +333,11 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 
 		@Instantiable
 		public final class Banner: Instantiable, @unchecked Sendable {
-		    public init(router: Router) {
-		        self.router = router
+		    public init(\#(built.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		        \#(built.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; "))
 		    }
 
-		    @Instantiated public let router: Router
+		    \#(built.map { "@Instantiated public let \($0.label): \($0.type)" }.joined(separator: "; "))
 		}
 
 		@Instantiable
@@ -333,7 +357,32 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 
 		    @Instantiated public let cacheBuilder: Instantiator<Cache>
 		}
-		"""#
+		"""# + (buildsHelper ? #"""
+
+
+		open class HelperBase {
+		    public init() {}
+		}
+
+		public final class Helper: HelperBase {
+		    public init(tries: Int) {
+		        self.tries = tries
+		    }
+
+		    public let tries: Int
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [HelperBase.self])
+		extension Helper: Instantiable {
+		    public static func instantiate(tries: Int = 3) -> Helper {
+		        Helper(tries: tries)
+		    }
+
+		    public static func mock(tries: Int = 5) -> HelperBase {
+		        Helper(tries: tries)
+		    }
+		}
+		"""# : "")
 	}
 
 	/// Prints the mark of the root's `Banner`, then for each round those of its `Cache` and of the `Banner` and the `Table`

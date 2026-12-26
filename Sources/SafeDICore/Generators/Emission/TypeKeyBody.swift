@@ -387,7 +387,7 @@ struct TypeKeyLayout {
 		case absolute(PathValue)
 		case none
 		case root(index: Int)
-		case outside(kind: Kind, type: String?)
+		case outside(kind: Kind, type: String)
 
 		enum Kind: Hashable {
 			case statement
@@ -474,9 +474,9 @@ struct TypeKeyLayout {
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
 	/// A function a place written as text declares is `nil`: no closer's function resolves to it, or past it.
 	var declaredFunctionsByBody = [Int: [String: DeclaredFunction?]]()
-	/// The children of each body the walk is reading, by body: a look-up that finds a declaration before the walk reaches it
+	/// The records of each body the walk is reading, by body: a look-up that finds a declaration before the walk reaches it
 	/// reads its record there (`property(declaredAt:inBody:label:)`).
-	var childrenBeingRead = [Int: ChildrenBeingRead]()
+	var recordsBeingRead = [Int: RecordsBeingRead]()
 	/// The closing statements that call each body's function: their body and their index in it.
 	var closersByTarget = [Int: [(body: Int, index: Int)]]()
 	/// What each closing statement passes each label it passes, by its body and index (`recordCloser(_:at:closing:)`).

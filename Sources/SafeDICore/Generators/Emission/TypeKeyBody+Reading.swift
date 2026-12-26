@@ -43,12 +43,15 @@ extension TypeKeyLayout {
 		var closersOnLaterStatements = [(body: Int, position: Int, declaringBody: Int, index: Int, callsFunctionStatement: Bool)]()
 		while let frame = frames.last {
 			guard frame.next < frame.records?.count ?? frame.children.count else {
-				childrenBeingRead[frame.body] = nil
+				if let recordsRead = recordsBeingRead.removeValue(forKey: frame.body) {
+					// Every declaration of the body has its statement once the walk has left the body, so no look-up misses one.
+					guard bodies[frame.body].statements.count == recordsRead.firstPosition + recordsRead.records.count else { return false }
+				}
 				frames.removeLast()
 				continue
 			}
-			if frame.next == 0 {
-				childrenBeingRead[frame.body] = ChildrenBeingRead(firstPosition: bodies[frame.body].statements.count, children: frame.children, records: frame.records)
+			if frame.next == 0, let records = frame.records {
+				recordsBeingRead[frame.body] = RecordsBeingRead(firstPosition: bodies[frame.body].statements.count, records: records)
 			}
 			frames[frames.count - 1].next += 1
 			let body = frame.body
@@ -89,15 +92,17 @@ extension TypeKeyLayout {
 					for label in labels {
 						let resolved = built.labelsCallPassesNil.contains(label) ? PathValue.none : lookUp(label, inBody: body, before: position)
 						resolvedOuterView[label] = resolved
-						outerView[label] = keyed(resolved, label: label, byKind: keysByKind)
+						guard let declaration = keyed(resolved, label: label, byKind: keysByKind) else { return false }
+						outerView[label] = declaration
 					}
+					guard let cycleArguments = keyedCycleArguments(of: built, inBody: body, before: position, byKind: keysByKind) else { return false }
 					outerDeclarationsByEdge[[body, position]] = resolvedOuterView
 					let key = ViewKey(
 						node: shapeNumber(of: built),
 						isInSendableFamily: isInSendableFamily,
 						isInsideDecoratedFunction: isInsideDecoratedFunction,
 						outerView: outerView,
-						cycleArguments: built.callCycleArguments.map { keyed(pathValue(of: $0, inBody: body, before: position), label: $0.label, byKind: keysByKind) },
+						cycleArguments: cycleArguments,
 						closedOnStatements: closed.statementKeys,
 						closedOnResolutions: closed.resolutions,
 						wrapperValueTriedFirst: built.wrapperValueTriedFirst,
@@ -512,17 +517,20 @@ extension TypeKeyLayout {
 			}
 		}
 		let shapeNumbers = statements.map { shapeNumber(of: $0.record) }
-		let keys = zip(statements, shapeNumbers).map { statement, shapeNumber in
+		var keys = [ClosedOnStatementKey]()
+		for (statement, shapeNumber) in zip(statements, shapeNumbers) {
 			var outerView = [String: KeyedDeclaration]()
 			for label in labels {
-				outerView[label] = keyed(lookUp(label, inBody: statement.body, before: statement.index), label: label, byKind: keysByKind)
+				guard let declaration = keyed(lookUp(label, inBody: statement.body, before: statement.index), label: label, byKind: keysByKind) else { return nil }
+				outerView[label] = declaration
 			}
-			return ClosedOnStatementKey(
+			guard let cycleArguments = keyedCycleArguments(of: statement.record, inBody: statement.body, before: statement.index, byKind: keysByKind) else { return nil }
+			keys.append(ClosedOnStatementKey(
 				node: shapeNumber,
 				isInSendableFamily: statement.record.isSendable || bodies[statement.body].isInSendableFamily,
 				outerView: outerView,
-				cycleArguments: statement.record.callCycleArguments.map { keyed(pathValue(of: $0, inBody: statement.body, before: statement.index), label: $0.label, byKind: keysByKind) },
-			)
+				cycleArguments: cycleArguments,
+			))
 		}
 		return (labels, keys, resolutions, keysByKind)
 	}
@@ -742,28 +750,26 @@ extension TypeKeyLayout {
 	/// The property the statement at `index` of `body` declares under `label`. A look-up made while the walk reads `body`, or
 	/// a body beneath it, can find a declaration the walk has not reached (`declareChildren(_:ofBody:)` declares every one of
 	/// a body's at once): a member of a loop of builders reads what a member declared after it does. Its record answers then
-	/// as its statement will.
+	/// as its statement will. `nil` where neither answers, for which the walk refuses the layout
+	/// (`keyed(_:label:byKind:)`); after the walk each statement is there.
 	func property(declaredAt index: Int, inBody body: Int, label: String) -> Property? {
 		if index < bodies[body].statements.count {
 			property(of: bodies[body].statements[index], label: label)
 		} else {
-			childrenBeingRead[body]?.record(at: index)?.property(boundAs: label)
+			recordsBeingRead[body]?.record(at: index)?.property(boundAs: label)
 		}
 	}
 
-	/// The children of a body the walk is reading, each of which becomes one statement of the body.
-	struct ChildrenBeingRead: Sendable {
-		/// The position of the first child's statement: the root's body holds the declarations in scope before it first.
+	/// The records of a body the walk is reading, each of which becomes one statement of the body.
+	struct RecordsBeingRead: Sendable {
+		/// The position of the first record's statement.
 		let firstPosition: Int
-		let children: [GeneratedCode]
-		/// The children's records, where the walk holds them.
-		let records: [PlaceRecord]?
+		let records: [PlaceRecord]
 
-		/// The record of the child whose statement is at `position`, `nil` for a child that records nothing, whose layout the
-		/// walk refuses.
+		/// The record of the statement at `position`, `nil` for a position that is none of theirs.
 		func record(at position: Int) -> PlaceRecord? {
-			let child = position - firstPosition
-			return records.map { $0[child] } ?? TypeKeyLayout.record(of: children[child])
+			let offset = position - firstPosition
+			return records.indices.contains(offset) ? records[offset] : nil
 		}
 	}
 
@@ -869,18 +875,37 @@ extension TypeKeyLayout {
 	}
 
 	/// What a view's key holds of `value`, the declaration outside it that `label` resolves to: the declaration itself, or,
-	/// keyed `byKind`, whether there is one, and for one outside the root's body its kind and type.
-	func keyed(_ value: PathValue, label: String, byKind: Bool) -> KeyedDeclaration {
+	/// keyed `byKind`, whether there is one, and for one outside the root's body its kind and type. `nil` for a
+	/// declaration whose type is not found, for which the walk refuses the layout: a key without the type would share one
+	/// function between declarations of two types.
+	func keyed(_ value: PathValue, label: String, byKind: Bool) -> KeyedDeclaration? {
 		guard byKind else { return .absolute(value) }
 		switch value {
 		case .none:
-			return .none
+			return KeyedDeclaration.none
 		case let .statement(body, index):
-			return body == 0 ? .root(index: index) : .outside(kind: .statement, type: type(of: value, label: label)?.asSource)
+			return body == 0 ? .root(index: index) : keyedOutside(value, label: label, kind: .statement)
 		case .forwarded:
-			return .outside(kind: .forwarded, type: type(of: value, label: label)?.asSource)
+			return keyedOutside(value, label: label, kind: .forwarded)
 		case .cycleParameter:
-			return .outside(kind: .cycleParameter, type: type(of: value, label: label)?.asSource)
+			return keyedOutside(value, label: label, kind: .cycleParameter)
 		}
+	}
+
+	/// What a view's key holds of `value`, a declaration of `label` of the kind `kind` outside the root's body; `nil` where
+	/// its type is not found (`keyed(_:label:byKind:)`).
+	private func keyedOutside(_ value: PathValue, label: String, kind: KeyedDeclaration.Kind) -> KeyedDeclaration? {
+		type(of: value, label: label).map { .outside(kind: kind, type: $0.asSource) }
+	}
+
+	/// What a view's key holds of the cycle arguments the call of `built` passes from before the statement at `index` of
+	/// `body`; `nil` where it holds nothing of one (`keyed(_:label:byKind:)`).
+	func keyedCycleArguments(of built: BuiltPlaceRecord, inBody body: Int, before index: Int, byKind: Bool) -> [KeyedDeclaration]? {
+		var keyedArguments = [KeyedDeclaration]()
+		for argument in built.callCycleArguments {
+			guard let declaration = keyed(pathValue(of: argument, inBody: body, before: index), label: argument.label, byKind: byKind) else { return nil }
+			keyedArguments.append(declaration)
+		}
+		return keyedArguments
 	}
 }

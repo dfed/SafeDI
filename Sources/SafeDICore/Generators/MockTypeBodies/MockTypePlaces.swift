@@ -79,7 +79,7 @@ struct TypesBuiltAsTwo: Sendable {
 ///
 /// The rules are those of `MockEnteredSlots`, asked once of the module's bodies rather than of each mock's world.
 ///
-/// Cost: four passes over the calls, and five walks that each follow a call once, all of them once per module.
+/// Cost: four passes over the calls, and seven walks that each follow a call once, all of them once per module.
 struct MockTypePlaces: Sendable {
 	/// - Parameter readsFieldBeforeNearest: Whether the mocks that enter the places build a type of their loops as two types
 	///   (`TypesBuiltAsTwo.areBuilt(inLoops:)`).
@@ -93,6 +93,7 @@ struct MockTypePlaces: Sendable {
 		takesSendablePlaces = mayBeLeftOut
 		readsNoConfiguration = mayBeLeftOut
 		takesPlacesAlone = mayBeLeftOut
+		declaresConfigurationUnread = mayBeLeftOut
 		calls = bodies.map { [Call](repeating: Call(), count: $0.calls.count) }
 		for (caller, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill && !cycleEdges.isEmpty {
 			for (call, called) in body.calls.enumerated() {
@@ -195,8 +196,11 @@ struct MockTypePlaces: Sendable {
 		var readsNearestOfType = false
 		/// Whether the call, of no slot, enters a place that a slot beneath it finds by its type.
 		var entersNearestOfType = false
-		/// Whether the caller's configuration has no member for what the call builds.
+		/// Whether the call reads no member of the caller's configuration for what it builds.
 		var isCut = false
+		/// Whether the caller's configuration has a member for what the call builds that the call doesn't read
+		/// (`declaresConfigurationUnread`).
+		var hasUnreadMember = false
 	}
 
 	/// By body, then by call.
@@ -222,6 +226,10 @@ struct MockTypePlaces: Sendable {
 	/// (`readsNoConfiguration`), its type's configuration is not `Sendable`, and the places it takes are, for a function
 	/// beneath it to return to one entered above it.
 	private(set) var takesPlacesAlone: [Bool]
+	/// By body handed the places alone (`takesPlacesAlone`): whether its construction is the one that its type's
+	/// configuration describes. The module still declares that configuration with its members, as 2.4.6 does: the construction
+	/// reads defaults from one it makes, and a test may name it.
+	private(set) var declaresConfigurationUnread: [Bool]
 	private(set) var slotCount = 0
 	/// How many bodies some call enters as the nearest place of its type alone.
 	private(set) var bodiesEnteredUnderNoSlot = 0
@@ -263,11 +271,14 @@ struct MockTypePlaces: Sendable {
 	private func bodiesReachedByConfigurations(in module: TypeBodies) -> [Bool] {
 		var isReached = [Bool](repeating: false, count: module.bodies.count)
 		var pending = module.roots
+		var steps = 0
 		while let body = pending.popLast() {
 			guard !isReached[body] else { continue }
 			isReached[body] = true
+			steps += 1 + calls[body].count
 			pending += module.bodies[body].calls.indices.filter { !calls[body][$0].isCut }.map { Int(module.bodies[body].calls[$0].body) }
 		}
+		GenerationWork.record(steps, by: .findingPlacesOfMockTypes)
 		return isReached
 	}
 
@@ -358,12 +369,21 @@ struct MockTypePlaces: Sendable {
 		guard !beneathSendable.isEmpty else { return }
 		let isReached = bodiesReachedByConfigurations(in: module)
 		pending = beneathSendable.filter { isReached[$0] }
+		var steps = 0
 		while let body = pending.popLast() {
 			guard takesSendablePlaces[body] else { continue }
 			takesSendablePlaces[body] = false
+			steps += 1 + callers[body].count
 			pending += callers[body].map(\.body)
 		}
+		GenerationWork.record(steps, by: .findingPlacesOfMockTypes)
 		for body in beneathSendable where takesSendablePlaces[body] {
+			if !readsNoConfiguration[body] {
+				declaresConfigurationUnread[body] = true
+				for call in calls[body].indices {
+					calls[body][call].hasUnreadMember = !calls[body][call].isCut
+				}
+			}
 			leaveConfigurationOut(of: body)
 			takesPlacesAlone[body] = true
 		}
