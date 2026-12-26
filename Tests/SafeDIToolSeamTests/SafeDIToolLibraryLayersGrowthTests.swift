@@ -150,7 +150,8 @@ struct SafeDIToolLibraryLayersGrowthTests: ~Copyable {
 		// each order in which other screens can be being built above it, as 2.4.6's did, so that grows by a factor with each
 		// further screen. That is a defect, which the look at a screen by what its place reads ends. These counts are twice the
 		// tool's, since a test's run looks at each library a second time to confirm what the tool skips.
-		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [170, 812, 4_694])
+		// Part of them, [20, 38, 62], reads what the loop hands each fill on a way, which grows with the fills and their labels.
+		#expect(workOfLibraries.map { $0[.findingSeamReentrySteps, default: 0] } == [190, 850, 4_756])
 		#expect(workOfLibraries.map { $0[.findingSeamWays, default: 0] } == [30, 74, 152])
 		#expect(workOfLibraries.map { $0[.comparingFormsOfSeamWays, default: 0] } == [732, 2_084, 4_844])
 	}
