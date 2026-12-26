@@ -270,14 +270,17 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		            .init(porch: { __safeDI_porch(up: up) })
 		        }
 		        @inline(never) func __safeDI_porch(up: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Alley {
+		            let up_bench_Sendable = up.bench_Sendable(SafeDISendableScope_Leaf.Alley_Scope.bench_Sendable_Values())
+		            let up_bench = up.bench(SafeDISendableScope_Leaf.Alley_Scope.bench_Values())
 		            let bench = Instantiator<Bench> {
-		                __safeDI_bench(up: up.bench(SafeDISendableScope_Leaf.Alley_Scope.bench_Values()), up_above: up.bench_Sendable(SafeDISendableScope_Leaf.Alley_Scope.bench_Sendable_Values()))
+		                __safeDI_bench(up: up_bench, up_above: up_bench_Sendable)
 		            }
 		            return Alley(bench: bench)
 		        }
 		        @inline(never) func __safeDI_bench(up: SafeDIScope_Leaf.Bench_Scope.__safeDI_Builder<Leaf>, up_above: SafeDISendableScope_Leaf.Bench_Scope.__safeDI_Builder<Leaf>) -> Bench {
+		            let up_above_crate_Sendable = up_above.crate_Sendable(SafeDISendableScope_Leaf.Bench_Scope.crate_Sendable_Values())
 		            let crate = Instantiator<Crate> {
-		                __safeDI_crate(up: up.crate(SafeDIScope_Leaf.Bench_Scope.crate_Values()), up_above: up_above.crate_Sendable(SafeDISendableScope_Leaf.Bench_Scope.crate_Sendable_Values()))
+		                __safeDI_crate(up: up.crate(SafeDIScope_Leaf.Bench_Scope.crate_Values()), up_above: up_above_crate_Sendable)
 		            }
 		            return Bench(crate: crate)
 		        }
@@ -289,14 +292,17 @@ struct SafeDIToolSeamPlaceBehindClosingCallTests: ~Copyable {
 		            return Crate(leaf: leaf, alley: alley)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_alley(up: SafeDISendableScope_Leaf.Alley_Scope.__safeDI_Builder<Leaf>) -> Alley {
+		            let up_bench_Sendable = up.bench_Sendable(SafeDISendableScope_Leaf.Alley_Scope.bench_Sendable_Values())
 		            let bench = Instantiator<Bench> {
-		                __safeDI_bench_(up: up.bench_Sendable(SafeDISendableScope_Leaf.Alley_Scope.bench_Sendable_Values()))
+		                __safeDI_bench_(up: up_bench_Sendable)
 		            }
 		            return Alley(bench: bench)
 		        }
 		        @inline(never) @Sendable nonisolated func __safeDI_bench_(up: SafeDISendableScope_Leaf.Bench_Scope.__safeDI_Builder<Leaf>) -> Bench {
+		            let up_crate = up.crate(SafeDISendableScope_Leaf.Bench_Scope.crate_Values())
+		            let up_crate_Sendable = up.crate_Sendable(SafeDISendableScope_Leaf.Bench_Scope.crate_Sendable_Values())
 		            let crate = Instantiator<Crate> {
-		                __safeDI_crate_(up: up.crate(SafeDISendableScope_Leaf.Bench_Scope.crate_Values()), up_above: up.crate_Sendable(SafeDISendableScope_Leaf.Bench_Scope.crate_Sendable_Values()))
+		                __safeDI_crate_(up: up_crate, up_above: up_crate_Sendable)
 		            }
 		            return Bench(crate: crate)
 		        }

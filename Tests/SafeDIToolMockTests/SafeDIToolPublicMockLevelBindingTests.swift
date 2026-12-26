@@ -185,14 +185,16 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			            let widget: any Widget = up.widget(SafeDIMockScope_Widget.A_Scope.widget_Values(bBuilder: bBuilder, mark: mark))
 			            return A.__safeDI_init(mark: mark, bBuilder: bBuilder, widget: widget, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
+			        let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder.aBuilder(SafeDIMockScope_Widget.aBuilder_Values())
+			        let __safeDI_widgetBuilder_bBuilder = __safeDI_widgetBuilder.bBuilder(SafeDIMockScope_Widget.bBuilder_Values())
 			        func __safeDI_make_aBuilder() -> Instantiator<A> {
 			            Instantiator<A> {
-			                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: __safeDI_widgetBuilder.aBuilder(SafeDIMockScope_Widget.aBuilder_Values()), safeDIOverrides: safeDIOverrides.aBuilder)
+			                __safeDI_aBuilder(bBuilder: __safeDI_make_bBuilder(), up: __safeDI_widgetBuilder_aBuilder, safeDIOverrides: safeDIOverrides.aBuilder)
 			            }
 			        }
 			        func __safeDI_make_bBuilder() -> Instantiator<B> {
 			            Instantiator<B> {
-			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: __safeDI_widgetBuilder.bBuilder(SafeDIMockScope_Widget.bBuilder_Values()), safeDIOverrides: safeDIOverrides.bBuilder)
+			                __safeDI_bBuilder(aBuilder: __safeDI_make_aBuilder(), up: __safeDI_widgetBuilder_bBuilder, safeDIOverrides: safeDIOverrides.bBuilder)
 			            }
 			        }
 			        let aBuilder = __safeDI_make_aBuilder()
