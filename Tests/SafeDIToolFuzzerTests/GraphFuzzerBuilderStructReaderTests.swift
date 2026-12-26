@@ -257,7 +257,7 @@ struct GraphFuzzerBuilderStructReaderTests {
 		let probe = fixture.differentialValueProbes(generatedFiles: ["FuzzFeature/S1_RetainHome+SafeDI.swift": homeFile]).first { $0.name.hasSuffix(GraphFuzzerFixture.handWrittenBuilderProbeNameSuffix) }
 
 		#expect(probe?.expression == expression)
-		#expect(probe?.knownRightExpression == "S1_RetainRoot().retainHome")
+		#expect(probe?.knownRightExpression == "differentialValue(heldBy: S1_RetainRoot()) { $0.retainHome }")
 	}
 
 	// MARK: seamCorpusFixture
