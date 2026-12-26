@@ -92,6 +92,7 @@ struct MockTypePlaces: Sendable {
 		mayBeLeftOut = [Bool](repeating: false, count: bodies.count)
 		takesSendablePlaces = mayBeLeftOut
 		readsNoConfiguration = mayBeLeftOut
+		takesPlacesAlone = mayBeLeftOut
 		calls = bodies.map { [Call](repeating: Call(), count: $0.calls.count) }
 		for (caller, body) in bodies.enumerated() where !body.isRoot && !body.isBuiltInFill && !cycleEdges.isEmpty {
 			for (call, called) in body.calls.enumerated() {
@@ -217,6 +218,10 @@ struct MockTypePlaces: Sendable {
 	/// hand-written mock method, and lacks what this one takes. Every such body is beneath a call the configurations leave
 	/// out, or `configurationsBuiltTwoWays` refuses the module, so nothing overrides it: it is built with defaults.
 	private(set) var readsNoConfiguration: [Bool]
+	/// By body: whether its function is handed the places entered and no configuration with them. It reads none
+	/// (`readsNoConfiguration`), its type's configuration is not `Sendable`, and the places it takes are, for a function
+	/// beneath it to return to one entered above it.
+	private(set) var takesPlacesAlone: [Bool]
 	private(set) var slotCount = 0
 	/// How many bodies some call enters as the nearest place of its type alone.
 	private(set) var bodiesEnteredUnderNoSlot = 0
@@ -242,13 +247,7 @@ struct MockTypePlaces: Sendable {
 		// By configuration: the first of its bodies, which all take the same.
 		let bodyByConfiguration = Dictionary(configured.map { (Configuration(of: bodies[$0]), $0) }, uniquingKeysWith: { first, _ in first })
 		guard bodyByConfiguration.keys.contains(where: { bodyByConfiguration[$0.builtTheOtherWay] != nil }) else { return }
-		var isReached = [Bool](repeating: false, count: bodies.count)
-		var pending = module.roots
-		while let body = pending.popLast() {
-			guard !isReached[body] else { continue }
-			isReached[body] = true
-			pending += bodies[body].calls.indices.filter { !calls[body][$0].isCut }.map { Int(bodies[body].calls[$0].body) }
-		}
+		let isReached = bodiesReachedByConfigurations(in: module)
 		let reached = Set(configured.filter { isReached[$0] }.map { Configuration(of: bodies[$0]) })
 		for index in configured {
 			let configuration = Configuration(of: bodies[index])
@@ -256,10 +255,26 @@ struct MockTypePlaces: Sendable {
 			      reached.contains(configuration.builtTheOtherWay) || configuration.usesHandWrittenMock,
 			      MockTypeConfigurations.requirements(of: bodies[index]) != MockTypeConfigurations.requirements(of: bodies[other])
 			else { continue }
-			readsNoConfiguration[index] = true
-			for call in calls[index].indices {
-				calls[index][call].isCut = true
-			}
+			leaveConfigurationOut(of: index)
+		}
+	}
+
+	/// By body: whether some path from a root reaches it along calls that the configurations keep.
+	private func bodiesReachedByConfigurations(in module: TypeBodies) -> [Bool] {
+		var isReached = [Bool](repeating: false, count: module.bodies.count)
+		var pending = module.roots
+		while let body = pending.popLast() {
+			guard !isReached[body] else { continue }
+			isReached[body] = true
+			pending += module.bodies[body].calls.indices.filter { !calls[body][$0].isCut }.map { Int(module.bodies[body].calls[$0].body) }
+		}
+		return isReached
+	}
+
+	private mutating func leaveConfigurationOut(of body: Int) {
+		readsNoConfiguration[body] = true
+		for call in calls[body].indices {
+			calls[body][call].isCut = true
 		}
 	}
 
@@ -316,6 +331,13 @@ struct MockTypePlaces: Sendable {
 	/// those above it. It hands a `Sendable` function beneath it no place entered, which loses nothing: a place that the
 	/// function's calls could return to, or read as the nearest of its type, builds this body's type beneath it, and in the
 	/// function too, which makes this body's configuration `Sendable`.
+	///
+	/// Where the configurations leave a call out, a body whose configuration is not `Sendable` can also be built beneath one
+	/// whose is, and so be handed `Sendable` places. Where every path to it leaves some call out, nothing overrides it: it is
+	/// built with defaults, and handed the places alone. Where a path keeps every call, the places have to hold its
+	/// configuration for later rounds, so it takes plain ones, and so do all that build it. None of those is a `Sendable`
+	/// function, which would make its configuration `Sendable`: they take `Sendable` places only for what an actor's
+	/// initializer is sent, which 2.4.6's functions capture that configuration beside too.
 	private mutating func findBodiesHandedSendablePlaces(in module: TypeBodies, callers: [[(body: Int, call: Int)]], sendableConfigurationTypeNames: Set<String>) {
 		let hasSendableConfiguration = module.bodies.map { sendableConfigurationTypeNames.contains($0.scope.instantiable.concreteInstantiable.asSource) }
 		var pending = [Int]()
@@ -331,6 +353,19 @@ struct MockTypePlaces: Sendable {
 			guard takesPlaces[body], !takesSendablePlaces[body] else { continue }
 			takesSendablePlaces[body] = true
 			pending += callers[body].map(\.body).filter { hasSendableConfiguration[$0] } + module.bodies[body].calls.map { Int($0.body) }
+		}
+		let beneathSendable = module.bodies.indices.filter { takesSendablePlaces[$0] && !hasSendableConfiguration[$0] }
+		guard !beneathSendable.isEmpty else { return }
+		let isReached = bodiesReachedByConfigurations(in: module)
+		pending = beneathSendable.filter { isReached[$0] }
+		while let body = pending.popLast() {
+			guard takesSendablePlaces[body] else { continue }
+			takesSendablePlaces[body] = false
+			pending += callers[body].map(\.body)
+		}
+		for body in beneathSendable where takesSendablePlaces[body] {
+			leaveConfigurationOut(of: body)
+			takesPlacesAlone[body] = true
 		}
 	}
 

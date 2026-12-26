@@ -53,7 +53,7 @@ struct MockTypeCodeForm: TypeCodeForm {
 		let body = bodies[index]
 		let instantiable = body.scope.instantiable
 		if types.places.takesPlaces[index] {
-			return [Property(label: ReservedName.mockEnteredPlacesParameterName, typeDescription: .simple(name: types.places.form(ofBody: index).enteredTypeName, generics: [configurationType(of: instantiable)]))]
+			return [Property(label: ReservedName.mockEnteredPlacesParameterName, typeDescription: .simple(name: types.places.form(ofBody: index).enteredTypeName, generics: [types.places.takesPlacesAlone[index] ? .void(.tuple) : configurationType(of: instantiable)]))]
 		}
 		switch body.mockConstruction.override {
 		case .none:
@@ -288,7 +288,9 @@ struct MockTypeCodeForm: TypeCodeForm {
 	}
 
 	private func noOverrides(at call: TypeCodeCall) -> String {
-		let called = bodies[Int(bodies[call.caller].calls[Int(call.call)].body)]
+		let index = Int(bodies[call.caller].calls[Int(call.call)].body)
+		guard !types.places.takesPlacesAlone[index] else { return TypeDescription.void(.tuple).asSource }
+		let called = bodies[index]
 		return switch called.mockConstruction.override {
 		case .configuration:
 			"\(configurationType(of: called.scope.instantiable).asSource)()"

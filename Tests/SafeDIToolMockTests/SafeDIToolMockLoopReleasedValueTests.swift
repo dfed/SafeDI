@@ -169,6 +169,44 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// A loop closed over a `SendableInstantiator`, so its types’ configurations are `Sendable`, builds an actor whose
+	/// configuration is not, beneath the call at which the configurations leave the loop. Nothing overrides the actor or the
+	/// type that builds it there, and each round’s overrides pass both. `Cache` alone declares two dependencies, so its order
+	/// is the one that is reversed.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValuesOnEveryRound_whenLoopOfSendableConfigurationsBuildsActorWhereOverridesEnd(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: Self.actorInLoopFixture(propertyOrder: propertyOrder),
+			running: Self.actorInLoopProgram,
+			printed: #"""
+			default: own own own | own own own | own own own
+			cache: C own own | C own own | C own own
+			feed: own F F | own F F | own F F
+			both: C F F | C F F | C F F
+			"""#,
+		)
+	}
+
+	/// `Cache` builds an actor whose argument builds `Cache` again, so its configuration is `Sendable`, and builds `Banner`,
+	/// whose configuration is not, at the call where the configurations leave the loop. The mock overrides `Banner` above the
+	/// loop too, and every round builds it with that override.
+	@Test(arguments: PropertyOrder.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsReleasedValuesOnEveryRound_whenLoopWithActorBuildsTypeOverriddenAboveItWhereOverridesEnd(propertyOrder: PropertyOrder) async throws {
+		try await expectReleasedPrint(
+			of: Self.typeAboveActorLoopFixture(propertyOrder: propertyOrder),
+			running: Self.typeAboveActorLoopProgram,
+			printed: #"""
+			default: own | own own own | own own own | own own own | own own own
+			banner: B | own B own | own B own | own B own | own B own
+			cache: own | C own own | C own own | C own own | C own own
+			table: own | own own T | own own T | own own T | own own T
+			all: B | C B T | C B T | C B T | C B T
+			"""#,
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -201,6 +239,196 @@ struct SafeDIToolMockLoopReleasedValueTests: ~Copyable {
 		// Nothing is printed where compile verification is off.
 		guard let printed else { return }
 		#expect(printed == expected + "\n", sourceLocation: sourceLocation)
+	}
+
+	/// Each round prints the mark of its `Cache`, of the `Feed` that it builds, and of the `Feed` that one builds.
+	private static let actorInLoopProgram = #"""
+	func rounds(from first: Cache) async -> String {
+	    var cache = first
+	    var marks = [String]()
+	    for _ in 1...3 {
+	        let feed = cache.feedBuilder.instantiate()
+	        marks.append("\(cache.mark) \(feed.mark) \(feed.feedBuilder.instantiate().mark)")
+	        cache = await cache.banner.router.table.cacheBuilder.instantiate()
+	    }
+	    return marks.joined(separator: " | ")
+	}
+	print("default:", await rounds(from: Root.mock().cacheBuilder.instantiate()))
+	print("cache:", await rounds(from: Root.mock(safeDIOverrides: .init(cacheBuilder: .init { Cache(feedBuilder: $0, banner: $1, mark: "C") })).cacheBuilder.instantiate()))
+	print("feed:", await rounds(from: Root.mock(safeDIOverrides: .init(cacheBuilder: .init(feedBuilder: .init { Feed(feedBuilder: $0, mark: "F") }))).cacheBuilder.instantiate()))
+	print("both:", await rounds(from: Root.mock(safeDIOverrides: .init(cacheBuilder: .init(feedBuilder: .init { Feed(feedBuilder: $0, mark: "F") }, { Cache(feedBuilder: $0, banner: $1, mark: "C") }))).cacheBuilder.instantiate()))
+	"""#
+
+	private static func actorInLoopFixture(propertyOrder: PropertyOrder) -> String {
+		let feedBuilder = "@Instantiated public let feedBuilder: SendableInstantiator<Feed>"
+		let banner = "@Instantiated public let banner: Banner"
+		return #"""
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(cacheBuilder: Instantiator<Cache>) {
+		        self.cacheBuilder = cacheBuilder
+		    }
+
+		    @Instantiated public let cacheBuilder: Instantiator<Cache>
+		}
+
+		@Instantiable
+		public final class Cache: Instantiable, @unchecked Sendable {
+		    public init(feedBuilder: SendableInstantiator<Feed>, banner: Banner) {
+		        self.feedBuilder = feedBuilder
+		        self.banner = banner
+		        mark = "own"
+		    }
+
+		    init(feedBuilder: SendableInstantiator<Feed>, banner: Banner, mark: String) {
+		        self.feedBuilder = feedBuilder
+		        self.banner = banner
+		        self.mark = mark
+		    }
+
+		    \#(propertyOrder == .declared ? feedBuilder : banner)
+		    \#(propertyOrder == .declared ? banner : feedBuilder)
+		    let mark: String
+		}
+
+		@Instantiable
+		public final class Feed: Instantiable, @unchecked Sendable {
+		    public init(feedBuilder: Instantiator<Feed>) {
+		        self.feedBuilder = feedBuilder
+		        mark = "own"
+		    }
+
+		    init(feedBuilder: Instantiator<Feed>, mark: String) {
+		        self.feedBuilder = feedBuilder
+		        self.mark = mark
+		    }
+
+		    @Instantiated public let feedBuilder: Instantiator<Feed>
+		    let mark: String
+		}
+
+		@Instantiable
+		public final class Banner: Instantiable, @unchecked Sendable {
+		    public init(router: Router) {
+		        self.router = router
+		    }
+
+		    @Instantiated public let router: Router
+		}
+
+		@Instantiable
+		public actor Router: Instantiable {
+		    public init(table: Table) {
+		        self.table = table
+		    }
+
+		    @Instantiated public let table: Table
+		}
+
+		@Instantiable
+		public final class Table: Instantiable, @unchecked Sendable {
+		    public init(cacheBuilder: Instantiator<Cache>) {
+		        self.cacheBuilder = cacheBuilder
+		    }
+
+		    @Instantiated public let cacheBuilder: Instantiator<Cache>
+		}
+		"""#
+	}
+
+	/// Prints the mark of the root's `Banner`, then for each round those of its `Cache` and of the `Banner` and the `Table`
+	/// that builds. The rounds return to `Cache` through the `Banner` and the `Table` in turn.
+	private static let typeAboveActorLoopProgram = #"""
+	func rounds(from first: Banner) async -> String {
+	    var cache = first.cacheBuilder.instantiate()
+	    var marks = [first.mark]
+	    for round in 1...4 {
+	        let table = await cache.zed.table
+	        marks.append("\(cache.mark) \(cache.banner.mark) \(table.mark)")
+	        cache = round.isMultiple(of: 2) ? table.cacheBuilder.instantiate() : cache.banner.cacheBuilder.instantiate()
+	    }
+	    return marks.joined(separator: " | ")
+	}
+	print("default:", await rounds(from: Root.mock().banner))
+	print("banner:", await rounds(from: Root.mock(safeDIOverrides: .init(banner: .init { Banner(cacheBuilder: $0, mark: "B") })).banner))
+	print("cache:", await rounds(from: Root.mock(safeDIOverrides: .init(banner: .init(cacheBuilder: .init { Cache(banner: $0, zed: $1, mark: "C") }))).banner))
+	print("table:", await rounds(from: Root.mock(safeDIOverrides: .init(banner: .init(cacheBuilder: .init(zed: .init(table: .init { Table(cacheBuilder: $0, mark: "T") }))))).banner))
+	print("all:", await rounds(from: Root.mock(safeDIOverrides: .init(banner: .init(cacheBuilder: .init(zed: .init(table: .init { Table(cacheBuilder: $0, mark: "T") }), { Cache(banner: $0, zed: $1, mark: "C") }), { Banner(cacheBuilder: $0, mark: "B") }))).banner))
+	"""#
+
+	private static func typeAboveActorLoopFixture(propertyOrder: PropertyOrder) -> String {
+		let banner = "@Instantiated public let banner: Banner"
+		let zed = "@Instantiated public let zed: Zed"
+		return #"""
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(banner: Banner) {
+		        self.banner = banner
+		    }
+
+		    @Instantiated public let banner: Banner
+		}
+
+		@Instantiable
+		public final class Banner: Instantiable, @unchecked Sendable {
+		    public init(cacheBuilder: Instantiator<Cache>) {
+		        self.cacheBuilder = cacheBuilder
+		        mark = "own"
+		    }
+
+		    init(cacheBuilder: Instantiator<Cache>, mark: String) {
+		        self.cacheBuilder = cacheBuilder
+		        self.mark = mark
+		    }
+
+		    @Instantiated public let cacheBuilder: Instantiator<Cache>
+		    let mark: String
+		}
+
+		@Instantiable
+		public final class Cache: Instantiable, @unchecked Sendable {
+		    public init(banner: Banner, zed: Zed) {
+		        self.banner = banner
+		        self.zed = zed
+		        mark = "own"
+		    }
+
+		    init(banner: Banner, zed: Zed, mark: String) {
+		        self.banner = banner
+		        self.zed = zed
+		        self.mark = mark
+		    }
+
+		    \#(propertyOrder == .declared ? banner : zed)
+		    \#(propertyOrder == .declared ? zed : banner)
+		    let mark: String
+		}
+
+		@Instantiable
+		public actor Zed: Instantiable {
+		    public init(table: Table) {
+		        self.table = table
+		    }
+
+		    @Instantiated public let table: Table
+		}
+
+		@Instantiable
+		public final class Table: Instantiable, @unchecked Sendable {
+		    public init(cacheBuilder: Instantiator<Cache>) {
+		        self.cacheBuilder = cacheBuilder
+		        mark = "own"
+		    }
+
+		    init(cacheBuilder: Instantiator<Cache>, mark: String) {
+		        self.cacheBuilder = cacheBuilder
+		        self.mark = mark
+		    }
+
+		    @Instantiated public let cacheBuilder: Instantiator<Cache>
+		    let mark: String
+		}
+		"""#
 	}
 
 	private static let twoDependenciesFixture = #"""
