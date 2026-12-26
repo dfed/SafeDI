@@ -1,5 +1,0 @@
-kind matrix
-set middle-library-4f4342
-texts 210
-limit 5400
-asked 2026-12-26T15:12:25Z
