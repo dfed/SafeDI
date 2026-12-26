@@ -180,7 +180,7 @@ extension DependencyTreeGenerator {
 			let fills: [FillOfCall]
 			let declaredLabels: [Set<String>]
 		}
-		var unreadableByFills = [FillsAroundSite: UnreadableInsideFills]()
+		var unreadableByFills = TableByKey<FillsAroundSite, UnreadableInsideFills>()
 		// The same by the owner visit of a site: the places of one owner stand inside the same fills.
 		var unreadableByOwnerVisit = [Int: UnreadableInsideFills]()
 		var workInsideFills = 0
@@ -211,7 +211,7 @@ extension DependencyTreeGenerator {
 			} else {
 				let insideFills = UnreadableInsideFills(hiddenFromFills)
 				workInsideFills += insideFills.count
-				unreadableByFills[fills] = insideFills
+				unreadableByFills.setValue(insideFills, for: fills)
 				return insideFills
 			}
 		}

@@ -30,9 +30,13 @@ struct SeamPlaceWays {
 	///     places of the library's own tree from the properties the library builds.
 	init(instantiables: [TypeDescription: Instantiable], viewInstantiablesByModuleName: [String: [Instantiable]], signatures: [SeamSignature]) {
 		self.instantiables = instantiables
-		var holesByPlaceByLibrary = [TypeDescription: [Place: [SeamSignature.Hole]]]()
+		var holesByPlaceByLibrary = [TypeDescription: TableByKey<Place, [SeamSignature.Hole]>]()
 		for signature in signatures {
-			holesByPlaceByLibrary[signature.seamType] = Dictionary(grouping: signature.holes, by: Place.init)
+			var holesByPlace = TableByKey<Place, [SeamSignature.Hole]>()
+			for hole in signature.holes {
+				holesByPlace[Place(hole), default: []].append(hole)
+			}
+			holesByPlaceByLibrary[signature.seamType] = holesByPlace
 		}
 		self.holesByPlaceByLibrary = holesByPlaceByLibrary
 		var viewInstantiableByType = [TypeDescription: Instantiable]()
@@ -427,7 +431,7 @@ struct SeamPlaceWays {
 
 	private let instantiables: [TypeDescription: Instantiable]
 	/// The holes of each library, of which one place can have several: one in each of its two scope enums.
-	private let holesByPlaceByLibrary: [TypeDescription: [Place: [SeamSignature.Hole]]]
+	private let holesByPlaceByLibrary: [TypeDescription: TableByKey<Place, [SeamSignature.Hole]>]
 	private let viewInstantiableByType: [TypeDescription: Instantiable]
 
 	private func instantiable(fulfilling type: TypeDescription) -> Instantiable? {
@@ -438,8 +442,8 @@ struct SeamPlaceWays {
 	/// nowhere, or in every tree where it is `nil`. A place of a library that `library` calls and that is none of its own is
 	/// one it fills, with a type it builds itself.
 	private func steps(from stop: Stop, inTreeOf library: TypeDescription?) -> [Step] {
-		let placesOfTree = library.flatMap { holesByPlaceByLibrary[$0] } ?? [:]
-		let placesOfStop = holesByPlaceByLibrary[stop.seamType] ?? [:]
+		let placesOfTree = library.flatMap { holesByPlaceByLibrary[$0] } ?? TableByKey()
+		let placesOfStop = holesByPlaceByLibrary[stop.seamType] ?? TableByKey()
 		return (instantiable(fulfilling: stop.type)?.dependencies ?? []).compactMap { dependency in
 			guard case .instantiated = dependency.source else { return nil }
 			let place = Place(owner: stop, property: dependency.property)
