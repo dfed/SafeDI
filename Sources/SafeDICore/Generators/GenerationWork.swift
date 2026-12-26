@@ -693,9 +693,6 @@ public struct GenerationWork: Sendable {
 		/// each of its levels and their cases, once for each call record of a library type that lacks a value on the way to a
 		/// place built only if available that the module fills, and once a module for each library type called where a type that
 		/// would fill such a place is an error.
-		/// And, for a library type's own tree, the ways that its code led to a
-		/// place by a member that another module alone can call (`TypeBodies.findLevelsBehindValuesOfOtherModules()`): each case
-		/// of the levels on them, once for each of the library type's own levels whose place its tree lacks.
 		case findingPlacesAskedForBefore
 		/// Finding which places built only if available stay `nil`, because their fill reads a label it is never handed
 		/// (`FillsOfCall.edgesOfPlacesLeftNil(fillReads:)`): each label the tree of a type that fills one reads, once a world for each
