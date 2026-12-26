@@ -943,8 +943,12 @@ struct TypeBodies: Sendable {
 				// A place is handed what the mock builds for the types beneath it as the value it always is.
 				item.isNeverNil = bindsForTypesBeneath && body.library != nil && labeled == nil
 				body.items.append(item)
-				let isInLoopWithSendableWay = waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration)
-				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: isInLoopWithSendableWay == true, isInLoop: waysToPlaces?.isInLoop(typeBuiltBy: declaration, making: child.declaration) == true))
+				// A mock calls one function for a type of a loop from outside the loop and around it, so what that function calls
+				// counts by its type. The mocked type's own body builds the first round alone.
+				let isInLoopWithSendableWay = declarations.forMockGeneration
+					? !body.isRoot && waysToPlaces?.isInLoopWithSendableWay(typeBuiltBy: declaration, making: child.declaration) == true
+					: waysToPlaces?.isInLoopWithSendableWay(from: declaration, to: child.declaration) == true
+				body.calls.append(TypeBody.Call(spot: spot, body: Int32(called), isInLoopWithSendableWay: isInLoopWithSendableWay, isInLoop: waysToPlaces?.isInLoop(typeBuiltBy: declaration, making: child.declaration) == true))
 				body.erasedInstantiatorMismatch = body.erasedInstantiatorMismatch ?? ErasedInstantiatorForwardedPropertiesMismatchError(
 					property: property,
 					declarationLocation: instantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
@@ -2018,6 +2022,17 @@ struct TypeBodies: Sendable {
 			}
 			return nil
 		}
+		/// How the body `body` of a type in a public mock's loop reads the plain level `level`, for a call around the loop, from
+		/// its own level of the `Sendable` family by members that take no values. Every level of one enum fills the same places,
+		/// so a later round gets the `Sendable` builder whichever way leads there.
+		func sendableLevelUse(leadingTo level: TypeBody.Level, at spot: Int32, in body: TypeBody) -> TypeBody.LevelUse? {
+			guard let type = body.library, let library = libraries[type], level.keys.count == 1 else { return nil }
+			let ownKey = SeamSignature.ScopeEnum.Key(seamType: type, holeType: level.keys[0].holeType, isSendable: true, describedType: library.describedType(ofBodyBuilding: body.scope.instantiable.concreteInstantiable, isRoot: body.isRoot))
+			let start = TypeBody.LevelWays.Start(key: ownKey, leadsThroughFills: false)
+			return waysByStart[start, default: TypeBody.LevelWays(from: start)].way(to: level.keys[0], in: library).flatMap { way in
+				way.last.map { TypeBody.LevelUse(level: index(ofLevel: TypeBody.Level(keys: [ownKey]), of: type), member: $0, way: way.dropLast(), spot: spot) }
+			}
+		}
 		/// Whether what the body `body` of a public mock's tree is handed for the plain places of `level` has a member for its
 		/// item `item`.
 		func hasPlainMember(for item: TypeBody.Item, leadingTo level: TypeBody.Level, in body: TypeBody) -> Bool {
@@ -2080,7 +2095,12 @@ struct TypeBodies: Sendable {
 				let hasPlainMember = (isMockRoot || forMockGeneration && !made.isInLoop) && hasPlainMember(for: item, leadingTo: level, in: bodies[index])
 				// The place's hole type is the innermost level's.
 				use = making { levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &$0) }
-				if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
+				if forMockGeneration, made.isInLoopWithSendableWay, use?.member?.scopeEnum.key.isSendable == false, let sendableUse = making({ sendableLevelUse(leadingTo: level, at: made.spot, in: $0) }) {
+					// The type's `Sendable` enum has no member of its own for the call.
+					use = sendableUse
+					use?.isMadeInClosure = level.isReturnedByClosure
+					bodies[index].reads.removeSubrange(firstRead...)
+				} else if level.isReturnedByClosure, use?.member?.scopeEnum.key.isSendable == false {
 					// A `@Sendable` closure can't capture the type's plain level, so the type hands on the closure it is handed.
 					use = nil
 					bodies[index].reads.removeSubrange(firstRead...)

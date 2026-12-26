@@ -1893,11 +1893,11 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 		)
 	}
 
-	/// A lazy value that enters a loop with a way around through a `Sendable` builder is handed the `Sendable` builder of
-	/// `mock()` in either property order. In declared order a walk from `Station` meets `Gate` beneath two others first.
+	/// The mocked type makes the lazy value that enters the loop in the first round, so the plain builder of `mock()` builds what
+	/// the value holds, in either property order. Every later round gets the `Sendable` builder’s.
 	@Test(arguments: MockLibraryTypesApplication.PropertyOrder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_handsLazyValueSendableBuilderPassedToIt_whenLazyValueEntersLoopWithSendableWay(order: MockLibraryTypesApplication.PropertyOrder) async throws {
+	mutating func mock_readsPlainBuilderInFirstRoundAlone_whenLazyValueEntersLoopWithSendableWay(order: MockLibraryTypesApplication.PropertyOrder) async throws {
 		try await expectReleasedPrint(
 			of: .publicMockEntersLoopWithSendableWayAtLazyValue,
 			order: order,
@@ -1911,7 +1911,7 @@ struct SafeDIToolMockCallsPublicMockReleasedValueTests: ~Copyable {
 			    stationBuilder(): Station 7
 			      lamp: Lamp 8 title=sendable
 			  gate(): Gate 9
-			    lamp: Lamp 10 title=sendable
+			    lamp: Lamp 10 title=plain
 			    stationBuilder(): Station 11
 			      lamp: Lamp 12 title=sendable
 			  lamp: Lamp 13 title=plain
