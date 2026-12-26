@@ -729,8 +729,9 @@ public struct GenerationWork: Sendable {
 		/// (`MockLowering.RootSignature.bindingOverridesAsTypeBodiesReadThem(of:)`): each forwarded value and each override.
 		case readingForwardedValuesOfOverrides
 		/// Finding which rows of the bodies it reaches one root answers, and in which form (`RootReads`): each function the
-		/// root writes and each row a call hands on. Where a function constructs an `actor`, also each call and row once more, to
-		/// find the builders such functions make themselves, by a function beside them or one they are handed. It grows with what the root writes.
+		/// root writes, each row a call hands on, and each read of a row that may capture the root's value. Where a function
+		/// constructs an `actor`, also each call and row once more, to find the builders such functions make themselves, by a
+		/// function beside them or one they are handed. It grows with what the root writes.
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for

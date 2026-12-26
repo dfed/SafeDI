@@ -80,6 +80,9 @@ struct RootReads {
 
 		/// The root's value the function captures in place of taking a parameter, counted as `rootValue` is.
 		var capturedValue: Int?
+		/// The item of the function that would bind the captured value again, under the same name and type: it is not written, and
+		/// what reads it reads the root's value.
+		var itemStoodInFor: Int32?
 		/// The member of a loop of builders that every call's value is, where a function that constructs an `actor` may make it.
 		var origin = Origin.notAsked
 		/// Whether some call hands a value that no function of its caller makes.
@@ -555,8 +558,11 @@ struct RootReads {
 				let isForwarded = value >= root.items.count
 				let property = isForwarded ? root.forwarded[value - root.items.count] : root.items[value].property
 				let name = isForwarded ? root.name(ofForwarded: value - root.items.count, isHandedOn: true) : root.nameHandedOn(of: property)
-				guard rows[row].madeMember == nil, !rows[row].takesMaker, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
+				rowSteps += body.reads(ofRow: row - function.firstRow).count
+				let itemStoodInFor = Self.item(of: body, bindingAgain: property, named: name, readThroughRow: row - function.firstRow)
+				guard rows[row].madeMember == nil, !rows[row].takesMaker, isForwarded ? !namesOfItems.contains(name) : value < function.firstRootItem, itemStoodInFor != nil || !body.ownNames.contains(name), !body.isSendable || !property.propertyType.isNonSendableWrapper || property.propertyType.isConstant else { continue }
 				rows[row].capturedValue = value
+				rows[row].itemStoodInFor = itemStoodInFor
 			}
 		}
 	}
@@ -804,5 +810,16 @@ struct RootReads {
 	/// Whether the function of index `index` is declared `@Sendable`.
 	func isSendable(function index: Int) -> Bool {
 		bodies[functions[index].body].isSendable && !functionsNotSendable.contains(index)
+	}
+
+	/// The item with which `body` binds the root's value `property` under the name the root binds it under, read through its
+	/// row `row`: a type instantiates the value only if available, and nothing in the module builds it. A type declares a
+	/// label once, so no other item of the body is of that name.
+	private static func item(of body: TypeBody, bindingAgain property: Property, named name: String, readThroughRow row: Int) -> Int32? {
+		body.reads(ofRow: row).lazy.map { body.reads[Int($0)].spot }.first { spot in
+			guard body.items.indices.contains(Int(spot)), case .alias(_, _, isErased: false, _) = body.items[Int(spot)].kind else { return false }
+			let bound = body.items[Int(spot)].property
+			return bound.typeDescription == property.typeDescription && body.name(of: bound) == name
+		}
 	}
 }

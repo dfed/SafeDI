@@ -2062,15 +2062,14 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		            }
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 		        }
-		        func __safeDI_aBuilder(token_above: Token?, __safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
+		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_SendableEntered<A.SafeDIMockConfiguration>) -> A {
 		            let bBuilder = Instantiator<B> {
 		                __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder))
 		            }
-		            let token: Token? = token_above
 		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, token) } else { A(bBuilder: bBuilder, token: token) }
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(token_above: token, __safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.aBuilder))
+		            __safeDI_aBuilder(__safeDI_entered: __safeDI_enteredSendable.enteringNearest(safeDIOverrides.aBuilder))
 		        }
 		        return Root(aBuilder: aBuilder)
 		    }

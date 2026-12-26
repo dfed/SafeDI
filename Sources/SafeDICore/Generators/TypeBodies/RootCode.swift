@@ -1022,10 +1022,18 @@ struct RootCode {
 		"\(prefix)func \(name)(\(parameters)) -> \(type.asSource) {"
 	}
 
+	/// Whether the function reads the root's value in place of the item at `spot` (`RootReads.Row.itemStoodInFor`), which would
+	/// bind the same value again under the same name.
+	private func isStoodInFor(_ spot: Int, of body: TypeBody, in function: Int) -> Bool {
+		guard case let .alias(_, read, _, _) = body.items[spot].kind, case let .row(row) = body.reads[Int(read)].answer else { return false }
+		return reads.rows[reads.index(ofRow: row, in: function)].itemStoodInFor == Int32(spot)
+	}
+
 	/// What binds the item at `spot`, or the loop of builders it is the first member of: a function that makes each member,
 	/// which any of them calls to have a mate made again, then the bindings.
 	private func itemLines(at spot: Int, in function: Int) throws -> [String] {
 		let body = module.bodies[reads.functions[function].body]
+		guard !isStoodInFor(spot, of: body, in: function) else { return [] }
 		guard body.items[spot].loop >= 0 else { return linesOfForm(before: spot, in: function) + linesOfLevels(before: spot, in: function) + [binding(at: spot, in: function)] }
 		var members = [Int]()
 		var member = spot
