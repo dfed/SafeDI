@@ -513,7 +513,9 @@ extension DependencyTreeGenerator {
 		// The sites SafeDI 2.4.6 asked for, of each type called, found once.
 		var sitesAskedForBefore = [TypeDescription: Set<SeamSignature.Hole.Site>]()
 		for finding in judgements.lazy.compactMap(\.self).flatMap(\.findings) {
-			for place in finding.optionalPlaces {
+			let optionalPlaces = finding.optionalPlaces
+			GenerationWork.record(optionalPlaces.count, by: .findingPlacesLeftNil)
+			for place in optionalPlaces {
 				let hole = place.hole
 				let calledType = hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType
 				guard placesLeftNil[calledType]?[hole.fillCaseKey] == nil,

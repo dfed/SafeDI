@@ -4399,19 +4399,18 @@ struct FillsOfCall {
 		return bindingIDsByEdge
 	}
 
-	/// The positions of the fill edges whose places stay `nil`: built only if available, and the fill's tree reads a label no
-	/// fill of the place is handed on some way to it (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`). One fill serves
-	/// every place of a case, so what holds for one of them holds for all. A public mock's call hands no place `nil`.
-	/// - Parameter labelsRead: The labels the tree of an edge's fill reads from above it, required and only if available.
-	func edgesOfPlacesLeftNil(labelsRead: (_ edge: Int32) -> (required: Set<String>, onlyIfAvailable: Set<String>)) -> [Int32] {
-		guard !isPublicMockCall else { return [] }
+	/// The positions of the fill edges whose places stay `nil`: the fill's tree reads a label that leaves the place `nil`
+	/// (`ScopeRecord.labelsLeavingPlaceNilBySite`). One fill serves every place of a case, so what holds for one of them
+	/// holds for all. A public mock's call hands no place `nil`.
+	/// - Parameter fillReads: Whether the tree of an edge's fill requires one of `labels` from above it, or reads one other than
+	///   `ownLabel` only if available.
+	func edgesOfPlacesLeftNil(fillReads: (_ labels: Set<String>, _ edge: Int32, _ ownLabel: String) -> Bool) -> [Int32] {
+		let labelsLeavingPlaceNilBySite = scope.labelsLeavingPlaceNilBySite
+		guard !labelsLeavingPlaceNilBySite.isEmpty else { return [] }
 		var caseKeysLeftNil = Set<String>()
-		for (edge, hole) in fillEdges where hole.builtType.isOptional {
-			let labelsNotHanded = hole.labelsNoFillIsHandedOnSomeWay
-			guard !labelsNotHanded.isEmpty else { continue }
-			let labels = labelsRead(edge)
+		for (edge, hole) in fillEdges {
 			// A fill that reads the place it builds only if available is handed `nil` for it, as inline, and is made.
-			if !labels.required.isDisjoint(with: labelsNotHanded) || !labels.onlyIfAvailable.subtracting([hole.property.label]).isDisjoint(with: labelsNotHanded) {
+			if let labels = labelsLeavingPlaceNilBySite[hole.site], fillReads(labels, edge, hole.property.label) {
 				caseKeysLeftNil.insert(hole.fillCaseKey)
 			}
 		}
