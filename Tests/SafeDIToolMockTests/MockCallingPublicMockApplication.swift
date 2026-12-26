@@ -3661,4 +3661,199 @@ extension MockLibraryTypesApplication {
 		describe("Desk.mock", Desk.mock(inkSendableBuilder: { Ink() }), rounds: 2)
 		"""# },
 	)
+
+	/// `Station` and what it builds form a loop with one way through a `Sendable` builder, and the loop holds the open places of
+	/// `Station` and `Gate`. In declared order a walk from `Station` meets `Gate` on several ways before the one `Station` itself builds.
+	static let publicMockEntersLoopWithSendableWayAtLazyValue = Self(
+		modules: [
+			Module(name: "Library", dependencies: [], types: #"""
+			public final class Lamp: Sendable {
+			    public init(title: String) {
+			        self.title = title
+			    }
+			    public let title: String
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Station: Instantiable, @unchecked Sendable {
+			    public init(lamp: Lamp, crewBuilder: SendableInstantiator<Crew>, dock: LazilyInstantiated<Dock>, gate: LazilyInstantiated<Gate>) {
+			        self.lamp = lamp
+			        self.crewBuilder = crewBuilder
+			        self.dock = dock
+			        self.gate = gate
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let crewBuilder: SendableInstantiator<Crew>
+			    @Instantiated public let dock: LazilyInstantiated<Dock>
+			    @Instantiated public let gate: LazilyInstantiated<Gate>
+			}
+
+			@Instantiable
+			public final class Crew: Instantiable, @unchecked Sendable {
+			    public init(stationBuilder: Instantiator<Station>) {
+			        self.stationBuilder = stationBuilder
+			    }
+			    @Instantiated public let stationBuilder: Instantiator<Station>
+			}
+
+			@Instantiable
+			public final class Dock: Instantiable, @unchecked Sendable {
+			    public init(crewBuilder: Instantiator<Crew>, stationBuilder: Instantiator<Station>) {
+			        self.crewBuilder = crewBuilder
+			        self.stationBuilder = stationBuilder
+			    }
+			    @Instantiated public let crewBuilder: Instantiator<Crew>
+			    @Instantiated public let stationBuilder: Instantiator<Station>
+			}
+
+			@Instantiable
+			public final class Gate: Instantiable, @unchecked Sendable {
+			    public init(lamp: Lamp, stationBuilder: Instantiator<Station>) {
+			        self.lamp = lamp
+			        self.stationBuilder = stationBuilder
+			    }
+			    @Instantiated public let lamp: Lamp
+			    @Instantiated public let stationBuilder: Instantiator<Station>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Station.mock", Station.mock(lampBuilder: { Lamp(title: "plain") }, lampSendableBuilder: { Lamp(title: "sendable") }), rounds: 2)
+		"""# },
+	)
+
+	/// The fills of the two public mocks `Fair` calls form a loop, which `Fair` enters at both. One fill of `Kiosk`’s place serves
+	/// every way to it, and one way is inside a `Sendable` builder, so `mock()` takes the `Sendable` builder of a stock alone.
+	static let mockTakesBuildersInEitherPropertyOrder = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Stock: Sendable {}
+			public protocol Menu: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Kiosk: Instantiable, @unchecked Sendable {
+			    init(stock: any Stock) {
+			        self.stock = stock
+			    }
+			    @Instantiated public let stock: any Stock
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Booth: Instantiable, @unchecked Sendable {
+			    init(menu: any Menu) {
+			        self.menu = menu
+			    }
+			    @Instantiated public let menu: any Menu
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Feature"], types: #"""
+			import Feature
+
+			public final class Sample: Stock {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Stock.self])
+			public final class Depot: Instantiable, Stock, @unchecked Sendable {
+			    public init(boothBuilder: SendableInstantiator<Booth>) {
+			        self.boothBuilder = boothBuilder
+			    }
+			    @Instantiated public let boothBuilder: SendableInstantiator<Booth>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Menu.self])
+			public final class Pantry: Instantiable, Menu, @unchecked Sendable {
+			    public init(kiosk: Kiosk) {
+			        self.kiosk = kiosk
+			    }
+			    @Instantiated public let kiosk: Kiosk
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Fair: Instantiable, @unchecked Sendable {
+			    public init(kioskBuilder: SendableInstantiator<Kiosk>, booth: Booth) {
+			        self.kioskBuilder = kioskBuilder
+			        self.booth = booth
+			    }
+			    @Instantiated public let kioskBuilder: SendableInstantiator<Kiosk>
+			    @Instantiated public let booth: Booth
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		let mock = Fair.mock(menuBuilder:menuSendableBuilder:stockSendableBuilder:safeDIOverrides:)
+		describe("Fair.mock", mock(nil, nil, { Sample() }, .init()), rounds: 2)
+		"""# },
+	)
+
+	/// `Pier`’s own `Sendable` builder makes a `Ferry`, whose crew is the `Team` that made the `Pier`: the call of `Pier` fills that place
+	/// itself, while `Port`’s call of `Ferry` fills a place of the same type above it.
+	static let fillOfOtherPublicMocksPlaceClosesLoop = Self(
+		modules: [
+			Module(name: "Feature", dependencies: [], types: #"""
+			public protocol Cargo: Sendable {}
+			public protocol Chart: Sendable {}
+			public protocol Crew: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Ferry: Instantiable, @unchecked Sendable {
+			    init(cargo: any Cargo, crew: any Crew) {
+			        self.cargo = cargo
+			        self.crew = crew
+			    }
+			    @Instantiated public let cargo: any Cargo
+			    @Instantiated public let crew: any Crew
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Pier: Instantiable, @unchecked Sendable {
+			    init(chart: any Chart, ferryBuilder: SendableInstantiator<Ferry>) {
+			        self.chart = chart
+			        self.ferryBuilder = ferryBuilder
+			    }
+			    @Instantiated public let chart: any Chart
+			    @Instantiated public let ferryBuilder: SendableInstantiator<Ferry>
+			}
+			"""#),
+			Module(name: "App", dependencies: ["Feature"], types: #"""
+			import Feature
+
+			public final class Sketch: Chart {
+			    public init(ink: String) {
+			        self.ink = ink
+			    }
+			    public let ink: String
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Cargo.self])
+			public final class Crate: Instantiable, Cargo, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Chart.self])
+			public final class Map: Instantiable, Chart, @unchecked Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Crew.self])
+			public final class Team: Instantiable, Crew, @unchecked Sendable {
+			    public init(pierBuilder: Instantiator<Pier>) {
+			        self.pierBuilder = pierBuilder
+			    }
+			    @Instantiated public let pierBuilder: Instantiator<Pier>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Port: Instantiable, @unchecked Sendable {
+			    public init(ferry: LazilyInstantiated<Ferry>) {
+			        self.ferry = ferry
+			    }
+			    @Instantiated public let ferry: LazilyInstantiated<Ferry>
+			}
+			"""#),
+		],
+		program: { _ in #"""
+		describe("Port.mock", Port.mock(chartBuilder: { Sketch(ink: "plain") }, chartSendableBuilder: { Sketch(ink: "sendable") }), rounds: 4)
+		"""# },
+	)
 }

@@ -416,6 +416,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.sharingFillFieldsAsPrefixes: Unit(of: .record, asserting: .flatInRoots),
 		.findingPlacesSendableBuildersFill: Unit(of: .world, asserting: .noInteraction),
 		.sizingClosableCycles: Unit(of: .world, asserting: .noInteraction),
+		.findingLoopsEnteredWithSendableWay: Unit(of: .world, asserting: .noInteraction),
 		.givingWorldIDs: Unit(of: .world, asserting: .noInteraction),
 		.standingInForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.makingMockWorldTopGraphBatches: Unit(of: .module, asserting: .flatInRoots),

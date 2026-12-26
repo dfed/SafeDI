@@ -194,6 +194,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// shape here does: `SafeDIToolLibraryOwnTreeGrowthTests` counts it.
 		// The forms that ways to one place tell of a label are hashed only where there are more than nine, which no seam shape
 		// here reaches: `SafeDIToolMockLoopVariantReentryTests` counts it.
+		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
+		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -241,6 +243,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingLabelsReceivedInCycles,
 			.findingCapturesOfRoot,
 			.findingLazyWrapperPassed,
+			.findingLoopsEnteredWithSendableWay,
 			.findingLoopsOfMock,
 			.findingBuildsOnEveryWayToPlaces,
 			.findingPlacesSendableBuildersFill,

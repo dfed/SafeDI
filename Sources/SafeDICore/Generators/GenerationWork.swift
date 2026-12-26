@@ -686,6 +686,10 @@ public struct GenerationWork: Sendable {
 		/// nothing builds, each item, forwarded value and handed field of a body once, to find the labels that anything gives
 		/// (`TypeBodies.labelsGivenBesideUnprovidedReads()`).
 		case answeringReadsFromAbove
+		/// Finding the calls that enter a loop with a `@Sendable` function on some way around it, whose callee is then handed a
+		/// `@Sendable` builder (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:)`): each variant and each call of a
+		/// tree once, in a tree that opens a `@Sendable` function.
+		case findingLoopsEnteredWithSendableWay
 		/// Finding whether a level that a type hands on to its own next round, through a library that it calls, holds a value
 		/// that something on the way round makes anew (`TypeBodies.handNoLevelOfAnEarlierRound()`): each case of the library's
 		/// levels for each label its level holds, and each body on such a way with its calls, once, and each read there for
