@@ -113,6 +113,84 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		try await expectSameValuesAsOneModule(text: Self.actorListText, openedValues: nil, reversed: reversed)
 	}
 
+	/// The list is an actor, so `House` hands it a level it makes itself in place of the one its caller hands: no constant reads
+	/// the caller’s, which Swift would warn is never used.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsNoLevelOfCaller_whenActorIsHandedLevelMadeInItsPlace() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.app(text: Self.actorOfLibraryText, openedValues: nil).modules(reversed: false), integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["Home"]?.generatedFiles["Home.swift"] == generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+
+		extension House {
+		    nonisolated public enum SafeDIScope_BadgingOptional {
+		        nonisolated public struct listBuilder_titledRow_RowBuilder_Values {
+		            public let clock: Clock
+		        }
+
+		        nonisolated public enum TitledRow_Scope {
+		            nonisolated public struct badge_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let badge: (badge_Values) -> __safeDI_Built
+
+		                public init(badge: @escaping (badge_Values) -> __safeDI_Built) {
+		                    self.badge = badge
+		                }
+		            }
+		        }
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		            public let listBuilder_titledRow_RowBuilder: (listBuilder_titledRow_RowBuilder_Values) -> List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>
+
+		            public init(listBuilder_titledRow_RowBuilder: @escaping (listBuilder_titledRow_RowBuilder_Values) -> List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built>>) {
+		                self.listBuilder_titledRow_RowBuilder = listBuilder_titledRow_RowBuilder
+		            }
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_badgingOptionalBuilder: SafeDIScope_BadgingOptional.__safeDI_Builder<(any Badging)?>) {
+		        let clock = Clock()
+		        @inline(never) func __safeDI_titledRow_RowBuilder(up: List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> List.__safeDI_TitledRow_RowCarrier<any Row> {
+		            .init(row: { __safeDI_row(up: up.row()) })
+		        }
+		        @inline(never) func __safeDI_row(up: SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>) -> TitledRow {
+		            let badge: (any Badging)? = up.badge(SafeDIScope_BadgingOptional.TitledRow_Scope.badge_Values())
+		            return TitledRow(badge: badge)
+		        }
+		        @inline(never) func __safeDI_listBuilder(up: sending List.__safeDI_TitledRow_RowCarrier<SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<(any Badging)?>>) -> List {
+		            _ = List.__safeDI_List_4C902B3FAB106B3A.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return List(__safeDI_titledRow_RowBuilder: __safeDI_titledRow_RowBuilder(up: up))
+		        }
+		        let listBuilder = Instantiator<List> {
+		            __safeDI_listBuilder(up: {
+		                @Sendable nonisolated func __safeDI_noScope_List_SafeDICarrierScope_TitledRow_Row<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> List.__safeDI_TitledRow_RowCarrier<__safeDI_Built> {
+		                    .init(row: { __safeDI_builder() })
+		                }
+		                @Sendable nonisolated func __safeDI_noScope_House_SafeDIScope_BadgingOptional_TitledRow_Scope<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> House.SafeDIScope_BadgingOptional.TitledRow_Scope.__safeDI_Builder<__safeDI_Built> {
+		                    .init(badge: { _ in __safeDI_builder() })
+		                }
+		                // `TitledRow`’s tree gets `nil` for each `Badging` that the caller of `House` builds, as no builder for it can be handed on to here.
+		                return __safeDI_noScope_List_SafeDICarrierScope_TitledRow_Row({ __safeDI_noScope_House_SafeDIScope_BadgingOptional_TitledRow_Scope({ nil }) })
+		            }())
+		        }
+		        self.init(clock: clock, listBuilder: listBuilder)
+		    }
+		}
+
+		extension House {
+		    public enum __safeDI_House_ECE39654CE6A98D3 {}
+		}
+		""")
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsBothPlacesOfOneType_whenRowAndItsLabelLeaveOneEach(reversed: Bool) async throws {
@@ -971,6 +1049,47 @@ struct SafeDIToolLibraryNestedFillValueTests: ~Copyable {
 		}
 		"""
 	}
+
+	private static let actorOfLibraryText = """
+	// module: Core package: shop
+	public protocol Row {}
+	@Instantiable(generateDependencyTree: true)
+	public actor List: Instantiable {
+	    public init(row: any Row) { self.row = row }
+	    @Instantiated(fulfilledByType: "TitledRow") public let row: any Row
+	}
+	// module: Home package: shop
+	import Core
+	public protocol Badging: AnyObject {}
+	@Instantiable
+	public final class Clock: Instantiable {
+	    public init() {}
+	}
+	@Instantiable(fulfillingAdditionalTypes: [Row.self])
+	public final class TitledRow: Row, Instantiable {
+	    public init(badge: (any Badging)?) { self.badge = badge }
+	    @Instantiated(onlyIfAvailable: true) public let badge: (any Badging)?
+	}
+	@Instantiable(generateDependencyTree: true)
+	public final class House: Instantiable {
+	    public init(clock: Clock, listBuilder: Instantiator<List>) { self.clock = clock; self.listBuilder = listBuilder }
+	    @Instantiated public let clock: Clock
+	    @Instantiated public let listBuilder: Instantiator<List>
+	}
+	// module: App package: shop
+	import Core
+	import Home
+	@Instantiable(fulfillingAdditionalTypes: [Badging.self])
+	public final class RealBadge: Badging, Instantiable {
+	    public init(clock: Clock) { self.clock = clock }
+	    @Received public let clock: Clock
+	}
+	@Instantiable(isRoot: true)
+	public final class Main: Instantiable {
+	    public init(house: House) { self.house = house }
+	    @Instantiated public let house: House
+	}
+	"""
 
 	private static let actorListText = """
 	// module: Base package: shop
