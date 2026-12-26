@@ -31,9 +31,18 @@ extension SeamSiteWalk {
 		}
 	}
 
-	/// What the calls beneath the scope of `key` close on above it, found once per key. It goes down each child, also one
-	/// that leads to no place, since that may close the loop. A loop over a stack, as in `children(of:)`.
+	/// What the calls beneath the scope of `key` close on above it, found once per key.
 	mutating func closings(of key: SeamRouteKey) -> Closings {
+		if let known = closingsByKey[key] {
+			known
+		} else {
+			findClosings(of: key)
+		}
+	}
+
+	/// Goes down each child, also one that leads to no place, since that may close the loop. A loop over a stack, as in
+	/// `children(of:)`.
+	private mutating func findClosings(of key: SeamRouteKey) -> Closings {
 		var frames = [ClosingsFrame(key: key, routeChildren: children(of: key))]
 		var openKeys: Set = [key]
 		var closings = Closings()

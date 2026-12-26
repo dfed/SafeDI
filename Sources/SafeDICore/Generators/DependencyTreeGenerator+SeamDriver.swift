@@ -1457,13 +1457,13 @@ extension DependencyTreeGenerator {
 		}
 		// The holes of the seam's own sites and the places its calls pass up.
 		func readHoles(of reading: inout SeamReading) throws {
-			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
+			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, var siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			// Where the facts decline a place, the seam is refused: a seam with no signature to go on must not generate code.
 			reading.holesAndPlaces = try Self.ownHolesFromFacts(
 				of: reading.seam,
 				assembledPlaces: assembledPlaces,
 				factsView: world,
-				siteWalk: siteWalk,
+				siteWalk: &siteWalk,
 				parameters: parameters.parameters,
 				builderFunctionNames: parameters.builderFunctionNames,
 				callsSeam: reading.callsSeam,
@@ -1472,6 +1472,7 @@ extension DependencyTreeGenerator {
 				instantiables: instantiables,
 				refusal: TreeFallback.seamOwnRootTree,
 			)
+			reading.siteWalk = siteWalk
 		}
 		// The places each call hands `nil` because their fill leads to a required one: no initializer takes a builder for them.
 		let placesLeadingToRequiredOnes = Set(scopeMap.values).flatMap { scope -> [PlaceLeftNil] in
@@ -1482,11 +1483,11 @@ extension DependencyTreeGenerator {
 		}
 		// The builders that take them.
 		func shapeBuilders(of reading: inout SeamReading) {
-			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
+			guard let world = reading.world, var siteWalk = reading.siteWalk, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
 					of: reading.seam,
-					generator: SeamFactsNode.root(of: world, walk: reading.siteWalk, cycleParameters: cycleParameters, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
+					generator: SeamFactsNode.root(of: world, walk: &siteWalk, cycleParameters: cycleParameters, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
 					holesAndPlaces: reading.holesAndPlaces,
 					parameters: parameters.parameters,
 					treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
@@ -1503,6 +1504,7 @@ extension DependencyTreeGenerator {
 				reading.placesLeftNil = reading.shapedBuilders.placesLeftNil
 				reading.shapedBuilders = shaped(leavingOut: placesLeadingToRequiredOnes + reading.placesLeftNil)
 			}
+			reading.siteWalk = siteWalk
 		}
 		step { reading in
 			try readHoles(of: &reading)

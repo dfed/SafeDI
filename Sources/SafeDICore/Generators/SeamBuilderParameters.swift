@@ -145,7 +145,7 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		assembledPlaces: SeamAssembledPlaces,
 		factsView: SeamFactsView,
-		siteWalk: SeamSiteWalk,
+		siteWalk: inout SeamSiteWalk,
 		parameters: [SeamSignature.Parameter],
 		builderFunctionNames: Set<String>,
 		callsSeam: Bool,
@@ -155,7 +155,7 @@ extension DependencyTreeGenerator {
 		refusal: (SeamOwnRootTreeReason) -> TreeFallback,
 	) throws -> HolesAndPlaces {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
-		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
+		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: &siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
 		// Beside each of `ownSites`, what each route the walk went down to its place holds, the first route's first.
 		var waysBySite = [[WayToSite]]()

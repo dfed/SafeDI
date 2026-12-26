@@ -78,6 +78,19 @@ struct SeamSiteWalkStep: Equatable, Sendable {
 	/// Whether a `@Sendable` function, a fill's included, encloses the step's child: this step or one above opens one.
 	let isInSendableFunction: Bool
 
+	/// How many levels the step adds to those of its route (`SeamAssembledPlaces.levels(of:)`): a fill adds the call's and its
+	/// own entry level, and what it builds adds none.
+	var levelCount: Int {
+		switch kind {
+		case .property:
+			1
+		case .fill:
+			2
+		case .filled:
+			0
+		}
+	}
+
 	/// Whether the step is a fill the call passes.
 	var isFill: Bool {
 		switch kind {
@@ -362,27 +375,14 @@ struct SeamSiteWalk {
 		return nil
 	}
 
-	/// The positions, among the levels of `route` (`SeamAssembledPlaces.levels(of:)`), of the fills' entry levels whose fill
-	/// builds its type in a `@Sendable` function, as a closing call makes it one: no level says so, since the levels of one
-	/// fill are the same on each route.
-	mutating func fillEntriesOpenedByClosingCalls() -> Set<Int> {
-		var positions = Set<Int>()
-		var levelCount = 0
-		for (position, step) in route.enumerated() {
-			switch step.kind {
-			case .property:
-				levelCount += 1
-			case .fill:
-				// The call's level, then the fill's entry level.
-				levelCount += 2
-			case .filled:
-				if isMadeSendableByClosingCall(step.callee, building: keyVisited(for: frames[position + 1].key)) {
-					positions.insert(levelCount - 1)
-				}
-			}
+	/// Whether the scope the walk is at is what a fill builds, in a `@Sendable` function, as a closing call makes it one: no
+	/// level says so, since the levels of one fill are the same on each route.
+	mutating func isAtFillOpenedByClosingCall() -> Bool {
+		if let step = route.last, step.kind == .filled, let frame = frames.last {
+			isMadeSendableByClosingCall(step.callee, building: keyVisited(for: frame.key))
+		} else {
+			false
 		}
-		GenerationWork.record(route.count, by: .findingSeamRouteChildren)
-		return positions
 	}
 
 	/// Finds, for a walk down every route, the route keys it can reach from the root, and whether the walk beneath each is
@@ -582,8 +582,9 @@ struct SeamSiteWalk {
 	///   - seamType: The seam whose tree the world is, which a call that presents one of its own places back names in what
 	///     the path to the call binds (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`).
 	///   - seamModule: The seam's module.
-	/// - Parameter walk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
-	static func ownSites(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
+	/// - Parameter walk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`). It stays so, and takes on
+	///   the closings found here, so that what reads it next doesn't find them again.
+	static func ownSites(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: inout SeamSiteWalk, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
 		let world = view.world
 		let query = SeamSignature.Places.Query(of: places.places)
 		var walk = givenWalk
@@ -620,6 +621,10 @@ struct SeamSiteWalk {
 		var placeNodes = [PlaceNode()]
 		var nodeByChild = TableByKey<ChildOfScope, Int>()
 		var scopesOnRoute = [0]
+		// The positions, among the levels of the route (`SeamAssembledPlaces.levels(of:)`), of the fills' entry levels whose fill
+		// a closing call opens a `@Sendable` function for, kept as the walk goes down and up.
+		var fillEntriesOpened = Set<Int>()
+		var levelCountOnRoute = 0
 		/// The node of each visit of a scope, where the walk goes down only some routes (`SeamSiteWalk.ways`).
 		var nodeByVisit = [0: 0]
 		/// Links the node of the scope the walk is at to `node`, the scope `step` builds.
@@ -790,7 +795,6 @@ struct SeamSiteWalk {
 				}
 				var buildableTrees = [(declaration: Int, child: ChildOfScope)]()
 				let labelsTold = labelsToldAnew?.labels(onVisit: walk.visit)
-				let fillEntriesOpened = walk.fillEntriesOpenedByClosingCalls()
 				let contents = route.flatMap { route in
 					caseIndex.map { caseIndex in
 						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, fillEntriesOpenedByClosingCalls: fillEntriesOpened)
@@ -841,6 +845,10 @@ struct SeamSiteWalk {
 			case .enter:
 				if let step = walk.route.last {
 					addChild(placeNodes.count, builtBy: step)
+					levelCountOnRoute += step.levelCount
+					if walk.isAtFillOpenedByClosingCall() {
+						fillEntriesOpened.insert(levelCountOnRoute - 1)
+					}
 				}
 				if walk.ways != nil {
 					nodeByVisit[walk.visit] = placeNodes.count
@@ -853,6 +861,12 @@ struct SeamSiteWalk {
 				}
 			case .leave:
 				scopesOnRoute.removeLast()
+				if let step = walk.route.last {
+					if step.kind == .filled {
+						fillEntriesOpened.remove(levelCountOnRoute - 1)
+					}
+					levelCountOnRoute -= step.levelCount
+				}
 			}
 		}
 		if !namingPathByFirstPath.isEmpty {
@@ -862,6 +876,7 @@ struct SeamSiteWalk {
 				}
 			}
 		}
+		givenWalk.closingsByKey = walk.closingsByKey
 		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
 			if let known = placesInTreeByChild[child] {
