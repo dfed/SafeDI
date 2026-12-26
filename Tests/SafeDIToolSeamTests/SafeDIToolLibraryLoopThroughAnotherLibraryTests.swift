@@ -69,6 +69,19 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: [false, true])
+	mutating func generate_throwsUnreachableOpenPlace_whenRequiredPlaceIsInFillOfLibraryTypeThatLoopBuildsBeside(reversed: Bool) async {
+		// `Porch` fills the place of `Gate`, which each `Room` builds. The `Lamp` is the one that `Door` forwards.
+		let modules = Loop(entry: .room, makerOfLamp: .door, isWindowRequired: true, isWindowInPorch: true).app.modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "Houses", diagnostics: { fixtures in
+			"""
+			\(fixtures["Houses"]!["Houses.swift"]):17:2: error: SafeDI cannot hand every `Porch` in `House`’s dependency tree what the caller of `House` builds for `window: any Window`: the tree builds `Porch` again through another library type, and what is built for it there would be handed a value from before that, instead of the one built anew on the way. To fix this, declare an @Instantiable type that fulfills `Window` in module `Houses` or a module it lists among its SafeDI dependencies, so `House`’s tree builds it.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Growth
 
 	/// Each type on the way round is asked for what it binds, few values beside those the level holds, and nothing is asked twice.
@@ -121,6 +134,7 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			Loop(entry: .passage, makerOfLamp: .nobody, isWindowRequired: false),
 			Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: false),
 			Loop(entry: .passage, makerOfLamp: .passage, isWindowRequired: true),
+			Loop(entry: .room, makerOfLamp: .room, isWindowRequired: false, isWindowInPorch: true),
 		]
 		/// The loops in which the level holds the lamp of the round before.
 		static let makingLampAnew = [
@@ -136,21 +150,25 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 		/// How many values a `Room`’s window is handed, and how many types stand between `Passage` and `Room`.
 		var lamps = 1
 		var cellars: Int?
+		/// Whether the window is one of `Porch`, which fills the place of `Gate`, a library type that each `Room` builds beside
+		/// its `Door`.
+		var isWindowInPorch = false
 
 		var testDescription: String {
-			"from \(entry.rawValue), lamp made by \(makerOfLamp.rawValue), window \(isWindowRequired ? "required" : "only if available")"
+			"from \(entry.rawValue), lamp made by \(makerOfLamp.rawValue), window \(isWindowRequired ? "required" : "only if available")\(isWindowInPorch ? " in a type that fills another library's place" : "")"
 		}
 
 		/// Which lamp the window of each of the first four rounds reads, numbered in the order they are met.
 		var lampOfEachWindow: String {
 			let room = numberOfCellars == 0 ? "" : ".cellar0"
+			let window = isWindowInPorch ? "(room.gateBuilder.instantiate().side as! Porch).window" : "room.window"
 			return """
 			{
 				var room = Root().house.\(entry == .room ? "room" : "passage\(room).room")
 				var lamps = [Lamp]()
 				var numbers = [Int?]()
 				for _ in 0..<4 {
-					let lamp = \(isWindowRequired ? "Optional(room.window.lamp0)" : "room.window?.lamp0")
+					let lamp = \(isWindowRequired ? "Optional(\(window).lamp0)" : "\(window)?.lamp0")
 					numbers.append(lamp.map { lamp in
 						if !lamps.contains(where: { $0 === lamp }) { lamps.append(lamp) }
 						return lamps.firstIndex { $0 === lamp }!
@@ -176,11 +194,13 @@ struct SafeDIToolLibraryLoopThroughAnotherLibraryTests: ~Copyable {
 			public protocol Hall: AnyObject {}
 			\(Self.type("Lamp", []))
 			\(Self.type("Door", isLibraryType: true, (makerOfLamp == .door ? ["@Forwarded public let lamp0: Lamp"] : []) + ["@Instantiated public let hall: any Hall"]))
+			\(isWindowInPorch ? "public protocol Side: AnyObject {}\n" + Self.type("Gate", isLibraryType: true, ["@Instantiated public let side: any Side"]) : "")
 			// module: Houses package: Shop
 			import Doors
 			public protocol Window: AnyObject { \((0..<lamps).map { "var lamp\($0): Lamp { get }" }.joined(separator: "; ")) }
 			\(Self.type("Passage", conformances: ", Hall", fulfilling: "Hall", made(by: .passage) + [numberOfCellars == 0 ? "@Instantiated public let room: Room" : "@Instantiated public let cellar0: Cellar0"]))
-			\(Self.type("Room", made(by: .room) + ["@Instantiated public let doorBuilder: Instantiator<Door>", window]))
+			\(Self.type("Room", made(by: .room) + ["@Instantiated public let doorBuilder: Instantiator<Door>", isWindowInPorch ? "@Instantiated public let gateBuilder: Instantiator<Gate>" : window]))
+			\(isWindowInPorch ? Self.type("Porch", conformances: ", Side", fulfilling: "Side", [window]) : "")
 			\(Self.type("House", isLibraryType: true, lampDeclarations + ["@Instantiated public let \(entry.rawValue): \(entry == .room ? "Room" : "Passage")"]))
 			\(cellars.joined(separator: "\n"))
 			// module: App package: Shop
