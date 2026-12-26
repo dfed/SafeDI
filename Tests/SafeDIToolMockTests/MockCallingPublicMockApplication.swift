@@ -4322,4 +4322,57 @@ extension MockLibraryTypesApplication {
 		describe("Fair.mock", Fair.mock(lampSendableBuilder: { Lamp(title: "sendable") }), rounds: 2)
 		"""# },
 	)
+
+	/// `Screen` and `Reader` build each other in two ways, one through a `Sendable` builder, so `Screen`’s mock can take the one
+	/// lamp of `Reader` from its plain builder and from its `Sendable` one. `Window`’s module can’t build a `Screen` itself.
+	/// - Parameter isRequired: Whether `Reader` needs its lamp, rather than taking it only if available.
+	static func calledMockTakesOnePlaceFromBothBuilders(isRequired: Bool) -> Self {
+		let lampType = isRequired ? "Lamp" : "Lamp?"
+		return Self(
+			modules: [
+				Module(name: "Feature", dependencies: [], types: #"""
+				public final class Lamp: Sendable {
+				    public init(title: String) {
+				        self.title = title
+				    }
+				    public let title: String
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Reader: Instantiable, @unchecked Sendable {
+				    init(lamp: \#(lampType), screenBuilder: Instantiator<Screen>) {
+				        self.lamp = lamp
+				        self.screenBuilder = screenBuilder
+				    }
+				    \#(isRequired ? "@Instantiated" : "@Instantiated(onlyIfAvailable: true)") public let lamp: \#(lampType)
+				    @Instantiated public let screenBuilder: Instantiator<Screen>
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable, @unchecked Sendable {
+				    init(reader: Reader, ownBuilder: SendableInstantiator<Screen>) {
+				        self.reader = reader
+				        self.ownBuilder = ownBuilder
+				    }
+				    @Instantiated public let reader: Reader
+				    @Instantiated public let ownBuilder: SendableInstantiator<Screen>
+				}
+				"""#),
+				Module(name: "App", dependencies: ["Feature"], types: #"""
+				import Feature
+
+				@Instantiable(generateMock: true)
+				public final class Window: Instantiable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+				    @Instantiated public let screen: Screen
+				}
+				"""#),
+			],
+			program: { _ in #"""
+			describe("Window.mock", Window.mock(\#(isRequired ? "lampSendableBuilder" : "lampOptionalSendableBuilder"): { Lamp(title: "sendable") }), rounds: 2)
+			"""# },
+		)
+	}
 }

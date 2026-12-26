@@ -1719,6 +1719,31 @@ struct PublicMockCall: Sendable {
 		return builders.filter { !calledBuilders.routesReachOnly(filledSites, by: $0) }
 	}
 
+	/// For each plain builder of `passedUpBuilders` that the called mock reads nothing from, the label of the `@Sendable`
+	/// builder it reads every such place from: in a loop with a plain and a `@Sendable` way back, both builders reach a
+	/// place, and the mock reads it from the `@Sendable` one in every round. The caller's `mock()` takes the `@Sendable`
+	/// builder alone, as with SafeDI 2.4.6, and the call passes it for both. Without it the plain one would be a parameter
+	/// whose value reaches no type.
+	var sendableLabelByUnreadPlainLabel: [String: String] {
+		let passedUpBuilders = passedUpBuilders
+		let sendableBuilders = passedUpBuilders.filter(\.enumKey.isSendable)
+		guard !sendableBuilders.isEmpty else { return [:] }
+		let labelByHoleType = Dictionary(sendableBuilders.map { ($0.enumKey.holeType, $0.label) }, uniquingKeysWith: { first, _ in first })
+		let filledSites = calledBuilders.siteNumbers(of: Set(filledHoles.map(\.site)))
+		var labels = [String: String]()
+		for builder in passedUpBuilders where !builder.enumKey.isSendable && calledBuilders.routesReachOnlySitesOfBothFamilies(besides: filledSites, by: builder) {
+			labels[builder.label] = labelByHoleType[builder.enumKey.holeType]
+		}
+		return labels
+	}
+
+	/// The builders the call passes up that its leaf receives: `passedUpBuilders`, without a plain one the called mock reads
+	/// nothing from (`sendableLabelByUnreadPlainLabel`).
+	var receivedBuilders: [SeamSignature.Builder] {
+		let unreadLabels = sendableLabelByUnreadPlainLabel
+		return passedUpBuilders.filter { unreadLabels[$0.label] == nil }
+	}
+
 	/// Whether the leaf that makes the call receives `property` as a builder it passes up, which an internal mock takes as a
 	/// parameter of its own (`MockLowering.RootSignature.passedUpBuilders`).
 	func passesUpBuilder(receivedAs property: Property) -> Bool {

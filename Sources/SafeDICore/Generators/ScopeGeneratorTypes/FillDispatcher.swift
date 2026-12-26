@@ -657,7 +657,7 @@ struct FillDispatcher: Sendable {
 					// A dispatcher is declared for an enum only where its routes reach a filled place, and a caller fills every
 					// place of a hole type of a call or none, so some site of every place case is filled on the routes it serves:
 					// the first in hole order, of the case's sites in their order.
-					let candidateSites = sites.filter { site in filledSites.contains(site) && rootKey.map { CalledBuilders.isSite(site, onRoutesOf: $0, holeBySite: holesBySite) } ?? true }
+					let candidateSites = sites.filter { site in filledSites.contains(site) && rootKey.map { calledBuilders.isSite(site, onRoutesOf: $0) } ?? true }
 					let filledSite = candidateSites.count < 2 ? candidateSites.first : candidateSites.min { holeIndex(of: $0) < holeIndex(of: $1) }
 					guard let site = filledSite, let hole = holesBySite[site] else { return nil }
 					let targetKey = ScopeGenerator.fillKey(of: hole)
