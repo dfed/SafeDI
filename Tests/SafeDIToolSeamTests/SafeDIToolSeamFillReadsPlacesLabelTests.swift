@@ -133,6 +133,8 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 		case readByBuiltType
 		/// Another module’s library type calls the library type.
 		case beneathTwoLibraries
+		/// Another module’s library type declares the value, and what fills a place of its own reads it.
+		case libraryIsTheCaller
 		/// What fills the library type’s one place calls another library type, whose place has the label.
 		case callInsideFill
 		/// The root holds its value lazily.
@@ -149,7 +151,7 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 
 	private mutating func expectInlineValues(_ way: FurtherWay, isReversed: Bool, isMock: Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
 		let probedPaths = switch way {
-		case .fillAsRootsValue, .readByBuiltType, .beneathTwoLibraries, .callInsideFill: [""]
+		case .fillAsRootsValue, .readByBuiltType, .beneathTwoLibraries, .libraryIsTheCaller, .callInsideFill: [""]
 		case .lazyRootsValue: ["", ".gone.instance"]
 		case .laterRoundOfLibrarysLoop: ["", ".screen.rowBuilder.instantiate()", ".screen.rowBuilder.instantiate().screenBuilder.instantiate().rowBuilder.instantiate()"]
 		case .builderOfLibraryType: ["", ".screenBuilder.instantiate()"]
@@ -190,6 +192,8 @@ struct SafeDIToolSeamFillReadsPlacesLabelTests: ~Copyable {
 			([library("Screen", [gone])], [], [filling("Gone", ["@Instantiated public let reader: Reader"]), plainType("Reader", reads), root([screen, gone])])
 		case .beneathTwoLibraries:
 			([library("Screen", [gone])], [library("Shell", [screen])], [filling("Gone", ["@Received(onlyIfAvailable: true) public let shell: Shell?", readsGone]), root(["@Instantiated public let shell: Shell", gone])])
+		case .libraryIsTheCaller:
+			([library("Screen", [gone])], [filling("Gone", reads), library("Home", [screen, gone, "@Instantiated public let other: any Other"])], [filling("Other", reads), root(["@Instantiated public let home: Home"])])
 		case .callInsideFill:
 			([library("Desk", [gone]), library("Screen", ["@Instantiated public let other: any Other"])], [], [filling("Gone", reads), filling("Other", ["@Instantiated public let desk: Desk"]), root([screen, gone])])
 		case .lazyRootsValue:
