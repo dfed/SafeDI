@@ -594,9 +594,9 @@ public struct GenerationWork: Sendable {
 		/// The bodies, calls and declarations the functions a module's mocks share are found over (`MockTypeHomes`), once per
 		/// module.
 		case findingHomesOfMockTypes
-		/// Finding the mocks whose types read a value only if available that nothing provides in one place and something in
-		/// another (`MockUnprovidedValues`), once per module: each body, each row, each read, what each call hands, and, where
-		/// a value is answered so, each call and each row handed on once per 64 of them.
+		/// Finding the mocks of which a type reads a value only if available from the mocked type itself in one place and from
+		/// a nearer declaration in another (`MockUnprovidedValues`), once per module: each body, each row, each read, what each
+		/// call hands, and, where a value is read so, each body, call and row again for every 64 such reads.
 		case findingMockValuesAnsweredApart
 		/// The bodies and calls the places of a module's mocks are found over (`MockTypePlaces`), once per module.
 		case findingPlacesOfMockTypes

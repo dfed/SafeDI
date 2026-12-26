@@ -361,6 +361,113 @@ struct SafeDIToolMockLoopUnprovidedReleasedValueTests: ~Copyable {
 		)
 	}
 
+	/// `Hall` is forwarded a value of its own for the `Peek` that `Vault` builds too, so `Leaf` is the only type that asks for one
+	/// in a thread-safe function. `Holder`’s function is `Screen`’s own, or both mocks’.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToThreadSafeBuildersType_whenTypeBesideForwardsItsOwn(isSharedWithAnotherMock: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "holder", "Holder"),
+					("@Instantiated", "leafBuilder", "SendableInstantiator<Leaf>"),
+				]),
+				FixtureType("Holder", properties: [
+					("@Instantiated", "hallBuilder", "Instantiator<Hall>"),
+				]),
+				FixtureType("Hall", properties: [
+					("@Forwarded", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Leaf", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			besides: isSharedWithAnotherMock ? FixtureType("Other", properties: [("@Instantiated", "holder", "Holder")]).source(isMocked: true, reversesProperties: false) : "",
+			reversesProperties: reversesProperties,
+			running: """
+			let hall = screen.holder.hallBuilder.instantiate(Lamp("own"))
+			print([screen.vault.lamp, screen.vault.peek.lamp, screen.leafBuilder.instantiate().lamp, hall.peek.lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "set", "own"]"#,
+		)
+	}
+
+	/// `Peek` reads the mocked type’s own value in `Holder` and `Vault`’s in `Vault`. The function that builds `Holder` is
+	/// `Screen`’s own, or both mocks’.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesNilToThreadSafeBuildersType_whenTypeReadsMockedTypesValueAndNearerOne(isSharedWithAnotherMock: Bool, reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "vault", "Vault"),
+					("@Instantiated", "holder", "Holder"),
+					("@Instantiated", "leafBuilder", "SendableInstantiator<Leaf>"),
+				]),
+				FixtureType("Holder", properties: [
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Leaf", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			besides: isSharedWithAnotherMock ? FixtureType("Other", properties: [("@Instantiated", "holder", "Holder")]).source(isMocked: true, reversesProperties: false) : "",
+			reversesProperties: reversesProperties,
+			running: """
+			print([screen.lamp, screen.holder.peek.lamp, screen.vault.lamp, screen.vault.peek.lamp, screen.leafBuilder.instantiate().lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "set", "set", "nil"]"#,
+		)
+	}
+
+	/// `Peek` reads the mocked type’s own value, and another’s only beneath another mock.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToThreadSafeBuildersType_whenOnlyAnotherMocksTypeReadsNearerOne(reversesProperties: Bool) async throws {
+		try await expectReleasedPrint(
+			ofTypes: [
+				FixtureType("Screen", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+					("@Instantiated", "leafBuilder", "SendableInstantiator<Leaf>"),
+				]),
+				FixtureType("Vault", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+					("@Instantiated", "peek", "Peek"),
+				]),
+				FixtureType("Peek", properties: [
+					("@Received(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+				FixtureType("Leaf", properties: [
+					("@Instantiated(onlyIfAvailable: true)", "lamp", "Lamp?"),
+				]),
+			],
+			besides: FixtureType("Other", properties: [("@Instantiated", "vault", "Vault")]).source(isMocked: true, reversesProperties: false),
+			reversesProperties: reversesProperties,
+			running: """
+			print([screen.lamp, screen.peek.lamp, screen.leafBuilder.instantiate().lamp].map { $0?.name ?? "nil" })
+			""",
+			printed: #"["set", "set", "set"]"#,
+		)
+	}
+
 	// MARK: Private
 
 	/// A root of an app that builds `Screen` and says that the erased `Lamp` is made of a `Bulb`.
