@@ -313,7 +313,7 @@ struct TypeBodies: Sendable {
 			if let level = values[Int(row.value)].level, !level.isOfPlacesBuiltOnlyIfAvailable || levelsHeldBySendableLevels.contains(level) {
 				let holeType = level.keys[level.keys.count - 1].holeType
 				// Where both hold for a place, the function is named, whatever the order of the levels.
-				if !levelsHoldingThemselves.contains(level) {
+				if levelsBehindSendableFunctions.contains(level) || !levelsHoldingThemselves.contains(level) {
 					reasons[holeType] = .insideSendableFunction
 				} else if reasons[holeType] != .insideSendableFunction {
 					reasons[holeType] = .beneathLibraryTypeItFills
@@ -446,6 +446,8 @@ struct TypeBodies: Sendable {
 	/// The levels returned by closures since the level that leads to them would hold a level of its own kind: a fill calls the
 	/// library whose place it fills again. No `@Sendable` function has to be on the way.
 	private var levelsHoldingThemselves = Set<TypeBody.Level>()
+	/// The levels returned by closures for any other reason: a `@Sendable` function on the way can't capture them.
+	private var levelsBehindSendableFunctions = Set<TypeBody.Level>()
 
 	/// Which declarations lead to an open place of a library's own tree; `nil` where no root is a library's.
 	private var waysToPlaces: WaysToPlaces?
@@ -1690,6 +1692,8 @@ struct TypeBodies: Sendable {
 					}
 					if holdsItself {
 						levelsHoldingThemselves.insert(returned)
+					} else {
+						levelsBehindSendableFunctions.insert(returned)
 					}
 				}
 			}
