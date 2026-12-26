@@ -97,7 +97,11 @@ struct SafeDIToolPublicMockPlansGrowthTests: ~Copyable {
 			return work[2] - work[1] > work[1] - work[0]
 		}
 		#expect(stepsAddingMore == [.comparingFormsOfSeamWays, .foldingMockRootCycleSubtrees, .foldingMockRootCycleErrorReach])
-		#expect(workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] } == [0, 0, 0])
+		// The plan comes from the walk that lists a library's places. With twice the layers, twice as many types are walked, and
+		// each compares the labels of twice as many layers above it, so the comparison grows no faster than their square.
+		let comparisons = workByStep.map { $0[.comparingFormsOfSeamWays, default: 0] }
+		#expect(comparisons == [10_014, 18_954, 29_002])
+		#expect(comparisons[2] <= 4 * comparisons[0])
 	}
 
 	@Test

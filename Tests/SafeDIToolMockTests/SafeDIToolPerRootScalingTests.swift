@@ -79,7 +79,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
-		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36]])
+		// Each root’s mock writes its own functions around that call, though another root’s are alike. The maintainer allows
+		// mocks without loops to repeat code in 2.4.7 as long as they write no more in total than 2.4.6
+		// (`generate_writesNoMoreLinesThanLastRelease_whenMockRootsCallPublicMock`); one function for all of them is 2.4.8’s.
+		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36], "writingFunctionLines": [27, 36]])
 		#expect(verdict.superlinearInRoots == [:])
 	}
 
@@ -107,8 +110,24 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"promotingMockRoot": 9, // promotion per mock root
 		])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
-		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36]])
+		// Each root’s mock writes its own functions around that call, though another root’s are alike. The maintainer allows
+		// mocks without loops to repeat code in 2.4.7 as long as they write no more in total than 2.4.6
+		// (`generate_writesNoMoreLinesThanLastRelease_whenMockRootsCallPublicMock`); one function for all of them is 2.4.8’s.
+		#expect(verdict.besideOutput == ["settlingReadsOfMock": [9, 36], "writingFunctionLines": [27, 36]])
 		#expect(verdict.superlinearInRoots == [:])
+	}
+
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_writesNoMoreLinesThanLastRelease_whenMockRootsCallPublicMock() async throws {
+		// The lines 2.4.6 writes for `App`, without the file’s header, with 3, 6 and 12 roots and places.
+		for (shape, linesOfLastRelease) in [(Self.callingPublicMock, [202, 538, 1_642]), (Self.rootsSharingChainAndCallingPublicMock, [312, 804, 2_220])] {
+			var lines = [Int]()
+			for size in [3, 6, 12] {
+				try await lines.append(work(of: shape.modules(size, size)).1)
+			}
+			#expect(zip(lines, linesOfLastRelease).allSatisfy { $0 <= $1 }, "\(lines)")
+		}
 	}
 
 	@Test

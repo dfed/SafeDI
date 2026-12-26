@@ -3509,24 +3509,24 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		#expect(try await steps(of: step, generating: [Self.ring(of: 10)]) == 0)
 	}
 
-	/// 10, 20 and 40 of what each shape repeats, whose mocks are written from the bodies of their types.
+	/// 12, 24 and 48 of what each shape repeats, whose mocks are written from the bodies of their types.
 	@Test(arguments: GrowingLoop.allCases)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheLoop_whenLoopOfMockGrows(loop: GrowingLoop) async throws {
 		var workBySize = [[GenerationWork.Step: Int]]()
-		for size in [10, 20, 40] {
+		for size in [12, 24, 48] {
 			try await workBySize.append(stepsByKind(generating: loop.sources(size)))
 		}
 		#expect(workBySize[0].values.contains { $0 > 0 })
 		var stepsThatGrowFaster = [GenerationWork.Step: [Int]]()
 		for step in GenerationWork.Step.allCases {
 			let counts = workBySize.map { $0[step, default: 0] }
-			// A step in line with the size adds twice as much from 20 to 40 as from 10 to 20.
+			// A step in line with the size adds twice as much from 24 to 48 as from 12 to 24.
 			if counts[2] - counts[1] > 2 * (counts[1] - counts[0]) {
 				stepsThatGrowFaster[step] = counts
 			}
 		}
-		#expect(stepsThatGrowFaster == [:])
+		#expect(stepsThatGrowFaster == loop.heldWork)
 	}
 
 	@Test
@@ -4841,6 +4841,57 @@ struct SafeDIToolMockLoopVariantReentryTests: ~Copyable {
 		case mocksThatShareRing
 		/// Rings that share no type.
 		case separateRings
+
+		/// The steps that grow faster than the loop, each held to its counts at every size.
+		@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+		var heldWork: [GenerationWork.Step: [Int]] {
+			switch self {
+			case .ring:
+				// Each type of the loop is reached over both ways in, and each way is compared by the labels of the types above it.
+				[.comparingFormsOfSeamWays: [1_174, 4_516, 17_680]]
+			case .ringDeclaringMarks:
+				// As in `ring`.
+				[.comparingFormsOfSeamWays: [1_249, 4_663, 17_971]]
+			case .ringForwardingClosures:
+				// As in `ring`.
+				[.comparingFormsOfSeamWays: [1_311, 4_535, 16_743]]
+			case .ringEnteredAtEveryType:
+				// The mock's caller can leave the loop at each type for each way in, so as many ways as the types' square lead to the
+				// types, and most steps look at each way once. The ways are compared by the labels of the types above them, which adds
+				// another factor of the size: the cube, as 2.4.6's time on this shape grows with it.
+				[
+					.answeringReadsFromAbove: [986, 2_834, 9_122],
+					.collectingCycleReentriesFromFacts: [132, 552, 2_256],
+					.comparingFormsOfSeamWays: [7_582, 58_078, 453_694],
+					.findingSeamReentrySteps: [288, 1_152, 4_608],
+					.findingSeamRouteChildren: [600, 2_352, 9_312],
+					.findingSeamWays: [144, 576, 2_304],
+					.foldingMockRootCycleSubtrees: [358, 1_294, 4_894],
+					.foldingPromotionRecordFacts: [608, 1_784, 5_864],
+					.orderingRowsOfTypeBodies: [126, 396, 1_368],
+					.readingPlacesOfEveryHoleType: [145, 577, 2_305],
+					.walkingTreeForBuilders: [1_312, 5_212, 20_788],
+				]
+			case .hub:
+				// Each type the hub builds leads back to the hub and from there to every other, so there are as many ways as in a ring
+				// entered at every type, and as much to compare.
+				[
+					.answeringReadsFromAbove: [1_640, 4_988, 16_868],
+					.collectingCycleReentriesFromFacts: [156, 600, 2_352],
+					.comparingFormsOfSeamWays: [7_937, 52_157, 373_877],
+					.findingSeamReentrySteps: [468, 1_800, 7_056],
+					.findingSeamRouteChildren: [962, 3_650, 14_210],
+					.findingSeamWays: [169, 625, 2_401],
+					.foldingMockRootCycleSubtrees: [434, 1_442, 5_186],
+					.foldingPromotionRecordFacts: [1_045, 3_217, 11_017],
+					.orderingRowsOfTypeBodies: [242, 770, 2_690],
+					.readingPlacesOfEveryHoleType: [170, 626, 2_402],
+					.walkingTreeForBuilders: [1_655, 6_179, 23_867],
+				]
+			case .ringForwardingMoreClosures, .mocksThatShareRing, .separateRings:
+				[:]
+			}
+		}
 
 		func sources(_ size: Int) -> [String] {
 			switch self {

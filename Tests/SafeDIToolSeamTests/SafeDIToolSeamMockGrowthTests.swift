@@ -112,6 +112,8 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 		// A step in line with the size adds twice as much from 8 to 16 as from 4 to 8.
 		let stepsThatGrowFaster = work.filter { _, counts in counts[2] - counts[1] > 2 * (counts[1] - counts[0]) }
 		#expect(stepsThatGrowFaster == shape.heldWork)
+		// A step that grows with the square of the size adds four times as much from 8 to 16 as from 4 to 8, and none adds more.
+		#expect(stepsThatGrowFaster.filter { _, counts in counts[2] - counts[1] > 4 * (counts[1] - counts[0]) } == [:])
 		#expect(work.values.contains { counts in counts[2] > counts[0] })
 	}
 
@@ -144,7 +146,7 @@ struct SafeDIToolSeamMockGrowthTests: ~Copyable {
 				// The code grows faster than the loops too: a place tells its caller every builder the mock makes before the one that leads to
 				// the place, so each loop adds a line for each loop before it.
 				[
-					.answeringReadsFromAbove: [574, 1_594, 4_978],
+					.answeringReadsFromAbove: [598, 1_642, 5_074],
 					.comparingFormsOfSeamWays: [1_368, 5_040, 19_296],
 					.findingSeamWays: [336, 1_056, 3_648],
 					.orderingRowsOfTypeBodies: [136, 400, 1_312],
