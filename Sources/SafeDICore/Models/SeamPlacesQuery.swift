@@ -37,10 +37,10 @@ extension SeamSignature.Places {
 
 		public let places: SeamSignature.Places
 
-		/// The uncarried declaration `answer` is for a place of the case at `caseIndex`, reached along `route`, with the graph's
-		/// declaration it is made from and the level that declares it.
-		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int, along route: Route) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
-			uncarriedDeclarationAndGraphDeclaration(of: answer) { sendableFunction(at: $0, of: caseIndex, along: route) }
+		/// The uncarried declaration `answer` is for a place of the case at `caseIndex`, with the graph's declaration it is made
+		/// from and the level that declares it. `answers` is what `answer` is one of.
+		func uncarriedDeclarationAndGraphDeclaration(of answer: SeamSignature.Places.Answer, at caseIndex: Int, among answers: SeamSignature.Places.RouteAnswers) -> (uncarried: SeamSignature.Hole.UncarriedDeclaration, graphDeclaration: SeamSignature.Places.Declaration, level: Int) {
+			uncarriedDeclarationAndGraphDeclaration(of: answer) { sendableFunction(at: $0, of: caseIndex, levelOfFillOpened: answers.levelOfLastFillOpened) }
 		}
 
 		/// The same where `function` says which `@Sendable` function is opened at a level of the route.
@@ -78,14 +78,14 @@ extension SeamSignature.Places {
 			return (uncarried, declaration, declaringLevel)
 		}
 
-		/// The `@Sendable` function opened at `functionLevel` on `route`, which leads to the case at `caseIndex`.
-		private func sendableFunction(at functionLevel: Int, of caseIndex: Int, along route: Route) -> SeamSignature.Places.SendableFunctionOpened {
+		/// The `@Sendable` function opened at `functionLevel` on a route to the case at `caseIndex`, by a closing call where the
+		/// route enters a fill at `levelOfFillOpened` (`RouteAnswers.levelOfLastFillOpened`).
+		private func sendableFunction(at functionLevel: Int, of caseIndex: Int, levelOfFillOpened: Int?) -> SeamSignature.Places.SendableFunctionOpened {
 			if functionLevel != SeamSignature.Places.Answer.siteFunction, let opened = places.levels[functionLevel].opensSendableFunction {
 				opened
 			} else if functionLevel != SeamSignature.Places.Answer.siteFunction,
 			          let builtType = places.levels[functionLevel].key.builtType,
-			          let (fill, _) = zip(route.levels, route.levels.dropFirst()).first(where: { _, built in built == functionLevel }),
-			          let filledProperty = places.levels[fill].key.nextProperty
+			          let filledProperty = levelOfFillOpened.flatMap({ places.levels[$0].key.nextProperty })
 			{
 				// What a fill builds is built in a `@Sendable` function where a call closes a loop on it, which its level doesn't say.
 				SeamSignature.Places.SendableFunctionOpened(property: filledProperty, function: DependencyTreeGenerator.sendableFunction(openedBy: filledProperty, building: builtType))
