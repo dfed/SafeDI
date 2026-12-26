@@ -1461,7 +1461,10 @@ extension DependencyTreeGenerator {
 			guard seamRoot.signature.scopeEnums.contains(where: { componentByKey[$0.key] != nil }) else { return seamRoot }
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
-			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
+			signature.scopeEnums = unmarkingLevelsSentInLoops(
+				of: markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey),
+				libraryTypesOfLoop: { componentByKey[$0].flatMap { libraryTypesByComponent[$0] } ?? [] },
+			)
 			return seamRoot.with(signature: signature)
 		}
 	}

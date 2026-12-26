@@ -1480,7 +1480,8 @@ extension DependencyTreeGenerator {
 				PlaceLeftNil(ownerType: scope.instantiable.concreteInstantiable, property: $0.property, site: $0.site, holeTypeNamedBefore: nil, accessCause: nil)
 			}
 		}
-		step { reading in
+		// The builders that take them.
+		func shapeBuilders(of reading: inout SeamReading) {
 			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
