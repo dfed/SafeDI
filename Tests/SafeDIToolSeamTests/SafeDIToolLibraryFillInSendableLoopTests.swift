@@ -160,9 +160,30 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			lamp: ["@Instantiated public let houseBuilder: Instantiator<House>", "@Instantiated public let roomBuilder: SendableInstantiator<Room>"],
 			receive: source.onlyIfAvailable ? "@Received(onlyIfAvailable: true) public let lock: Lock?" : "@Received public let lock: Lock",
 			lampReceivesLock: true,
-			shopOpensRoom: true,
+			shopsRoomBuilder: "Instantiator<Room>",
 			opening: ["lamp.roomBuilder.instantiate(\(lock))", "lamp.houseBuilder.instantiate().roomBuilder.instantiate(\(lock))"],
 			lock: lock,
+			reversed: reversed,
+		)
+
+		if let printed {
+			#expect(printed == "its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock, its own room’s lock\n")
+		}
+	}
+
+	/// The shop’s own builder of rooms is `Sendable` and the library’s place stands behind a plain one, so what the lamp’s plain
+	/// way back needs of the level above it crosses a `@Sendable` function.
+	@Test(arguments: [false, true], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_handsPlaceOfFillItsOwnRoomsValue_whenShopOpensRoomWithSendableBuilderBesideTheLibrary(onlyIfAvailable: Bool, reversed: Bool) async throws {
+		let printed = try await printedLocks(
+			ofRoomDeclaring: "@Instantiated public let lock: Lock",
+			lamp: ["@Received public let lock: Lock", "@Instantiated public let hall: Hall", "@Instantiated public let roomBuilder: SendableInstantiator<Room>"],
+			receive: onlyIfAvailable ? "@Received(onlyIfAvailable: true) public let lock: Lock?" : "@Received public let lock: Lock",
+			lampReceivesLock: false,
+			shopsRoomBuilder: "SendableInstantiator<Room>",
+			opening: ["lamp.roomBuilder.instantiate()", "lamp.hall.houseBuilder.instantiate().roomBuilder.instantiate()"],
+			lock: "",
 			reversed: reversed,
 		)
 
@@ -262,6 +283,54 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		#expect(diagnostics == "`Shade` receives `lock: Lock`, which `Room` declares between where `Room` instantiates `light: LazilyInstantiated<any Light>` and where `Room` instantiates it again. Inline, the `Lamp` built again receives `Room`’s `lock`, but SafeDI hands the builder for `Lamp`’s `shade: any Shading` (`shade` of `shadingSendableBuilder`) the same values at every level of that cycle. Declare `@Received let lock: Lock` on `Lamp`, so each `Lamp` receives the `lock` of its own level and hands it on, or declare an @Instantiable type that fulfills `Shading` in module `Store` or a module it lists among its SafeDI dependencies.")
 	}
 
+	/// The hall’s own later rounds, through the vault, and those that the basket opens build it in a `@Sendable` function that the
+	/// vault’s lock stays outside of. The basket’s rounds reach no place of their own that the shop’s builders ask for, so what they
+	/// bind anew is no error that could stand in for this one.
+	@Test(arguments: [("@Received(onlyIfAvailable: true) public let lock: Lock?", "Lock?"), ("@Received public let lock: Lock", "Lock")], [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValueDeclaredOutsideSendableFunction_whenFillInsideLoopEntersItAgain(receive: (declaration: String, type: String), reversed: Bool) async throws {
+		func ordered(_ declarations: String...) -> [String] {
+			reversed ? declarations.reversed() : declarations
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Goods: Sendable {}",
+				seamFixtureType(named: "Lock", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Basket\") public let goods: any Goods"], conformances: ", @unchecked Sendable"),
+			]),
+			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: [
+				"public protocol Shading: Sendable {}",
+				seamFixtureType(named: "Hall", isFinalClass: true, declarations: ordered(
+					"@Instantiated(fulfilledByType: \"Shade\") public let shade: any Shading",
+					"@Received public let lock: Lock",
+					"@Instantiated public let roomBuilder: SendableInstantiator<Room>",
+					"@Instantiated public let shelfBuilder: SendableInstantiator<Shelf>",
+				), conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Room", isFinalClass: true, declarations: ordered(
+					"@Received public let lock: Lock",
+					"@Instantiated public let vaultBuilder: SendableInstantiator<Vault>",
+				), conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Vault", isFinalClass: true, declarations: ordered(
+					"@Instantiated public let lock: Lock",
+					"@Instantiated public let hallBuilder: SendableInstantiator<Hall>",
+				), conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Basket", isFinalClass: true, declarations: ["@Instantiated public let returnBuilder: SendableInstantiator<Vault>"], conformances: ", Goods, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Goods).self])"),
+				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ordered(
+					"@Instantiated public let room: Room",
+					"@Instantiated public let lock: Lock",
+				), conformances: ", @unchecked Sendable"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive.declaration], conformances: ", Shading, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])"),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let shop: Shop"]),
+			].map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
+		]
+
+		let diagnostics = try await diagnostics(of: modules)
+
+		#expect(diagnostics == "`Shade` receives `lock: \(receive.type)`, which `Vault` declares outside the `@Sendable` function that builds `hallBuilder: SendableInstantiator<Hall>`, and SafeDI hands the builder for `Hall`’s `shade: any Shading` (`shade` of `shade_ShadingSendableBuilder`) only what that function binds. Declare `@Forwarded let lock: Lock` on `Hall`, so that function binds it, or declare an @Instantiable type that fulfills `Shade` in module `Store` or a module it lists among its SafeDI dependencies.")
+	}
+
 	/// Each layer builds both types of the next, so the ways from the lamp back to its place double with each.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
@@ -316,10 +385,86 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
-			workByLayerCount.append(totals.recorded.filter { $0.step == .findingSeamReentrySteps }.reduce(0) { $0 + $1.elementCount })
+			workByLayerCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
 		}
 
-		#expect(workByLayerCount == [220, 284, 348, 412])
+		#expect(workByLayerCount == [264, 328, 392, 456])
+	}
+
+	/// The lamp leads back to the library through layers that each build both types of the next, beside a builder of its room, and
+	/// the shop opens a room itself, so the layers stand beneath rooms that a function makes and beneath the shop alone. The
+	/// lamp reads a value of its room, so the functions are solved for their parameters.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_walksCycleFunctionBodiesInWorkThatGrowsWithLayers_whenLayersDoubleTheWaysBackIntoFill() async throws {
+		var workByLayerCount = [Int]()
+		var entriesByLayerCount = [Int]()
+		for layerCount in [4, 6, 8, 10] {
+			func buildersOfLayer(_ layer: Int) -> [String] {
+				layer == layerCount
+					? ["@Instantiated public let houseBuilder: Instantiator<House>"]
+					: ["@Instantiated public let left: Instantiator<Left\(layer)>", "@Instantiated public let right: Instantiator<Right\(layer)>"]
+			}
+			let modules = Self.modules(
+				ofShopWith: "Instantiator<House>",
+				shopsRoomBuilder: "SendableInstantiator<Room>",
+				lamp: ["@Received public let note: Note"] + buildersOfLayer(0) + ["@Instantiated public let roomBuilder: SendableInstantiator<Room>", "@Instantiated public let shade: any Shading"],
+				room: ["@Instantiated public let note: Note"],
+				besideHouse: [seamFixtureType(named: "Note", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable")],
+				beneathLamp: (0..<layerCount).flatMap { layer in
+					["Left\(layer)", "Right\(layer)"].map { seamFixtureType(named: $0, isFinalClass: true, declarations: buildersOfLayer(layer + 1), conformances: ", @unchecked Sendable") }
+				},
+			)
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			workByLayerCount.append(totals.recorded.filter { $0.step == .walkingCycleFunctionBodies }.reduce(0) { $0 + $1.elementCount })
+			entriesByLayerCount.append(totals.recorded.filter { $0.step == .findingEntriesOfGroupsJoinedByTwins }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		#expect(workByLayerCount == [378, 498, 618, 738])
+		#expect(entriesByLayerCount == [72, 96, 120, 144])
+	}
+
+	/// Each lamp fills the place of a library of its own and opens the next, and the last opens the first room again from a
+	/// `@Sendable` function, so the places stand beneath more and more fills that a later round enters again.
+	@Test(arguments: [false, true])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_findsDeclarationsOutsideLaterRoundsInProportionToWhatStandsAroundThePlaces_whenFillsNest(everyLampHoldsPlace: Bool) async throws {
+		var workByFillCount = [Int]()
+		for fillCount in [4, 8, 16] {
+			let indices = 0..<fillCount
+			let feature = indices.flatMap { index in
+				[
+					"public protocol Light\(index): Sendable {}",
+					seamFixtureType(named: "Lock\(index)", isFinalClass: true, declarations: [], conformances: ", @unchecked Sendable"),
+					seamFixtureType(named: "Room\(index)", isFinalClass: true, declarations: ["@Instantiated public let lock\(index): Lock\(index)", "@Instantiated(fulfilledByType: \"Lamp\(index)\") public let light\(index): any Light\(index)"], conformances: ", @unchecked Sendable"),
+					seamFixtureType(named: "House\(index)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let room\(index)Builder: Instantiator<Room\(index)>"], conformances: ", @unchecked Sendable"),
+				]
+			}
+			let lamps = indices.map { index in
+				let next = index == fillCount - 1
+					? ["@Instantiated public let house0Builder: Instantiator<House0>", "@Instantiated public let room0Builder: SendableInstantiator<Room0>"]
+					: ["@Instantiated public let house\(index + 1)Builder: Instantiator<House\(index + 1)>"]
+				let place = everyLampHoldsPlace || index == fillCount - 1 ? ["@Instantiated public let shade\(index): any Shading"] : []
+				return seamFixtureType(named: "Lamp\(index)", isFinalClass: true, declarations: next + place, conformances: ", Light\(index), @unchecked Sendable")
+			}
+			let modules = [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+				ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
+					"public protocol Shading: Sendable {}",
+					seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let house0Builder: Instantiator<House0>"], conformances: ", @unchecked Sendable"),
+				] + lamps).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			]
+			let totals = GenerationWorkTotals()
+			_ = try await GenerationWork.$observer.withValue(totals.observer) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			workByFillCount.append(totals.recorded.filter { $0.step == .findingValuesOfLaterRounds }.reduce(0) { $0 + $1.elementCount })
+		}
+
+		#expect(workByFillCount == [48, 96, 192])
 	}
 
 	// MARK: Private
@@ -364,9 +509,9 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 	/// Whose lock the shades of four rooms read, each room opened from the lamp before by each of `opening` in turn, where a
 	/// room declares `room`, a lamp `lamp`, and the shade `receive`, as the lamp does where `lampReceivesLock`; `lock` is what a room
-	/// is forwarded. Where `shopOpensRoom`, the first four rooms follow one that the shop opens itself, and four more one that
+	/// is forwarded. Where the shop holds a `shopsRoomBuilder`, the first four rooms follow one that the shop opens itself, and four more one that
 	/// the house opens.
-	private mutating func printedLocks(ofRoomDeclaring room: String, lamp: [String], receive: String, lampReceivesLock: Bool, shopOpensRoom: Bool = false, opening: [String], lock: String, reversed: Bool) async throws -> String? {
+	private mutating func printedLocks(ofRoomDeclaring room: String, lamp: [String], receive: String, lampReceivesLock: Bool, shopsRoomBuilder: String? = nil, opening: [String], lock: String, reversed: Bool) async throws -> String? {
 		func ordered(_ declarations: [String]) -> [String] {
 			reversed ? declarations.reversed() : declarations
 		}
@@ -386,7 +531,7 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 				"public protocol Shading: Sendable {}",
 				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: ordered((lampReceivesLock ? [receive] : []) + lamp + ["@Instantiated public let shade: any Shading"]), conformances: ", Light, @unchecked Sendable"),
 				seamFixtureType(named: "Hall", isFinalClass: true, declarations: [wayBack], conformances: ", @unchecked Sendable"),
-				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ordered([wayBack] + (shopOpensRoom ? ["@Instantiated public let roomBuilder: Instantiator<Room>"] : [])), conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ordered([wayBack] + (shopsRoomBuilder.map { ["@Instantiated public let roomBuilder: \($0)"] } ?? [])), conformances: ", @unchecked Sendable"),
 			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
 				seamFixtureType(named: "Shade", isFinalClass: true, declarations: [receive], conformances: ", Shading, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [(any Shading).self])"),
@@ -398,8 +543,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		func walk() {
 		    let shop = Root().shop
 		    var rounds = [String]()
-		    for first in [\(shopOpensRoom ? "shop.roomBuilder, " : "")shop.houseBuilder.instantiate().roomBuilder] {
-		        var room = first.instantiate(\(lock))
+		    for firstRoom in [\(shopsRoomBuilder == nil ? "" : "shop.roomBuilder.instantiate(\(lock)), ")shop.houseBuilder.instantiate().roomBuilder.instantiate(\(lock))] {
+		        var room = firstRoom
 		        for round in 0..<4 {
 		            guard let lamp = room.light as? Lamp, let shade = lamp.shade as? Shade else { return }
 		            rounds.append(shade.lock === room.lock ? "its own room’s lock" : shade.lock as Lock? == nil ? "none" : "another lock")
@@ -448,6 +593,12 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 				""",
 			].map { "import Feature\nimport Store\n\n" + $0 }, dependencies: ["Feature", "Store"]),
 		]
+		return try await diagnostics(of: modules)
+	}
+
+	/// The errors SafeDI refuses the app of `modules` with, a line each, without the folder of its file; `nil` where SafeDI
+	/// accepts the app.
+	private mutating func diagnostics(of modules: [ModuleFixture]) async throws -> String? {
 		do {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			return nil
@@ -460,18 +611,18 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 
 	/// A library type `Shop` that fills the place of `House`’s rooms with a `Lamp` that declares `lamp`, and the types that the
 	/// lamp opens a room again through, in `House`’s module and in `Shop`’s.
-	private static func modules(ofShopWith houseBuilder: String, lamp: [String], besideHouse: [String] = [], beneathLamp: [String] = []) -> [ModuleFixture] {
+	private static func modules(ofShopWith houseBuilder: String, shopsRoomBuilder: String? = nil, lamp: [String], room: [String] = [], besideHouse: [String] = [], beneathLamp: [String] = []) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Light: Sendable {}",
-				seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Lamp\") public let light: LazilyInstantiated<any Light>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Room", isFinalClass: true, declarations: ["@Instantiated(fulfilledByType: \"Lamp\") public let light: LazilyInstantiated<any Light>"] + room, conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "House", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let roomBuilder: Instantiator<Room>"], conformances: ", @unchecked Sendable"),
 			] + besideHouse),
 			ModuleFixture(name: "Store", packageName: "Shop", swiftFileContent: ([
 				"#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)",
 				"public protocol Shading: Sendable {}",
 				seamFixtureType(named: "Lamp", isFinalClass: true, declarations: lamp, conformances: ", Light, @unchecked Sendable"),
-				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let houseBuilder: \(houseBuilder)"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Shop", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let houseBuilder: \(houseBuilder)"] + (shopsRoomBuilder.map { ["@Instantiated public let roomBuilder: \($0)"] } ?? []), conformances: ", @unchecked Sendable"),
 			] + beneathLamp).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
 		]
 	}

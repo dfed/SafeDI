@@ -173,6 +173,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`generate_seedsRootReadsInWorkLinearInSeams_whenEachSeamAndItsMockHoldsTheLoop`).
 		// Finding the values made anew on the way round runs only where a library's loop comes back through another library type,
 		// which no seam shape here does: `SafeDIToolLibraryLoopThroughAnotherLibraryTests` counts it.
+		// Finding what a later round finds outside its thread-safe function runs only where a loop comes back to a place or to
+		// what fills one, which no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		// Finding the places that SafeDI 2.4.6 asked for runs only where nothing can fill a place built only if available, which
 		// no seam shape here has: `SafeDIToolLibraryPlaceNothingCanFillTests` counts it.
 		// Writing a root's loops runs only for a root whose tree holds a loop of builders, which no seam shape here does:
@@ -196,6 +198,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// here reaches: `SafeDIToolMockLoopVariantReentryTests` counts it.
 		// Finding the loops entered with a `@Sendable` way runs only where a tree opens a `@Sendable` function, which no seam
 		// shape here does: `SafeDIToolPublicMockOverLoopWorkTests` counts it.
+		// Finding where a route enters a group joined by twins runs only where twins of several components close one loop, which
+		// no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -234,6 +238,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingCapturedOverridesLocals,
 			.findingCarrierASiblingRequires,
 			.findingDeclarationsHiddenByReenteringCalls,
+			.findingEntriesOfGroupsJoinedByTwins,
 			.findingEscapingTypeNames,
 			.findingDispatchersOfAFilledCall,
 			.findingFillRouteWrappers,
@@ -243,6 +248,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingInlinePlacesOfMockTypes,
 			.findingLabelsReceivedInCycles,
 			.findingCapturesOfRoot,
+			.findingFunctionsOfCarriedLevels,
 			.findingLazyWrapperPassed,
 			.findingLoopsEnteredWithSendableWay,
 			.findingLoopsOfMock,
@@ -280,6 +286,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
 			.findingValuesMadeAnew,
+			.findingValuesOfLaterRounds,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
 			.foldingLoopReentries,
@@ -632,12 +639,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func generate_ordersWhatFillsHideInProportionToThePlaces_whenHiddenLabelsAndPlacesOfFillDouble() async throws {
 		// The N places of `Outer`’s fill share one sorted list of the N labels hidden from them; a list for each place would
-		// make it grow with N².
+		// make it grow with N². The labels are built after the call, which can’t hand them on, so they are hidden.
 		var ordered = [Int]()
 		for count in [4, 8, 16, 32] {
-			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, placeCount: count, places: .ofFillItself), under: .moduleInfo))
+			try await ordered.append(Self.work(in: .orderingHiddenValuesOfOwnPlaces, ofModules: Self.fillsBesideReenteringFill(hiddenLabelCount: count, areLabelsBuiltAfterCall: true, placeCount: count, places: .ofFillItself), under: .moduleInfo))
 		}
-		#expect(ordered == [10, 18, 34, 66])
+		#expect(ordered == [8, 16, 32, 64])
 	}
 
 	@Test(arguments: [false, true])
@@ -807,9 +814,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	}
 
 	/// A seam `Outer` that calls `Inner`, whose first place it fills with a type that declares `hiddenLabelCount` labels and
-	/// builds `Inner` again, and whose second it fills with a type beneath which `placeCount` places stand that `App` fills.
-	private static func fillsBesideReenteringFill(hiddenLabelCount: Int, placeCount: Int, places: PlacesInsideFill) -> [ModuleFixture] {
+	/// builds `Inner` again, before them where `areLabelsBuiltAfterCall`, and whose second it fills with a type beneath which
+	/// `placeCount` places stand that `App` fills.
+	private static func fillsBesideReenteringFill(hiddenLabelCount: Int, areLabelsBuiltAfterCall: Bool = false, placeCount: Int, places: PlacesInsideFill) -> [ModuleFixture] {
 		let gadgets = (0..<placeCount).map { "@Instantiated public let gadget\($0): any Gadget\($0)" }
+		let labels = (0..<hiddenLabelCount).map { "@Instantiated public let label\($0): Label" }
+		let call = ["@Instantiated public let innerBuilder: Instantiator<Inner>"]
 		let (secondDeclarations, pages) = switch places {
 		case .ofFillItself:
 			(gadgets, [String]())
@@ -829,7 +839,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		]
 		let session = pages + [
 			seamFixtureType(named: "Label", declarations: []),
-			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalFirst", fulfilling: "First", declarations: (0..<hiddenLabelCount).map { "@Instantiated public let label\($0): Label" } + ["@Instantiated public let innerBuilder: Instantiator<Inner>"]),
+			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalFirst", fulfilling: "First", declarations: areLabelsBuiltAfterCall ? call + labels : labels + call),
 			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LocalSecond", fulfilling: "Second", declarations: secondDeclarations),
 			seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated public let inner: Inner"]),
 		]

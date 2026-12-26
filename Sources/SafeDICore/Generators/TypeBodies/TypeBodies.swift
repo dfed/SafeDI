@@ -435,11 +435,13 @@ struct TypeBodies: Sendable {
 	private let levelsNoPlaceHands: Set<SeamSignature.ScopeEnum.Key>
 	/// By the library, the hole types of the places that a type leads to through its `Sendable` level though the property isn’t
 	/// `Sendable`, as in a loop that some `Sendable` builder is on, where the plain level’s member takes values that the
-	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. The library’s signature lists the values as
-	/// handed on, so no module that fills the place could tell: the library itself is refused.
+	/// `Sendable` one’s can’t. What fills such a place would get `nil` for them. Where the library’s signature lists the
+	/// values as handed on at each such place, no module that fills it could tell, so the library itself is refused.
 	private var holeTypesReadWithoutValues = [TypeDescription: Set<SeamSignature.HoleType>]()
 	/// `TypeBody.Library.plainLevels(readingFromAbove:forPlacesOf:)`, by what it is asked.
 	private var levelsReadingFromAbove = [ReadFromAbove: Set<SeamSignature.ScopeEnum.Key>]()
+	/// `TypeBody.Library.labelsRefusedByHoleType()`, by the library.
+	private var labelsRefusedByHoleType = [TypeDescription: [SeamSignature.HoleType: Set<String>]]()
 
 	private struct ReadFromAbove: Hashable {
 		let library: TypeDescription
@@ -725,12 +727,16 @@ struct TypeBodies: Sendable {
 	/// Notes the places of the hole type of `member`, a member of the `Sendable` family that returns `returned`, whose types
 	/// would read a value that only `plainMember`, the plain family’s, takes. A value that every way on to a place declares
 	/// anew is no loss. Nor is one that no type of the module’s trees receives: the loop hands it on for the app alone, and most
-	/// apps read none, so refusing the library would refuse apps that are right.
+	/// apps read none, so refusing the library would refuse apps that are right. Nor is one that the
+	/// signature lists as lost at a place of the hole type: the app that reads it there is refused, and any other is right.
 	private mutating func noteValuesLost(reading member: TypeBody.LevelStep, inPlaceOf plainMember: TypeBody.LevelStep?, returning returned: TypeBody.Level?, in library: TypeBody.Library) {
 		let holeType = member.scopeEnum.key.holeType
 		guard let plainMember, holeTypesReadWithoutValues[library.type]?.contains(holeType) != true else { return }
 		let labelsTaken = Set((member.scopeEnum.cases[member.position].values?.fields ?? []).map(\.property.label))
 		for field in plainMember.scopeEnum.cases[plainMember.position].values?.fields ?? [] where labelsRead.contains(field.property.label) && !labelsTaken.contains(field.property.label) {
+			let labelsRefused = labelsRefusedByHoleType[library.type] ?? library.labelsRefusedByHoleType()
+			labelsRefusedByHoleType[library.type] = labelsRefused
+			guard labelsRefused[holeType]?.contains(field.property.label) != true else { continue }
 			if let levelReturned = returned?.keys.last {
 				let read = ReadFromAbove(library: library.type, holeType: holeType, label: field.property.label)
 				let levels = levelsReadingFromAbove[read] ?? library.plainLevels(readingFromAbove: read.label, forPlacesOf: holeType)
@@ -3523,8 +3529,8 @@ struct TypeBodies: Sendable {
 	/// knows that only of a type that says so itself. 2.4.6 never lists such a place among those that the caller fills: it hands
 	/// `nil`. A place that a call outside every fill leads to is listed there too, so the compiler refuses it as before.
 	///
-	/// It visits each answer of the module’s calls once, and each row at most once for each call of its body, and nothing in a
-	/// module that builds no actor.
+	/// It visits each answer of the module’s calls at most twice, each row at most once for each call of its body, and nothing
+	/// in a module that builds no actor.
 	private mutating func handNothingToActorsFilledInsideFills() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor && bodies[$0].isLibraryCall }
 		guard !actors.isEmpty else { return }
@@ -3545,6 +3551,7 @@ struct TypeBodies: Sendable {
 		guard !toVisit.isEmpty else { return }
 		let isOnlyInsideFills = levelsOnlyInsideFills(calledBy: callers, countingStepsIn: &steps)
 		var visited = Set(toVisit)
+		var levelsMadeAgain = [Int: Set<Int32>]()
 		while let taken = toVisit.popLast() {
 			steps += 1 + callers[taken.body].count
 			for (caller, call) in callers[taken.body] {
@@ -3557,9 +3564,30 @@ struct TypeBodies: Sendable {
 					else { continue }
 					bodies[caller].calls[call].answers[taken.row] = .level(Int32(bodies[caller].levelUses.count))
 					bodies[caller].levelUses.append(TypeBody.LevelUse(level: value, levelMadeAround: level, spot: made.spot))
+					levelsMadeAgain[caller, default: []].insert(use)
 				} else if let row = row(answering: bodies[caller].handedOn(made.answers[taken.row]), in: caller), visited.insert(row).inserted {
 					toVisit.append(row)
 				}
+			}
+		}
+		// A level that no call and no property takes any more isn’t read, or the generated code would hold a constant that nothing uses.
+		for (caller, uses) in levelsMadeAgain {
+			var usesNotRead = uses
+			for made in bodies[caller].calls {
+				steps += made.answers.count
+				for case let .level(use) in made.answers {
+					usesNotRead.remove(use)
+				}
+			}
+			for item in bodies[caller].items {
+				steps += 1
+				if case let .place(use) = item.kind {
+					usesNotRead.remove(use)
+				}
+			}
+			for use in usesNotRead {
+				let replaced = bodies[caller].levelUses[Int(use)]
+				bodies[caller].levelUses[Int(use)] = TypeBody.LevelUse(level: replaced.level, spot: replaced.spot)
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
@@ -3653,8 +3681,10 @@ struct TypeBodies: Sendable {
 	///
 	/// A level may also be what fills a place of another library, where an actor of this one fills that place. That library’s
 	/// carrier returns whatever its caller put there, so its member can’t say that the level is `sending`, and a level read
-	/// from it can’t be given away: Swift would take it for new and let the actor share what the app goes on using. A place held
-	/// in an instantiator is read where the instantiator is called, as SafeDI 2.4.6 read it.
+	/// from it can’t be given away: Swift would take it for new and let the actor share what the app goes on using. A level that
+	/// comes from a `Sendable` one can: what the app’s `@Sendable` functions capture is `Sendable`
+	/// (`rowsOfLevelsMadeInPlainCode(callers:countingStepsIn:)`). A place held in an instantiator is read where the instantiator
+	/// is called, as SafeDI 2.4.6 read it.
 	///
 	/// It visits each call of the module once, and each row at most three times for each call that hands it on, and nothing in a
 	/// module that builds no actor.
@@ -3685,9 +3715,21 @@ struct TypeBodies: Sendable {
 			forMockGeneration && bodies[index].levelUses[Int(use)].member?.scopeEnum.key.isSendable != true
 		}
 		/// Whether `answer` reads a place of another library that an actor fills, whose value that library holds itself.
-		func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+		func readsPlaceHeldByLibrary(_ answer: TypeBody.Answer, in index: Int) -> Bool {
 			if case let .level(use) = answer, let (scopeEnum, position) = bodies[index].levelUses[Int(use)].member, case .place = scopeEnum.cases[position].kind {
 				!scopeEnum.cases[position].isHeldInInstantiator
+			} else {
+				false
+			}
+		}
+		/// The rows of a plain level that code which isn’t `@Sendable` may have made, or that is handed a value which may not be
+		/// `Sendable`. Any other plain level comes from a `Sendable` one, whose closures capture and are handed nothing but
+		/// what is `Sendable`.
+		let rowsOfPlainOrigin = rowsOfLevelsMadeInPlainCode(callers: callers, countingStepsIn: &steps)
+		/// Whether `answer` reads such a place from a level that may hold what the app goes on using.
+		func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+			if case let .level(use) = answer, readsPlaceHeldByLibrary(answer, in: index) {
+				row(answering: bodies[index].levelUses[Int(use)].answer, in: index).map(rowsOfPlainOrigin.contains) ?? !isReadFromSendableLevel(answer, in: index)
 			} else {
 				false
 			}
@@ -3710,7 +3752,9 @@ struct TypeBodies: Sendable {
 					case .row, .forwarded, .field, .handed:
 						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
 					case .item, .made, .level, .nothing, .notBoundYet:
-						// A member is handed only values that its type binds before the place, so none of the last three is read here.
+						// A member takes only what its type binds before the place (`SeamPlacesLevelDraft.bindingsBefore`), which the
+						// body binds first too (`children(of:inTreeOf:isRoot:in:)`), so no read of it finds nothing or a value not
+						// bound yet. Nor is a level read: a member takes properties.
 						return property.propertyType.isConstant && !isSurelySendable(property)
 					}
 				}
@@ -3814,6 +3858,66 @@ struct TypeBodies: Sendable {
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
+	}
+
+	/// Whether a member that `use` reads is handed anything that SafeDI doesn’t know to be `Sendable`, which what the member
+	/// returns may then hold: a value of the body, a builder or lazy wrapper it makes, or what a library type is forwarded.
+	private func readsMemberHandedMoreThanSendableValues(_ use: TypeBody.LevelUse, countingStepsIn steps: inout Int) -> Bool {
+		let fields = (use.way + [use.member, use.memberOfFillersLevel].compactMap(\.self)).flatMap { member in
+			member.scopeEnum.cases[member.position].values?.fields ?? []
+		}
+		steps += use.way.count + fields.count
+		return !fields.allSatisfy(isKnownToBeSendable)
+	}
+
+	/// Whether `answer` reads a member of a `Sendable` level.
+	private func isReadFromSendableLevel(_ answer: TypeBody.Answer, in index: Int) -> Bool {
+		if case let .level(use) = answer, let (scopeEnum, _) = bodies[index].levelUses[Int(use)].member {
+			scopeEnum.key.isSendable
+		} else {
+			false
+		}
+	}
+
+	/// The rows that take a plain level which the library’s caller handed over as a plain one, or which was read with a value
+	/// that may not be `Sendable`, and each row that takes a level read from one of them.
+	///
+	/// It visits each row of a level once for each call that hands it on.
+	private func rowsOfLevelsMadeInPlainCode(callers: [[(body: Int, call: Int)]], countingStepsIn steps: inout Int) -> Set<RowOfBody> {
+		var found = Set<RowOfBody>()
+		var toVisit = [RowOfBody]()
+		var takers = [RowOfBody: [RowOfBody]]()
+		for index in bodies.indices {
+			for row in bodies[index].rows.indices where values[Int(bodies[index].rows[row].value)].holdsPlainLevel {
+				let taken = RowOfBody(body: index, row: row)
+				steps += 1 + callers[index].count
+				if callers[index].isEmpty {
+					toVisit.append(taken)
+				}
+				for (caller, call) in callers[index] {
+					let answer = bodies[caller].calls[call].answers[row]
+					let origin = self.row(answering: bodies[caller].handedOn(answer), in: caller)
+					if let origin {
+						takers[origin, default: []].append(taken)
+					}
+					let isMadeInPlainCode = if case let .level(use) = answer {
+						readsMemberHandedMoreThanSendableValues(bodies[caller].levelUses[Int(use)], countingStepsIn: &steps)
+							|| origin == nil && !isReadFromSendableLevel(answer, in: caller)
+					} else {
+						origin == nil
+					}
+					if isMadeInPlainCode {
+						toVisit.append(taken)
+					}
+				}
+			}
+		}
+		while let taken = toVisit.popLast() {
+			guard found.insert(taken).inserted else { continue }
+			steps += 1 + takers[taken, default: []].count
+			toVisit += takers[taken, default: []]
+		}
+		return found
 	}
 
 	/// The items of the body of index `index` that surely are `Sendable` instances, whose declaration says so and which are

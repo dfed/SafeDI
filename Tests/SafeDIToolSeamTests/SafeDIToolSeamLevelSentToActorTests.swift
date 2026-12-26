@@ -650,6 +650,22 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content), inModule: "Social", reversed: reversed)
 	}
 
+	/// The page opens its panels through a `Sendable` builder, whose closures capture only `Sendable` values. A panel that makes a
+	/// ledger before its frame hands it to them all the same, so the level that they return may hold it, and the actor must not
+	/// take that level.
+	@Test(arguments: ["Ledger", "LazilyInstantiated<Ledger>", "Instantiator<Ledger>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorInPlaceOfAnotherLibraryReadsLevelThatMayHoldTheLedgerOfPanelInSendableBuilder(ledger: String) async throws {
+		try await expectSwiftRefusesToSendLevel(in: Self.librariesWhosePanelInSendableBuilderHolds("@Instantiated", ledger), reversed: false)
+	}
+
+	/// The panel is forwarded its ledger, which the closure of the `Sendable` builder hands on whichever property comes first.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorInPlaceOfAnotherLibraryReadsLevelThatMayHoldTheLedgerForwardedToPanelInSendableBuilder(reversed: Bool) async throws {
+		try await expectSwiftRefusesToSendLevel(in: Self.librariesWhosePanelInSendableBuilderHolds("@Forwarded", "Ledger"), reversed: reversed)
+	}
+
 	/// The actor holds what fills its place in a `LazilyInstantiated`, whose closure asks the level for it when the actor reads it.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -711,6 +727,22 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			#expect(failure.moduleName == refusedModule)
 			#expect(["risks causing data races", "isolated value cannot be sent"].contains { failure.standardError.contains($0) }, "Unexpected compiler output \(failure.standardError)")
 		}
+	}
+
+	/// Expects Swift to refuse, in `Social` and for this alone, that an actor takes the level its function is handed.
+	private mutating func expectSwiftRefusesToSendLevel(in libraries: LibraryOwnTreeApp, reversed: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: libraries.modules(reversed: reversed), integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.moduleName == "Social")
+		let errors = failure.standardError.split(separator: "\n").compactMap { line in
+			line.range(of: ".swift:").flatMap { _ in line.range(of: " error: ") }.map { error in
+				// Swift 6.2 ends the message with the name of its group.
+				String(line[error.upperBound...].prefix { $0 != "[" }).trimmingCharacters(in: .whitespaces)
+			}
+		}
+		#expect(Set(errors) == ["sending 'up' risks causing data races"], "Unexpected compiler output \(failure.standardError)")
 	}
 
 	private mutating func expectSameValuesAsInOneModule(_ app: LibraryOwnTreeApp, oneModuleOf appInOneModule: LibraryOwnTreeApp? = nil, reversed: Bool) async throws {
@@ -2067,6 +2099,54 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
 				@Instantiated public let ledger: Ledger
 				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "[]",
+		)
+	}
+
+	/// Two libraries and no app. `Page` opens panels through a `Sendable` builder, each panel holds a ledger, declared as `macro`
+	/// and `type` say, and a `Frame` of the other library, and the actor `Sheet` fills the place of the frame and leaves its own
+	/// `Badge` to an app.
+	private static func librariesWhosePanelInSendableBuilderHolds(_ macro: String, _ type: String) -> LibraryOwnTreeApp {
+		let label = type.hasPrefix("Instantiator") ? "ledgerBuilder" : "ledger"
+		return LibraryOwnTreeApp(
+			name: "actor-behind-sendable-builder",
+			text: """
+			// module: Frames package: Shop
+			public protocol Content {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+				public init(content: any Content) { self.content = content }
+				@Instantiated public let content: any Content
+			}
+			// module: Social package: Shop
+			import Frames
+			public protocol Badge {}
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var entries = 0
+			}
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
+			public actor Sheet: Instantiable, Content {
+				public init(badge: any Badge) { self.badge = badge }
+				@Instantiated public let badge: any Badge
+			}
+			@Instantiable
+			public final class Panel: Instantiable {
+				public init(\(label): \(type), frame: Frame) { self.\(label) = \(label); self.frame = frame }
+				\(macro) public let \(label): \(type)
+				@Instantiated public let frame: Frame
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(panelBuilder: SendableInstantiator<Panel>) { self.panelBuilder = panelBuilder }
+				@Instantiated public let panelBuilder: SendableInstantiator<Panel>
 			}
 			""",
 			openAsWrittenUntil: nil,

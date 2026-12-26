@@ -286,9 +286,14 @@ public struct GenerationWork: Sendable {
 		/// Finding the types that a seam's tree builds between a place a cycle closes on and the calls that close it
 		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`): each call of each type of a loop, when the types built
 		/// above a place are taken out of it one after another and once more for the place itself. A loop without one of its types is
-		/// read once, whatever the places beneath, and no way around a loop is walked. The levels above a call that enters a fill
-		/// again count too, once per call, and the values of the places beneath that fill, once per place.
+		/// read once, whatever the places beneath, and no way around a loop is walked.
 		case findingSeamReentrySteps
+		/// Finding which values the places beneath a fill read in a round that enters the fill again, and which of them stand
+		/// outside the `@Sendable` function of that round (`SeamSiteWalk.ownSites(of:view:walk:seamType:seamModule:)`): the levels above each call that enters
+		/// a fill again, with each step of the route back to that fill, once per call; the values each place tells of, once per
+		/// place on its route; and each fill around a place with what it leaves outside, once per visit of the place's owner
+		/// (`SeamSiteWalk.PlacedSite.declarationsOutside(outsideReenteredFills:)`), not once per place and value.
+		case findingValuesOfLaterRounds
 		/// Finding which of the routes to the scopes of a seam's tree the walk of its places goes down
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
@@ -508,6 +513,10 @@ public struct GenerationWork: Sendable {
 		/// (`SeamPlacesDrafts.assembledLevels(parameters:access:cycleParameters:declaresRootForwardedProperties:)`): each once for
 		/// each way that tells it anew.
 		case listingLabelsOutOfReach
+		/// Finding the function that a level carrying a fill's level leads to (`ScopeGenerator.FillDispatcher`): each function
+		/// of the call that returns a level, once for the call, and each look-up of a level or of a function by its key.
+		/// Counted only by a call that hands on such levels.
+		case findingFunctionsOfCarriedLevels
 		/// Printing the findings of fills to put them in source order (`FillFinding.inSourceOrder(_:)`): one element for each
 		/// finding ordered among others, never one for each comparison. Counted only by a run that reports such findings or
 		/// leaves places `nil`.
@@ -675,6 +684,10 @@ public struct GenerationWork: Sendable {
 		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
 		/// every member above and by the labels declared above, places and states were one per path.
 		case walkingCycleFunctionBodies
+		/// Finding where a route enters a group of cycles again that twins join from several components
+		/// (`TypeFactsGraph.entriesOfGroupsJoinedByTwins(cycleGroups:)`): each such declaration, once per component above it.
+		/// Nothing where twins join no group.
+		case findingEntriesOfGroupsJoinedByTwins
 		/// Finding the children of a scope of a seam's tree from its facts (`SeamSiteWalk.children(of:)`): each edge of a call's or
 		/// type's own scope handed (a fill's own scope hands its one child uncounted),
 		/// each time a walk asks. The walk of the seam's own sites (`SeamSiteWalk.next()`) and the nodes the builders are

@@ -232,6 +232,14 @@ extension TypeFactsGraph {
 			guard !step.entersFill, let child = property(of: stateKeys[step.target].declaration), buildPosition(ofPropertyLabeled: label, in: scope) > buildPosition(ofPropertyLabeled: child.label, in: scope) else { return index }
 			return notHandedOn(index)
 		}
+		/// The declaration of `label` that tells the path after `step`, one of the steps of `state`, whether a call can hand the
+		/// label on, where `first` tells the path before: the first on the path, unless the type of `state` declares the label
+		/// again with the other answer. What the path hands on is its nearest declaration's value, or an older one in its place.
+		func declarationInHand(of label: String, after step: Step, from state: Int, following first: Int?) -> Int? {
+			let added = addedDeclaration(of: label, by: step, from: state)
+			guard let first, let added, !step.entersFill else { return first ?? added }
+			return indicesNotHandedOn.contains(first) == indicesNotHandedOn.contains(added) ? first : added
+		}
 		func steps(of state: Int) -> [Step] {
 			if let steps = stepsByState[state] {
 				return steps
@@ -752,7 +760,7 @@ extension TypeFactsGraph {
 							// Found here only where the parameters of every place count (`pathSetEntries`).
 							entryIndicesOfEveryPlace(ofDeclaration: stateKeys[entry].declaration)
 						}
-						let firstAbove = frame.firstDeclaration ?? addedDeclaration(of: label, by: step, from: frame.state) ?? entryDeclarations.first { declarations[$0].property.label == label }
+						let firstAbove = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { declarations[$0].property.label == label }
 						guard visitedWithFirst.insert(Visit(state: entry, firstDeclaration: firstAbove, cycleEntry: entry, membersOnPath: [])).inserted, entries.contains(entry) else { continue }
 						let declarers = pathSetDeclarers(of: label, in: component)
 						/// The first declaration of the label on every path that enters the set at `entry` and reaches `target`, a
@@ -849,7 +857,7 @@ extension TypeFactsGraph {
 							cycleEntry = nil
 						}
 						let targetDeclaration = stateKeys[step.target].declaration
-						let declared = frame.firstDeclaration ?? addedDeclaration(of: label, by: step, from: frame.state) ?? entryDeclarations.first { declarations[$0].property.label == label }
+						let declared = declarationInHand(of: label, after: step, from: frame.state, following: frame.firstDeclaration) ?? entryDeclarations.first { declarations[$0].property.label == label }
 						let firstDeclaration = isBuiltInSendableFunctionOfItsOwn(targetDeclaration) ? declared.map(notHandedOn) : declared
 						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state, cycleEntry: cycleEntry, membersOnPath: (step.entersFill ? [] : frame.membersOnPath) + (keepsMembersOnPath && isOnCycle(targetDeclaration) ? [targetDeclaration] : [])))
 					}
