@@ -190,6 +190,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`generate_worksInProportionToThePlaces_whenInitializerIsKeptBesideNewlyAskedOnes`).
 		// Finding where a route enters a group joined by twins runs only where twins of several components close one loop, which
 		// no seam shape here does: `SafeDIToolLibraryFillInSendableLoopTests` counts it.
+		// Finding the values that later rounds read runs only where a call enters again a fill that it stands beneath, which no
+		// seam shape here holds: `SafeDIToolLibraryFillInSendableLoopTests` counts it as the layers and as the fills grow, and
+		// `SafeDIToolLibraryLayersGrowthTests` where every screen opens every other.
 		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([
 			.addingRoundToSharedGraph,
 			.answeringFilledCalls,
@@ -264,6 +267,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingSendableCloserCallSites,
 			.findingSharedGraphOutcomes,
 			.findingValuesMadeAnew,
+			.findingValuesOfLaterRounds,
 			.foldingEdgeBindingParameters,
 			.foldingLabelsCallsAnswerApart,
 			.foldingLoopReentries,

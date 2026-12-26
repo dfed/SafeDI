@@ -395,6 +395,10 @@ public enum ReservedName: Hashable, Sendable {
 	/// member can be named `builder`.
 	static let noScopeParameterName = "\(builderFunctionNamePrefix)builder"
 
+	/// The name a member that returns the level an actor keeps binds the closure that builds the level to
+	/// (`ScopeGenerator.LevelsWithoutScope`): apart from `noScopeParameterName`, the only name that closure reads.
+	static let levelSentToActorName = "\(builderFunctionNamePrefix)level"
+
 	/// The name of the local function that builds the level of a seam's scope enum `enumType`, as a module that does not
 	/// declare it spells it, from one builder, where code needs that level with no scope (`ScopeGenerator.LevelsWithoutScope`).
 	static func levelWithoutScopeFunctionName(ofEnum enumType: TypeDescription) -> String {
