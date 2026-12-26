@@ -536,6 +536,9 @@ struct SeamSiteWalk {
 		/// Where the walk met the place before on another route, that first site's index among the sites: this one is the same
 		/// place, named by the first's path, with what its own route binds.
 		var firstSite: Int?
+		/// Whether the route goes round no loop, where that of the first site does: the place is named by this route then, whose
+		/// every step has a level in the seam's enums (`SeamSiteWays.goesRoundNoLoop(onVisit:)`).
+		var namesPlace = false
 		/// The labels `contents` tells of, where another route to the place told every other label before
 		/// (`SeamLabelsToldAnew`), or `nil` for every label.
 		var labelsToldAnew: Set<String>?
@@ -642,6 +645,10 @@ struct SeamSiteWalk {
 			let edge: Int32
 		}
 		var siteByPlace = [PlaceInScope: Int]()
+		/// The visit of each of `sites`.
+		var visitBySite = [Int]()
+		/// The path of each place that a later route than the first names (`PlacedSite.namesPlace`), by the path of the first.
+		var namingPathByFirstPath = [[Property]: [Property]]()
 		/// For each site, by its position in `sites`, the child of a scope on its route whose tree each uncarried declaration
 		/// a type above the seam could build is built in, by the declaration's position.
 		var buildableTreesBySite = [Int: [(declaration: Int, child: ChildOfScope)]]()
@@ -822,7 +829,16 @@ struct SeamSiteWalk {
 					nodeByChild.setValue(placeNodes.count, for: ChildOfScope(scope: owner, property: property))
 				}
 				placeNodes.append(PlaceNode(own: [SeamSignature.Hole.Site(seamType: seamType, path: sitePath)]))
-				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, ownerVisit: owner, firstSite: firstSite, labelsToldAnew: labelsTold)
+				let namesPlace = if let firstSite, let ways = walk.ways, namingPathByFirstPath[sitePath] == nil {
+					ways.goesRoundNoLoop(onVisit: walk.visit) && !ways.goesRoundNoLoop(onVisit: visitBySite[firstSite])
+				} else {
+					false
+				}
+				if namesPlace {
+					namingPathByFirstPath[sitePath] = pathOnRoute
+				}
+				visitBySite.append(walk.visit)
+				let placed = PlacedSite(site: site, path: sitePath, route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents, ownerVisit: owner, firstSite: firstSite, namesPlace: namesPlace, labelsToldAnew: labelsTold)
 				let fillContextsOfOwner = fillContextsByScope[owner] ?? fillContexts(along: walk.route)
 				fillContextsByScope[owner] = fillContextsOfOwner
 				sites.append((placed, contents, fillContextsOfOwner))
@@ -854,6 +870,13 @@ struct SeamSiteWalk {
 			}
 		}
 		givenWalk.closingsByKey = walk.closingsByKey
+		if !namingPathByFirstPath.isEmpty {
+			for node in placeNodes.indices {
+				placeNodes[node].own = placeNodes[node].own.map { site in
+					SeamSignature.Hole.Site(seamType: site.seamType, path: site.seamType == seamType ? namingPathByFirstPath[site.path] ?? site.path : site.path)
+				}
+			}
+		}
 		var placesInTreeByChild = TableByKey<ChildOfScope, [SeamSignature.Hole.Site]>()
 		func placesInTree(of child: ChildOfScope) -> [SeamSignature.Hole.Site] {
 			if let known = placesInTreeByChild[child] {
@@ -903,19 +926,20 @@ struct SeamSiteWalk {
 		var copiesInsideFillsByScope = [Int: [SeamSignature.Hole.UncarriedDeclaration]]()
 		return sites.enumerated().map { index, entry in
 			let (placed, contents, fillContexts) = entry
+			let path = namingPathByFirstPath[placed.path] ?? placed.path
 			guard var contents else { return placed }
 			for (declaration, child) in buildableTreesBySite[index] ?? [] {
 				contents.uncarriedDeclarations[declaration].placesInTree = placesInTree(of: child)
 			}
 			let ownLabels = Set(contents.uncarriedDeclarations.map(\.property.label))
-			var calledCopies = (presentedBySitePath[placed.path] ?? []).filter { !ownLabels.contains($0.property.label) }
+			var calledCopies = (presentedBySitePath[path] ?? []).filter { !ownLabels.contains($0.property.label) }
 			let presentedLabels = ownLabels.union(calledCopies.map(\.property.label))
 			let copiesInsideFillsOfOwner = copiesInsideFillsByScope[placed.ownerVisit] ?? copiesInsideFills(fillContexts, placeFields: [])
 			copiesInsideFillsByScope[placed.ownerVisit] = copiesInsideFillsOfOwner
 			calledCopies += copiesInsideFillsOfOwner.filter { !presentedLabels.contains($0.property.label) }
 			return PlacedSite(
 				site: placed.site,
-				path: placed.path,
+				path: path,
 				route: placed.route,
 				opensSendableFunction: placed.opensSendableFunction,
 				caseIndex: placed.caseIndex,
@@ -933,6 +957,7 @@ struct SeamSiteWalk {
 				ownerVisit: placed.ownerVisit,
 				fillsAround: fillContexts,
 				firstSite: placed.firstSite,
+				namesPlace: placed.namesPlace,
 				labelsToldAnew: placed.labelsToldAnew,
 			)
 		}

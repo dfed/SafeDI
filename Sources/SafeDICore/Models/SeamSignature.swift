@@ -648,7 +648,9 @@ public struct SeamSignature: Sendable {
 			public let calledSeamType: TypeDescription?
 			/// Whether a `@Sendable` function beneath the closed-on scope's own builds the place. A value the closed-on type
 			/// received would be bound outside that function, which hands the place's builder no value bound outside it, so
-			/// the message does not offer that receive.
+			/// the message does not offer that receive. It is `true` as well where the cycle closes beneath what fills another
+			/// library type's place: the scope built again hands on the level it was handed for its own round, which holds
+			/// what the closed-on type received in that one.
 			public let placeIsInFurtherSendableFunction: Bool
 		}
 
@@ -1603,6 +1605,14 @@ public struct SeamSignature: Sendable {
 			HoleType(instantiatedType: instantiatedType.spelledCanonically, builtType: builtType.spelledCanonically)
 		}
 
+		/// The `holeType` of the place that `property` is, declared by `dependency`.
+		static func holeType(of property: Property, declaredBy dependency: Dependency?) -> HoleType {
+			HoleType(
+				instantiatedType: (dependency?.asInstantiatedType ?? property.typeDescription.asInstantiatedType).spelledCanonically,
+				builtType: property.typeDescription.builtTypeOfWrapper.spelledCanonically,
+			)
+		}
+
 		/// The label the tier at `tier` takes the place's builder under.
 		func builderLabel(inTierAt tier: AccessLevel) -> String {
 			narrowerTierBuilderLabels[tier] ?? builderLabel
@@ -2115,6 +2125,14 @@ public struct SeamSignature: Sendable {
 			public let memberValuesTypeName: String?
 			/// The property the case is for, in the module that generates the seam; `nil` in an enum read from a file.
 			var property: Property?
+			/// Whether the level the case holds goes to an actor, so that the member returns it as `sending`
+			/// (`DependencyTreeGenerator.markLevelsKeptByActors(in:instantiables:)`). Only the seam’s own module, which declares the member, reads it:
+			/// `false` in an enum read from a file.
+			var isLevelSentToActor = false
+			/// Whether an actor takes the level the case holds as Swift takes whatever a closure returns, with no `sending`, since
+			/// the case is in a loop that leads from the actor back through another library type
+			/// (`DependencyTreeGenerator.unmarkingLevelsSentInLoops(of:libraryTypesOfLoop:)`). Read where `isLevelSentToActor` is.
+			var isLevelOfLoopTakenByActor = false
 		}
 
 		public init(key: Key, typeName: String, rootTypeName: String? = nil, builderLabel: String, cases: [Case], takesValuesPositionally: Bool = false) {

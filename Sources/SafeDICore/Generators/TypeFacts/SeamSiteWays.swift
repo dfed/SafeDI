@@ -90,6 +90,11 @@ struct SeamSiteWays {
 		let forms: [String: Form]
 		/// The fills the route enters, by number.
 		let fills: Int
+		/// Whether the route builds no declaration of a loop beneath itself. A step round a loop has no level of its own in the
+		/// seam's enums (`SeamDeclarationGraph`), so only such a route is sure to name a place that they hold.
+		let goesRoundNoLoop: Bool
+		/// The declarations of loops that the route builds, this visit's included.
+		let builtLoopTypes: CyclesOnRoutes.Route
 	}
 
 	/// How a label reaches a scope: its nearest declaration, what encloses the scope beneath it, and what a cycle hands on.
@@ -209,6 +214,11 @@ struct SeamSiteWays {
 		visits[visit].scope
 	}
 
+	/// Whether the route to `visit` builds no declaration of a loop beneath itself (`Visit.goesRoundNoLoop`).
+	func goesRoundNoLoop(onVisit visit: Int) -> Bool {
+		visits[visit].goesRoundNoLoop
+	}
+
 	/// Whether the walk visits the scope of `visit` on no other route.
 	func isOnlyVisitOfItsScope(_ visit: Int) -> Bool {
 		visitCountByScope[visits[visit].scope] == 1
@@ -303,6 +313,9 @@ struct SeamSiteWays {
 		/// Whether several routes lead to a scope beneath each scope, itself included: only then are the forms its labels take
 		/// on the way to it compared.
 		private let leadsToSharedScope: [Bool]
+		/// The identities of the declarations a route can meet again beneath themselves.
+		private let typesOfLoops: Set<CycleID>
+		private var cyclesOnRoutes: CyclesOnRoutes
 		private var listedDeclarations = [Int: [ListedDeclaration]]()
 		/// By list, the number of its first declaration among those of every list.
 		private let firstDeclarationByList: [Int]
@@ -361,6 +374,8 @@ struct SeamSiteWays {
 				leadsToSharedScope[scope] = true
 			}
 			self.leadsToSharedScope = leadsToSharedScope
+			self.typesOfLoops = typesOfLoops
+			cyclesOnRoutes = CyclesOnRoutes(largest: typesOfLoops.max() ?? 0)
 		}
 
 		/// Visits each scope once every scope that leads to it on its first route has its visits; then the scopes that later
@@ -393,7 +408,8 @@ struct SeamSiteWays {
 					visit(scope, along: routesByScope[scope], firstRoute: { $0.parent == firstParent && $0.child.index == firstIndex }, of: &walk)
 				} else {
 					let root = graph.scopes[scope]
-					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: leadsToSharedScope[scope] ? formsHandedOn(by: root.key.variant, on: [], from: [:]) : [:], fills: Form.none), of: &walk)
+					let builtLoopTypes = cycleOfLoop(built: root.key).map { cyclesOnRoutes.adding($0, to: CyclesOnRoutes.none) } ?? CyclesOnRoutes.none
+					_ = add(Visit(scope: scope, key: root.key, parent: -1, step: nil, forms: leadsToSharedScope[scope] ? formsHandedOn(by: root.key.variant, on: [], from: [:]) : [:], fills: Form.none, goesRoundNoLoop: true, builtLoopTypes: builtLoopTypes), of: &walk)
 				}
 				routesByScope[scope] = []
 				isVisited[scope] = true
@@ -418,12 +434,14 @@ struct SeamSiteWays {
 			let child: SeamRouteGraph.Child
 		}
 
-		/// Something a visit of a scope brings: a label in a form, or a type of a loop that does not stand above it.
+		/// Something a visit of a scope brings: a label in a form, a type of a loop that does not stand above it, or a route
+		/// that goes round no loop.
 		private enum Brought: Hashable {
 			case label(String, form: Form?, fills: Int)
 			case fills(Int)
 			case absent(CycleID)
 			case absentFromFills(CycleID)
+			case routeRoundNoLoop
 		}
 
 		/// What `visit` brings that `first`, the scope's first visit, does not: with other fills around the scope, every label.
@@ -438,6 +456,9 @@ struct SeamSiteWays {
 			}
 			for label in first.forms.keys where visit.forms[label] == nil {
 				brought.insert(.label(label, form: nil, fills: visit.fills))
+			}
+			if visit.goesRoundNoLoop, !first.goesRoundNoLoop {
+				brought.insert(.routeRoundNoLoop)
 			}
 			if visit.key != first.key {
 				brought.formUnion(first.key.cyclesAbove.filter { !visit.key.cyclesAbove.contains($0) }.map(Brought.absent))
@@ -556,7 +577,23 @@ struct SeamSiteWays {
 			} else {
 				forms = [:]
 			}
-			return (Visit(scope: scope, key: child.key, parent: route.parent, step: step, forms: forms, fills: fills), child.index)
+			let loopType = cycleOfLoop(built: child.key)
+			let goesRoundNoLoop = parent.goesRoundNoLoop && !(loopType.map { cyclesOnRoutes.contains($0, on: parent.builtLoopTypes) } ?? false)
+			// A route that goes round a loop is never asked again.
+			let builtLoopTypes = if let loopType, goesRoundNoLoop {
+				cyclesOnRoutes.adding(loopType, to: parent.builtLoopTypes)
+			} else {
+				parent.builtLoopTypes
+			}
+			return (Visit(scope: scope, key: child.key, parent: route.parent, step: step, forms: forms, fills: fills, goesRoundNoLoop: goesRoundNoLoop, builtLoopTypes: builtLoopTypes), child.index)
+		}
+
+		/// The identity of the declaration of a loop that the scope of `key` builds. A fill's own scope builds none.
+		private func cycleOfLoop(built key: SeamRouteKey) -> CycleID? {
+			guard key.fillEdge < 0, !typesOfLoops.isEmpty else { return nil }
+			let world = places.drafts.world
+			let cycle = world.cycle(of: world.declaration(of: key.variant))
+			return typesOfLoops.contains(cycle) ? cycle : nil
 		}
 
 		private func steps(to visit: Int) -> [SeamSiteWalkStep] {
@@ -599,7 +636,7 @@ struct SeamSiteWays {
 				}
 			}
 			guard places.variantCycleParameters != nil else { return forms }
-			for closedOn in places.scopesClosedOn(along: route, endingAt: variant, memo: &reentryMemo) where closedOn.frame == route.count {
+			for closedOn in places.scopesClosedOn(along: route, endingAt: variant, handingOnPlacesOf: .any, memo: &reentryMemo) where closedOn.frame == route.count {
 				for between in closedOn.declarationsBetween where forms[between.property.label, default: Form()].reentry == Form.none {
 					forms[between.property.label, default: Form()].reentry = reentries.number(of: Reentry(closedOnType: closedOn.builtType, closedOnDeclaringDeclaration: closedOn.declaringDeclaration, property: between.property, declaringType: between.declaringType, declarationLocation: between.declarationLocation, parameterTakingType: between.parameterTakingType, reenteringType: between.reenteringType))
 					forms[between.property.label]?.isInFunctionBeneathReentry = false
@@ -657,4 +694,57 @@ struct SeamLabelsToldAnew {
 	private let ways: SeamSiteWays
 	private var labelsByVisit = [Int: Set<String>?]()
 	private var told = [Int: SeamSiteWays.FormsTold]()
+}
+
+/// The sets of cycle identities that the routes of one walk build. A longer route shares its set with the route it goes on
+/// from but for one node per binary digit of an identity, so neither a look-up nor an addition follows the route's length:
+/// each is a part of the walk's step down an edge (`GenerationWork.Step.findingSeamWays`).
+private struct CyclesOnRoutes {
+	/// A route's set: its topmost node, or `none`.
+	typealias Route = Int32
+
+	/// The route that builds none of them.
+	static let none: Route = -1
+
+	init(largest: CycleID) {
+		digits = CycleID.bitWidth - largest.leadingZeroBitCount
+	}
+
+	func contains(_ cycle: CycleID, on route: Route) -> Bool {
+		var node = route
+		for digit in 0..<digits where node != Self.none {
+			node = cycle >> digit & 1 == 0 ? nodes[Int(node)].zero : nodes[Int(node)].one
+		}
+		return node != Self.none
+	}
+
+	/// The set of `route` with `cycle` added.
+	mutating func adding(_ cycle: CycleID, to route: Route) -> Route {
+		let added = Route(nodes.count)
+		var node = route
+		for digit in 0..<digits {
+			var copy = node == Self.none ? Node() : nodes[Int(node)]
+			let next = Route(nodes.count + 1)
+			if cycle >> digit & 1 == 0 {
+				node = copy.zero
+				copy.zero = next
+			} else {
+				node = copy.one
+				copy.one = next
+			}
+			nodes.append(copy)
+		}
+		nodes.append(Node())
+		return added
+	}
+
+	/// The identities whose next binary digit is 0, and those where it is 1.
+	private struct Node {
+		var zero = CyclesOnRoutes.none
+		var one = CyclesOnRoutes.none
+	}
+
+	private var nodes = [Node]()
+	/// How many binary digits, from the lowest, tell the identities apart.
+	private let digits: Int
 }
