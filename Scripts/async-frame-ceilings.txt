@@ -7,13 +7,9 @@
 # Every root's task (`plannedCode(of:rootsOfOtherModules:)`): 48 bytes (288). It calls `plannedRootCode(of:)`, which is
 # synchronous and so holds no async frame.
 512 closure #1 () async -> SafeDICore.DependencyTreeGenerator.PlannedRoot? in closure #1 (inout Swift.ThrowingTaskGroup<
-# Synchronous stack frames (`stack ` lines) of the mock lowering a clean world passes through, which runs on a task
-# group's threads, whose stacks are smaller than the main thread's: with the clean world held by value (16 KB), the
-# first frame was 192,712 bytes and a 150-root mock module crashed (SIGBUS); held by reference, 49,816, 33,608 and
-# 9,448 bytes. Each line fails on that build (whose frames were 192,712, 58,280 and 57,080). The lowering's other
-# entry, which takes a world root, is inlined into `lowerUnbuiltMockRoot` since the tree's mock lowering was deleted.
-50176 stack static SafeDICore.ScopeGenerator.nodeRecordsMockStatements(of: SafeDICore.Instantiable, world:
-33792 stack SafeDICore.MockWorldsSharing.cleanWorld(ofMockedType:
+# The synchronous stack frame (a `stack ` line) of the function that writes a mock root's code, which runs on a task
+# group's threads, whose stacks are smaller than the main thread's: a frame of 192,712 bytes there once crashed a
+# module of 150 mock roots (SIGBUS).
 9728 stack static SafeDICore.ScopeGenerator.lowerUnbuiltMockRoot(
 # The deepest path of direct calls beneath the lowering of a mock root (a `deepest ` line), at half of the 512 KB stack
 # of the task group's thread it runs on. 2.4.5's path held 61,792 bytes in this build; the test bundle, whose frames
