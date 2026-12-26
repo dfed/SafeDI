@@ -52,7 +52,8 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let draws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerPlaceBehindAnotherModuleDraw.draw(seed:))
-		for answer in GraphFuzzerPlaceBehindAnotherModuleDraw.Answer.allCases {
+		#expect(draws.contains { $0.answer == .handsTheFirstRoundItsWindow })
+		for answer in [GraphFuzzerPlaceBehindAnotherModuleDraw.Answer.handsEveryRoundItsWindow, .reportsThePlace] {
 			#expect(draws.count { $0.answer == answer } >= 10, "\(answer)")
 			for isDrawn in [false, true] {
 				#expect(draws.contains { $0.answer == answer && $0.isReversed == isDrawn }, "\(answer), reversed \(isDrawn)")
@@ -84,9 +85,9 @@ struct SafeDIToolGraphFuzzerPlaceBehindAnotherModuleDrawTests {
 			switch (draw.answer, outcome) {
 			case let (.reportsThePlace, .rejected(causeLine)):
 				#expect(causeLine.contains("and only that module’s code can read it there"), "Seed \(draw.seed) is refused with another error: \(causeLine)")
-			case (.handsEveryRoundItsWindow, .passed):
+			case (.handsEveryRoundItsWindow, .passed), (.handsTheFirstRoundItsWindow, .passed):
 				break
-			case (.reportsThePlace, _), (.handsEveryRoundItsWindow, _):
+			case (.reportsThePlace, _), (.handsEveryRoundItsWindow, _), (.handsTheFirstRoundItsWindow, _):
 				Issue.record("Seed \(draw.seed) should be \(draw.answer): \(outcome)")
 			}
 		}

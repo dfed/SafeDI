@@ -33,7 +33,8 @@
 /// - `Block` held in a wrapper that isn’t `Sendable`: each round has its window.
 /// - `Block` held in a `Sendable` wrapper, whose function can’t capture `Street`’s level: `Street`’s code reads the window
 ///   through `Gate`’s level. Where that level is another module’s, only that module can make the values it takes, so SafeDI
-///   reports the place; without a `Gate` in another module each round has its window, too.
+///   reports the place; without a `Gate` in another module each round has its window, too, unless the `Street` holds nothing but
+///   a `Gate` of its own module: there it is `nil` from the second round on.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - How a `House` holds its `Block`: drawn (`BlockForm`), a builder or a lazy value and their `Sendable` twins.
@@ -83,6 +84,7 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 	/// What SafeDI does with a graph.
 	enum Answer: CaseIterable, Equatable {
 		case handsEveryRoundItsWindow
+		case handsTheFirstRoundItsWindow
 		case reportsThePlace
 	}
 
@@ -107,7 +109,15 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 		}
 
 		var answer: Answer {
-			blockForm.isSendable && streetHoldsGate && !gateIsInStreets ? .reportsThePlace : .handsEveryRoundItsWindow
+			if !blockForm.isSendable || !streetHoldsGate {
+				.handsEveryRoundItsWindow
+			} else if !gateIsInStreets {
+				.reportsThePlace
+			} else if streetHoldsHouse {
+				.handsEveryRoundItsWindow
+			} else {
+				.handsTheFirstRoundItsWindow
+			}
 		}
 	}
 
@@ -204,7 +214,7 @@ enum GraphFuzzerPlaceBehindAnotherModuleDraw {
 			GraphFuzzerTemplateDraw.ProbePath(
 				name: "\(round) house’s window",
 				expression: "{ (root: \(prefix)Root) -> String in var house = \(firstHouse); for _ in 0..<\(roundsBefore) { house = house.block.\(draw.blockForm.opening).houseBuilder.instantiate() as! \(prefix)House }; let room = house.denBuilder.instantiate() as! \(prefix)Room; return room.\(draw.roomHoldsNook ? "nook." : "")window == nil ? \"no window\" : \"a window\" }(\(prefix)Root())",
-				expected: "a window",
+				expected: roundsBefore == 0 || draw.answer != .handsTheFirstRoundItsWindow ? "a window" : "no window",
 			)
 		}
 	}
