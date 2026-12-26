@@ -26,7 +26,8 @@ import Testing
 
 /// `Street` calls the library type `Block` and fills its place with the library type `House`, whose own place it fills with
 /// the library type `Room`. SafeDI 2.4.6 never asked for the `Window` of that `Room`, and gave it `nil`. `Street` now passes it
-/// on to the app, whose `Pane` reads a `Lamp` that no builder can hand it. The app still builds, as with 2.4.6.
+/// on to the app, whose `Pane` reads a `Lamp` that no builder can hand it, or builds a type of the library again. The app still
+/// builds, as with 2.4.6.
 struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 	// MARK: Initialization
 
@@ -136,6 +137,17 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		""")
 	}
 
+	/// The app’s `Pane` builds a `Shell` of the library type `Room` again, which closes a cycle that no code outside that
+	/// library can close. Each `Room` a root reaches gives `nil`, whichever library calls it and whoever else does.
+	@Test(arguments: CallersOfRoom.allCases, [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_leavesEveryPlaceNil_whenFillOfPlaceNeverAskedForBeforeClosesCycleInLibrary(callers: CallersOfRoom, reversed: Bool) async throws {
+		let app = Self.app(roomCalledBy: callers)
+		var files = [URL]()
+		defer { filesToDelete += files }
+		try await SafeDIToolLibraryOwnTreeAgainstOneModuleTests.compareWithOneModule(name: app.name, modules: app.modules(reversed: reversed), oneModule: app.oneModule(reversed: reversed), probe: "\(callers.windows.map { _ in false })", splitProbe: "[\(callers.windows.map { "(\($0)).box.window != nil" }.joined(separator: ", "))]", filesToDelete: &files)
+	}
+
 	/// SafeDI 2.4.6 generated code that doesn't compile for this app.
 	@Test
 	mutating func generate_throwsFillFinding_whenPlaceNeverAskedForBeforeIsRequired() async {
@@ -198,6 +210,83 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		var testDescription: String {
 			rawValue
 		}
+	}
+
+	/// Who calls the `Room` whose window closes a cycle.
+	enum CallersOfRoom: String, CaseIterable, CustomTestStringConvertible {
+		case oneLibrary
+		case rootForEachLibrary
+		case rootForEachLibraryInReverse
+		case oneRootWithBothLibraries
+		/// The `Room` builds its `Shell` in a `@Sendable` function too, declared after the plain one, and before it where the
+		/// properties are reversed.
+		case oneLibraryInTwoForms
+
+		/// The library type that each property of each root builds.
+		var streetsOfRoots: [[String]] {
+			switch self {
+			case .oneLibrary, .oneLibraryInTwoForms: [["Street"]]
+			case .rootForEachLibrary: [["Street"], ["Avenue"]]
+			case .rootForEachLibraryInReverse: [["Avenue"], ["Street"]]
+			case .oneRootWithBothLibraries: [["Street", "Avenue"]]
+			}
+		}
+
+		var shellBuilders: [String] {
+			switch self {
+			case .oneLibrary, .rootForEachLibrary, .rootForEachLibraryInReverse, .oneRootWithBothLibraries: ["shellBuilder"]
+			case .oneLibraryInTwoForms: ["shellBuilder", "sendableShellBuilder"]
+			}
+		}
+
+		/// The `Shell` of every `Room` the roots reach.
+		var windows: [String] {
+			zip(["Root", "SecondRoot"], streetsOfRoots).flatMap { root, streets in
+				streets.flatMap { street in
+					shellBuilders.map { "((\(root)().\(street.lowercased()).block.houseBuilder.instantiate() as! House).den as! Room).\($0).instantiate()" }
+				}
+			}
+		}
+
+		var testDescription: String {
+			rawValue
+		}
+	}
+
+	private static func app(roomCalledBy callers: CallersOfRoom) -> LibraryOwnTreeApp {
+		let shells = callers.shellBuilders.map { "@Instantiated public let \($0): \($0 == "shellBuilder" ? "Instantiator" : "SendableInstantiator")<Shell>" }
+		let roots = zip(["Root", "SecondRoot"], callers.streetsOfRoots).map { root, streets in
+			type(root, isRoot: true, streets.map { "@Instantiated public let \($0.lowercased()): \($0)" })
+		}
+		let text = """
+		// module: Plans package: Town
+		public protocol Window: Sendable {}
+		public protocol Home: Sendable {}
+		public protocol Den: Sendable {}
+		\(type("Block", isLibraryType: true, ["@Instantiated(fulfilledByType: \"House\") public let houseBuilder: ErasedInstantiator<(), any Home>"]))
+		// module: Houses package: Town
+		import Plans
+		\(type("House", isLibraryType: true, conformances: ", Home", fulfilling: "Home", ["@Instantiated public let den: any Den"]))
+		// module: Rooms package: Town
+		import Plans
+		\(type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", shells))
+		\(type("Shell", ["@Instantiated public let box: Box"]))
+		\(type("Box", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		// module: Streets package: Town
+		import Houses
+		import Plans
+		import Rooms
+		\(type("Street", isLibraryType: true, ["@Instantiated public let block: Block"]))
+		\(type("Avenue", isLibraryType: true, ["@Instantiated public let block: Block"]))
+		// module: App package: Town
+		import Houses
+		import Plans
+		import Rooms
+		import Streets
+		\(type("Pane", conformances: ", Window", fulfilling: "Window", ["@Instantiated public let shellBuilder: Instantiator<Shell>"]))
+		\(roots.joined(separator: "\n"))
+		"""
+		return LibraryOwnTreeApp(name: "place-closes-cycle-\(callers.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// Whether the window of the `Room` that the `House` of `Street`’s `Block` holds is built.
