@@ -1298,6 +1298,7 @@ extension DependencyTreeGenerator {
 			Self.fulfillingInstantiable(of: hole, in: instantiables)?.concreteInstantiable
 		}
 		let frozenScopeMap = baseFrozenScopeMap.overlaying(passScopeMap: scopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
+		Self.observeOverlay(frozenScopeMap, of: scopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: instantiables, internerSpace: baseFrozenScopeMap.space)
 		let (table, records) = frozenScopeMap.freezing(seamRoots: rootScopes)
 		var readings = zip(seams, zip(rootScopes, records)).map { seam, root in
 			SeamReading(
@@ -1423,6 +1424,34 @@ extension DependencyTreeGenerator {
 			reading.found = .success(seamRoot)
 		}
 		return readings
+	}
+
+	/// Hands the overlay oracle (`ScopeTableObservation.overlayOracle`), where a test sets it, what `frozenScopeMap`, overlaid
+	/// on a base with `passScopeMap`, holds otherwise than the table `passScopeMap` would freeze to, compared by key: what the
+	/// map holds and `rootScopes` reach, the same record; what it does not hold, no record. A key whose scope `rootScopes`
+	/// do not reach keeps the base's record, which construction never reads.
+	private static func observeOverlay(
+		_ frozenScopeMap: FrozenScopeMap,
+		of passScopeMap: [TypeDescription: Scope],
+		rootScopes: [Scope],
+		fulfillingKey: (SeamSignature.Hole) -> TypeDescription?,
+		instantiables: [TypeDescription: Instantiable],
+		internerSpace: ConstructionInternerSpace,
+	) {
+		guard let overlayOracle = ScopeTableObservation.overlayOracle else { return }
+		let passTable = FrozenScopeMap(freezing: passScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace, escapingTypeNames: frozenScopeMap.table.escapingTypeNames).table
+		let reachedScopes = Set(FrozenScopeMap.scopesReached(from: rootScopes, passScopeMap: passScopeMap, fulfillingKey: fulfillingKey).map(ObjectIdentifier.init))
+		let passKeys = passScopeMap.compactMap { reachedScopes.contains(ObjectIdentifier($0.value)) ? $0.key : nil }
+		let expected = passTable.projectionByKey(passKeys)
+		let assembled = frozenScopeMap.table.projectionByKey(passKeys)
+		var mismatches = [String]()
+		for key in passKeys.sorted() where assembled[key] != expected[key] {
+			mismatches.append("\(key.asSource): \(assembled[key] ?? "absent") instead of \(expected[key] ?? "absent")")
+		}
+		for key in instantiables.keys.sorted() where passScopeMap[key] == nil && frozenScopeMap.table.id(forKey: key) != nil {
+			mismatches.append("\(key.asSource): present outside the pass")
+		}
+		overlayOracle(mismatches)
 	}
 
 	/// What `seamSignatures` computed: each seam's signature, the errors of the last pass of each component, and the

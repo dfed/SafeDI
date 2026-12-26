@@ -436,7 +436,7 @@ struct ScopeTable: Sendable {
 
 		/// The records, in `ScopeID` order.
 		let records: [ScopeRecord]
-		/// For lookup only: never iterated.
+		/// For lookup only: never iterated, but by the tests' projection.
 		let idByKey: [TypeDescription: ScopeID]
 		/// The module declaration IDs of what `records` declare, given at the freeze.
 		let moduleDeclarations: FrozenModuleDeclarations
@@ -891,6 +891,55 @@ struct FrozenScopeMap {
 }
 
 extension ScopeTable {
+	/// The record each of `keys` names, as text in which each scope it refers to is named by the smallest of `keys` that
+	/// names it, never by its position, so that two tables of one pass that number their records differently compare
+	/// (the overlay oracle). A key that names no record is left out.
+	func projectionByKey(_ keys: some Collection<TypeDescription>) -> [TypeDescription: String] {
+		var smallestKeyByID = [ScopeID: TypeDescription]()
+		for key in keys {
+			if let id = id(forKey: key), smallestKeyByID[id].map({ TypeDescription.precedesInScopeOrder(key, $0) }) ?? true {
+				smallestKeyByID[id] = key
+			}
+		}
+		func name(_ id: ScopeID) -> String {
+			smallestKeyByID[id]?.asSource ?? "unkeyed \(self[id].instantiable.concreteInstantiable.asSource)"
+		}
+		var projectionByKey = [TypeDescription: String]()
+		for key in keys {
+			guard let id = id(forKey: key) else { continue }
+			let record = self[id]
+			var text = "\(record.instantiable.concreteInstantiable.asSource)"
+			if let seamCall = record.seamCall {
+				text.append(" calls \(seamCall.guardTypeName)")
+			}
+			for propertyToGenerate in record.propertiesToGenerate {
+				switch propertyToGenerate {
+				case let .instantiated(property, childID, _, _):
+					text.append(" \(property.asSource) -> \(name(childID))")
+				case let .hole(property, _):
+					text.append(" \(property.asSource) -> hole")
+				case let .aliased(property, fulfillingProperty, _, _, _):
+					text.append(" \(property.asSource) = \(fulfillingProperty.asSource)")
+				}
+			}
+			for holeArgument in record.holeArguments {
+				switch holeArgument {
+				case let .fill(hole, fillID, _):
+					text.append(" fill \(hole.property.asSource) -> \(name(fillID))")
+				case let .passUp(hole):
+					text.append(" pass up \(hole.property.asSource)")
+				}
+			}
+			for line in record.fillLabelsReadOnlyIfAvailable.map({ " \($0.key) reads only if available \($0.value.sorted())" }).sorted() {
+				text.append(line)
+			}
+			projectionByKey[key] = text
+		}
+		return projectionByKey
+	}
+}
+
+extension ScopeTable {
 	/// The table as text: each record in `ScopeID` order, by its concrete type, the keys that reach it, and the positions of
 	/// the scopes it builds and fills. Two freezes of one map give the same text exactly when they give the same table.
 	fileprivate var projection: String {
@@ -1052,6 +1101,10 @@ public enum ScopeTableObservation {
 	/// Called with each table a map freezes, and each table a signature pass assembles (`FrozenScopeMap.overlaying`), as text
 	/// (`ScopeTable.projection`).
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ projection: String) -> Void>?
+	/// When set, called once per seam signature pass with each key whose record in the pass's table, assembled from the base
+	/// and the pass's overlay, differs from the record frozen from the pass's own map (by `ScopeTable.projectionByKey`), and
+	/// each key outside the pass's map that names a record: the overlay oracle. Empty when the two agree.
+	@TaskLocal public static var overlayOracle: TaskLocalFunction<@Sendable (_ mismatches: [String]) -> Void>?
 	/// Called once per seam signature pass with the types, by `asSource` in sorted order, of the seam calls whose records
 	/// the pass's table takes from the pass's map rather than the base's (`FrozenScopeMap.overlaying`).
 	@TaskLocal public static var overlaidCallRecords: TaskLocalFunction<@Sendable (_ calledTypes: [String]) -> Void>?

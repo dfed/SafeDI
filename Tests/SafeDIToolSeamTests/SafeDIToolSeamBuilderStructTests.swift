@@ -575,8 +575,105 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 		]
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 
-		let code = try #require(output.modules["Feature"]?.generatedFiles["Feature.swift"])
-		#expect(code.split(separator: "\n").filter { $0.contains(" class ") }.map { $0.trimmingCharacters(in: .whitespaces) } == ["", "_Row", "_Card", "_Tile", "_Panel"].map { "nonisolated public final class __safeDI_GadgetCarrier\($0)<__safeDI_Built> {" })
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		extension Host {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_GadgetCarrier<__safeDI_Built> {
+		        public let row1: __safeDI_GadgetCarrier_Row<__safeDI_Built>
+		        public let row2: (Row) -> __safeDI_GadgetCarrier_Row<__safeDI_Built>
+		        public let row3: (Row, Row) -> __safeDI_GadgetCarrier_Row<__safeDI_Built>
+
+		        public init(row1: __safeDI_GadgetCarrier_Row<__safeDI_Built>, row2: @escaping (Row) -> __safeDI_GadgetCarrier_Row<__safeDI_Built>, row3: @escaping (Row, Row) -> __safeDI_GadgetCarrier_Row<__safeDI_Built>) {
+		            self.row1 = row1
+		            self.row2 = row2
+		            self.row3 = row3
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_GadgetCarrier_Row<__safeDI_Built> {
+		        public let card1: __safeDI_GadgetCarrier_Card<__safeDI_Built>
+		        public let card2: (Card) -> __safeDI_GadgetCarrier_Card<__safeDI_Built>
+		        public let card3: (Card, Card) -> __safeDI_GadgetCarrier_Card<__safeDI_Built>
+
+		        public init(card1: __safeDI_GadgetCarrier_Card<__safeDI_Built>, card2: @escaping (Card) -> __safeDI_GadgetCarrier_Card<__safeDI_Built>, card3: @escaping (Card, Card) -> __safeDI_GadgetCarrier_Card<__safeDI_Built>) {
+		            self.card1 = card1
+		            self.card2 = card2
+		            self.card3 = card3
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_GadgetCarrier_Card<__safeDI_Built> {
+		        public let tile1: __safeDI_GadgetCarrier_Tile<__safeDI_Built>
+		        public let tile2: (Tile) -> __safeDI_GadgetCarrier_Tile<__safeDI_Built>
+		        public let tile3: (Tile, Tile) -> __safeDI_GadgetCarrier_Tile<__safeDI_Built>
+
+		        public init(tile1: __safeDI_GadgetCarrier_Tile<__safeDI_Built>, tile2: @escaping (Tile) -> __safeDI_GadgetCarrier_Tile<__safeDI_Built>, tile3: @escaping (Tile, Tile) -> __safeDI_GadgetCarrier_Tile<__safeDI_Built>) {
+		            self.tile1 = tile1
+		            self.tile2 = tile2
+		            self.tile3 = tile3
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_GadgetCarrier_Tile<__safeDI_Built> {
+		        public let panel1: __safeDI_GadgetCarrier_Panel<__safeDI_Built>
+		        public let panel2: (Panel) -> __safeDI_GadgetCarrier_Panel<__safeDI_Built>
+		        public let panel3: (Panel, Panel) -> __safeDI_GadgetCarrier_Panel<__safeDI_Built>
+
+		        public init(panel1: __safeDI_GadgetCarrier_Panel<__safeDI_Built>, panel2: @escaping (Panel) -> __safeDI_GadgetCarrier_Panel<__safeDI_Built>, panel3: @escaping (Panel, Panel) -> __safeDI_GadgetCarrier_Panel<__safeDI_Built>) {
+		            self.panel1 = panel1
+		            self.panel2 = panel2
+		            self.panel3 = panel3
+		        }
+		    }
+
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_GadgetCarrier_Panel<__safeDI_Built> {
+		        public let gadget: () -> __safeDI_Built
+
+		        public init(gadget: @escaping () -> __safeDI_Built) {
+		            self.gadget = gadget
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
+		        @inline(never) func __safeDI_row1(up: __safeDI_GadgetCarrier_Row<any Gadget>) -> Row {
+		            let card1: Card = __safeDI_card1(up: up.card1)
+		            let card2: Card = __safeDI_card1(up: up.card2(card1))
+		            let card3: Card = __safeDI_card1(up: up.card3(card1, card2))
+		            return Row(card1: card1, card2: card2, card3: card3)
+		        }
+		        @inline(never) func __safeDI_card1(up: __safeDI_GadgetCarrier_Card<any Gadget>) -> Card {
+		            let tile1: Tile = __safeDI_tile1(up: up.tile1)
+		            let tile2: Tile = __safeDI_tile1(up: up.tile2(tile1))
+		            let tile3: Tile = __safeDI_tile1(up: up.tile3(tile1, tile2))
+		            return Card(tile1: tile1, tile2: tile2, tile3: tile3)
+		        }
+		        @inline(never) func __safeDI_tile1(up: __safeDI_GadgetCarrier_Tile<any Gadget>) -> Tile {
+		            let panel1: Panel = __safeDI_panel1(up: up.panel1)
+		            let panel2: Panel = __safeDI_panel1(up: up.panel2(panel1))
+		            let panel3: Panel = __safeDI_panel1(up: up.panel3(panel1, panel2))
+		            return Tile(panel1: panel1, panel2: panel2, panel3: panel3)
+		        }
+		        @inline(never) func __safeDI_panel1(up: __safeDI_GadgetCarrier_Panel<any Gadget>) -> Panel {
+		            let gadget: any Gadget = up.gadget()
+		            return Panel(gadget: gadget)
+		        }
+		        let row1: Row = __safeDI_row1(up: __safeDI_gadgetBuilder.row1)
+		        let row2: Row = __safeDI_row1(up: __safeDI_gadgetBuilder.row2(row1))
+		        let row3: Row = __safeDI_row1(up: __safeDI_gadgetBuilder.row3(row1, row2))
+		        self.init(row1: row1, row2: row2, row3: row3)
+		    }
+		}
+
+		extension Host {
+		    public enum __safeDI_Host_87BFF6CA60D2598F {}
+		}
+		"""])
 	}
 
 	@Test
