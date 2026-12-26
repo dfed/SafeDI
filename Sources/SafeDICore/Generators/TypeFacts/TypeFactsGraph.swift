@@ -3553,8 +3553,8 @@ struct TypeFactsGraph: Sendable {
 			let type: TypeInTree
 			let property: Int32
 		}
-		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
-			nodes[node].key.leaf == .hole ? nil : typeInTree(builtBy: node)
+		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(roots: graph.rootNodes, sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
+			nodes[node].key.leaf == .hole ? nil : .init(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
 		}
 		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()
 		for source in nodes.indices {

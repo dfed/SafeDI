@@ -76,11 +76,11 @@ struct WaysToPlaces {
 		self.ways = ways
 		self.holdsPlace = holdsPlace
 		forMockGeneration = declarations.forMockGeneration
-		builtTypes = declarations.graph.nodes.map(\.scope.instantiable.concreteInstantiable)
+		builds = declarations.graph.nodes.map { .init(type: $0.scope.instantiable.concreteInstantiable, property: $0.property?.asValidatedForDependencyCycles) }
 		declarationsByValue = declarations.declarationsByValue(joinsEveryBuild: forMockGeneration && ways.contains { $0.contains { $0.property == nil } })
 		loops = ScopeGenerator.stronglyConnectedComponents(of: children)
 		var typesByLoop = [Int: Set<TypeDescription>]()
-		for (loop, type) in zip(loops, builtTypes) {
+		for (loop, type) in zip(loops, builds.lazy.map(\.type)) {
 			typesByLoop[loop, default: []].insert(type)
 		}
 		self.typesByLoop = typesByLoop
@@ -108,8 +108,9 @@ struct WaysToPlaces {
 	private let ways: [[Way]]
 	/// Whether each declaration is an open place. A call of a library that passes one on starts in no particular place.
 	private let holdsPlace: [Bool]
-	/// The type each declaration builds.
-	private let builtTypes: [TypeDescription]
+	/// The type each declaration builds and the property it builds it for, a lazily instantiated one as the constant it stands
+	/// for; `nil` for a root.
+	private let builds: [BuildsOnEveryWayToPlaces.Build<TypeDescription, Property?>]
 
 	/// For each declaration, the one it is the same as where a build closes a cycle: a lazily instantiated property is built
 	/// at most once, as the constant it stands for (`Property.asValidatedForDependencyCycles`). In a mock, a type that a call of
@@ -185,7 +186,7 @@ struct WaysToPlaces {
 			leadsAlongWaysClosingApart = leading(along: sourcesWithThoseClosingApart)
 			GenerationWork.record(declarations.count + sourcesWithThoseClosingApart.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
 		}
-		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builtTypes[declarations[$0]] }
+		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(roots: [0], sources: sources, sourcesOutsideFills: sourcesOutsideFills) { holdsPlace[declarations[$0]] ? nil : builds[declarations[$0]] }
 		var properties = [TypeDescription: [Property: SiblingOrder.Start]]()
 		for (source, declaration) in declarations.enumerated() {
 			for way in ways[declaration] {
@@ -193,7 +194,7 @@ struct WaysToPlaces {
 				let closesLoopApart = dominatorTree.dominates(target, source)
 				guard !closesLoopApart || !forMockGeneration else { continue }
 				let start: SiblingOrder.Start = leads[target] && !closesLoopApart && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
-				properties[builtTypes[declaration], default: [:]][property] = max(start, properties[builtTypes[declaration]]?[property] ?? start)
+				properties[builds[declaration].type, default: [:]][property] = max(start, properties[builds[declaration].type]?[property] ?? start)
 			}
 		}
 		GenerationWork.record(declarations.count + targets.lazy.map(\.count).reduce(0, +), by: .bindingTypeBodies)
@@ -209,6 +210,6 @@ struct WaysToPlaces {
 	/// Whether the type `caller` builds makes `called` on a way around a loop, whether or not `caller` itself is one of the
 	/// loop's declarations: the property a loop is entered by stands outside it, while its type is built again around it.
 	func isInLoop(typeBuiltBy caller: Int, making called: Int) -> Bool {
-		typesByLoop[loops[called]]?.contains(builtTypes[caller]) == true
+		typesByLoop[loops[called]]?.contains(builds[caller].type) == true
 	}
 }

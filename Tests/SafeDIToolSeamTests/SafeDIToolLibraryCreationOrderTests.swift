@@ -70,31 +70,35 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generatedCode_createsSiblingBeforePlace_whenSiblingLeadsBackThroughPlaceOfAnotherLibrary(reversed: Bool) async throws {
-		let contentBuilder = #"@Instantiated(fulfilledByType: "Page") public let contentBuilder: ErasedInstantiator<(), any Content>"#
-		let modules = [
-			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
-				Self.creations,
-				"public protocol Content {}\npublic protocol Shading: Sendable {}",
-				"""
-				@Instantiable(generateDependencyTree: true)
-				public final class Screen: Instantiable {
-				    public init(contentBuilder: ErasedInstantiator<(), any Content>) {
-				        self.contentBuilder = contentBuilder
-				        Creations.record("Screen")
-				    }
+		let shelf = seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [Self.contentBuilder])
 
-				    \(contentBuilder)
-				}
-				""",
-			]),
-			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
-				Self.type("Page", "shade: any Shading", "screen: Screen", conformances: ", Content", reversed: reversed),
-				seamFixtureType(named: "Shelf", isSeam: true, isFinalClass: true, declarations: [contentBuilder]),
-			].map { "import Base\n\n\($0)" }, dependencies: ["Base"]),
-			Self.app(building: "shelf: Shelf", dependencies: ["Base", "Feature"]),
-		]
+		try await expectCreations("Screen, Shade, Page", byLastOf: "let root = Root()", "_ = root.shelf.contentBuilder.instantiate()", modules: Self.modulesOfPage(builtBy: shelf, reversed: reversed))
+	}
 
-		try await expectCreations("Screen, Shade, Page", byLastOf: "let root = Root()", "_ = root.shelf.contentBuilder.instantiate()", modules: modules)
+	/// `Page` leads back as above, and the library makes a `Page` under a label of its own and enters the loop nowhere else.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsPlaceAndSiblingAsDeclared_whenLibraryEntersLoopThroughFillOnlyAtTypeOfPlace(reversed: Bool) async throws {
+		let shelf = Self.type("Shelf", "pageBuilder: Instantiator<Page>", arguments: "generateDependencyTree: true", reversed: false)
+
+		try await expectCreations(
+			reversed ? "Screen, Shade, Page" : "Shade, Screen, Page",
+			byLastOf: "let root = Root()", "_ = root.shelf.pageBuilder.instantiate()",
+			modules: Self.modulesOfPage(builtBy: shelf, reversed: reversed),
+		)
+	}
+
+	/// The library also makes the `Screen`, so that every way from there to the place `shade` goes through a `Page`.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generatedCode_createsSiblingBeforePlace_whenLibraryAlsoEntersLoopThroughFillAtSibling(reversed: Bool) async throws {
+		let shelf = Self.type("Shelf", "pageBuilder: Instantiator<Page>", "screenBuilder: Instantiator<Screen>", arguments: "generateDependencyTree: true", reversed: false)
+
+		try await expectCreations(
+			"Screen, Shade, Page",
+			byLastOf: "let root = Root()", "_ = root.shelf.pageBuilder.instantiate()",
+			modules: Self.modulesOfPage(builtBy: shelf, reversed: reversed),
+		)
 	}
 
 	/// A place that a property leads to only through a call of another library type doesn’t move the property.
@@ -176,6 +180,34 @@ struct SafeDIToolLibraryCreationOrderTests: ~Copyable {
 		\(properties.map { "    @Instantiated public let \($0)" }.joined(separator: "\n"))
 		}
 		"""
+	}
+
+	private static let contentBuilder = #"@Instantiated(fulfilledByType: "Page") public let contentBuilder: ErasedInstantiator<(), any Content>"#
+
+	/// `Page` and its place `shade`, a `Screen` of another library whose place `Page` fills, `shelf`, and an app.
+	private static func modulesOfPage(builtBy shelf: String, reversed: Bool) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: [
+				creations,
+				"public protocol Content {}\npublic protocol Shading: Sendable {}",
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class Screen: Instantiable, @unchecked Sendable {
+				    public init(contentBuilder: ErasedInstantiator<(), any Content>) {
+				        self.contentBuilder = contentBuilder
+				        Creations.record("Screen")
+				    }
+
+				    \(contentBuilder)
+				}
+				""",
+			]),
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				type("Page", "shade: any Shading", "screen: Screen", conformances: ", Content", arguments: "fulfillingAdditionalTypes: [Content.self]", reversed: reversed),
+				shelf,
+			].map { "import Base\n\n\($0)" }, dependencies: ["Base"]),
+			app(building: "shelf: Shelf", dependencies: ["Base", "Feature"]),
+		]
 	}
 
 	/// An app whose root builds `property` and which fills the place of an `any Shading`.
