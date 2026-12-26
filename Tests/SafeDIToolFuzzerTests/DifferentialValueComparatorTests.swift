@@ -121,25 +121,40 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func compare_acceptsAnInstanceBuiltAroundTheValueOnOnePath_whenTheTwoPathsEvaluateDifferentExpressions() async throws {
+	mutating func compare_acceptsTheRootAValueIsTakenFrom_whenOnlyOnePathBuildsThatRoot() async throws {
 		let differences = try await Self.loopDifferences(
 			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
-			probe: DifferentialValueProbe(
-				name: "T1",
-				expression: """
-				{
-				    let a = A()
-				    var t2Builder: Instantiator<T2>!
-				    let t1Builder = Instantiator<T1> { T1(a: a, t2Builder: t2Builder) }
-				    t2Builder = Instantiator<T2> { T2(a: a, t1Builder: t1Builder) }
-				    return t1Builder.instantiate()
-				}()
-				""",
-				knownRightExpression: "Root().t1",
-			),
+			probe: Self.probeOfALoopTakenFromItsRoot(),
 			filesToDelete: &filesToDelete,
 		)
 		#expect(differences == [])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsAnInstanceBuiltTwice_whenOnlyTheOtherPathTakesTheValueFromARoot() async throws {
+		let differences = try await Self.loopDifferences(
+			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
+			probe: Self.probeOfALoopTakenFromItsRoot(inFeatureT2Builder: "_ = A(); "),
+			filesToDelete: &filesToDelete,
+		)
+		// The walk opens five `T2`s, two in the loop's first round and three in its second, and each builds one `A` too many.
+		#expect(differences == [
+			DifferentialValueDifference(probe: "T1", path: ["instances not met"], feature: "instances not met: 5", knownRight: "instances not met: 0"),
+		])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_rejectsAnInstanceBuiltBesideTheRoot_whenOnePathTakesTheValueFromThatRoot() async throws {
+		let differences = try await Self.loopDifferences(
+			ofFeatureInitializerBody: Self.loopInitializerBody(inRound2: ""),
+			probe: Self.probeOfALoopTakenFromItsRoot(besideTheRoot: "_ = A(); "),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(differences == [
+			DifferentialValueDifference(probe: "T1", path: ["instances not met"], feature: "instances not met: 0", knownRight: "instances not met: 1"),
+		])
 	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
@@ -3427,7 +3442,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			DifferentialValueProbe(
 				name: "S25_RetainHome built through a hand-written builder",
 				expression: "S25_RetainHome(s25_RetainLive_S25_RetainApiSendableBuilder: { ticket in S25_RetainLive(retainTicket: ticket) })",
-				knownRightExpression: "S25_RetainRoot().retainHome",
+				knownRightExpression: "differentialValue(heldBy: S25_RetainRoot()) { $0.retainHome }",
 			),
 		])
 	}
@@ -3448,7 +3463,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			DifferentialValueProbe(
 				name: "S24_RetainHome built through a hand-written builder",
 				expression: "S24_RetainHome(s24_RetainLive_S24_RetainApiSendableBuilder: { ticket in S24_RetainLive(retainTicket: ticket) })",
-				knownRightExpression: "S24_RetainRoot().retainHome",
+				knownRightExpression: "differentialValue(heldBy: S24_RetainRoot()) { $0.retainHome }",
 			),
 		])
 	}
@@ -3782,6 +3797,25 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			limits: .loopsOfBuildersFuzzerGraph,
 			filesToDelete: &filesToDelete,
 		)).differences
+	}
+
+	/// A probe of a loop's `T1` that one path builds by hand and the other takes from the `Root` it builds, as the probe of
+	/// the retention draw's `RetainHome` does. `featureStatement` runs whenever the hand-written path builds a `T2`, and
+	/// `knownRightStatement` after the other path built its `Root`.
+	private static func probeOfALoopTakenFromItsRoot(inFeatureT2Builder featureStatement: String = "", besideTheRoot knownRightStatement: String = "") -> DifferentialValueProbe {
+		DifferentialValueProbe(
+			name: "T1",
+			expression: """
+			{
+			    let a = A()
+			    var t2Builder: Instantiator<T2>!
+			    let t1Builder = Instantiator<T1> { T1(a: a, t2Builder: t2Builder) }
+			    t2Builder = Instantiator<T2> { \(featureStatement)return T2(a: a, t1Builder: t1Builder) }
+			    return t1Builder.instantiate()
+			}()
+			""",
+			knownRightExpression: "differentialValue(heldBy: Root()) { root in \(knownRightStatement)return root.t1 }",
+		)
 	}
 
 	/// The body of the generated initializer of a loop of two builders, each made anew in each round, whose builder of
