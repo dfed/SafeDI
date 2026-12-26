@@ -141,6 +141,29 @@ struct SafeDIToolSharedTypeCodeCountTests: ~Copyable {
 		try await expectLoggerWrittenOnce(besideTypeReceivingTheInstance: true)
 	}
 
+	/// Each mock of a loop writes a function for every type of the loop, so the lines grow as a·n² + b·n + c, and three
+	/// sizes ten apart give a. Published SafeDI 2.4.6 wrote four lines for a type in each mock.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesAtMostSixLinesOfATypeInEachMock_whenEveryTypeOfALoopIsMocked() async throws {
+		var lineCounts = [Int]()
+		for size in [10, 20, 30] {
+			let output = try await executeSafeDIToolTest(
+				swiftFileContent: (0..<size).map { index in
+					let next = (index + 1) % size
+					return releasedValueType(named: "Ring\(index)", attribute: "generateMock: true", declarations: ["@Instantiated let ring\(next)Builder: Instantiator<Ring\(next)>"])
+				},
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+			lineCounts.append(output.mockFiles.values.reduce(0) { $0 + $1.split(separator: "\n").count })
+		}
+
+		let linesPerTypeAndMock = Double(lineCounts[2] - 2 * lineCounts[1] + lineCounts[0]) / 200
+		#expect(linesPerTypeAndMock <= 6, "\(lineCounts)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
