@@ -2468,8 +2468,8 @@ struct TypeBodies: Sendable {
 	/// knows that only of a type that says so itself. 2.4.6 never lists such a place among those that the caller fills: it hands
 	/// `nil`. A place that a call outside every fill leads to is listed there too, so the compiler refuses it as before.
 	///
-	/// It visits each answer of the module’s calls once, and each row at most once for each call of its body, and nothing in a
-	/// module that builds no actor.
+	/// It visits each answer of the module’s calls at most twice, each row at most once for each call of its body, and nothing
+	/// in a module that builds no actor.
 	private mutating func handNothingToActorsFilledInsideFills() {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor && bodies[$0].isLibraryCall }
 		guard !actors.isEmpty else { return }
@@ -2490,6 +2490,7 @@ struct TypeBodies: Sendable {
 		guard !toVisit.isEmpty else { return }
 		let isOnlyInsideFills = levelsOnlyInsideFills(calledBy: callers, countingStepsIn: &steps)
 		var visited = Set(toVisit)
+		var levelsMadeAgain = [Int: Set<Int32>]()
 		while let taken = toVisit.popLast() {
 			steps += 1 + callers[taken.body].count
 			for (caller, call) in callers[taken.body] {
@@ -2502,9 +2503,30 @@ struct TypeBodies: Sendable {
 					else { continue }
 					bodies[caller].calls[call].answers[taken.row] = .level(Int32(bodies[caller].levelUses.count))
 					bodies[caller].levelUses.append(TypeBody.LevelUse(level: value, levelMadeAround: level, spot: made.spot))
+					levelsMadeAgain[caller, default: []].insert(use)
 				} else if let row = row(answering: bodies[caller].handedOn(made.answers[taken.row]), in: caller), visited.insert(row).inserted {
 					toVisit.append(row)
 				}
+			}
+		}
+		// A level that no call and no property takes any more isn’t read, or the generated code would hold a constant that nothing uses.
+		for (caller, uses) in levelsMadeAgain {
+			var usesNotRead = uses
+			for made in bodies[caller].calls {
+				steps += made.answers.count
+				for case let .level(use) in made.answers {
+					usesNotRead.remove(use)
+				}
+			}
+			for item in bodies[caller].items {
+				steps += 1
+				if case let .place(use) = item.kind {
+					usesNotRead.remove(use)
+				}
+			}
+			for use in usesNotRead {
+				let replaced = bodies[caller].levelUses[Int(use)]
+				bodies[caller].levelUses[Int(use)] = TypeBody.LevelUse(level: replaced.level, spot: replaced.spot)
 			}
 		}
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
