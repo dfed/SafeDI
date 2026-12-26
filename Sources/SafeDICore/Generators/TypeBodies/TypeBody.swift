@@ -1030,11 +1030,26 @@ struct TypeBody: Sendable {
 		let dependencies = scope.instantiable.dependencies
 		forwardedDependencies = switch kind {
 		case .type, .libraryCall:
-			isRoot ? [] : dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
+			if isRoot {
+				boundByRoot.library == nil ? [] : Self.dependencies(declaring: boundByRoot.values, among: dependencies)
+			} else {
+				dependencies.indices.filter { dependencies[$0].source == .forwarded }.map(Int32.init)
+			}
 		case .level, .placeBuilder:
 			[]
 		}
 		forwarded = isRoot ? boundByRoot.values : forwardedDependencies.map { dependencies[Int($0)].property }
+	}
+
+	/// The dependency among `dependencies` that declares each of `values`, by its position, or -1 for a value that a library’s
+	/// initializer takes and its type declares nowhere.
+	private static func dependencies(declaring values: [Property], among dependencies: [Dependency]) -> [Int32] {
+		guard !values.isEmpty else { return [] }
+		var positionByProperty = [Property: Int32]()
+		for (position, dependency) in dependencies.enumerated() where !dependency.source.isReceived {
+			positionByProperty[dependency.property] = Int32(position)
+		}
+		return values.map { positionByProperty[$0] ?? -1 }
 	}
 
 	/// The type's scope, or, for a level of a library, that of the call which reaches the most levels among those that share
@@ -1081,7 +1096,8 @@ struct TypeBody: Sendable {
 	var mockConstruction: MockConstruction
 	/// What the type is forwarded, in the order it declares it; for a root, the values it takes.
 	let forwarded: [Property]
-	/// The dependency each of `forwarded` is, by its position in the type's declaration; empty for a root, which is forwarded nothing.
+	/// The dependency each of `forwarded` is, by its position in the type's declaration, or -1 for a value a library's
+	/// initializer takes that is no dependency of the library type itself; empty for any other root, which is forwarded nothing.
 	let forwardedDependencies: [Int32]
 	/// What reads those of `forwarded` that a library's initializer calls (`RootBindings`).
 	private let callsByForwarded: [Property: String]
