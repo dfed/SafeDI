@@ -177,6 +177,37 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		}
 	}
 
+	/// `Streets` holds a `House` of its own that only it can name, on the way to the place, and the app a library type of that
+	/// name. The way was asked for before all the same, so its finding is an error and the place no silent `nil`.
+	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin], [false, true])
+	mutating func generate_throwsFillFinding_whenModuleHasLibraryTypeNamedLikeHiddenTypeOnWayToPlace(integration: MultiModuleIntegration, reversed: Bool) async {
+		let modules = Self.app(houseOfStreets: .hiddenType).modules(reversed: reversed)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, integration)):6:2: error: `Pane` receives `lamp: Lamp`, which `House` builds above `Street`’s call of `Room`, but `Street` passes the builder for `Room`’s `window: (any Window)?` (`window` of `windowOptionalBuilder`) on from its own caller, which cannot hand it that value. Declare `@Received let lamp: Lamp` on `Room`, so SafeDI hands it to the builder, or declare an @Instantiable type that fulfills `Window` in module `Streets` or a module it lists among its SafeDI dependencies, so `Street` fills the builder itself.
+			\(Self.path(of: "Streets", in: fixtures, integration)):\(reversed ? 8 : 7):2: note: `House` declares `lamp: Lamp` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	/// The other way round, the `House` of `Streets` is a library type. The place is public, so that `House` is too, and SafeDI
+	/// reads no two types of its name.
+	@Test(arguments: [MultiModuleIntegration.moduleInfo, .swiftPackagePlugin], [false, true])
+	mutating func generate_throwsDuplicateNameError_whenModuleHasTypeNamedLikeLibraryTypeOnWayToPlace(integration: MultiModuleIntegration, reversed: Bool) async {
+		let modules = Self.app(houseOfStreets: .publicLibraryType).modules(reversed: reversed)
+		let message = "`House` is declared in modules `App` and `Streets`. SafeDI tells apart by name the @Instantiable types a module can name, and every type declared with `generateDependencyTree: true` or `generateMock: .public` that a run reads. Rename one."
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(Self.path(of: "App", in: fixtures, integration)):8:1: error: \(message)
+			\(Self.path(of: "Streets", in: fixtures, integration)):4:1: error: \(message)
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
 	// MARK: Growth
 
 	/// The places that SafeDI 2.4.6 asked for are found once for a library type, however many of its places are left `nil`.
@@ -287,6 +318,54 @@ struct SafeDIToolLibraryPlaceNothingCanFillTests: ~Copyable {
 		\(roots.joined(separator: "\n"))
 		"""
 		return LibraryOwnTreeApp(name: "place-closes-cycle-\(callers.rawValue)", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
+	}
+
+	/// The path a diagnostic cites `moduleName`’s file by: the plugin’s runs read relative paths and cite resolved ones.
+	private static func path(of moduleName: String, in fixtures: [String: FixturePaths], _ integration: MultiModuleIntegration) -> String {
+		let path = fixtures[moduleName]!.compilerPath(of: "\(moduleName).swift")
+		return switch integration {
+		case .moduleInfo: path
+		case .swiftPackagePlugin: NormalizedFilePath(path).path
+		}
+	}
+
+	/// What the `House` is that the `Street` builds on its way to the `Room`, in its own module.
+	private enum HouseOfStreets {
+		/// An internal type.
+		case hiddenType
+		case publicLibraryType
+	}
+
+	/// `Street` builds a `House` with a `Lamp` and the `Room`, and the app has a `House` of the other kind.
+	private static func app(houseOfStreets house: HouseOfStreets) -> LibraryOwnTreeApp {
+		let isHidden = house == .hiddenType
+		let ownHouse = type("House", isLibraryType: !isHidden, ["@Instantiated public let lamp: Lamp", "@Instantiated public let cot: Cot"])
+		let street = type("Street", isLibraryType: true, ["@Instantiated public let house: House"])
+		let text = """
+		// module: Plans package: Town
+		public protocol Window: Sendable {}
+		public protocol Den: Sendable {}
+		\(type("Lamp", []))
+		// module: Cots package: Town
+		import Plans
+		\(type("Cot", isLibraryType: true, ["@Instantiated public let den: any Den"]))
+		// module: Rooms package: Town
+		import Plans
+		\(type("Room", isLibraryType: true, conformances: ", Den", fulfilling: "Den", ["@Instantiated(onlyIfAvailable: true) public let window: (any Window)?"]))
+		// module: Streets package: Town
+		import Cots
+		import Plans
+		import Rooms
+		\(isHidden ? ownHouse.replacingOccurrences(of: "public ", with: "") : ownHouse)
+		\(isHidden ? street.replacingOccurrences(of: "public init", with: "init").replacingOccurrences(of: "public let", with: "let") : street)
+		// module: App package: Other
+		import Plans
+		import Streets
+		\(type("Pane", conformances: ", Window", fulfilling: "Window", ["@Received public let lamp: Lamp"]))
+		\(type("House", isLibraryType: isHidden, []))
+		\(type("Root", isRoot: true, ["@Instantiated public let street: Street", "@Instantiated public let house: House"]))
+		"""
+		return LibraryOwnTreeApp(name: "place-behind-house-of-streets", text: text, openAsWrittenUntil: nil, openReversedUntil: nil, rejection: nil, reversedRejection: nil)
 	}
 
 	/// Whether the window of the `Room` that the `House` of `Street`’s `Block` holds is built.

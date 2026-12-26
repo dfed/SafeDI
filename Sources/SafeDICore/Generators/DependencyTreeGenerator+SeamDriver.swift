@@ -518,7 +518,7 @@ extension DependencyTreeGenerator {
 				guard placesLeftNil[calledType]?[hole.fillCaseKey] == nil,
 				      let signature = (seamRoots[calledType] ?? nil)?.signature
 				else { continue }
-				let sitesOfCalledType = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels { typeDescriptionToFulfillingInstantiableMap[$0]?.generatesDependencyTree == true }
+				let sitesOfCalledType = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels()
 				sitesAskedForBefore[calledType] = sitesOfCalledType
 				guard !sitesOfCalledType.contains(hole.site) else { continue }
 				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = finding.sourceDiagnostics.prefix(1).map(\.message).joined()
