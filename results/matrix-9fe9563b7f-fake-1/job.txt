@@ -1,5 +1,0 @@
-kind matrix
-set fake
-texts 71
-limit 5400
-asked 2026-12-26T03:53:07Z
