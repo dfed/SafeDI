@@ -39,10 +39,17 @@ import Foundation
 /// the drawn label and holds a builder of `Screen`, whose `Row` reads the label and builds `Screen` again. A loop's functions
 /// take the values they hand from round to round as parameters, whose names a label can equal.
 ///
+/// From seed 200 on (`firstMiddleLibrarySeed`), a library stands between the two (`MiddleLibrary`): `Middle` fills the place
+/// that `Feature`’s `Screen` holds in an instantiator with `Service`, which takes a value under the drawn label and leaves a
+/// place of its own to the app. The closure `Middle`’s code hands `Screen` captures the builder of the app’s place beside
+/// that value, so a value labeled `up_builder` hid the builder where that was its only name.
+///
 /// What each probe reads: in a library's graph, that `Fill` and `OtherFill` hold the `Token` and the first and last other
 /// value of their own `Holder`, and that `Fill` holds, under the drawn label, the value the library declares there; in a
 /// mock's, that `Row` holds its own `Screen`'s `Token` in each round, and which closure made it where the mock is given one;
-/// in a loop's, that `Row` and `Badge` hold the `Token` of the nearest type that declares the label, in three rounds.
+/// in a loop's, that `Row` and `Badge` hold the `Token` of the nearest type that declares the label, in three rounds; with a
+/// library between, that `Service` holds the labelled `Token` that `Middle` declares, and so does `Gadget`, the app's type at
+/// its place, where it receives it.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - A production root above a library, and a mock: drawn. In a mock: a loop or none, a value the mocked type builds or
@@ -61,6 +68,9 @@ import Foundation
 ///   leaves it to `Root`, and the label is read by `Row` alone, as a required value or only if available, or by `Row` and a
 ///   `Badge` beneath it, both only if available. The builders are plain or `Sendable`.
 /// - A type under two parents: `Screen`, which `Root` and `Row` build, in each loop.
+/// - A library between the app and another library: drawn, with each label. The builder of `Screen`'s place is plain or
+///   `Sendable`, `Service` takes its `Token` from the type that builds `Screen` or from the library type above it, and its own
+///   place is held by value or in an instantiator, with a type that receives the `Token` or doesn't.
 ///
 /// Cells not drawn, each with its reason:
 /// - One module: a place is filled only where the library is another module.
@@ -91,6 +101,9 @@ enum GraphFuzzerInventedNameDraw {
 	/// The first seed whose graph is of a loop in production.
 	static let firstLoopSeed: UInt64 = 140
 
+	/// The first seed whose graph has a library between the app and another library.
+	static let firstMiddleLibrarySeed: UInt64 = 200
+
 	/// The labels of a loop's graph: every name a library's or a mock's code invents, each once.
 	static let inventedLoopNames = inventedNames + inventedMockNames.filter { !inventedNames.contains($0) }
 
@@ -110,6 +123,19 @@ enum GraphFuzzerInventedNameDraw {
 		let screenDeclaresLabel: Bool
 		let readers: Readers
 		let buildersAreSendable: Bool
+	}
+
+	/// The graph of a library between the app and another library.
+	struct MiddleLibrary: Equatable {
+		/// Whether the builder of `Screen`'s place is `Sendable`.
+		let builderIsSendable: Bool
+		/// Whether `Middle`'s library type declares the labelled `Token`, rather than the type beneath it that builds `Screen`.
+		let libraryTypeDeclaresToken: Bool
+		/// Whether `Service` holds its own place in an instantiator.
+		let placeIsErased: Bool
+		/// Whether the app's type at that place receives the labelled `Token`. Never beneath a `Sendable` builder, whose
+		/// function binds no value declared outside it: SafeDI refuses such an app.
+		let gadgetReceivesToken: Bool
 	}
 
 	/// The graph of a mock.
@@ -158,6 +184,9 @@ enum GraphFuzzerInventedNameDraw {
 		/// The graph of a loop in production, which takes the place of the library's graph and reads only `label`,
 		/// `propertiesAreReversed` and `integration` of the rest, or `nil`.
 		let loop: Loop?
+		/// The graph with a library between the two, which takes the place of the library's graph and reads only `label`,
+		/// `propertiesAreReversed` and `integration` of the rest, or `nil`.
+		let middleLibrary: MiddleLibrary?
 
 		/// What starts the name of each of the graph's types.
 		var typePrefix: String {
@@ -166,8 +195,10 @@ enum GraphFuzzerInventedNameDraw {
 
 		/// Whether this is the shape of the fault: a value from above whose label is a name of the closure that takes the
 		/// place's values, `values_token` for one of them or `values` where many come as one struct, or a mock's
-		/// loop whose label is `entered`, with a function that builds the value.
+		/// loop whose label is `entered`, with a function that builds the value, or a value beside the builder that a middle
+		/// library's closure captures, whose label is `up_builder`.
 		var isTheFixShape: Bool {
+			guard middleLibrary == nil else { return label == "up_builder" }
 			guard loop == nil else { return false }
 			guard mock == nil else { return label == "entered" && mock?.isInLoop == true && mock?.tokenHasDefaultValue == true }
 			return switch labelled {
@@ -181,6 +212,24 @@ enum GraphFuzzerInventedNameDraw {
 
 	static func draw(seed: UInt64) -> Draw {
 		var random = GraphFuzzerRandomNumberGenerator(seed: seed ^ randomSeedMask)
+		guard seed < firstMiddleLibrarySeed else {
+			let turn = Int(seed - firstMiddleLibrarySeed)
+			let builderIsSendable = random.percentChance(30)
+			return Draw(
+				seed: seed,
+				// Every second seed has the label of the fault.
+				label: turn.isMultiple(of: 2) ? "up_builder" : inventedLoopNames[turn / 2 % inventedLoopNames.count],
+				labelled: .valueAbove,
+				valueCount: 0,
+				holeIsErased: false,
+				holderIsBuiltTwice: false,
+				propertiesAreReversed: random.percentChance(50),
+				integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
+				mock: nil,
+				loop: nil,
+				middleLibrary: MiddleLibrary(builderIsSendable: builderIsSendable, libraryTypeDeclaresToken: random.percentChance(40), placeIsErased: random.percentChance(40), gadgetReceivesToken: !builderIsSendable && random.percentChance(50)),
+			)
+		}
 		guard seed < firstLoopSeed else {
 			let turn = Int(seed - firstLoopSeed)
 			let readers = Loop.Readers.allCases
@@ -195,6 +244,7 @@ enum GraphFuzzerInventedNameDraw {
 				integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 				mock: nil,
 				loop: Loop(screenDeclaresLabel: random.percentChance(60), readers: random.element(of: readers), buildersAreSendable: random.percentChance(40)),
+				middleLibrary: nil,
 			)
 		}
 		// The labels take turns over the seeds, so that a floor of few seeds holds each of them.
@@ -213,6 +263,7 @@ enum GraphFuzzerInventedNameDraw {
 				integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 				mock: Mock(isInLoop: turn % 4 != 3, screenReceivesToken: random.percentChance(40), tokenHasDefaultValue: random.percentChance(60)),
 				loop: nil,
+				middleLibrary: nil,
 			)
 		}
 		let turn = tens * 7 + ones
@@ -237,6 +288,7 @@ enum GraphFuzzerInventedNameDraw {
 			integration: random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin,
 			mock: nil,
 			loop: nil,
+			middleLibrary: nil,
 		)
 	}
 
@@ -247,9 +299,11 @@ enum GraphFuzzerInventedNameDraw {
 	}
 
 	/// The modules of `draw`: `Feature`, which holds the library's types, and `App`, which depends on it, each in a package
-	/// of its own.
+	/// of its own, with `Middle` between them in some.
 	static func modules(of draw: Draw) -> [ModuleFixture] {
-		if let loop = draw.loop {
+		if let middleLibrary = draw.middleLibrary {
+			modules(of: draw, middleLibrary: middleLibrary)
+		} else if let loop = draw.loop {
 			modules(of: draw, loop: loop)
 		} else if let mock = draw.mock {
 			modules(of: draw, mock: mock)
@@ -372,6 +426,43 @@ enum GraphFuzzerInventedNameDraw {
 		return fixtures(feature: ["public enum \(prefix)Feature {}\n"], app: app)
 	}
 
+	private static func modules(of draw: Draw, middleLibrary: MiddleLibrary) -> [ModuleFixture] {
+		let prefix = draw.typePrefix
+		func declaration(of type: String, macro: String = "@Instantiable", conformances: String = "", _ members: [Member] = []) -> String {
+			self.declaration(of: type, macro: macro, conformances: conformances, members: members, in: draw)
+		}
+		let library = "@Instantiable(generateDependencyTree: true)"
+		let conformances = middleLibrary.builderIsSendable ? ", @unchecked Sendable" : ""
+		let builtToken = Member(attribute: "@Instantiated", label: draw.label, type: "\(prefix)Token")
+		let receivedToken = Member(attribute: "@Received", label: draw.label, type: "\(prefix)Token")
+		let gadget = "any \(prefix)Gadget"
+		let middle = [
+			"import Feature\nimport SafeDI\n",
+			"public protocol \(prefix)Gadget: AnyObject {}\n",
+			declaration(of: "Token", conformances: conformances),
+			declaration(of: "Service", conformances: ", \(prefix)Serving\(conformances)", [
+				Member(attribute: "@Forwarded", label: "name", type: "String"),
+				receivedToken,
+				Member(attribute: middleLibrary.placeIsErased ? "@Instantiated(fulfilledByType: \"\(prefix)LiveGadget\")" : "@Instantiated", label: "gadget", type: middleLibrary.placeIsErased ? "ErasedInstantiator<(), \(gadget)>" : gadget),
+			]),
+			declaration(of: "Pane", [Member(attribute: "@Instantiated", label: "screen", type: "\(prefix)Screen")] + (middleLibrary.libraryTypeDeclaresToken ? [] : [builtToken])),
+			declaration(of: "Library", macro: library, [Member(attribute: "@Instantiated", label: "pane", type: "\(prefix)Pane")] + (middleLibrary.libraryTypeDeclaresToken ? [builtToken] : [])),
+		]
+		return [
+			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": [
+				"import SafeDI\n",
+				"public protocol \(prefix)Serving: AnyObject {}\n",
+				declaration(of: "Screen", macro: library, [Member(attribute: "@Instantiated(fulfilledByType: \"\(prefix)Service\")", label: "serviceBuilder", type: "\(middleLibrary.builderIsSendable ? "Sendable" : "")ErasedInstantiator<String, any \(prefix)Serving>")]),
+			].joined(separator: "\n")]),
+			ModuleFixture(name: "Middle", packageName: "middlepackage", swiftFileContentByFilePath: ["Middle.swift": middle.joined(separator: "\n")], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "apppackage", swiftFileContentByFilePath: ["App.swift": [
+				"import Feature\nimport Middle\nimport SafeDI\n",
+				declaration(of: "LiveGadget", macro: "@Instantiable(fulfillingAdditionalTypes: [(\(gadget)).self])", conformances: ", \(prefix)Gadget\(conformances)", middleLibrary.gadgetReceivesToken ? [receivedToken] : []),
+				declaration(of: "Root", macro: "@Instantiable(isRoot: true)", [Member(attribute: "@Instantiated", label: "library", type: "\(prefix)Library")]),
+			].joined(separator: "\n")], dependencies: ["Feature", "Middle"]),
+		]
+	}
+
 	private static func fixtures(feature: [String], app: [String]) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "featurepackage", swiftFileContentByFilePath: ["Feature.swift": feature.joined(separator: "\n")]),
@@ -381,7 +472,9 @@ enum GraphFuzzerInventedNameDraw {
 
 	/// The probes of `draw`'s graph: whether each value a type holds is the one its label names there.
 	static func probePaths(of draw: Draw) -> [GraphFuzzerTemplateDraw.ProbePath] {
-		if let loop = draw.loop {
+		if let middleLibrary = draw.middleLibrary {
+			probePaths(of: draw, middleLibrary: middleLibrary)
+		} else if let loop = draw.loop {
 			probePaths(of: draw, loop: loop)
 		} else if let mock = draw.mock {
 			probePaths(of: draw, mock: mock)
@@ -413,6 +506,19 @@ enum GraphFuzzerInventedNameDraw {
 					expected: isAgain ? again : first,
 				)
 			}
+		}
+	}
+
+	/// Whether `Service`, and the app's type at its place where it receives the value, hold the `Token` that `Middle` declares.
+	private static func probePaths(of draw: Draw, middleLibrary: MiddleLibrary) -> [GraphFuzzerTemplateDraw.ProbePath] {
+		let prefix = draw.typePrefix
+		let gadget = "(service.gadget\(middleLibrary.placeIsErased ? ".instantiate()" : "") as! \(prefix)LiveGadget).\(draw.label)"
+		return (["service.\(draw.label)"] + (middleLibrary.gadgetReceivesToken ? [gadget] : [])).map { read in
+			GraphFuzzerTemplateDraw.ProbePath(
+				name: "\(read == gadget ? "gadget" : "service")'s \(draw.label)",
+				expression: "{ () -> String in let library = \(prefix)Root().library; let service = library.pane.screen.serviceBuilder.instantiate(\"name\") as! \(prefix)Service; return \(read) === library\(middleLibrary.libraryTypeDeclaresToken ? "" : ".pane").\(draw.label) ? \"declared\" : \"another\" }()",
+				expected: "declared",
+			)
 		}
 	}
 
