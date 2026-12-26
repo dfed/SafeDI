@@ -460,7 +460,7 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		        let items: Value? = safeDIOverrides.items
 		        let screenBuilder: Instantiator<Screen>? = safeDIOverrides.screenBuilder
 		        let items_lazilyInstantiated = items.map { instance in LazilyInstantiated<Value> { instance } }
-		        let __safeDI_token_Token = { token_Token }
+		        func __safeDI_token_Token() -> Token { token_Token }
 		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let part = if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder() } else { Part() }
 		        func __safeDI_pageBuilder(screenBuilder: Instantiator<Screen>?, token: Token, __safeDI_entered: __safeDI_Entered<Page.SafeDIMockConfiguration>) -> Page {

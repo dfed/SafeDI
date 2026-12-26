@@ -260,6 +260,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			.findingOwedFacts,
 			.findingMockValuesAnsweredApart,
 			.findingPlacesAskedForBefore,
+			.findingPlacesLeftNil,
 			.findingPlacesOfMockTypes,
 			.findingPlaceWays,
 			.findingPublicMockActorExtractionLocals,

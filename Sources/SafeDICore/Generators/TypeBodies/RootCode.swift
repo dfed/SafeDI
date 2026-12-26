@@ -32,7 +32,7 @@ struct RootCode {
 		let root = reads.functions.first.map { module.bodies[$0.body] }
 		let library = root.flatMap { module.libraries[$0.scope.instantiable.concreteInstantiable] }
 		// A mock may hold a closure of a value it takes, under a name like that of a function (`TypeBody.RootBindings`).
-		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions.union(form.namesRead).union(library?.parameterNames ?? []).union(root.map { root in root.forwarded.map(root.name(of:)) } ?? []))
+		var allocator = GeneratedNameAllocator(reserving: form.namesAroundFunctions.union(form.namesRead).union(library?.parameterNames ?? []).union(root.map { root in root.forwarded.indices.map(root.boundName(ofForwarded:)) } ?? []))
 		functionNames = reads.functions.enumerated().map { index, function in
 			let body = module.bodies[function.body]
 			return if index == 0, !body.isDeclaredOncePerModule {
@@ -192,6 +192,7 @@ struct RootCode {
 			guard let (scopeEnum, position) = use.member, !use.isSentToActor, !use.fields.isEmpty || body.constructsActor && !use.isOfLevelItself && !wrapperType.isSendable || Self.holdsMoreThanItReads(use, in: wrapperType),
 			      case let .built(_, call, _) = body.items[Int(use.spot)].kind, !body.calls[Int(call)].isInPlace, !wrapperType.isConstant
 			else { return "" }
+			guard !body.constructsActor || scopeEnum.key.isSendable || form.readsPlainLevelsBeforeWrappersOfActorsInLoops || !body.isInLoopOfCalls else { return "" }
 			for read in use.fields {
 				guard isBoundOrMade(body.reads[Int(read)], before: Self.itemWritten(with: use.spot, in: body), firstItemsReading: firstItemsReading, in: function) else { return "" }
 			}
@@ -473,7 +474,7 @@ struct RootCode {
 	private static func rowNames(of reads: RootReads, in module: TypeBodies) -> [String] {
 		var names = [String](repeating: "", count: reads.rows.count)
 		let namesOfRootValues = reads.functions.first.map { root in
-			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].nameHandedOn(of:))
+			module.bodies[root.body].items.map(\.property).map(module.bodies[root.body].name(of:))
 				+ module.bodies[root.body].forwarded.indices.map { module.bodies[root.body].name(ofForwarded: $0, isHandedOn: true) }
 		} ?? []
 		for function in reads.functions {
@@ -600,14 +601,17 @@ struct RootCode {
 		reads.rows[row].madeMember.map { makerNames[$0.function][$0.item] } ?? makerParameterNames[rowNames[row]] ?? ""
 	}
 
-	/// The function that makes the value of `answer`, which the function `function` hands to one that takes what makes it.
+	/// What makes the value of `answer`, which the function `function` hands to one that takes what makes it: its own such
+	/// parameter, or a closure that calls the function declared beside it. Swift checks what that closure gives away as it is
+	/// written, and converts no function that isn’t declared to give its result away.
 	private func maker(of answer: TypeBody.Answer, in function: Int) -> String {
 		switch answer {
 		case let .item(item), let .made(item):
-			return makerNames[function][Int(item)]
+			return "{ \(makerNames[function][Int(item)])() }"
 		case let .row(row):
 			let index = reads.index(ofRow: row, in: function)
-			return reads.rows[index].exists ? maker(ofRow: index) : "{ nil }"
+			guard reads.rows[index].exists else { return "{ nil }" }
+			return reads.rows[index].madeMember == nil ? maker(ofRow: index) : "{ \(maker(ofRow: index))() }"
 		case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
 			return "{ nil }"
 		}
@@ -1255,6 +1259,7 @@ struct RootCode {
 		let parameter = "$0"
 		guard value.contains(parameter) else { return "{ \(value) }" }
 		let name = InventedName(.level, of: "\(ReservedName.levelParameterName)_forwarded").free { value.contains($0) }
+		// safedi-source-rule: allow stringScan — runs once for each level that a call hands an actor, over that one argument.
 		return "{ \(closureParameters([], capturing: ["\(name) = \(parameter)"]))\(value.replacingOccurrences(of: parameter, with: name)) }"
 	}
 
@@ -1273,7 +1278,10 @@ struct RootCode {
 		return if taken.isReadByClosureForActor {
 			Property(label: rowNames[index], typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
 		} else if taken.takesMaker {
-			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: type))
+			// The function hands the value to an actor. Swift 6.2.3 lets it take whatever a closure returns, so without `sending`
+			// it reports nothing where the builder holds a value that isn’t `Sendable` and that the caller keeps too. With it,
+			// Swift reports the closure that gives such a builder away (“task or actor isolated value cannot be sent”).
+			Property(label: makerParameterNames[rowNames[index]] ?? "", typeDescription: .closure(arguments: [], isAsync: false, doesThrow: false, returnType: .attributed(type, specifiers: ["sending"], attributes: [])))
 		} else {
 			// What an actor’s initializer takes holds the level its places are read from.
 			Property(label: rowNames[index], typeDescription: taken.isSentToActor ? .attributed(type, specifiers: ["sending"], attributes: []) : type)

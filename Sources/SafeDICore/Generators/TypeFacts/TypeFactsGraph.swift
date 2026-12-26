@@ -3464,11 +3464,13 @@ struct TypeFactsGraph: Sendable {
 	/// entered where its tree reaches a hole, unless a call above every route to it takes the same fill beneath one of its
 	/// fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child holds a place where
 	/// the edge for its property out of any declaration of its parent's type is left and reaches a hole along what is
-	/// left. Of the children that hold one, those that reach it only through the parent, built again for the same property
-	/// further around a cycle, start first where the way there goes through a fill. A fact of the
-	/// parent's type in one tree, so every declaration of it there starts its children in one order. The graph's trees share no
-	/// node, and what one says of a type says nothing of another's; where the graph holds the trees of several roots as one, a
-	/// declaration of the type that leads to no hole is another root's, and takes nothing of it.
+	/// left. Of the children that hold one, those that reach it only through the parent, built again further around a cycle,
+	/// start first in a library where the way there goes through a fill (`BuildsOnEveryWayToPlaces`). So do, in a mock too, those
+	/// that reach it only around a cycle entered as a lazily instantiated property, and entered again as the constant the
+	/// property stands for: a hole may read what they build. A fact of the parent's type in one tree, so every declaration of
+	/// it there starts its children in one order. The graph's trees share no node, and what one says of a type says nothing of
+	/// another's; where the graph holds the trees of several roots as one, a declaration of the type that leads to no hole is
+	/// another root's, and takes nothing of it.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, forMockGeneration: Bool, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32], childProperties: [(instance: Int32, aliasFulfilling: Int32)]) -> [Int: SiblingOrder.Start] {
 		let nodes = graph.nodes
 		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
@@ -3522,11 +3524,19 @@ struct TypeFactsGraph: Sendable {
 		let dominatorTreeByValue = DominatorTree(immediateDominators: MockTreeNamesFromWorld.immediateDominators(count: nodes.count + 1, root: aboveRoots, successors: successorsByValue), root: aboveRoots)
 		var leftPredecessors = [[Int]](repeating: [], count: nodes.count)
 		var leftPredecessorsOutsideFills = leftPredecessors
+		// The edges that close a cycle on every build only with the lazily instantiated property told apart from its constant.
+		var predecessorsClosingApart = leftPredecessors
 		var isLeft = [Bool](repeating: false, count: graph.edgeCount)
+		var isClosingApart = isLeft
 		for source in nodes.indices where dominators[source] >= 0 {
 			for edge in graph.edgeIndices(from: source) where isInGraph(edge) {
 				let target = Int(graph.edgeTargets[edge])
-				guard !dominatorTree.dominates(target, source), !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
+				guard !dominatorTreeByValue.dominates(declarationsByValue[target], declarationsByValue[source]) else { continue }
+				guard !dominatorTree.dominates(target, source) else {
+					isClosingApart[edge] = true
+					predecessorsClosingApart[target].append(source)
+					continue
+				}
 				isLeft[edge] = true
 				leftPredecessors[target].append(source)
 				if !edgeIsFill[edge] {
@@ -3535,19 +3545,20 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		let reachesHoleAlongLeftEdges = reachingHoles(along: leftPredecessors)
+		let reachesHoleClosingApart = isClosingApart.contains(true) ? reachingHoles(along: zip(leftPredecessors, predecessorsClosingApart).map { $0 + $1 }) : reachesHoleAlongLeftEdges
 		// By the parent's type and the child's property, the latest start that some declaration's edge asks for.
 		struct TypeProperty: Hashable {
 			let type: TypeInTree
 			let property: Int32
 		}
-		let buildsOnEveryWay = BuildsOnEveryWayToPlaces(sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
-			nodes[node].key.leaf == .hole ? nil : TypeProperty(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
+		let buildsOnEveryWay = forMockGeneration ? nil : BuildsOnEveryWayToPlaces(roots: graph.rootNodes, sources: leftPredecessors, sourcesOutsideFills: leftPredecessorsOutsideFills) { node in
+			nodes[node].key.leaf == .hole ? nil : .init(type: typeInTree(builtBy: node), property: childProperties[node].instance >= 0 ? childProperties[node].instance : nodeProperties[node])
 		}
 		var starts = TableByKey<TypeProperty, SiblingOrder.Start>()
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where isLeft[edge] && reachesHoleAlongLeftEdges[Int(graph.edgeTargets[edge])] {
+			for edge in graph.edgeIndices(from: source) where (isLeft[edge] || isClosingApart[edge]) && reachesHoleClosingApart[Int(graph.edgeTargets[edge])] {
 				let target = Int(graph.edgeTargets[edge])
-				let start: SiblingOrder.Start = buildsOnEveryWay.everyWay(from: target, passes: source) ? .afterSiblings : .last
+				let start: SiblingOrder.Start = isLeft[edge] && reachesHoleAlongLeftEdges[target] && buildsOnEveryWay?.everyWay(from: target, passes: source) != true ? .last : .afterSiblings
 				let key = TypeProperty(type: typeInTree(builtBy: source), property: nodeProperties[target])
 				starts.setValue(max(start, starts[key] ?? start), for: key)
 			}
@@ -4388,19 +4399,18 @@ struct FillsOfCall {
 		return bindingIDsByEdge
 	}
 
-	/// The positions of the fill edges whose places stay `nil`: built only if available, and the fill's tree reads a label no
-	/// fill of the place is handed on some way to it (`SeamSignature.Hole.labelsNoFillIsHandedOnSomeWay`). One fill serves
-	/// every place of a case, so what holds for one of them holds for all. A public mock's call hands no place `nil`.
-	/// - Parameter labelsRead: The labels the tree of an edge's fill reads from above it, required and only if available.
-	func edgesOfPlacesLeftNil(labelsRead: (_ edge: Int32) -> (required: Set<String>, onlyIfAvailable: Set<String>)) -> [Int32] {
-		guard !isPublicMockCall else { return [] }
+	/// The positions of the fill edges whose places stay `nil`: the fill's tree reads a label that leaves the place `nil`
+	/// (`ScopeRecord.labelsLeavingPlaceNilBySite`). One fill serves every place of a case, so what holds for one of them
+	/// holds for all. A public mock's call hands no place `nil`.
+	/// - Parameter fillReads: Whether the tree of an edge's fill requires one of `labels` from above it, or reads one other than
+	///   `ownLabel` only if available.
+	func edgesOfPlacesLeftNil(fillReads: (_ labels: Set<String>, _ edge: Int32, _ ownLabel: String) -> Bool) -> [Int32] {
+		let labelsLeavingPlaceNilBySite = scope.labelsLeavingPlaceNilBySite
+		guard !labelsLeavingPlaceNilBySite.isEmpty else { return [] }
 		var caseKeysLeftNil = Set<String>()
-		for (edge, hole) in fillEdges where hole.builtType.isOptional {
-			let labelsNotHanded = hole.labelsNoFillIsHandedOnSomeWay
-			guard !labelsNotHanded.isEmpty else { continue }
-			let labels = labelsRead(edge)
+		for (edge, hole) in fillEdges {
 			// A fill that reads the place it builds only if available is handed `nil` for it, as inline, and is made.
-			if !labels.required.isDisjoint(with: labelsNotHanded) || !labels.onlyIfAvailable.subtracting([hole.property.label]).isDisjoint(with: labelsNotHanded) {
+			if let labels = labelsLeavingPlaceNilBySite[hole.site], fillReads(labels, edge, hole.property.label) {
 				caseKeysLeftNil.insert(hole.fillCaseKey)
 			}
 		}

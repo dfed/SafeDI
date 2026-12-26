@@ -525,7 +525,9 @@ extension DependencyTreeGenerator {
 		// The sites SafeDI 2.4.6 asked for, of each type called, found once.
 		var sitesAskedForBefore = [TypeDescription: Set<SeamSignature.Hole.Site>]()
 		for finding in judgements.lazy.compactMap(\.self).flatMap(\.findings) {
-			for place in finding.optionalPlaces {
+			let optionalPlaces = finding.optionalPlaces
+			GenerationWork.record(optionalPlaces.count, by: .findingPlacesLeftNil)
+			for place in optionalPlaces {
 				let hole = place.hole
 				let calledType = hole.passedUpRoute.first?.declaringType ?? hole.scopeSeamType
 				guard placesLeftNil[calledType]?[hole.fillCaseKey] == nil,
@@ -856,6 +858,7 @@ extension DependencyTreeGenerator {
 		var levelOfComponent = [Int]()
 		for (index, component) in seamComponents.components.enumerated() {
 			let reachableTypeDescriptions = Self.typesReachable(fromRoots: component, in: instantiables)
+			GenerationWork.record(reachableTypeDescriptions.count, by: .listingTypesBeneathLibraryTypes)
 			var level = 0
 			var reachedSeamTypes = [TypeDescription]()
 			for typeDescription in reachableTypeDescriptions.sorted() {
@@ -1805,6 +1808,7 @@ extension DependencyTreeGenerator {
 		placeWays: SeamPlaceWays?,
 		leavingNil placesLeftNil: PlacesLeftNil = [:],
 	) -> [TypeDescription: Scope] {
+		GenerationWork.record(reachableTypeDescriptions.count, by: .listingTypesBeneathLibraryTypes)
 		var typeDescriptionToScopeMap = [TypeDescription: Scope]()
 		var scopes = [Scope]()
 		// Visited in type order: a type the map holds under several keys gets one scope whichever key is met first.
@@ -1925,9 +1929,10 @@ extension DependencyTreeGenerator {
 						instantiatedScope,
 						erasedToConcreteExistential: erasedToConcreteExistential,
 					))
-				} else if dependency.isInstantiatedOnlyIfAvailable, callerModule.moduleName == nil {
+				} else if dependency.isInstantiatedOnlyIfAvailable, callerModule.moduleName == nil || !Self.canBeHole(dependency) {
 					// A seam whose module SafeDI does not know takes no builder (`holesInSeamsOfUnnamedModule`), and no
 					// module that could declare the type reads this one, so the property is `nil`, as in a module without a seam.
+					// So is one whose spelling can’t be a place, such as an array: only hand-written code could build it.
 					scope.propertiesToGenerate.append(Self.unavailableDependency(dependency))
 				} else if Self.canBeHole(dependency) {
 					// No production declaration these declarations hold fulfills the type, which validation accepts only

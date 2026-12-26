@@ -48,7 +48,7 @@ struct SafeDIToolGraphFuzzerInventedNameDrawTests {
 	@Test
 	func draw_drawsEachShapeOfTheDraw_inTheFloorsSeeds() {
 		let allDraws = (UInt64(0)..<Self.floorSeedCount).map(GraphFuzzerInventedNameDraw.draw(seed:))
-		let draws = allDraws.filter { $0.mock == nil && $0.loop == nil }
+		let draws = allDraws.filter { $0.mock == nil && $0.loop == nil && $0.middleLibrary == nil }
 		for inventedName in GraphFuzzerInventedNameDraw.inventedNames {
 			#expect(draws.contains { $0.label == inventedName }, "\(inventedName)")
 		}
@@ -90,6 +90,18 @@ struct SafeDIToolGraphFuzzerInventedNameDrawTests {
 			#expect(loops.contains { $0.loop?.buildersAreSendable == isDrawn }, "loop with Sendable builders \(isDrawn)")
 			#expect(loops.contains { $0.propertiesAreReversed == isDrawn }, "loop reversed \(isDrawn)")
 		}
+		let middleLibraries = allDraws.filter { $0.middleLibrary != nil }
+		for inventedName in GraphFuzzerInventedNameDraw.inventedLoopNames {
+			#expect(middleLibraries.contains { $0.label == inventedName }, "middle library \(inventedName)")
+		}
+		for isDrawn in [false, true] {
+			let fixShapes = middleLibraries.filter { $0.label == "up_builder" }
+			#expect(fixShapes.contains { $0.middleLibrary?.builderIsSendable == isDrawn }, "middle library with a Sendable builder \(isDrawn)")
+			#expect(fixShapes.contains { $0.middleLibrary?.libraryTypeDeclaresToken == isDrawn }, "middle library type declares the value \(isDrawn)")
+			#expect(fixShapes.contains { $0.middleLibrary?.placeIsErased == isDrawn }, "middle library erased \(isDrawn)")
+			#expect(fixShapes.contains { $0.middleLibrary?.gadgetReceivesToken == isDrawn }, "middle library's place receives the value \(isDrawn)")
+			#expect(fixShapes.contains { $0.propertiesAreReversed == isDrawn }, "middle library reversed \(isDrawn)")
+		}
 	}
 
 	@Test
@@ -129,7 +141,8 @@ struct SafeDIToolGraphFuzzerInventedNameDrawTests {
 
 	/// Where a place's values come in a parameter of a name the app can use, seeds 0 and 24 (`values`) do not compile, and in
 	/// seeds 3 and 36 (`values_token`) the app's type silently gets the place's own value; where a mock's builder functions
-	/// share the name of the value they are handed, seeds 7 and 27 (`entered`) do not compile.
+	/// share the name of the value they are handed, seeds 7 and 27 (`entered`) do not compile; where a middle library's closure
+	/// always names the builder it captures `up_builder`, seeds 208 and 214 do not compile.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_forTheSeedsThatReFindTheFault() async throws {
@@ -177,11 +190,11 @@ struct SafeDIToolGraphFuzzerInventedNameDrawTests {
 	// MARK: Private
 
 	/// How many seeds, from 0, the floor's batch judges.
-	private static let floorSeedCount: UInt64 = 200
+	private static let floorSeedCount: UInt64 = 260
 	/// Seeds of the floor that fail where the fault is.
-	private static let reFindingSeeds: [UInt64] = [0, 3, 7, 24, 27, 36]
+	private static let reFindingSeeds: [UInt64] = [0, 3, 7, 24, 27, 36, 208, 214]
 	/// The least graphs of the fault's shape judged.
-	private static let judgedSeedFloor = 20
+	private static let judgedSeedFloor = 50
 	/// Seeds of the floor that fail today, and how.
 	private static let knownIssues: [UInt64: GraphFuzzerTemplateOracle.Outcome] = [:]
 }

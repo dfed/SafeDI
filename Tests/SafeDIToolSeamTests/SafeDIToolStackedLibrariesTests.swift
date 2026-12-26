@@ -128,27 +128,24 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		#expect(taskCounts == level.taskCounts)
 	}
 
-	/// Debt, not a goal: under the SwiftPM plugin the app's run computes the signature of each library from that library's own
-	/// view, and makes the facts of the types they share again for each, so its work grows with the libraries times the types
-	/// they share. SafeDI 2.4.6 does the same: its app's run takes 0.15 s of processor time for 16 libraries over 200 shared
-	/// types, 0.53 s for 64 over 200, and 1.05 s for 64 over 400. Bazel's run reads the signatures from the libraries' files
-	/// and makes the facts of the app's root and of the library types it calls alone, which is what both should do. A change
-	/// that shares what a run finds of a type lowers the plugin's numbers here; none may raise them.
-	@Test(arguments: MultiModuleIntegration.allCases)
+	/// The run of an app under the SwiftPM plugin computes the signature of each library from that library's own view, and makes
+	/// the facts of the types they share again for each, so it grows with the libraries times the types they share, as SafeDI
+	/// 2.4.6's does: 0.15 s of processor time for 16 libraries over 200 shared types, 0.53 s for 64 over 200, and 1.05 s for 64
+	/// over 400. A change that shares what a run finds of a type lowers these numbers; none may raise them.
+	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_owesDebtOfMakingFactsOfSharedTypesForEachLibrary_whenManyLibrariesBuildTypesOfOneModule(integration: MultiModuleIntegration) async throws {
-		var factsMadeForTheApp = [Int]()
-		for libraryCount in [4, 8, 16] {
-			let factsMadeForAll = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: true), integration: integration)
-			let factsMadeForThoseBeneath = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: 10, withApp: false), integration: integration)
-			factsMadeForTheApp.append(factsMadeForAll - factsMadeForThoseBeneath)
-		}
-		switch integration {
-		case .moduleInfo:
-			#expect(factsMadeForTheApp == [5, 9, 17])
-		case .swiftPackagePlugin:
-			#expect(factsMadeForTheApp == [49, 97, 193])
-		}
+	mutating func generate_makesFactsOfSharedTypesOncePerLibrary_whenPluginBuildsAppOfManyLibrariesOverOneModule() async throws {
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 10, integration: .swiftPackagePlugin) == [49, 97, 193])
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 20, integration: .swiftPackagePlugin) == [89, 177, 353])
+	}
+
+	/// A run that reads the signatures from the libraries' files, as Bazel's and Tuist's do, makes the facts of the app's root
+	/// and of the library types it calls alone, however many types these share.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_makesNoFactsOfSharedTypes_whenAppReadsSignaturesOfManyLibrariesFromTheirFiles() async throws {
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 10, integration: .moduleInfo) == [5, 9, 17])
+		#expect(try await factsMadeForTheApp(libraryCounts: [4, 8, 16], sharedTypeCount: 20, integration: .moduleInfo) == [5, 9, 17])
 	}
 
 	@Test(arguments: [false, true], [false, true])
@@ -240,6 +237,19 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// How many scope records' facts the app's own run makes for each count of libraries: those of every run, without those
+	/// of the libraries' runs.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func factsMadeForTheApp(libraryCounts: [Int], sharedTypeCount: Int, integration: MultiModuleIntegration) async throws -> [Int] {
+		var factsMadeForTheApp = [Int]()
+		for libraryCount in libraryCounts {
+			let factsMadeForAll = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: sharedTypeCount, withApp: true), integration: integration)
+			let factsMadeForThoseBeneath = try await factsMade(for: Self.librariesOverOneModule(libraryCount, sharedTypeCount: sharedTypeCount, withApp: false), integration: integration)
+			factsMadeForTheApp.append(factsMadeForAll - factsMadeForThoseBeneath)
+		}
+		return factsMadeForTheApp
+	}
 
 	/// How many scope records' facts the runs of `modules` make.
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)

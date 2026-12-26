@@ -289,6 +289,15 @@ public struct GenerationWork: Sendable {
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
 		case findingSeamWays
+		/// Listing the types beneath each library type of a module (`DependencyTreeGenerator.typesReachable(fromRoots:in:)`), once to
+		/// order the library types and once for each time a library type's scopes are made: each type listed. In a chain of library
+		/// types this grows with the chain's square, as in 2.4.6.
+		case listingTypesBeneathLibraryTypes
+		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level reached from
+		/// each level, with the places and levels it holds. A call whose levels hold one another in a chain grows with that
+		/// chain's square, and each library type makes the call of every one beneath it, so a chain of library types grows with
+		/// its fourth power, as in 2.4.6.
+		case findingPlacesOfCalledLevels
 		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
 		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
 		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the
@@ -421,7 +430,8 @@ public struct GenerationWork: Sendable {
 		case promotingMockRoot
 		/// Ordering a scope's children by their union facts (`SiblingOrder.siblingGraph(of:receives:facts:)`): each child
 		/// once, and each sibling a child's receives only if available name, which the child looks up rather than testing every
-		/// sibling. Testing every sibling for each child made the order quadratic in a scope's children.
+		/// sibling, and, for a library's type that a place or a way to one stands in, each child and each sibling it waits on at
+		/// each of the type's declarations. Testing every sibling for each child made the order quadratic in a scope's children.
 		case orderingSiblings
 		/// Collecting what a scope's child receives from above it in the walk of received properties
 		/// (`UnfinishedReceivedPropertiesWalk.record(_:)`): each property the child receives, looked up in the scope's
@@ -722,9 +732,16 @@ public struct GenerationWork: Sendable {
 		/// each label. No step where a library has no such loop.
 		case findingValuesMadeAnew
 		/// Finding the places of a library type that SafeDI 2.4.6 asked for (`SeamSignature.sitesReachedBesideFulfillersLevels()`):
-		/// each of its levels and their cases, once a module for each library type called, and only where a type that would fill
-		/// a place built only if available is an error.
+		/// each of its levels and their cases, once for each call record of a library type that lacks a value on the way to a
+		/// place built only if available that the module fills, and once a module for each library type called where a type that
+		/// would fill such a place is an error.
 		case findingPlacesAskedForBefore
+		/// Finding which places built only if available stay `nil`, because their fill reads a label it is never handed
+		/// (`FillsOfCall.edgesOfPlacesLeftNil(fillReads:)`): each label the tree of a type that fills one reads, once a world for each
+		/// such type, and for each place the labels it lacks or those its fill reads, whichever are fewer. Where such a fill is an
+		/// error of the module’s own judge, also each place of a finding: once where it is recorded, if its fill closes a cycle, and
+		/// once where its call is told to hand `nil` (`DependencyTreeGenerator.placesLeftNil(for:of:)`).
+		case findingPlacesLeftNil
 		/// Finding the member of the level that a library type has in another library type's tree, where it fills a place there
 		/// (`TypeBody.Library.member(ofLevelOf:returning:at:)`): one element per member looked up, each by its place and what it
 		/// returns, so the step grows with the levels handed to such places.
@@ -774,7 +791,9 @@ public struct GenerationWork: Sendable {
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
-		/// each place that a called public mock leaves to it.
+		/// each place that a called public mock leaves to it. Where a `@Sendable` function of the mock builds a type that
+		/// declares a value nothing provides, also each function beneath the mock that the mocks share, and each of its calls
+		/// (`MockUnprovidedValues.areHanded`): that part grows with the types and calls beneath the mock.
 		case settlingReadsOfMock
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.

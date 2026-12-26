@@ -377,7 +377,7 @@ struct TypeBodies: Sendable {
 		spellRowsAsDeclared()
 		markLoopMembersMadeInSendableFunctions()
 		markCaptures()
-		markLevelsSentToActors()
+		markLevelsSentToActors(forMockGeneration: forMockGeneration)
 		if !forMockGeneration {
 			// Each mock writes the functions of the levels it hands on itself, beside those it calls them from.
 			findFunctionsDeclaredOncePerModule()
@@ -631,6 +631,8 @@ struct TypeBodies: Sendable {
 		} else {
 			mockConstruction.usesHandWrittenMock = usesHandWrittenMock
 			if let call = node.scope.publicMockCall {
+				// What a fill builds takes no overrides, as in SafeDI 2.4.6: where a loop runs through a public mock's fill, the
+				// call of its second round hands that mock none (item 150 of the 2.4.8 list).
 				if !isBuiltInFill {
 					mockConstruction.override = call.takesOverrides ? .overridesOfCalledMock : .closureInPlaceOfCall
 				}
@@ -828,8 +830,8 @@ struct TypeBodies: Sendable {
 		let type = declarations.graph.nodes[declaration].scope.instantiable.concreteInstantiable
 		let labelsHandedByLabel = library.labelsHandedByLabel[library.describedType(ofBodyBuilding: type, isRoot: isRoot)] ?? [:]
 		var startingLast = library.propertiesStartingLast[type] ?? [:]
-		while true {
-			let children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		/// The properties that start last though a child before them hands their label on.
+		func propertiesHandedTooEarly(among children: [TypeFactsModuleDeclarations.Child]) -> Set<Property> {
 			var labelsHandedBefore = Set<String>()
 			var handedTooEarly = Set<Property>()
 			for child in children {
@@ -839,14 +841,21 @@ struct TypeBodies: Sendable {
 				}
 				labelsHandedBefore.formUnion(labelsHandedByLabel[property.label] ?? [])
 			}
-			guard !handedTooEarly.isEmpty else { return children }
-			// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
-			// many as `startingLast` holds.
+			return handedTooEarly
+		}
+		var children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+		var handedTooEarly = propertiesHandedTooEarly(among: children)
+		// Each further round starts at least one of the type's properties with its siblings again, so there are at most as
+		// many as `startingLast` holds.
+		while !handedTooEarly.isEmpty {
 			for property in handedTooEarly {
 				startingLast[property] = nil
 			}
 			GenerationWork.record(children.count, by: .bindingTypeBodies)
+			children = declarations.children(of: declaration, startingAfterSiblings: startingLast)
+			handedTooEarly = propertiesHandedTooEarly(among: children)
 		}
+		return children
 	}
 
 	private mutating func bind(_ index: Int, as declaration: Int, in declarations: TypeFactsModuleDeclarations, closuresOfTakenValues: [Property: ClosuresOfTakenValue], buildersOfFillPlaces: [Property: BuildersOfFillPlace], declaredTypeNames: DeclaredTypeNames, pending: inout [(body: Int, declaration: Int)]) throws {
@@ -2412,16 +2421,23 @@ struct TypeBodies: Sendable {
 	}
 
 	/// Marks each value that a type instantiates and nothing in the module builds, where some type declares a lazy wrapper of
-	/// the label that would give it as an instance (`TypeBody.ReadValue.isTakenForItself`). The work grows with what the
-	/// bodies declare and read.
+	/// the label that would give it as an instance, or a mock has another value of the same label and type
+	/// (`TypeBody.ReadValue.isTakenForItself`). The work grows with what the bodies declare and read.
 	private mutating func takeValuesBesideLazyWrappers() {
 		let instances = Set(bodies.lazy.flatMap { body in
 			(body.items.map(\.property) + body.forwarded).compactMap { property in
 				property.typeDescription.lazilyInstantiatedInstanceType.map { Property(label: property.label, typeDescription: $0).asUnwrappedProperty }
 			}
 		})
-		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count + $1.forwarded.count + $1.reads.count }, by: .answeringReadsFromAbove)
-		guard !instances.isEmpty else { return }
+		var valuesHeldTwice = Set<Property>()
+		for body in bodies where body.isRoot {
+			var held = Set<Property>()
+			for value in body.forwarded where !held.insert(value.asUnwrappedProperty).inserted {
+				valuesHeldTwice.insert(value.asUnwrappedProperty)
+			}
+		}
+		GenerationWork.record(bodies.reduce(0) { $0 + $1.items.count + 2 * $1.forwarded.count + $1.reads.count }, by: .answeringReadsFromAbove)
+		guard !instances.isEmpty || !valuesHeldTwice.isEmpty else { return }
 		for index in bodies.indices {
 			// What a library's call or a level reads is no dependency of a type.
 			guard case .type = bodies[index].kind else { continue }
@@ -2429,7 +2445,7 @@ struct TypeBodies: Sendable {
 				var value = values[Int(bodies[index].reads[read].value)]
 				// At a place that a public mock leaves open, the type also reads for its caller what the place may read.
 				let taken = bodies[index].scope.instantiable.dependencies[Int(bodies[index].reads[read].dependency)].property
-				guard value.property.label == taken.label, instances.contains(value.property) else { continue }
+				guard value.property.label == taken.label, instances.contains(value.property) || valuesHeldTwice.contains(value.property) else { continue }
 				value.isTakenForItself = true
 				bodies[index].reads[read].value = self.index(of: value)
 			}
@@ -2584,7 +2600,7 @@ struct TypeBodies: Sendable {
 	/// Whether each type that reads `row` instantiates its value only if available, where nothing in the module builds it, or
 	/// stands beneath a type that does.
 	func isUnprovided(_ row: TypeBody.Row) -> Bool {
-		values[Int(row.value)].passesUnprovided || !row.readers.contains(.receiving)
+		values[Int(row.value)].passesUnprovided || row.isDeclaredOnlyIfAvailable
 	}
 
 	/// A property as the calls on one loop of types tell it apart from the others that build its type: a constant and both lazy
@@ -3616,9 +3632,13 @@ struct TypeBodies: Sendable {
 	/// around reads such a level before the builder that hands it on (`RootCode.namesOfLevelsReadFirst`), so a builder that
 	/// outlives its type keeps none of the values the level was handed.
 	///
+	/// Nor may a mock’s level that isn’t read from a `Sendable` one, as it holds a builder that a test passes, which may
+	/// capture what the test goes on using. Swift 6.2 takes what a level’s member returns for a value nothing else holds, so it
+	/// would report nothing, and nor would it where a closure reads the level. What a `Sendable` level holds is `Sendable`.
+	///
 	/// It visits each call of the module once, and each row at most twice for each call that hands it on, and nothing in a
 	/// module that builds no actor.
-	private mutating func markLevelsSentToActors() {
+	private mutating func markLevelsSentToActors(forMockGeneration: Bool) {
 		let actors = bodies.indices.filter { bodies[$0].constructsActor }
 		guard !actors.isEmpty else { return }
 		var steps = 0
@@ -3640,12 +3660,17 @@ struct TypeBodies: Sendable {
 			guard let held = row(answering: bodies[index].handedOn(answer), in: index), values[Int(bodies[held.body].rows[held.row].value)].holdsPlainLevel else { return nil }
 			return held
 		}
+		/// Whether the level that `use` reads may hold a builder that a test passes a mock.
+		func mayHoldBuilderOfTest(_ use: Int32, in index: Int) -> Bool {
+			forMockGeneration && bodies[index].levelUses[Int(use)].member?.scopeEnum.key.isSendable != true
+		}
 		/// Whether nothing but the call for the item `spot` holds the level it is handed as `answer`, or whether the row that the
 		/// level is taken from decides that. The answer is no for a level that a closure captures, and for one read from a
 		/// member that takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that isn’t surely
 		/// `Sendable`, as the level may then hold it.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
+				guard !mayHoldBuilderOfTest(use, in: index) else { return false }
 				let fields = bodies[index].levelUses[Int(use)].fields
 				steps += fields.count
 				return !fields.contains { field in
@@ -3699,7 +3724,7 @@ struct TypeBodies: Sendable {
 				let answer = made.answers[taken.row]
 				if !isMadeForCall(answer, for: made.spot, in: caller) {
 					notGivenAway.append(taken)
-					if case let .level(use) = answer, !bodies[caller].levelUses[Int(use)].isOfLevelItself, !bodies[caller].items[Int(made.spot)].property.propertyType.isConstant {
+					if case let .level(use) = answer, !mayHoldBuilderOfTest(use, in: caller), !bodies[caller].levelUses[Int(use)].isOfLevelItself, !bodies[caller].items[Int(made.spot)].property.propertyType.isConstant {
 						readWithValues.append(taken)
 					}
 				}
