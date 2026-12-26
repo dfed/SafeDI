@@ -2128,12 +2128,15 @@ struct TypeBodies: Sendable {
 				if use == nil {
 					use = making { levelUse(ofSendableMemberFor: item.property.label, returning: level, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, in: $0) }
 				}
-				if forMockGeneration, made.isInLoopWithSendableWay, use?.member?.scopeEnum.key.isSendable == false, let sendableUse = making({ sendableLevelUse(leadingTo: level, at: made.spot, in: $0) }) {
+				// Only a function that isn't `@Sendable` can be handed a plain level of the plain builder, in the first round. A
+				// `@Sendable` one gets its plain level from the `Sendable` builder, at its own place, so it reads that.
+				let isHandedPlainBuildersLevel = forMockGeneration && made.isInLoopWithSendableWay && !bodies[index].isSendable
+				if isHandedPlainBuildersLevel, use?.member?.scopeEnum.key.isSendable == false, let sendableUse = making({ sendableLevelUse(leadingTo: level, at: made.spot, in: $0) }) {
 					// The type's `Sendable` enum has no member of its own for the call.
 					use = sendableUse
 					use?.isMadeInClosure = level.isReturnedByClosure
 					bodies[index].reads.removeSubrange(firstRead...)
-				} else if forMockGeneration, made.isInLoopWithSendableWay, let ownUse = use, let member = ownUse.member, !member.scopeEnum.key.isSendable,
+				} else if isHandedPlainBuildersLevel, let ownUse = use, let member = ownUse.member, !member.scopeEnum.key.isSendable,
 				          let wayToMember = making({ sendableLevelUse(leadingTo: TypeBody.Level(keys: [member.scopeEnum.key]), at: made.spot, in: $0) })
 				{
 					// Whether the call's member takes values follows the order of the type's properties, which decides nothing here.
