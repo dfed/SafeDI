@@ -114,26 +114,25 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 		        placeType_PlaceProvidingBuilder: (() -> any PlaceProviding)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Shop {
-		        func __safeDI_screenBuilder() -> \(reader) {
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope_placeBuilder(vendingBuilder: ErasedInstantiator<(), any Vending>) -> ErasedInstantiator<(), any PlaceProviding>.Builder {
-		                func __safeDI_placeBuilder() -> PlaceType {
-		                    PlaceType(vendingBuilder: vendingBuilder)
-		                }
-		                return { _ in __safeDI_placeBuilder() }
-		            }
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.__safeDI_Builder<any PlaceProviding> {
-		                .init(vendingBuilder: { _ in __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Badge_Scope() })
-		            }
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Badge_Scope() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Badge_Scope.__safeDI_Builder<any PlaceProviding> {
-		                .init(innerWriterBuilder: { _ in __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope() })
-		            }
-		            func __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Writer_Scope.__safeDI_Builder<any PlaceProviding> {
-		                .init(placeBuilder: { values in __safeDI_placeType_PlaceProvidingBuilder_\(reader)_Writer_Scope_placeBuilder(vendingBuilder: values.vendingBuilder) })
-		            }
-		            _ = \(reader).__safeDI_\(reader)_mock_\(fingerprint).self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            return \(reader).__safeDI_mock(placeType_PlaceProvidingBuilder: placeType_PlaceProvidingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_placeType_PlaceProvidingBuilder_\(reader)(), safeDIOverrides: safeDIOverrides.screenBuilder)
+		        func __safeDI_placeType_PlaceProvidingBuilder() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.__safeDI_Builder<any PlaceProviding> {
+		            .init(vendingBuilder: { _ in __safeDI_vendingBuilder() })
 		        }
-		        let screenBuilder = Instantiator<\(reader)>(__safeDI_screenBuilder)
+		        func __safeDI_vendingBuilder() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Badge_Scope.__safeDI_Builder<any PlaceProviding> {
+		            .init(innerWriterBuilder: { _ in __safeDI_innerWriterBuilder() })
+		        }
+		        func __safeDI_innerWriterBuilder() -> \(reader).SafeDIMockScope_PlaceType_PlaceProviding.Writer_Scope.__safeDI_Builder<any PlaceProviding> {
+		            .init(placeBuilder: { values in { [values_vendingBuilder = values.vendingBuilder] _ in __safeDI_placeBuilder(vendingBuilder: values_vendingBuilder) } })
+		        }
+		        func __safeDI_placeBuilder(vendingBuilder: ErasedInstantiator<(), any Vending>) -> PlaceType {
+		            PlaceType(vendingBuilder: vendingBuilder)
+		        }
+		        func __safeDI_screenBuilder(safeDIOverrides: \(reader).SafeDIOverrides) -> \(reader) {
+		            _ = \(reader).__safeDI_\(reader)_mock_\(fingerprint).self // If this line does not compile, compile the code SafeDI generates for module Library into Library: under Bazel, add Library’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return \(reader).__safeDI_mock(placeType_PlaceProvidingBuilder: placeType_PlaceProvidingBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_placeType_PlaceProvidingBuilder(), safeDIOverrides: safeDIOverrides)
+		        }
+		        let screenBuilder = Instantiator<\(reader)> {
+		            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+		        }
 		        return Shop(screenBuilder: screenBuilder)
 		    }
 		}
@@ -145,21 +144,21 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsARowPerOrderAndNeverPerMock_whenPlaceReordersTypesThatManyMocksReach() async throws {
 		// Half of the mocks reach each `Writer` through its `Badge` and half reach it first, so the module's mocks build every
-		// `Writer` in two orders. Each mock brings nine rows of two writers with its own world, in one order as in two (listed
-		// debt, `holdingEdgeColumns` in `SafeDIToolPerRootScalingTests`). Beside those the module holds one row more of each
+		// `Writer` in two orders. Each mock brings three rows of two writers with the walk that numbers what it shares with the
+		// others (`TypeFactsForms`), in one order as in two. Beside those the module holds one row more of each
 		// writer than where it held a single order, six and twelve instead of four and eight, whatever the number of mocks.
 		var rowCounts = [Int]()
 		for (mockCount, writerCount) in [(50, 2), (100, 2), (200, 2), (50, 4)] {
 			try await rowCounts.append(heldWriterRowCount(mockCount: mockCount, writerCount: writerCount))
 		}
-		#expect(rowCounts == [9 * 50 + 6, 9 * 100 + 6, 9 * 200 + 6, 18 * 50 + 12])
+		#expect(rowCounts == [3 * 50 + 6, 3 * 100 + 6, 3 * 200 + 6, 6 * 50 + 12])
 	}
 
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_spellsKeyOfTheTypesItsOwnPlacesReorder_whenManyMocksReachThem() async throws {
-		// Each mock spells the order of the writers its own places reorder, so twice the mocks or twice the writers beneath
-		// each mock take twice the work.
+	mutating func generate_spellsKeyOfReorderedTypesOncePerOrder_whenManyMocksReachThem() async throws {
+		// The mocks read one world, which holds each writer once for each of its two orders, so the work follows the writers
+		// and not the mocks.
 		var elementCounts = [Int]()
 		for (mockCount, writerCount) in [(50, 2), (100, 2), (200, 2), (50, 4)] {
 			let keyCount = GenerationWorkCount(of: [.keyingRowsReorderedByPlaces])
@@ -168,7 +167,7 @@ struct SafeDIToolPublicMockPlaceOrderPerMockTests: ~Copyable {
 			}
 			elementCounts.append(keyCount.elementCount)
 		}
-		#expect(elementCounts == [300, 600, 1_200, 600])
+		#expect(elementCounts == [4, 4, 4, 8])
 	}
 
 	// MARK: Private

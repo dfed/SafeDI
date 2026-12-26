@@ -46,7 +46,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 	/// `Holder`'s public mock builds `ShareService` with its initializer, and, beneath it, the `ShareApi` its `Ticker`
 	/// instantiates with `ShareService`'s hand-written mock, whose parameter has a default: a node that repeats its
 	/// configured ancestor's type, built by the `__safeDI_mock` construction function, which the module declares.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresHandWrittenMockConstructionFunction_whenPublicMockBuildsTypeWithHandWrittenMockBeneathItsOwnInitializerBuild() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -388,18 +388,16 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		        carrierApiBuilder __safeDI_carrierApiBuilder: Home.SafeDIMockScope_CarrierApi.__safeDI_Builder<any CarrierApi>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        let __safeDI_carrierApiBuilder_shelf = __safeDI_carrierApiBuilder.shelf(SafeDIMockScope_CarrierApi.shelf_Values())
-		        func __safeDI_part(__safeDI_carrierApiBuilder_part: SafeDIMockScope_CarrierApi.Part_Scope.__safeDI_Builder<any CarrierApi>, safeDIOverrides: ((any CarrierApi) -> Part)?) -> Part {
-		            let carrierApi: any CarrierApi = __safeDI_carrierApiBuilder_part.carrierApi(SafeDIMockScope_CarrierApi.Part_Scope.carrierApi_Values())
-		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(carrierApi) } else { Part(carrierApi: carrierApi) }
+		        func __safeDI_part(up: SafeDIMockScope_CarrierApi.Part_Scope.__safeDI_Builder<any CarrierApi>, safeDIBuilder: ((any CarrierApi) -> Part)?) -> Part {
+		            let carrierApi: any CarrierApi = up.carrierApi(SafeDIMockScope_CarrierApi.Part_Scope.carrierApi_Values())
+		            return if let safeDIBuilder { safeDIBuilder(carrierApi) } else { Part(carrierApi: carrierApi) }
 		        }
-		        func __safeDI_shelf(safeDIOverrides: __safeDI_Feature_Shelf_MockConfiguration) -> Shelf {
+		        func __safeDI_shelf(up: SafeDIMockScope_CarrierApi.Shelf_Scope.__safeDI_Builder<any CarrierApi>, safeDIOverrides: __safeDI_Feature_Shelf_MockConfiguration) -> Shelf {
 		            let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder() } else { Store() }
-		            let __safeDI_carrierApiBuilder_part = __safeDI_carrierApiBuilder_shelf.part(SafeDIMockScope_CarrierApi.Shelf_Scope.part_Values(store: store))
-		            let part: Part = __safeDI_part(__safeDI_carrierApiBuilder_part: __safeDI_carrierApiBuilder_part, safeDIOverrides: safeDIOverrides.part)
+		            let part: Part = __safeDI_part(up: up.part(SafeDIMockScope_CarrierApi.Shelf_Scope.part_Values(store: store)), safeDIBuilder: safeDIOverrides.part)
 		            return Shelf.__safeDI_init(part: part, store: store, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let shelf: Shelf = __safeDI_shelf(safeDIOverrides: safeDIOverrides.shelf)
+		        let shelf: Shelf = __safeDI_shelf(up: __safeDI_carrierApiBuilder.shelf(SafeDIMockScope_CarrierApi.shelf_Values()), safeDIOverrides: safeDIOverrides.shelf)
 		        return Home(shelf: shelf)
 		    }
 		}
@@ -543,7 +541,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 	/// `Node`'s public mock builds `Leaf` in the `@Sendable` function of a `SendableInstantiator`, and `Reader` beneath it:
 	/// the mock's body reads `Reader`'s override, as `Leaf`'s builder, into a local before the function, which reads it there,
 	/// since a public mock's `SafeDIOverrides` is not `Sendable`.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsDescendantsOverrideFromLocal_whenPublicMockBuildsNodeWithChildInSendableFunction() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
@@ -678,7 +676,7 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 	/// `@Sendable` function builds `Node` again, with `Token` and `Link` again: each is written again inside the function,
 	/// reading its override from a local the mock's body binds before the function, named along the path from the
 	/// instantiator, since a public mock's `SafeDIOverrides` is not `Sendable`.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsOverrideOfNodeBuiltAgainFromLocal_whenPublicMocksSendableInstantiatorBuildsRootAgain() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
