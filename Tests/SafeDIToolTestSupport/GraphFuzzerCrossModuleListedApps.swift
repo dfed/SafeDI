@@ -607,7 +607,7 @@ struct GraphFuzzerCrossModuleListedApp {
 	}
 
 	/// Every type name the app declares, the stand-ins' included, which the seed's prefix goes before.
-	private var declaredNames: [String] {
+	var declaredNames: [String] {
 		var names = [GraphFuzzerLoopMatrixSource.creationCounterName, GraphFuzzerLoopMatrixSource.structureIdentityName] + instantiableTypes.map(\.name) + standInNames + nestedStructures.map(\.name)
 		for (_, text) in texts {
 			names += Self.matches(of: #"(?m)^(?:public |package |open )?(?:final )?(?:protocol|typealias|class|struct|enum|actor) (\w+)"#, in: text)

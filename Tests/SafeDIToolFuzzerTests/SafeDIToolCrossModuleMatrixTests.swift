@@ -511,46 +511,25 @@ struct SafeDIToolCrossModuleMatrixTests {
 	/// A type without a mark hides from the comparator that its value was built anew or swapped for an equal one.
 	@Test
 	func fixtureText_givesEachTypeOneMark_whenAppSetsOverrides() throws {
-		var structureCount = 0
-		var classCount = 0
-		var typesWithoutOneMark = [String]()
-		for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.formerTests.graphCount) {
-			let app = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: seed)
-			let visitor = FixtureTypeVisitor(viewMode: .sourceAccurate)
-			for declaration in app.modules.flatMap(\.declarations) {
-				visitor.walk(Parser.parse(source: app.fixtureText(of: declaration)))
-			}
-			structureCount += visitor.structures.count
-			classCount += visitor.classes.count
-			let classNames = Set(visitor.classes.map(\.name))
-			typesWithoutOneMark += visitor.structures.filter { $0.markCount != 1 }.map { "\(seed) \($0.name)" }
-			// A class that inherits from one of the app's has its stamp.
-			typesWithoutOneMark += visitor.classes.filter { $0.markCount != (classNames.isDisjoint(with: $0.inheritedNames) ? 1 : 0) }.map { "\(seed) \($0.name)" }
-		}
-		#expect(structureCount == 3_460)
-		#expect(classCount == 2_600)
-		#expect(typesWithoutOneMark == [])
+		let declarations = try Self.formerTestsDeclarations.get()
+		#expect(declarations.structureCount == 3_460)
+		#expect(declarations.classCount == 2_600)
+		#expect(declarations.typesWithoutOneMark == [])
 	}
 
-	/// The probes read the generated entries of the types that carry the seed’s prefix, so a type without it has a `mock()`
+	/// The probes read the generated entries of the types that carry the seed's prefix, so a type without it has a `mock()`
 	/// no probe calls.
 	@Test
-	func fixture_givesEachDeclaredTypeTheSeedsPrefix_whenAppSetsOverrides() throws {
-		var typeCount = 0
-		var typesWithoutPrefix = [String]()
-		for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.formerTests.graphCount) {
-			let prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
-			for content in try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: seed).fixture(seed: seed).swiftFileContent {
-				let names = Parser.parse(source: content).statements.compactMap { statement -> String? in
-					guard case let .decl(declaration) = statement.item, declaration.asProtocol((any DeclGroupSyntax).self) != nil else { return nil }
-					return declaration.asProtocol((any NamedDeclSyntax).self)?.name.text
-				}
-				typeCount += names.count
-				typesWithoutPrefix += names.filter { !$0.hasPrefix(prefix) }.map { "\(seed) \($0)" }
-			}
-		}
-		#expect(typeCount > 6_000)
-		#expect(typesWithoutPrefix == [])
+	func declaredNames_holdEachTypeTheAppDeclares_whenAppSetsOverrides() throws {
+		#expect(try Self.formerTestsDeclarations.get().typesWithoutPrefix == [])
+	}
+
+	/// A value a type throws away hides from the comparator what generated code passed for it, and everything beneath it.
+	@Test
+	func initializers_readEachOfTheirParameters_whenAppSetsOverrides() throws {
+		let declarations = try Self.formerTestsDeclarations.get()
+		#expect(declarations.parameterCount > 6_000)
+		#expect(declarations.parametersThrownAway == [])
 	}
 
 	/// A structure's sample is told apart by its identity, so it may hold a builder nothing calls.
@@ -814,6 +793,43 @@ struct SafeDIToolCrossModuleMatrixTests {
 
 	// MARK: Helpers
 
+	/// What the apps of the `former-tests` set declare. Reading them takes long in a debug build, so the tests share it.
+	private struct FormerTestsDeclarations {
+		var structureCount = 0
+		var classCount = 0
+		var parameterCount = 0
+		var typesWithoutOneMark = [String]()
+		var typesWithoutPrefix = [String]()
+		var parametersThrownAway = [String]()
+
+		init() throws {
+			for seed in 0..<UInt64(GraphFuzzerCrossModuleListedSet.formerTests.graphCount) {
+				let app = try GraphFuzzerCrossModuleListedSet.formerTests.source(forSeed: seed)
+				let visitor = FixtureTypeVisitor(viewMode: .sourceAccurate)
+				let declaredNames = Set(app.declaredNames)
+				for declaration in app.modules.flatMap(\.declarations) {
+					let file = Parser.parse(source: app.fixtureText(of: declaration))
+					visitor.walk(file)
+					let names = file.statements.compactMap { statement -> String? in
+						guard case let .decl(declaration) = statement.item, declaration.asProtocol((any DeclGroupSyntax).self) != nil else { return nil }
+						return declaration.asProtocol((any NamedDeclSyntax).self)?.name.text
+					}
+					typesWithoutPrefix += names.filter { !declaredNames.contains($0) }.map { "\(seed) \($0)" }
+				}
+				structureCount += visitor.structures.count
+				classCount += visitor.classes.count
+				parameterCount += visitor.initializerParameterCount
+				parametersThrownAway += visitor.initializerParametersThrownAway.map { "\(seed) \($0)" }
+				let classNames = Set(visitor.classes.map(\.name))
+				typesWithoutOneMark += visitor.structures.filter { $0.markCount != 1 }.map { "\(seed) \($0.name)" }
+				// A class that inherits from one of the app's has its stamp.
+				typesWithoutOneMark += visitor.classes.filter { $0.markCount != (classNames.isDisjoint(with: $0.inheritedNames) ? 1 : 0) }.map { "\(seed) \($0.name)" }
+			}
+		}
+	}
+
+	private static let formerTestsDeclarations = Result { try FormerTestsDeclarations() }
+
 	/// The properties of `source`'s types that SafeDI's macro rejects by their attribute and type alone. An app that declares
 	/// one never compiles, so release acceptance puts it in class A and compares nothing.
 	private static func propertiesTheMacroRejects(of source: GraphFuzzerLoopMatrixSource) -> [GraphFuzzerLoopMatrixSource.Property] {
@@ -881,6 +897,17 @@ private final class FixtureTypeVisitor: SyntaxVisitor {
 
 	private(set) var structures = [FixtureType]()
 	private(set) var classes = [FixtureType]()
+	private(set) var initializerParameterCount = 0
+	/// The initializers' parameters no initializer reads.
+	private(set) var initializerParametersThrownAway = [String]()
+
+	override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+		let read = Set(node.body?.tokens(viewMode: .sourceAccurate).map(\.text) ?? [])
+		let names = node.signature.parameterClause.parameters.map { ($0.secondName ?? $0.firstName).text }
+		initializerParameterCount += names.count
+		initializerParametersThrownAway += names.filter { !read.contains($0) }
+		return .visitChildren
+	}
 
 	override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
 		structures.append(fixtureType(named: node.name, inheriting: node.inheritanceClause, members: node.memberBlock, mark: GraphFuzzerLoopMatrixSource.structureIdentity))
