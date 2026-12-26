@@ -148,6 +148,9 @@ struct RootReads {
 	/// (`findBuildersSharedWithActors()`).
 	private(set) var buildersSharedWithActors = Set<LoopMember>()
 
+	/// The functions that an `actor` may run, which keeps what they make (`findFunctionsRunByActors()`).
+	private(set) var functionsRunByActors = Set<Int>()
+
 	/// The fields whose value is a parameter of the library that every call of the root hands `nil`, as far as the answers found
 	/// so far say. Empty until `leaveOutParametersThatEveryCallHandsNil()`.
 	private var parametersHandedNil = Set<FieldOfLevel>()
@@ -206,6 +209,7 @@ struct RootReads {
 		mayCaptureNonSendableWrapper = findCapturesOfNonSendableWrappers()
 		findMembersMadeForActors()
 		findBuildersSharedWithActors()
+		findFunctionsRunByActors()
 		findRootValues()
 		findValuesMadeByParameters()
 		findMakersGivingValuesToActors()
@@ -554,6 +558,24 @@ struct RootReads {
 			case .forwarded, .field, .handed, .level, .nothing, .notBoundYet:
 				continue
 			}
+		}
+	}
+
+	/// Finds the functions that an `actor` may run: each that forms a level whose places the `actor` keeps the objects of
+	/// (`TypeBody.isBeneathActor`), each that makes what a builder shared with it gives, and all that those call.
+	///
+	/// It visits each such function once, with its calls.
+	private mutating func findFunctionsRunByActors() {
+		var toVisit = functions.indices.filter { bodies[functions[$0].body].isBeneathActor }
+		toVisit += buildersSharedWithActors.compactMap { builder in
+			guard case let .built(built, _, _) = bodies[functions[builder.function].body].items[builder.item].kind else { return nil }
+			return function(ofBody: built)
+		}
+		while let function = toVisit.popLast() {
+			guard functionsRunByActors.insert(function).inserted else { continue }
+			let calls = bodies[functions[function].body].calls
+			rowSteps += 1 + calls.count
+			toVisit += calls.filter { !$0.isInPlace }.map { self.function(ofBody: $0.body) }
 		}
 	}
 

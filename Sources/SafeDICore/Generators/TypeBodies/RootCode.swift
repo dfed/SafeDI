@@ -685,10 +685,23 @@ struct RootCode {
 			let indentation = String(repeating: ScopeGenerator.standardIndent, count: depth)
 			lines += depth == 0 ? written : written.map { GeneratedCodeText.indentingNonEmptyLines(of: $0, by: indentation) }
 		}
+		// The function in hand that an actor may run, and where its lines begin; those declared in it are written with it.
+		var runByActor: (function: Int, firstLine: Int)?
+		func finish(_ function: Int) {
+			guard let begun = runByActor, begun.function == function else { return }
+			let written = Array(lines[begun.firstLine...])
+			let twice = Self.linesCheckedOffTheMainActor(written)
+			GenerationWork.record(twice.count - written.count, by: .writingFunctionLines)
+			lines.replaceSubrange(begun.firstLine..., with: twice)
+			runByActor = nil
+		}
 		var toWrite = [FunctionPart.function(index)]
 		while let part = toWrite.popLast() {
 			switch part {
 			case let .function(index):
+				if runByActor == nil, reads.functionsRunByActors.contains(index), isLocal(index), !reads.isSendable(function: index) {
+					runByActor = (index, lines.count)
+				}
 				let body = module.bodies[reads.functions[index].body]
 				switch body.kind {
 				case .type:
@@ -702,10 +715,12 @@ struct RootCode {
 					}
 				case let .level(key):
 					try write(levelFunctionLines(index, of: key))
+					finish(index)
 				case .libraryCall, .placeBuilder:
 					// What a level's function takes for what its places hold (`placeBuilder`) is a closure each caller writes, so no
 					// function is asked for.
 					try write(libraryCallFunctionLines(index))
+					finish(index)
 				}
 			case let .item(function, spot):
 				try write(itemLines(at: spot, in: function))
@@ -713,9 +728,23 @@ struct RootCode {
 				write([lastStatementOfTypeFunction(function)])
 				depth -= 1
 				write(["}"])
+				finish(function)
 			}
 		}
 		return lines
+	}
+
+	/// The function of `lines` once `nonisolated`, for the Swift 6 language mode, and once as it stands.
+	///
+	/// The function of a root on the main actor is on the main actor itself, and an `actor` that opens the next page runs it all the
+	/// same: Swift sees no more of it than the library’s closure. A type on the main actor would be made off it, and its first
+	/// check would stop the app. In a `nonisolated` function Swift reports it: “call to main actor-isolated initializer
+	/// 'init(ledger:)' in a synchronous nonisolated context”. Swift 6.2 reports that in the Swift 5 mode too, in which SafeDI 2.4.6’s
+	/// code compiles.
+	private static func linesCheckedOffTheMainActor(_ lines: [String]) -> [String] {
+		guard let first = lines.first else { return lines }
+		let indentation = first.prefix(while: \.isWhitespace)
+		return ["#if swift(>=6)", "\(indentation)nonisolated \(first.dropFirst(indentation.count))"] + lines.dropFirst() + ["#else"] + lines + ["#endif"]
 	}
 
 	/// The first line of the function that builds a type.
