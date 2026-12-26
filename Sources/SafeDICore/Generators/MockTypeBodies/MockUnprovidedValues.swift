@@ -26,6 +26,9 @@
 /// tests rely on it there. The conditions are those of its records:
 ///
 /// - no type beneath the mock receives that override, only declarations ask for it (`TypeBodies.overridesReceived(fromRoot:)`);
+/// - no type beneath the mock evaluates a value in the function that builds it: one that nothing in the module builds and
+///   `mock()` takes as a `@Sendable` autoclosure, as where a `@Sendable` function builds the type that instantiates it, or the
+///   default of an initializer’s parameter spelled `@autoclosure @Sendable`;
 /// - where the mock itself builds a loop of types, a function that isn’t `@Sendable` builds a type that declares such a
 ///   value, and each type built in a `@Sendable` function of its own is built as one property and each it builds itself by
 ///   one call, or it is its initializer alone and reads nothing;

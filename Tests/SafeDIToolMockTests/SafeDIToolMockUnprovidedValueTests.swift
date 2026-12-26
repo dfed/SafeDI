@@ -54,6 +54,57 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		try await expectValues(of: shape)
 	}
 
+	/// As in 2.4.6: a value that isn’t `Sendable` can’t be captured there, so the mock would not compile.
+	@Test(arguments: shapesWhoseFunctionsEvaluateAValue)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_givesNilInSendableFunction_whenTypeBeneathEvaluatesValueInItsFunction(_ shape: Shape) async throws {
+		try await expectValues(of: shape)
+	}
+
+	@Test(arguments: shapesWithoutAFunctionThatEvaluatesAValue)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsOverrideToSendableFunction_whenNoTypeBeneathEvaluatesValueInItsFunction(_ shape: Shape) async throws {
+		try await expectValues(of: shape)
+	}
+
+	/// `Radio` isn’t `Sendable`, so the mock compiles only if the builder’s function captures none.
+	@Test(.enabled(if: compileVerificationIsEnabled, "Compiles Swift only when compile verification is enabled"), arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTypeWithOverrideOutsideSendableFunctionOnly_whenValueIsNotSendable(reversed: Bool) async throws {
+		let shape = Shape(
+			title: "",
+			types: """
+			Garage!: carBuilder:SI<Car> car:Car
+			Car: engine:Engine radio:Radio!
+			""",
+			valuesInDeclaredOrder: [],
+			valuesInReversedOrder: [],
+			constructionsWithValue: 2,
+		)
+		let content = shape.swiftFileContent(reversed: reversed) + [
+			"public final class Radio { public init() {} }",
+			"public final class Engine: Sendable { public init() {} }",
+		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: content.enumerated().map { ("File\($0.offset).swift", $0.element) })
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let garage = "Garage.mock(engine: Engine(), safeDIOverrides: .init(radio: Radio()))"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "built by the mocked type", expression: "\(garage).car.radio != nil"),
+				DifferentialValueProbe(name: "in the `Sendable` builder", expression: "\(garage).carBuilder.instantiate().radio != nil"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(description == """
+		probe built by the mocked type
+		Bool true
+		probe in the `Sendable` builder
+		Bool false
+
+		""")
+	}
+
 	/// A type that declares the value itself hides what is above it in an app, so only the receivers get the override, as from
 	/// published SafeDI 2.4.6.
 	@Test(arguments: shapesWithAReceiver)
@@ -282,7 +333,8 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The types of a module, one a line: a name, `!` where it has a mock, `^` where it is an actor and `+` where its
-	/// initializer takes a parameter with a default value, then its properties. `q` is the value that nothing provides, `>`
+	/// initializer takes a parameter with a default value, `*` where that is a `@Sendable` autoclosure, then its properties.
+	/// `q` is the value that nothing provides, as is one whose type ends in `!`, and `Motor` a type that nothing builds. `>`
 	/// marks a received property, `?` one received only if available and `<` a forwarded one, `=label/Type`
 	/// after it names what it renames, and `SI`, `I` and `L` stand for the wrappers.
 	struct Shape: CustomTestStringConvertible {
@@ -301,7 +353,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 		func swiftFileContent(reversed: Bool) -> [String] {
-			["public protocol Q: Sendable {}"] + types.split(separator: "\n").map { Self.type($0, reversed: reversed) }
+			["public protocol Q: Sendable {}", "public final class Motor: Sendable { public init() {} }"] + types.split(separator: "\n").map { Self.type($0, reversed: reversed) }
 		}
 
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -311,6 +363,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			let declared = parts[1].split(separator: " ").map { property(String($0)) }
 			let properties = reversed ? declared.reversed() : declared
 			let parameters = properties.map { "\($0.label): \($0.type)" } + (parts[0].contains("+") ? ["hint: String? = nil"] : [])
+				+ (parts[0].contains("*") ? ["hint: @autoclosure @escaping @Sendable () -> String = String()"] : [])
 			return """
 			@Instantiable\(parts[0].contains("!") ? "(generateMock: true)" : "")
 			public \(parts[0].contains("^") ? "actor \(name): Instantiable" : "final class \(name): Instantiable, @unchecked Sendable") {
@@ -327,6 +380,7 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 		private static func property(_ text: String) -> (attribute: String, label: String, type: String) {
 			let parts = text.split(separator: ":")
 			guard parts.count == 2 else { return ("@Instantiated(onlyIfAvailable: true)", text, "Q?") }
+			guard !parts[1].hasSuffix("!") else { return ("@Instantiated(onlyIfAvailable: true)", String(parts[0]), "\(parts[1].dropLast())?") }
 			let renamed = parts[1].split(separator: "=").dropFirst().first?.split(separator: "/")
 			let type = parts[1].prefix { $0 != "=" }.drop { "><?".contains($0) }
 				.replacing("SI<", with: "SendableInstantiator<")
@@ -1307,6 +1361,75 @@ struct SafeDIToolMockUnprovidedValueTests: ~Copyable {
 			valuesInDeclaredOrder: ["safeDIOverrides.q"],
 			valuesInReversedOrder: ["safeDIOverrides.q"],
 			constructionsWithValue: 3,
+		),
+	]
+
+	private static let shapesWhoseFunctionsEvaluateAValue = [
+		Shape(
+			title: "type that instantiates one nothing builds",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage
+			Garage: q motor:Motor
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "type beside it that instantiates one nothing builds",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage shed:SI<Shed>
+			Garage: q
+			Shed: motor:Motor
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "type whose parameter has one as its default",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage
+			Garage*: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "type outside `Sendable` builders whose parameter has one as its default",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage shed:Shed
+			Garage: q
+			Shed*: motor:Motor
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q", "nil"],
+			valuesInReversedOrder: ["safeDIOverrides.q", "nil"],
+			constructionsWithValue: 2,
+		),
+	]
+
+	private static let shapesWithoutAFunctionThatEvaluatesAValue = [
+		Shape(
+			title: "value nothing builds, instantiated outside `Sendable` builders",
+			types: """
+			Root!: garage:SI<Garage> spare:Garage shed:Shed
+			Garage: q
+			Shed: motor:Motor
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
+			constructionsWithValue: 2,
+		),
+		Shape(
+			title: "mocked type whose own parameter has one as its default",
+			types: """
+			Root!*: garage:SI<Garage> spare:Garage
+			Garage: q
+			""",
+			valuesInDeclaredOrder: ["safeDIOverrides.q"],
+			valuesInReversedOrder: ["safeDIOverrides.q"],
+			constructionsWithValue: 2,
 		),
 	]
 
