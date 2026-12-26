@@ -57,8 +57,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// then discards, which records or not as tasks are scheduled; `SafeDIToolTypeKeyViewTests` counts it on production
 		// roots, which take one pass. A seam's own layout looks for the `@Sendable` calls that capture a label only where a call holds a lazy
 		// wrapper, which none of these shapes' does: `generate_findsSendableCapturesFlatPerSeam_…` below counts it per seam.
-		// A lookup in the construction memo asks the candidates its context answers alike, whatever the shape:
-		// `SafeDIToolConstructionMemoTests` counts them on a tree with cycles, and the reads it files entries under on a chain.
 		// The walk that collects the types a tree builds visits each generator once, and places of a seam's tree with
 		// holes share none: `SafeDIToolFulfillerImportTests` counts it on a production root whose places share generators.
 		// Finding the carrier a sibling requires grows with the children of one scope, which shape E does not grow: the test
@@ -88,8 +86,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Ordering a mock root's promoted children on promotion's records path, and folding the facts that path reads once per
 		// mock scope map, run for mock roots alone: `SafeDIToolMockRootPromotionRecordsTests` counts both on mock roots over a
 		// growing chain.
-		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
-		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
 		// The steps of the loop over a module's mock roots count what each mock root added to a module costs, which grows
 		// with the trees the roots share, not with a seam's paths: `SafeDIToolMockRootLoopWorkTests` counts them.
 		// Ordering a cycle function's parameters runs only in a world that holds a cycle, which no shape does, since only such a
@@ -104,8 +100,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Hashing a world's values grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
 		// Joining what called functions capture grows with a type key layout's classes, not with a seam's places:
 		// `SafeDIToolNodeRecordsCycleTests` counts it on a chain above a loop member's `_received` function.
-		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
-		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
 		// Collecting a cycle's declarations from the facts runs only in a world that holds a lazy cycle, which no shape does:
 		// the test of layers of screens below counts it beside the tree's.
 		// Folding the parameters of a cycle member built two ways, and joining to them the labels a variant takes that no call
@@ -119,21 +113,14 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Presenting passed-up places by the tree's walk is a fallback no shape takes: its count stays zero.
 		// Handing a mock's loop member the mate it takes from its callers runs only for mock roots whose loops are built two
 		// ways: `SafeDIToolNodeRecordsLoopMatesTests` counts it.
-		// Folding what mock roots' worlds cannot answer yes to runs only for mock roots: `SafeDIToolMockWorldAnswersFoldTests`
-		// counts it on mock roots that share a chain.
-		// The mock worlds' shared graph, its rounds, outcomes and parents, and each world's walk of its rows run only where a
-		// module shares mock worlds, which no seam shape does: `SafeDIToolMockWorldsTableTests` and `SafeDIToolMockWorldsRowsTests` count them,
-		// and `SafeDIToolMockWorldsLayoutTests` counts the candidacy read from the rows graph.
 		// Answering whether a mock root's calls that fill builders need its tree runs only for mock roots:
 		// `SafeDIToolMockRootTreeSkipTests` counts it on roots that make one call.
 		// Making a record's facts missing from the module's store, and building a mock world's top graph in a task, run only
 		// in the mock driver's lowering and top-graph tasks: `SafeDIToolMockRootTreeSkipTests` counts the first in
 		// `mock_makesRecordFactsOnceForTheModule_whenManyRootsMakeOneCall` and the second in
 		// `mock_buildsOnlyTheWorldsAskedForEachInATaskOfItsOwn_whenManyRootsMakeOneCall`.
-		// Reading the memos handed a filled call's fills runs only where records of filled calls are made, which no run of
-		// `generate` here makes: `SafeDIToolPerRootScalingTests` judges it on mock roots.
-		// Finding the callers of a world's variants, counting the routes to its declarations and finding their first variants run
-		// only there too: `SafeDIToolPerRootScalingTests` judges each on mock roots.
+		// Finding the callers of a world's variants and their first variants runs only for mock roots:
+		// `SafeDIToolPerRootScalingTests` judges each.
 		// Spelling a fill's function of a call of another module's public mock runs only for mock roots:
 		// `SafeDIToolCallingMockHoleBuilderTests` counts it on twenty roots that make one call.
 		// Spelling the statements such a call declares before its guard runs only for mock roots too:

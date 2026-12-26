@@ -272,10 +272,9 @@ enum SourceRuleCheck {
 	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
 	static let pendingRootedSites: [String: PendingRootedSites] = [
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 7, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 2, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 3, growsWith: "passes over a group of seams, seams of the module, and roots of a drawn graph", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
-		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsForms.swift": PendingRootedSites(count: 1, growsWith: "public mocks with a place of their own, each walked once to number what it shares with the others", lane: "SafeDI 2.4.8, with the generated functions that mocks share"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),

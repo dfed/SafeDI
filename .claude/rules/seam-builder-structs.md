@@ -1,7 +1,7 @@
 ---
 paths:
-  - "Sources/SafeDICore/Generators/{CycleTree,Emission,NodeRecords,TypeFacts}/**/*"
-  - "Sources/SafeDICore/Generators/{DependencyTreeGenerator,GeneratedImportAccess,InnerScopeReaders,LevelsWithoutScope,MockRootNamesFromFactsObservation,MockTreeNamesFromWorld,ScopeGenerator}.swift"
+  - "Sources/SafeDICore/Generators/{Emission,NodeRecords,TypeFacts}/**/*"
+  - "Sources/SafeDICore/Generators/{DependencyTreeGenerator,GeneratedImportAccess,InnerScopeReaders,LevelsWithoutScope,MockTreeNamesFromWorld,ScopeGenerator}.swift"
   - "Sources/SafeDICore/Generators/DependencyTreeGenerator+{CycleValidation,DeclarationValidation,Errors,MockOrchestration,ScopeMapping,SeamDriver,SeamTreeReads}.swift"
   - "Sources/SafeDICore/Generators/{MockLowering,PublicMock,Seam}*.swift"
   - "Sources/SafeDICore/Models/{Scope,AccessDeclaration,AccessLevel,InstantiableStruct,SeamAccess,SeamSignature,TypeAccessProof,GuardedPlainTypeNames,PlainTypeDeclaration}.swift"

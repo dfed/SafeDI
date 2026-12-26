@@ -218,7 +218,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsNoTypeFactsRootedInitializer_whenTheSetBuildsOrACommentNamesOrAFileIsPending() {
 		let source = "let walk = TypeFactsWalk(root: scope)"
 		#expect(findings(in: source, at: SourceRuleCheck.typeFactsModuleSetPath) == [])
-		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/MockRootTreeFacts.swift") == [])
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift") == [])
 		#expect(findings(in: "// TypeFactsWalk(root: scope)\n\t// freezing(rootScope:)", at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
 		#expect(findings(in: source, at: "Tests/Fixture.swift") == [])
 	}
@@ -510,7 +510,7 @@ struct SourceRuleTests {
 	@Test
 	func generatorActor_assignsNoStoredPropertyInAnAsyncFunction() throws {
 		let files = try Self.checkedFiles.get().map(\.file)
-		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator", "MockWorldsHandedOut"])
+		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator"])
 		#expect(ActorStateRuleCheck.findings(in: files) == [])
 	}
 

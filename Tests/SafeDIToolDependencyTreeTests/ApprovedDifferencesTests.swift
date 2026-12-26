@@ -1072,8 +1072,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 		return rootFileIsReadFirst ? ["A_Root.swift": root, "B_Types.swift": types] : ["B_Root.swift": root, "A_Types.swift": types]
 	}
 
-	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`
-	/// (`SafeDIToolPerTypePlanShapesTests`' `generate_laysRootOutWithOneSendableFunctionForBothFamilies_…`).
+	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`.
 	private static let sharedCycleFunctionRecordsText = """
 	extension Root {
 	    public convenience init() {

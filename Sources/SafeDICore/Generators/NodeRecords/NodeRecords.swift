@@ -45,9 +45,7 @@ protocol NodeRecordVariantFacts {
 	/// What a mock root's lowering names that the records of its world read; empty for a production root's world.
 	var mockRootNames: Names { get }
 	/// What a mock root's lowering names that only the records of the root's level read: the root's own children, and
-	/// the passes over a whole world (`MockRootNames`). Asked unlogged: a row of the mock worlds' shared graph is at no
-	/// root's level, since its world has no root (`TypeFactsGraph.noRoot`, from which no edge leaves), so a row's are
-	/// empty, and a row that asked would differ from the world built whole (`MockWorldsRows`' check of each row).
+	/// the passes over a whole world (`MockRootNames`).
 	var rootLevelNames: MockRootNames { get }
 }
 
@@ -101,8 +99,7 @@ extension NodeRecordParentFacts {
 	}
 }
 
-/// What the members of a mock's loops of builders are found by: only a whole world
-/// answers it, since a row of the mock worlds' shared graph holds no part of a loop of builders (`MockWorldsRows`).
+/// What the members of a mock's loops of builders are found by.
 protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {}
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.

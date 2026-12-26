@@ -19,10 +19,8 @@
 // SOFTWARE.
 
 /// What a world's records read of the names a mock root's lowering decides (`MockRootNames`): every question a row's
-/// record can ask of them. A world's own names answer them (`MockRootNames`); the rows of the mock worlds' shared graph
-/// answer them from a world's names and log each answer, so that a later world that answers the
-/// logged questions alike takes the row (`MockWorldsRows`). What only the root's level reads is asked of the world's
-/// root-level names, unlogged (`NodeRecordVariantFacts.rootLevelNames`).
+/// record can ask of them. A world's own names answer them (`MockRootNames`). What only the root's level reads is asked of
+/// the world's root-level names (`NodeRecordVariantFacts.rootLevelNames`).
 protocol MockRootNamesReading {
 	func unavailableDependencyOverrideName(of property: Property) -> String?
 	func uncoveredParameterName(of property: Property) -> String?

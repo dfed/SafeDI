@@ -21,8 +21,7 @@
 /// The concrete types whose `SafeDIMockConfiguration` a mock root's tree reads inside a `Sendable` scope, which takes the
 /// `Sendable` form: a type built for a property beneath a `@Sendable` builder function, or beneath what an actor's
 /// initializer is handed, whose configuration has a field (a child built for a property, a default-valued parameter of its
-/// construction, or a cycle it closes). Read from the declarations of the root's world, never from a generator tree, for
-/// every mock root (`MockRootTreeFacts`).
+/// construction, or a cycle it closes). Read from the declarations of the root's world, for every mock root.
 ///
 /// A place's answer follows from what it is built as, the two bits of context it is built in (inside a `Sendable` scope,
 /// inside an actor's argument), and its subtree as the tree builds it, which differs between places only where a scope of
@@ -39,7 +38,6 @@
 ///
 /// A fill is no child: the tree's walk leaves them out. It holds the names, for as long as its owner keeps it.
 struct TypeFactsSendableConfigurations: Sendable {
-
 	/// The declarations `declaration` builds as instantiated children, the edges the fold follows: no fill, alias or
 	/// received value, which the tree's walk leaves out.
 	private static func instantiatedChildren(of declaration: TypeFactsDeclaration) -> [TypeFactsDeclaration] {
@@ -116,7 +114,6 @@ struct TypeFactsSendableConfigurations: Sendable {
 	fileprivate struct Context {
 		let isInsideSendableScope: Bool
 		let isInsideActorArgument: Bool
-
 	}
 
 	/// The fold's state: the declarations, the constructions asked of so far, and the names found.
