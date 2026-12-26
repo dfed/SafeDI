@@ -81,6 +81,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 
 	/// Each window is a place of its own type, whose levels are walked a set number of times. The walk counted leaves no member
 	/// out, so the one beside it, through the members that the module can call, takes no more steps.
+	/// 81 of the steps look for a required place beneath a fulfiller’s own level, once for each library type.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_looksForReasonsInProportionToPlaces_whenOnlyAnotherModuleCanMakeTheValuesOnTheWayToThem() async {
@@ -97,7 +98,7 @@ struct SafeDIToolLibraryReadsLevelsOfOtherModulesTests: ~Copyable {
 			}
 			steps.append(work.recorded.reduce(0) { $1.step == .findingPlacesAskedForBefore ? $0 + $1.elementCount : $0 })
 		}
-		#expect(steps == [144, 288, 576])
+		#expect(steps == [225, 369, 657])
 	}
 
 	// MARK: Private
