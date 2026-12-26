@@ -470,7 +470,9 @@ public struct GenerationWork: Sendable {
 		case settlingReadsOfRoot
 		/// The same for one mock (`RootReads`): each function the mock writes and each row a call hands on. A function that the
 		/// module’s mocks share is the module’s, so what is left grows with the text of the mock’s own `mock()`: a builder for
-		/// each place that a called public mock leaves to it.
+		/// each place that a called public mock leaves to it. Where a `@Sendable` function of the mock builds a type that
+		/// declares a value nothing provides, also each function beneath the mock that the mocks share, and each of its calls
+		/// (`MockUnprovidedValues.areHanded`): that part grows with the types and calls beneath the mock.
 		case settlingReadsOfMock
 		/// Writing the loops of builders in the functions of one root (`RootCode`): each member visited, once per function that
 		/// binds its loop.

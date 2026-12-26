@@ -125,7 +125,7 @@ extension DependencyTreeGenerator {
 		}
 		// The bodies number the places their loops enter in type order, whatever order the roots were promoted in.
 		let rootsInTypeOrder = roots.roots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }.sorted { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
-		return try (roots: roots, bound: MockTypeBodies.BoundRoots(rootsInTypeOrder))
+		return (roots: roots, bound: MockTypeBodies.BoundRoots(rootsInTypeOrder))
 	}
 
 	/// Reports what the fills of `promoted`'s calls cannot do, judged from its own world: whether an argument of a call's

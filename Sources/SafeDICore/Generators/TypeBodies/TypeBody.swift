@@ -429,10 +429,14 @@ struct TypeBody: Sendable {
 		/// Those of `values` that the root takes for an item it otherwise builds, which what an item bound before that one
 		/// builds reads in its place (`TypeBodies.readParametersOfItemsBoundLater()`).
 		var parametersOfItems = Set<Property>()
+		/// The name a mock binds each of `values` under, by its position, as two of them may be of one label and type; empty for
+		/// a library's root, which binds each under its label.
+		var namesOfValues = [String]()
+		/// The name what a mock builds reads each of `values` under, by its position. It is another than the root's own
+		/// construction reads where the mock hands on an override that stands in front of a value its type is forwarded.
+		var namesOfValuesHandedOn = [String]()
+		/// The names the root binds its items under where that is not their label.
 		var namesApart = [Property: String]()
-		/// The names what the root builds reads some of `values` under, where the root's own construction reads another: a mock
-		/// hands on an override that stands in front of a value its type is forwarded.
-		var namesHandedOn = [Property: String]()
 		/// What reads each of `values` that a library's initializer takes as a closure and calls: its parameter's name and a call.
 		/// A rename of the library type's that keeps its label is bound to the label itself.
 		var callsByValue = [Property: String]()
@@ -444,6 +448,14 @@ struct TypeBody: Sendable {
 		/// `nil` to a read only if available that a required read of the same label in another form rules out, so such a read
 		/// orders no child of the root and closes no loop of its builders, which only the mock's own world tells.
 		var placesOfChildren = [Property: ChildPlace]()
+
+		/// Adds what a mock binds under `name`.
+		mutating func append(_ value: Property, as name: String, from origin: ValueOrigin) {
+			values.append(value)
+			origins.append(origin)
+			namesOfValues.append(name)
+			namesOfValuesHandedOn.append(name)
+		}
 	}
 
 	/// Where a root builds one of its children.
@@ -1025,7 +1037,8 @@ struct TypeBody: Sendable {
 		namingType = scope.instantiable.concreteInstantiable
 		self.mockConstruction = mockConstruction
 		namesApart = boundByRoot.namesApart
-		namesHandedOn = boundByRoot.namesHandedOn
+		namesOfValues = boundByRoot.namesOfValues
+		namesOfValuesHandedOn = boundByRoot.namesOfValuesHandedOn
 		overridesReceivedByRoot = boundByRoot.overridesReceived
 		originsOfValuesOfRoot = boundByRoot.origins
 		parametersOfItems = boundByRoot.parametersOfItems
@@ -1096,9 +1109,11 @@ struct TypeBody: Sendable {
 	let overridesReceivedByRoot: Set<Property>
 	/// The place of each child of a mock's root (`RootBindings.placesOfChildren`), empty for every other body.
 	let placesOfChildren: [Property: ChildPlace]
-	/// The names a root binds properties under in place of their labels (`RootBindings`).
+	/// The names a root binds its items under in place of their labels (`RootBindings`).
 	private let namesApart: [Property: String]
-	private let namesHandedOn: [Property: String]
+	/// The names a mock's root binds each of `forwarded` under (`RootBindings`); empty for every other body.
+	private let namesOfValues: [String]
+	private let namesOfValuesHandedOn: [String]
 	/// The values of a mock root's overrides that a type beneath reads under a rename
 	/// (`TypeBodies.overridesReadUnderRename()`), empty for every other body.
 	var overridesReadUnderRename = Set<Property>()
@@ -1231,21 +1246,15 @@ struct TypeBody: Sendable {
 		namesApart[property] ?? property.label
 	}
 
-	/// The name what the body builds reads `property` under.
-	func nameHandedOn(of property: Property) -> String {
-		namesHandedOn[property] ?? name(of: property)
-	}
-
 	/// What reads the value `forwarded` holds at `position`: in the body's own code or, where `isHandedOn`, in that of a type
 	/// the body builds.
 	func name(ofForwarded position: Int, isHandedOn: Bool = false) -> String {
-		let property = forwarded[position]
-		return (isHandedOn ? namesHandedOn[property] : nil) ?? callsByForwarded[property] ?? name(of: property)
+		callsByForwarded[forwarded[position]] ?? (isHandedOn && !namesOfValuesHandedOn.isEmpty ? namesOfValuesHandedOn[position] : boundName(ofForwarded: position))
 	}
 
 	/// The name the body binds the value `forwarded` holds at `position` under.
 	func boundName(ofForwarded position: Int) -> String {
-		name(of: forwarded[position])
+		namesOfValues.isEmpty ? forwarded[position].label : namesOfValues[position]
 	}
 
 	func uses(ofRow row: Int) -> ArraySlice<RowUse> {
