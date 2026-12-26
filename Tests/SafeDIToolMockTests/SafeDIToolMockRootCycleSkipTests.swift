@@ -342,7 +342,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The order `Screen` declares its hubs in: a permutation of twenty, whose first is not the first by name.
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_entersEachPlaceOfAMockWorldOncePerState_whenLevelsOfCyclesNestThroughSendableBuilders() async throws {
 		// Each `Outer` of a level builds its `Inner`, the next level's `Outer` and the level above's, and each `Inner` builds
@@ -368,10 +368,10 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		for levelCount in [4, 5, 6] {
 			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount), steps: [.layingOutMockWorldsSendableNamesPerPath])[.layingOutMockWorldsSendableNamesPerPath]
 		}
-		#expect(work == [4: 296, 5: 532, 6: 861])
+		#expect(work == [4: 260, 5: 472, 6: 771])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenOnlyRootOfNestedCyclesGeneratesMock() async throws {
 		// The shape above with only `Root` generating a mock: the mock root's own fold of its tree's `Sendable` names lays out
@@ -384,7 +384,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		#expect(work == [4: 36, 5: 53, 6: 73])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_refusesRoot_whenPlacesOfSixtyFourLevelsOfNestedCyclesCountMoreThanAnIntHolds() async throws {
 		// The shape above with only `Root` generating a mock, at sixty-four levels: the walk of `Root`'s configurations
 		// orders its places once per path, a count that doubles with each level, so it is more than an `Int` holds. An
@@ -393,7 +393,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_refusesRoot_whenPlacesOfSixtyThreeLayersOfTypesThatEachBuildBothTypesOfTheNextCountMoreThanAnIntHolds() async throws {
 		// Sixty-three layers of two plain types that each generate a mock and build both types of the next layer: the mocks
 		// share the rows of their worlds, and the places each row's subtree enters double with each layer, so `Root`'s,
@@ -402,7 +402,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		#expect(messages == ["SafeDI cannot yet generate code for `Root`: mock built after records refused (notLaidOut). Please file an issue with this graph."])
 	}
 
-	@Test
+	@Test(.mocksFromNodeRecords)
 	mutating func mock_refusesRoot_whenReadOnlyIfAvailableBeneathCycleMemberBuiltTwoWaysIsAnsweredApart() async throws {
 		// `T1` builds `X`, which reads `v2` only if available, and closes a cycle through `T5`'s lazy `T1`, so `T1` is built
 		// two ways; `Root`'s mock builds `T1` beneath `C`, where nothing provides `v2`, and `H` provides it beside, where `T2`

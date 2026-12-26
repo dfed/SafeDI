@@ -101,12 +101,14 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		        let plainBuilder = Instantiator<Plain> {
 		            __safeDI_plainBuilder(safeDIOverrides: safeDIOverrides.plainBuilder)
 		        }
-		        let __safeDI_sharedBuilder__overrides = safeDIOverrides.sharedBuilder
-		        @Sendable nonisolated func __safeDI_sharedBuilder() -> Shared {
-		            let leaf = if let safeDIBuilder = __safeDI_sharedBuilder__overrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = __safeDI_sharedBuilder__overrides.safeDIBuilder { safeDIBuilder(leaf) } else { Shared(leaf: leaf) }
+		        @Sendable nonisolated func __safeDI_sharedBuilder(safeDIOverrides: Shared.SafeDIMockConfiguration) -> Shared {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Shared(leaf: leaf) }
 		        }
-		        let sharedBuilder = SendableInstantiator<Shared>(__safeDI_sharedBuilder)
+		        let __safeDI_sharedBuilder__overrides = safeDIOverrides.sharedBuilder
+		        let sharedBuilder = SendableInstantiator<Shared> {
+		            __safeDI_sharedBuilder(safeDIOverrides: __safeDI_sharedBuilder__overrides)
+		        }
 		        return Root(plainBuilder: plainBuilder, sharedBuilder: sharedBuilder)
 		    }
 		}
@@ -295,7 +297,7 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		// `Root` builds `b` as a constant and `X` builds it as a `SendableLazilyInstantiated`, twins of one cycle identity that
 		// one function serves; `C`'s `SendableLazilyInstantiated<B>` closes the cycle on each through a `Sendable` wrapper of
 		// its own, so the closing call makes the group's function `@Sendable`
-		// (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:)`).
+		// (`TypeFactsGraph.closingCallSendableMarks(of:rootVariants:graph:edgeOpens:cycleIDs:oneFunctionGroups:isLibrarysOwnTree:startsAgainBeneathFills:)`).
 		let fixture = [
 			"""
 			@Instantiable(isRoot: true)
