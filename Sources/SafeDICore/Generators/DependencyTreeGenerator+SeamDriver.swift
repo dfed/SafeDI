@@ -1455,7 +1455,8 @@ extension DependencyTreeGenerator {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces else { return }
 			reading.siteWalk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
 		}
-		step { reading in
+		// The holes of the seam's own sites and the places its calls pass up.
+		func readHoles(of reading: inout SeamReading) throws {
 			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			// Where the facts decline a place, the seam is refused: a seam with no signature to go on must not generate code.
 			reading.holesAndPlaces = try Self.ownHolesFromFacts(
@@ -1479,7 +1480,8 @@ extension DependencyTreeGenerator {
 				PlaceLeftNil(ownerType: scope.instantiable.concreteInstantiable, property: $0.property, site: $0.site, holeTypeNamedBefore: nil, accessCause: nil)
 			}
 		}
-		step { reading in
+		// The builders that take them.
+		func shapeBuilders(of reading: inout SeamReading) {
 			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
@@ -1500,6 +1502,17 @@ extension DependencyTreeGenerator {
 				// the builders are shaped again without them.
 				reading.placesLeftNil = reading.shapedBuilders.placesLeftNil
 				reading.shapedBuilders = shaped(leavingOut: placesLeadingToRequiredOnes + reading.placesLeftNil)
+			}
+		}
+		step { reading in
+			try readHoles(of: &reading)
+			shapeBuilders(of: &reading)
+			// What a loop through a fill binds anew is told to the places whose levels it hands on, and the levels are known only
+			// from the builders. The places are read once more, and only where there is such a loop.
+			if let world = reading.world, reading.siteWalk?.reentryMemo.holdLoopThroughFill(from: world.world.declaration(of: world.rootVariant), in: world.world) == true {
+				reading.siteWalk?.reentryMemo.levelsOfSteps = SeamLevelsOfSteps(scopeEnums: reading.shapedBuilders.scopeEnums, of: reading.seam.concreteInstantiable)
+				try readHoles(of: &reading)
+				shapeBuilders(of: &reading)
 			}
 			reading.world = nil
 			reading.siteWalk = nil
@@ -2035,9 +2048,10 @@ extension DependencyTreeGenerator {
 						instantiatedScope,
 						erasedToConcreteExistential: erasedToConcreteExistential,
 					))
-				} else if dependency.isInstantiatedOnlyIfAvailable, callerModule.moduleName == nil {
+				} else if dependency.isInstantiatedOnlyIfAvailable, callerModule.moduleName == nil || !Self.canBeHole(dependency) {
 					// A seam whose module SafeDI does not know takes no builder (`holesInSeamsOfUnnamedModule`), and no
 					// module that could declare the type reads this one, so the property is `nil`, as in a module without a seam.
+					// So is one whose spelling can’t be a place, such as an array: only hand-written code could build it.
 					scope.propertiesToGenerate.append(Self.unavailableDependency(dependency))
 				} else if Self.canBeHole(dependency) {
 					// No production declaration these declarations hold fulfills the type, which validation accepts only

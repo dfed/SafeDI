@@ -229,9 +229,8 @@ extension DependencyTreeGenerator {
 				let ownSite = ownSiteByPlacedSite[firstSite]
 				ownSiteByPlacedSite.append(ownSite)
 				waysBySite[ownSite].append(way)
-				continue
+				guard placedSite.namesPlace else { continue }
 			}
-			ownSiteByPlacedSite.append(ownSites.count)
 			// The owner is the type the last scope on the site's path builds, or the seam where the seam declares the hole itself.
 			let owner: Instantiable
 			if let ownerType = contents.typesToOwner.last?.type {
@@ -246,7 +245,7 @@ extension DependencyTreeGenerator {
 				guard candidate.property == property, case .instantiated(_, true) = candidate.source else { return false }
 				return true
 			}
-			ownSites.append(OwnSite(
+			let ownSite = OwnSite(
 				owner: owner,
 				dependency: dependency,
 				property: property,
@@ -255,8 +254,14 @@ extension DependencyTreeGenerator {
 				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency?.declarationLocation)],
 				fillPropertyStack: contents.stack.map(\.property),
 				fillConcreteTypeStack: contents.stack.map(\.concreteType),
-			))
-			waysBySite.append([way])
+			)
+			if let firstSite = placedSite.firstSite {
+				ownSites[ownSiteByPlacedSite[firstSite]] = ownSite
+			} else {
+				ownSiteByPlacedSite.append(ownSites.count)
+				ownSites.append(ownSite)
+				waysBySite.append([way])
+			}
 		}
 		GenerationWork.record(workInsideFills, by: .presentingPassedUpPlaces)
 		var workInOrder = 0
@@ -616,6 +621,9 @@ extension DependencyTreeGenerator {
 			let declaringType: TypeDescription
 			/// The index in `pathDeclarations` of the first the scope's function binds.
 			let firstDeclarationInside: Int
+			/// Where the calls that close on it are beneath what fills another library type's place, the place that the
+			/// level leads to which the loop hands on.
+			let handedThroughFill: SeamLevelsOfSteps.Place?
 		}
 	}
 
@@ -706,8 +714,14 @@ extension DependencyTreeGenerator {
 					// builds, and the place inside, are built again beneath what the scopes between declare, as a place of this
 					// seam's own is (`fields(of:)`). A label the path binds inside the function is bound again at each level, and
 					// one the called seam's tree binds for the place is the same at every level inline too.
-					for (closedOnScope, labelsBoundInsideFunction) in zip(call.closedOnScopes, labelsBoundInsideFunctions) {
+					let place = SeamLevelsOfSteps.Place(holeType: hole.holeType, handing: call.isInSendableFunction || hole.isSendable ? .sendableLevel : .plainLevel)
+					for (closedOnScope, labelsBoundInsideFunction) in zip(call.closedOnScopes, labelsBoundInsideFunctions) where closedOnScope.handedThroughFill == nil || closedOnScope.handedThroughFill == place {
 						work += closedOnScope.declarationsBetween.count
+						// Here too, a level that holds one of the values isn't handed on, and leaves the place `nil`.
+						let isLeftNil = closedOnScope.handedThroughFill != nil && hole.holeType.builtType.isOptional && closedOnScope.declarationsBetween.contains { between in
+							fieldsHandedOn.contains { $0.property.label == between.property.label } && !labelsBoundInsideFunction.contains(between.property.label)
+						}
+						guard !isLeftNil else { continue }
 						additions[index].add(cycleReentryDeclarations: closedOnScope.declarationsBetween.compactMap { between in
 							guard between.property.label != hole.property.label,
 							      !labelsBoundInsideFunction.contains(between.property.label),
@@ -723,6 +737,7 @@ extension DependencyTreeGenerator {
 								closedOnDeclaringType: closedOnScope.declaringType,
 								reenteringType: between.reenteringType,
 								calledSeamType: hole.scopeSeamType,
+								placeIsInFurtherSendableFunction: closedOnScope.handedThroughFill != nil,
 							)
 						})
 					}

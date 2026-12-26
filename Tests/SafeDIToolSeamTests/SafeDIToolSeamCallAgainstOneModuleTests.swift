@@ -121,6 +121,12 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 		try await expectSameValuesAsOneModule(app, reversed: reversed)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsFillTheValueBackIntoTheLoop_whenLoopThroughAnotherLibraryDeclaresItBesideThePlace(reversed: Bool) async throws {
+		try await expectSameValuesAsOneModule(Self.placeBesideValueBackIntoLoop, reversed: reversed)
+	}
+
 	@Test(arguments: loopsEnteredAtTwoTypes(called: .byRoots), [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillTheValueBesideThePlace_whenLibraryEntersLoopAtTwoTypes(app: LibraryApp, reversed: Bool) async throws {
@@ -639,6 +645,27 @@ struct SafeDIToolSeamCallAgainstOneModuleTests: ~Copyable {
 				)
 			}
 		}
+	}()
+
+	/// `Page`, which fills a place of the lower library’s `Screen`, declares a place, `badge`, beside a `Screen` it builds by
+	/// value, whose builder leads back to `Page`. The app’s type at `badge` receives that `Screen`, which 2.4.6’s library hands
+	/// the place too. `Shelf` enters the loop under the label of `Screen`’s own builder.
+	private static let placeBesideValueBackIntoLoop: LibraryApp = {
+		let content = "@Instantiated(fulfilledByType: \"Page\") let contentBuilder: ErasedInstantiator<(), any Content>"
+		return LibraryApp(
+			name: "a place beside a value that leads back into the loop",
+			protocols: ["Badge", "Content"],
+			lowerLibrary: [LibraryAppType("Screen", .seam, [content])],
+			library: [
+				LibraryAppType("Shelf", .seam, [content]),
+				LibraryAppType("Page", .conforming("Content"), ["@Instantiated let badge: any Badge", "@Instantiated let screen: Screen"]),
+			],
+			app: [
+				LibraryAppType("LiveBadge", .fulfilling("Badge"), ["@Received let screen: Screen"]),
+				LibraryAppType("Root", .root, ["@Instantiated let shelf: Shelf"]),
+			],
+			probes: ["Root().shelf.contentBuilder.instantiate()"],
+		)
 	}()
 
 	/// `Screen` is opened with a value of its own each time: by `Root`, through `Home`, and again by the type that fills its

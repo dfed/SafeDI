@@ -1386,6 +1386,18 @@ enum DifferentialValueOracle {
 		return value
 	}
 
+	/// The creation stamp of the instance the current probe took its value from (`differentialValue(heldBy:_:)`), if the
+	/// probe did and its class stores one. Only the probe executable's main thread reads or writes it.
+	nonisolated(unsafe) private var holderStamp: Int?
+
+	/// What `value` takes from `holder`, an instance one path builds only to reach the probe's value, such as a root whose
+	/// property the other path builds by itself. The describer leaves this one instance out of the instances built that the
+	/// probe did not meet; whatever else the path builds still counts.
+	public func differentialValue<Holder: AnyObject, Value>(heldBy holder: Holder, _ value: (Holder) -> Value) -> Value {
+		holderStamp = Describer.creationStamp(of: holder)
+		return value(holder)
+	}
+
 	/// How many samples `differentialValueOpeningNumber()` has numbered in the current probe. Only the probe executable's
 	/// main thread reads or writes it.
 	nonisolated(unsafe) private var openingCount = 0
@@ -1581,6 +1593,7 @@ enum DifferentialValueOracle {
 			numberedSamples.removeAll()
 			numberedSampleTypes.removeAll()
 			openingCount = 0
+			holderStamp = nil
 			numbersByIdentity.removeAll()
 			numbersGiven = 0
 			numbersByCreationStamp.removeAll()
@@ -2020,7 +2033,7 @@ enum DifferentialValueOracle {
 		}
 
 		/// The creation stamp of the class instance `value` is, or holds as an optional, if its class stores one.
-		private static func creationStamp(of value: Any) -> Int? {
+		fileprivate static func creationStamp(of value: Any) -> Int? {
 			classInstance(of: value).flatMap { object in
 				mirrorsOfClassHierarchy(startingAt: Mirror(reflecting: object))
 					.lazy
@@ -2155,12 +2168,14 @@ enum DifferentialValueOracle {
 		}
 
 		/// How many stamped instances were initialized between the first and the last the probe met without the probe
-		/// meeting them, such as one a builder builds and throws away: `instances not met: 1`. Nothing where the limits
-		/// don't count them or the probe met no stamped object.
+		/// meeting them, such as one a builder builds and throws away: `instances not met: 1`. The instance the probe took
+		/// its value from (`differentialValue(heldBy:_:)`) is not one of them. Nothing where the limits don't count them or
+		/// the probe met no stamped object.
 		private func describeInstancesNotMet() {
 			let stamps = numbersByCreationStamp.map(\.stamp)
 			guard countsInstancesNotMet, let firstStamp = stamps.min(), let lastStamp = stamps.max() else { return }
-			emit("instances not met: \(lastStamp - firstStamp + 1 - stamps.count)")
+			let isHolderBetween = holderStamp.map { firstStamp < $0 && $0 < lastStamp && !stamps.contains($0) } ?? false
+			emit("instances not met: \(lastStamp - firstStamp + 1 - stamps.count - (isHolderBetween ? 1 : 0))")
 		}
 
 		/// The next number of the current probe, which numbers each object at its first visit and each meeting of a lazily
@@ -2953,9 +2968,10 @@ extension GraphFuzzerFixture {
 
 	/// A probe building `RetainHome`, the seam of `GraphFuzzerGenerator`'s retention draw, through a builder written by
 	/// hand that reads nothing, beside the inline build of the same tree, `RetainRoot().retainHome`, so that the retention
-	/// oracle judges what a hand-written builder keeps alive; `nil` when the graph has no such seam, when its fill reads a
-	/// value, which a builder that reads nothing cannot hand it (a value it is forwarded is the place's, which the builder
-	/// takes), or when no readable initializer of the seam takes the builder.
+	/// oracle judges what a hand-written builder keeps alive. The root only the inline build makes is not counted as an
+	/// instance the probe did not meet (`differentialValue(heldBy:_:)`). `nil` when the graph has no such seam, when its
+	/// fill reads a value, which a builder that reads nothing cannot hand it (a value it is forwarded is the place's, which
+	/// the builder takes), or when no readable initializer of the seam takes the builder.
 	///
 	/// The probe calls the readable initializer, which every seam module of the corpus generates, as a person does, and
 	/// writes the builder as its type takes it: `{ RetainLive() }` where the type is a closure that takes nothing, `() -> T`
@@ -3006,7 +3022,7 @@ extension GraphFuzzerFixture {
 		return DifferentialValueProbe(
 			name: homeName + Self.handWrittenBuilderProbeNameSuffix,
 			expression: "\(homeName)(\(label): \(builder))",
-			knownRightExpression: "\(typeNamePrefix)RetainRoot().retainHome",
+			knownRightExpression: "differentialValue(heldBy: \(typeNamePrefix)RetainRoot()) { $0.retainHome }",
 		)
 	}
 
@@ -3040,7 +3056,7 @@ extension GraphFuzzerFixture {
 		return DifferentialValueProbe(
 			name: homeName + Self.handWrittenBuilderProbeNameSuffix,
 			expression: "\(homeName).mock(\(label): { \(liveName)() })",
-			knownRightExpression: "\(typeNamePrefix)RetainApp.mock().retainHome",
+			knownRightExpression: "differentialValue(heldBy: \(typeNamePrefix)RetainApp.mock()) { $0.retainHome }",
 		)
 	}
 

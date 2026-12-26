@@ -78,7 +78,7 @@ struct RootCaptures {
 		case .type, .libraryCall, .placeBuilder:
 			// What a level's function takes for what its places hold (`placeBuilder`) makes no call.
 			handed.builder = Builder(property: body.items[Int(call.spot)].property, declaringType: module.bodies[bodyIndex].scope.instantiable.concreteInstantiable)
-		case let .level(key):
+		case .level:
 			if let place = body.members[Int(call.spot)].place {
 				handed.builder = Builder(property: place.property, declaringType: place.ownerType, fillSeamType: place.scopeSeamType)
 			} else {
