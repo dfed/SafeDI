@@ -1383,13 +1383,13 @@ extension DependencyTreeGenerator {
 			reading.siteWalk = SeamSiteWalk(view: world, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine, enteringScopesAgainOnlyWhereALabelDiffersIn: assembledPlaces)
 		}
 		step { reading in
-			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, let siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
+			guard let world = reading.world, let assembledPlaces = reading.assembledPlaces, var siteWalk = reading.siteWalk, let parameters = reading.parameters else { return }
 			// Where the facts decline a place, the seam is refused: a seam with no signature to go on must not generate code.
 			reading.holesAndPlaces = try Self.ownHolesFromFacts(
 				of: reading.seam,
 				assembledPlaces: assembledPlaces,
 				factsView: world,
-				siteWalk: siteWalk,
+				siteWalk: &siteWalk,
 				parameters: parameters.parameters,
 				builderFunctionNames: parameters.builderFunctionNames,
 				callsSeam: reading.callsSeam,
@@ -1398,13 +1398,14 @@ extension DependencyTreeGenerator {
 				instantiables: instantiables,
 				refusal: TreeFallback.seamOwnRootTree,
 			)
+			reading.siteWalk = siteWalk
 		}
 		step { reading in
-			guard let world = reading.world, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
+			guard let world = reading.world, var siteWalk = reading.siteWalk, let reads = reading.reads, let parameters = reading.parameters, !reading.holesAndPlaces.holes.isEmpty else { return }
 			func shaped(leavingOut placesLeftNil: [PlaceLeftNil]) -> ShapedBuilders {
 				Self.shapedBuilders(
 					of: reading.seam,
-					generator: SeamFactsNode.root(of: world, walk: reading.siteWalk, cycleParameters: cycleParameters, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
+					generator: SeamFactsNode.root(of: world, walk: &siteWalk, cycleParameters: cycleParameters, leavingOut: Set(placesLeftNil.map(\.leftOutPlace))),
 					holesAndPlaces: reading.holesAndPlaces,
 					parameters: parameters.parameters,
 					treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),

@@ -171,8 +171,8 @@ struct SafeDIToolLibraryFillInSendableLoopTests: ~Copyable {
 		}
 
 		// Each two layers add four types and eight builders, so the same amount of work, done once for what the library’s
-		// places can read and once for its code.
-		#expect(workByLayerCount == [146, 210, 274, 338])
+		// places can read and for its code.
+		#expect(workByLayerCount == [76, 108, 140, 172])
 	}
 
 	// MARK: Private
