@@ -207,40 +207,32 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		#expect(slopes[2] - slopes[1] == slopes[1] - slopes[0], "\(slopes)")
 	}
 
-	/// The mocks share the functions of layers of types that each build every type of the next layer. Only a mock with a
-	/// thread-safe builder of a type that declares a value nothing provides asks which types the shared functions build, once
-	/// for each type of the layers and once for each call. Without one the work of each mock is the same however many layers
-	/// there are.
+	/// The mocks share the functions of layers of types that each build every type of the next layer, and each has a
+	/// thread-safe builder of a type that declares a value nothing provides, or none. No mock looks at the shared functions
+	/// itself, so more layers add the same work however many mocks there are.
 	@Test(arguments: [false, true], [1, 3])
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
-	mutating func generate_readsTypesAndCallsOfSharedFunctionsOnceForEachMockWithThreadSafeBuilderOfUnprovidedValue_whenMocksShareLayers(hasThreadSafeBuilder: Bool, typesInLayer: Int) async throws {
-		func work(mockCount: Int, layerCount: Int) async throws -> Int {
-			let mocks = (0..<mockCount).map {
-				Self.type(
-					"Screen\($0)",
-					["@Instantiated plain: Leaf", "@Instantiated link0x0: Link0x0"] + (hasThreadSafeBuilder ? ["@Instantiated leafBuilder: SendableInstantiator<Leaf>"] : []),
-					hasMock: true,
-				)
-			}
-			let layers = (0..<layerCount).flatMap { layer in
-				(0..<typesInLayer).map { type in
-					Self.type(
-						"Link\(layer)x\(type)",
-						layer + 1 < layerCount ? (0..<typesInLayer).map { "@Instantiated link\(layer + 1)x\($0): Link\(layer + 1)x\($0)" } : [],
-						hasMock: true,
-					)
-				}
-			}
-			let leaf = Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])
-			return try await cost(ofFiles: ["Screens.swift": Self.file(mocks + layers + [leaf])]).work[.settlingReadsOfMock, default: 0]
+	mutating func generate_settlesReadsOfMocksApartFromSharedFunctions_whenMocksShareLayers(hasThreadSafeBuilder: Bool, typesInLayer: Int) async throws {
+		var workOfLayers = [Int]()
+		for mockCount in [4, 8, 12] {
+			try await workOfLayers.append(workOfMoreSharedLayers(.settlingReadsOfMock, mockCount: mockCount, typesInLayer: typesInLayer, hasThreadSafeBuilder: hasThreadSafeBuilder))
 		}
-		let few = try await work(mockCount: 4, layerCount: 6) - work(mockCount: 4, layerCount: 3)
-		let more = try await work(mockCount: 8, layerCount: 6) - work(mockCount: 8, layerCount: 3)
-		let most = try await work(mockCount: 12, layerCount: 6) - work(mockCount: 12, layerCount: 3)
-		#expect(few > 0)
-		#expect(most - more == more - few)
-		// For each of the four mocks more and each of the three layers more: its types, and the calls that build them.
-		#expect(more - few == (hasThreadSafeBuilder ? 4 * 3 * (typesInLayer + typesInLayer * typesInLayer) : 0), "\([few, more, most])")
+		#expect(workOfLayers[0] > 0)
+		#expect(workOfLayers == [Int](repeating: workOfLayers[0], count: 3))
+	}
+
+	/// The same mocks, each with a thread-safe builder. What the shared functions build is found for 64 mocks at once.
+	@Test(arguments: [1, 3])
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_readsSharedFunctionsOnceForEach64Mocks_whenMocksWithThreadSafeBuildersShareLayers(typesInLayer: Int) async throws {
+		var workOfLayers = [Int]()
+		for mockCount in [32, 64, 128, 192] {
+			try await workOfLayers.append(workOfMoreSharedLayers(.findingMockValuesAnsweredApart, mockCount: mockCount, typesInLayer: typesInLayer, hasThreadSafeBuilder: true))
+		}
+		#expect(workOfLayers[0] > 0)
+		#expect(workOfLayers[1] == workOfLayers[0], "\(workOfLayers)")
+		#expect(workOfLayers[2] > workOfLayers[1], "\(workOfLayers)")
+		#expect(workOfLayers[3] - workOfLayers[2] == workOfLayers[2] - workOfLayers[1], "\(workOfLayers)")
 	}
 
 	/// Each mocked type opens a loop of its own that builds one type both as itself and as a protocol, so each mock asks which
@@ -757,6 +749,34 @@ struct SafeDIToolOrdinaryMockWorkTests: ~Copyable {
 		} else {
 			Text(bytes: 874_177, sharedFunctions: 126, localFunctions: 216)
 		}
+	}
+
+	/// The steps by which six layers take more than three, of types that each build every type of the next layer and that
+	/// `mockCount` mocks share.
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	private mutating func workOfMoreSharedLayers(_ step: GenerationWork.Step, mockCount: Int, typesInLayer: Int, hasThreadSafeBuilder: Bool) async throws -> Int {
+		let mocks = (0..<mockCount).map {
+			Self.type(
+				"Screen\($0)",
+				["@Instantiated plain: Leaf", "@Instantiated link0x0: Link0x0"] + (hasThreadSafeBuilder ? ["@Instantiated leafBuilder: SendableInstantiator<Leaf>"] : []),
+				hasMock: true,
+			)
+		}
+		let leaf = Self.type("Leaf", ["@Instantiated(onlyIfAvailable:true) lamp: Int?"])
+		var steps = [Int]()
+		for layerCount in [3, 6] {
+			let layers = (0..<layerCount).flatMap { layer in
+				(0..<typesInLayer).map { type in
+					Self.type(
+						"Link\(layer)x\(type)",
+						layer + 1 < layerCount ? (0..<typesInLayer).map { "@Instantiated link\(layer + 1)x\($0): Link\(layer + 1)x\($0)" } : [],
+						hasMock: true,
+					)
+				}
+			}
+			try await steps.append(cost(ofFiles: ["Screens.swift": Self.file(mocks + layers + [leaf])]).work[step, default: 0])
+		}
+		return steps[1] - steps[0]
 	}
 
 	/// The costs at 20, 40 and 80 screens.
