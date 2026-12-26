@@ -1,1 +1,1 @@
-running 0: 0 parts, 0 macbuilds, 0 values; matrix texts; matrix texts; matrix texts; load 133/137/146 on 10 cores
+running 0: 0 parts, 0 macbuilds, 0 values; matrix texts; matrix texts; matrix texts; load 126/134/145 on 10 cores
