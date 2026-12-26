@@ -51,8 +51,8 @@ struct SafeDIToolGraphFuzzerCycleThroughFillDrawTests {
 	}
 
 	/// Judges the values of every app of the floor, in both property orders, in one batch of the comparator. Where a build of
-	/// one type under two labels counts as two, SafeDI refuses seeds 1, 2, 5, 6 and 10 as drawn and seeds 0, 12, 19 and 25 in
-	/// reverse, among others.
+	/// one type under two labels counts as two, SafeDI refuses seeds 1, 6, 10, 13 and 26 as drawn and seeds 12, 19, 35 and 36
+	/// in reverse, among others.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {
