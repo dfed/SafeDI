@@ -918,6 +918,11 @@ extension DependencyTreeGenerator {
 	/// (`SeamHoles.valuesArguments(of:readingInstancesOf:)`). Every build takes a label in one form: a parameter's form
 	/// follows from the receivers in the type's own tree, which every build shares. A build in a `@Sendable` function counts
 	/// as any other: its function binds its parameters.
+	///
+	/// A call of another library type has no level here, and its fills' types get none of its parameters, unlike the builders
+	/// it rebinds (`reboundPropertiesOfAnyBuild(inTreeRootedAt:)`). They need none: a value that the called type receives is
+	/// among the values its place hands its fill, and one that it doesn't receive is an error, since no place of the called
+	/// type can hand a value of the way round (`FillFinding`, "declares between the builder and the call").
 	static func cycleParametersOfAnyBuild(inTreeRootedAt root: some SeamShapingNode) -> [TypeDescription: [LevelCycleParameter]] {
 		var parametersByType = [TypeDescription: [LevelCycleParameter]]()
 		var generatorsToVisit = [root]
