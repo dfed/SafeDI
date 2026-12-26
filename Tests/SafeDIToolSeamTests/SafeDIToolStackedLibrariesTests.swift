@@ -70,7 +70,7 @@ struct SafeDIToolStackedLibrariesTests: ~Copyable {
 		for libraryTypeCount in [4, 8, 16] {
 			try await made.append(factsMade(for: Self.app(topLibraryTypeCount: libraryTypeCount, fillsInTopLibrary: true).modules(reversed: false), integration: .moduleInfo))
 		}
-		#expect(made == [35, 51, 83])
+		#expect(made == [35, 47, 71])
 	}
 
 	@Test(arguments: [false, true], [false, true])

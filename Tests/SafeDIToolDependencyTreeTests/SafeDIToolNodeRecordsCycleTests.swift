@@ -2172,7 +2172,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, nil])
+		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil])
 	}
 
 	@Test

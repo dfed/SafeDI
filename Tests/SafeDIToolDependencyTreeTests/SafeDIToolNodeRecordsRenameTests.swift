@@ -649,7 +649,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -746,7 +746,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -848,7 +848,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -1175,7 +1175,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == [nil, nil, nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.refusal) == [nil, nil], "\(reports.map(\.everyRefusal))")
 		let generatedFiles = output.generatedFiles ?? [:]
 		#expect(generatedFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
 		extension Screen {
@@ -2034,7 +2034,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		    public enum __safeDI_Root_CBF29CE484222325 {}
 		}
 		"""])
-		#expect(reports.map(\.refusal) == [nil, nil])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	// MARK: Private
