@@ -497,6 +497,7 @@ struct TypeBody: Sendable {
 				scopeEnums: signature.scopeEnums,
 				builders: signature.builders,
 				positionByBuilder: positionByBuilder,
+				holes: signature.holes,
 				labelsOfMemos: labelsOfMemos,
 				parameterNames: Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName)),
 			)
@@ -509,6 +510,7 @@ struct TypeBody: Sendable {
 				scopeEnums: builders.scopeEnums,
 				builders: builders.builders,
 				positionByBuilder: positionByBuilder,
+				holes: builders.holes,
 				labelsOfMemos: [],
 				parameterNames: Set(builders.builders.map(\.internalName)),
 			)
@@ -534,9 +536,10 @@ struct TypeBody: Sendable {
 			}
 		}
 
-		private init(type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], builders: [SeamSignature.Builder], positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], labelsOfMemos: Set<String>, parameterNames: Set<String>) {
+		private init(type: TypeDescription, scopeEnums: [SeamSignature.ScopeEnum], builders: [SeamSignature.Builder], positionByBuilder: [SeamSignature.ScopeEnum.Key: Int32], holes: [SeamSignature.Hole], labelsOfMemos: Set<String>, parameterNames: Set<String>) {
 			self.type = type
 			self.positionByBuilder = positionByBuilder
+			self.holes = holes
 			self.labelsOfMemos = labelsOfMemos
 			self.parameterNames = parameterNames
 			self.scopeEnums = scopeEnums
@@ -579,7 +582,6 @@ struct TypeBody: Sendable {
 					}
 				}
 			}
-			holes = signature.holes
 			var steps = 0
 			while let chain = chainsToVisit.popLast() {
 				steps += 1
@@ -633,7 +635,7 @@ struct TypeBody: Sendable {
 		/// `scopeEnums` by key.
 		let enumsByKey: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum]
 		let carrierValues: SeamCarrierValues
-		/// The places that the library’s signature lists.
+		/// The places that the library’s signature or the public mock lists.
 		private let holes: [SeamSignature.Hole]
 		/// What each type hands at each property that holds an open place or leads to one, `nil` being the library type itself:
 		/// the labels of its values, all bound before the property. What a library type that the property opens is forwarded isn't
