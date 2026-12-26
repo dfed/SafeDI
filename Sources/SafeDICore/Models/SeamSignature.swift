@@ -3050,11 +3050,13 @@ struct CalledBuilders: Sendable {
 			// walk without a set.
 			var enumVisitedBy = [Int](repeating: -1, count: firstEnums.count)
 			var reachedBitsByKey = [SeamSignature.ScopeEnum.Key: SiteBits]()
+			var steps = 0
 			for (start, scopeEnum) in firstEnums.enumerated() {
 				var reachedBits = SiteBits(count: sites.count)
 				enumVisitedBy[start] = start
 				var enumsToVisit = [start]
 				while let visited = enumsToVisit.popLast() {
+					steps += 1 + ownSiteNumbers[visited].count + heldEnumNumbers[visited].count
 					for number in ownSiteNumbers[visited] {
 						reachedBits.insert(number)
 					}
@@ -3065,6 +3067,7 @@ struct CalledBuilders: Sendable {
 				}
 				reachedBitsByKey[scopeEnum.key] = reachedBits
 			}
+			GenerationWork.record(steps, by: .findingPlacesOfCalledLevels)
 			self.reachedBitsByKey = reachedBitsByKey
 			noSites = SiteBits(count: sites.count)
 			// The sites a root enum's routes leave out (`CalledBuilders.isSite(_:onRoutesOf:holeBySite:)`): each place of a seam's

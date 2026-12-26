@@ -76,6 +76,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
+			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 		])
 		#expect(verdict.debt == [:])
 		// Each root’s body hands its call a builder for each of the public mock’s places, beside the lines that adds.
@@ -105,6 +106,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// does too.
 		#expect(verdict.broken == [
 			"workingOutMockParameters": 9, // each root’s `mock()` takes a builder for each of the public mock’s places
+			"findingPlacesOfCalledLevels": 12, // each root’s call finds the places its builders lead to
 		])
 		#expect(verdict.debt == [
 			"promotingMockRoot": 9, // promotion per mock root
@@ -344,6 +346,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.comparingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.hashingFormsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.holdingFieldsOfSeamWays: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.listingTypesBeneathLibraryTypes: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingPlacesOfCalledLevels: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.keepingHiddenValuesOfPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.orderingHiddenValuesOfOwnPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),

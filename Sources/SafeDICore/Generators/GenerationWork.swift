@@ -289,6 +289,15 @@ public struct GenerationWork: Sendable {
 		/// (`SeamSiteWays.init(of:in:)`): each edge to a scope, once for each visit of the scope it leaves. A scope is visited
 		/// once, and again where a route brings a label in a form no visit before did, so the routes themselves do not count.
 		case findingSeamWays
+		/// Listing the types beneath each library type of a module (`DependencyTreeGenerator.typesReachable(fromRoots:in:)`), once to
+		/// order the library types and once for each time a library type's scopes are made: each type listed. In a chain of library
+		/// types this grows with the chain's square, as in 2.4.6.
+		case listingTypesBeneathLibraryTypes
+		/// Finding the places each level of a called library or public mock leads to (`CalledBuilders`): each level reached from
+		/// each level, with the places and levels it holds. A call whose levels hold one another in a chain grows with that
+		/// chain's square, and each library type makes the call of every one beneath it, so a chain of library types grows with
+		/// its fourth power, as in 2.4.6.
+		case findingPlacesOfCalledLevels
 		/// Finding the ways to a library's places through the types that lead there (`SeamPlaceWays`), for an error that
 		/// names some of them and for a fill on a cycle with its place's owner: each property of each type a walk comes to, once
 		/// a walk. An error walks a library once for all the places it leaves unfilled, and a few times for each of the

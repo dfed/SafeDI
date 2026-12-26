@@ -82,7 +82,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 	}
 
 	/// Each library type builds the one before it, so a library type built by another is a call there and the chain's work
-	/// follows its length.
+	/// follows its length. Only the lists of the types beneath each library type are longer the further up it stands.
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_worksInProportionToTheChain_whenEachLibraryTypeBuildsTheOneBeforeIt() async throws {
@@ -91,7 +91,7 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await work.append(countedWork(of: [Self.chainOfLibraryTypes(length)]))
 		}
 		#expect(work.allSatisfy { $0[.bindingTypeBodies, default: 0] > 0 })
-		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [])
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [50, 100, 200]) == [.listingTypesBeneathLibraryTypes])
 	}
 
 	/// Each library type of the chain has a place of its own, which it and those above it pass on. Each type’s places are read
@@ -105,6 +105,23 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			try await placesRead.append(countedWork(of: [Self.chainOfLibraryTypes(length, eachHoldsAPlace: true)])[.findingFulfillersOfPlaces, default: 0])
 		}
 		#expect(placesRead == [28, 120, 496])
+	}
+
+	/// Every library type of the chain publishes the way through those beneath it to the place at the chain's end. The types
+	/// beneath each one are listed anew. Each one also makes the call of every library type beneath it, and a call finds what
+	/// each of its levels leads to on its own, so that work grows with the fourth power of the chain, as in 2.4.6. These are
+	/// today's counts and should go down: making each library type's builders once for the module would leave the cube.
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_listsTypesAndPlacesBeneathEachLibraryType_whenChainOfLibraryTypesEndsInAPlace() async throws {
+		var work = [[GenerationWork.Step: Int]]()
+		for length in [8, 16, 32] {
+			try await work.append(countedWork(of: [Self.chainOfLibraryTypesEndingInAPlace(length)]))
+		}
+		#expect(work.map { $0[.listingTypesBeneathLibraryTypes, default: 0] } == [149, 489, 1_745])
+		#expect(work.map { $0[.findingPlacesOfCalledLevels, default: 0] } == [1_320, 15_504, 209_440])
+		// What the chain writes grows with its square too: each library type declares a level for every one beneath it.
+		#expect(Self.stepsGrowingFasterThanTheSize(work, sizes: [8, 16, 32]) == [.declaringLevelsOfHoleTypes, .listingTypesBeneathLibraryTypes, .findingPlacesOfCalledLevels, .keepingHiddenValuesOfPlaces])
 	}
 
 	/// The value the app supplies stands at the bottom of a chain of types beneath one library type, so the library's work
@@ -466,6 +483,18 @@ struct SafeDIToolLibraryOwnTreeGrowthTests: ~Copyable {
 			types.append(seamFixtureType(named: "Library\(index)", isSeam: true, isFinalClass: true, declarations: declarations))
 		}
 		return module(types)
+	}
+
+	/// `length` library types, each building the one before it. The first holds a place.
+	private static func chainOfLibraryTypesEndingInAPlace(_ length: Int) -> ModuleFixture {
+		module([placeProtocol("Place")] + (0..<length).map { index in
+			seamFixtureType(
+				named: "Library\(index)",
+				isSeam: true,
+				isFinalClass: true,
+				declarations: [index == 0 ? "@Instantiated let place: any Place" : "@Instantiated let library\(index - 1): Library\(index - 1)"],
+			)
+		})
 	}
 
 	/// `libraryTypes` library types over one chain of `depth` types, the last of which holds a place the app fills or, with
