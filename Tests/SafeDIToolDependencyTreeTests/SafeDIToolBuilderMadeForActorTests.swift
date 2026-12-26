@@ -974,6 +974,35 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerHeldByLoopsOfTwoTypes])
 	}
 
+	/// The builders of `@MainActor` types build on the main actor, and `Screen` would call one from its own: where Swift let it, the
+	/// app crashed there, though each value in it is `Sendable`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenMainActorTypesWouldHandActorBuilderOfTheirLoops() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithLedgerHeldByLoopsOfTwoTypes(ledgerConformances: ", Sendable", isOnMainActor: true),
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerHeldByLoopsOfTwoTypes])
+		guard compileVerificationIsEnabled else { return }
+		let failure = try #require(output.compilation?.failure)
+		#expect(failure.standardError.contains("task or actor isolated value cannot be sent"), "Unexpected compiler output \(failure.standardError)")
+	}
+
+	/// Beside the app above: a `Sendable` child of the actor may hold the builder, for code on the main actor to call.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftAccepts_whenMainActorTypesHandSendableChildOfActorBuilderOfTheirLoops() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesWithLedgerBehindChildOfActor(ledgerConformances: ", Sendable", children: ["First": ", @unchecked Sendable"], isOnMainActor: true),
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(try #require(output.modules["App"]).generatedFiles == ["App.swift": Self.codeOfLedgerBehindChildOfActor(named: "First")])
+	}
+
 	/// `Cache` is another module’s actor, and `Reader`, which fills its open place, takes the builder: the actor is handed a level
 	/// that captures it.
 	@Test
@@ -2476,15 +2505,18 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// `Root` and `Home` each declare the loop of `Service` and `Screen`, an actor, and `Service` receives `Root`’s `ledger`.
-	private static func modulesWithLedgerHeldByLoopsOfTwoTypes(ledgerConformances: String) -> [ModuleFixture] {
+	/// - Parameter isOnMainActor: Whether `Root` and `Home` are `@MainActor`.
+	private static func modulesWithLedgerHeldByLoopsOfTwoTypes(ledgerConformances: String, isOnMainActor: Bool = false) -> [ModuleFixture] {
 		let loop = ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]
 		return [
 			ModuleFixture(
 				name: "App",
 				packageName: "shop",
 				swiftFileContent: [
-					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let ledger: Ledger", "@Instantiated public let home: Home"] + loop),
-					seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let ledger: Ledger", "@Instantiated public let home: Home"] + loop)
+						.replacingOccurrences(of: "public final class Root", with: "\(isOnMainActor ? "@MainActor " : "")public final class Root"),
+					seamFixtureType(named: "Home", isFinalClass: true, declarations: loop)
+						.replacingOccurrences(of: "public final class Home", with: "\(isOnMainActor ? "@MainActor " : "")public final class Home"),
 					seamFixtureType(named: "Ledger", isFinalClass: true, declarations: [], conformances: ledgerConformances),
 					seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let ledger: Ledger", "@Received public let screenBuilder: Instantiator<Screen>"]),
 					actor(named: "Screen", declarations: ["@Received public let serviceBuilder: Instantiator<Service>"]),
@@ -2623,16 +2655,20 @@ struct SafeDIToolBuilderMadeForActorTests: ~Copyable {
 
 	/// `Root` and `Home` each declare the loop of `Service` and `Screen`, an actor each of whose children receives the loop’s builder.
 	/// `Service` receives `Root`’s `ledger`.
-	/// - Parameter children: What each child conforms to, by its name.
-	private static func modulesWithLedgerBehindChildOfActor(ledgerConformances: String, children: KeyValuePairs<String, String>) -> [ModuleFixture] {
+	/// - Parameters:
+	///   - children: What each child conforms to, by its name.
+	///   - isOnMainActor: Whether `Root` and `Home` are `@MainActor`.
+	private static func modulesWithLedgerBehindChildOfActor(ledgerConformances: String, children: KeyValuePairs<String, String>, isOnMainActor: Bool = false) -> [ModuleFixture] {
 		let loop = ["@Instantiated public let serviceBuilder: Instantiator<Service>", "@Instantiated public let screenBuilder: Instantiator<Screen>"]
 		return [
 			ModuleFixture(
 				name: "App",
 				packageName: "shop",
 				swiftFileContent: [
-					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let ledger: Ledger", "@Instantiated public let home: Home"] + loop),
-					seamFixtureType(named: "Home", isFinalClass: true, declarations: loop),
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let ledger: Ledger", "@Instantiated public let home: Home"] + loop)
+						.replacingOccurrences(of: "public final class Root", with: "\(isOnMainActor ? "@MainActor " : "")public final class Root"),
+					seamFixtureType(named: "Home", isFinalClass: true, declarations: loop)
+						.replacingOccurrences(of: "public final class Home", with: "\(isOnMainActor ? "@MainActor " : "")public final class Home"),
 					seamFixtureType(named: "Ledger", isFinalClass: true, declarations: [], conformances: ledgerConformances),
 					seamFixtureType(named: "Service", isFinalClass: true, declarations: ["@Received public let ledger: Ledger", "@Received public let screenBuilder: Instantiator<Screen>"]),
 					actor(named: "Screen", declarations: children.map { child in "@Instantiated public let \(child.key.lowercased()): \(child.key)" }),
