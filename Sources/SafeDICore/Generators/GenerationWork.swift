@@ -583,7 +583,8 @@ public struct GenerationWork: Sendable {
 		case foldingPromotionRecordFacts
 		/// Folding, once per frozen mock scope map, the subtree of each record for a mock root's cycle validation
 		/// (`MockRootCycleSubtrees`): each label inserted into a subtree's set of labels that might close a cycle. A subtree
-		/// keeps its largest child's set, so a chain inserts each label once; a mock root reads the subtrees it shares.
+		/// keeps its largest child's set, so a chain inserts each label once, and inserts no label that another child shares
+		/// with that set; a mock root reads the subtrees it shares.
 		case foldingMockRootCycleSubtrees
 		/// Folding, once per frozen mock scope map, the labels each record's subtree may close a cycle on with a value that is
 		/// no builder, and whether one closes inside it (`MockRootCycleSubtrees.Subtree.errorLabels`, `closesInside`): each

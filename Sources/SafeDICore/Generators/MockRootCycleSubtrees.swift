@@ -42,9 +42,11 @@
 /// and of its own dependencies and entries inserted, each in O(log C) for a set of C labels; a component inserts every
 /// label of its records. On a chain each record inserts only its own labels, and where subtrees branch each label moves
 /// into a larger set, so a tree of S records inserts O(S log S) labels. A record shared by two subtrees is folded once,
-/// and its labels are inserted into each larger set that holds it, so a graph that shares many subtrees, as a ladder of
-/// diamonds does, can insert more: a documented limit, since no algorithm answers which labels each record of a graph
-/// that shares subtrees reaches in linear time in general. The walk that decides `firstErrorInside` for a record skips
+/// and where the sets of both grew out of its own, a record that builds both inserts no label of the nodes they share
+/// (`LabelMap.entries(notSharedWith:)`): two types over one chain cost each record that builds both what they add to it.
+/// Where one of the two sets grew out of another child's, the shared record's labels are inserted into it, so a graph
+/// that shares many subtrees, as a ladder of diamonds does, can insert more: a documented limit, since no algorithm
+/// answers which labels each record of a graph that shares subtrees reaches in linear time in general. The walk that decides `firstErrorInside` for a record skips
 /// each child whose subtree is decided and closes nothing on the record's entries, so on a chain it walks each record
 /// once, and it walks a cycle once for each record outside it that builds a record of it.
 /// Memory: the sets' nodes, shared between versions, one path of O(log C) nodes for each insert, and the first error of
@@ -241,10 +243,10 @@ struct MockRootCycleSubtrees: Sendable {
 				touchedLabels.append(form.label)
 			}
 			for (index, child) in children.enumerated() where index != largestChildIndex {
-				for label in child.declaredLabels.elements {
+				for label in child.declaredLabels.elements(notSharedWith: declaredLabels) {
 					insert(declaredLabel: label)
 				}
-				for (_, forms) in child.receivedForms.entries {
+				for (_, forms) in child.receivedForms.entries(notSharedWith: receivedForms) {
 					for form in forms {
 						insert(receivedForm: form)
 					}
@@ -331,7 +333,7 @@ struct MockRootCycleSubtrees: Sendable {
 		let largestChildIndex = childSubtrees.indices.max { childSubtrees[$0].labels.count < childSubtrees[$1].labels.count || (childSubtrees[$0].labels.count == childSubtrees[$1].labels.count && $0 > $1) }
 		var labels = largestChildIndex.map { childSubtrees[$0].labels } ?? LabelSet()
 		for (index, childSubtree) in childSubtrees.enumerated() where index != largestChildIndex {
-			for label in childSubtree.labels.elements {
+			for label in childSubtree.labels.elements(notSharedWith: labels) {
 				labelsInserted += 1
 				labels.insert(label)
 			}
@@ -351,7 +353,7 @@ struct MockRootCycleSubtrees: Sendable {
 		let largestErrorChildIndex = childSubtrees.indices.max { childSubtrees[$0].errorLabels.count < childSubtrees[$1].errorLabels.count || (childSubtrees[$0].errorLabels.count == childSubtrees[$1].errorLabels.count && $0 > $1) }
 		var errorLabels = largestErrorChildIndex.map { childSubtrees[$0].errorLabels } ?? LabelSet()
 		for (index, childSubtree) in childSubtrees.enumerated() where index != largestErrorChildIndex {
-			for label in childSubtree.errorLabels.elements {
+			for label in childSubtree.errorLabels.elements(notSharedWith: errorLabels) {
 				errorReachInserted += 1
 				errorLabels.insert(label)
 			}
@@ -419,9 +421,10 @@ struct LabelSet: Sendable {
 		labels.update(label) { $0 == nil ? () : nil }
 	}
 
-	/// The labels of the set, in the trie's order, which is the same on every run.
-	var elements: [String] {
-		labels.entries.map(\.label)
+	/// The labels of the set but for those in nodes it shares with `other`, which holds them too, in the trie's order, which
+	/// is the same on every run.
+	func elements(notSharedWith other: LabelSet) -> [String] {
+		labels.entries(notSharedWith: other.labels).map(\.label)
 	}
 
 	private var labels = LabelMap<Void>()
@@ -437,12 +440,12 @@ struct LabelMap<Value: Sendable>: Sendable {
 		let hash = Self.hash(of: label)
 		var node = root
 		var depth: UInt64 = 0
-		while case let .branch(zero, one) = node {
-			node = (hash >> depth) & 1 == 0 ? zero : one
+		while case let .branch(branch) = node {
+			node = (hash >> depth) & 1 == 0 ? branch.zero : branch.one
 			depth += 1
 		}
-		guard case let .leaf(leafHash, entries) = node, leafHash == hash else { return nil }
-		return entries.first { $0.label == label }?.value
+		guard case let .leaf(leaf) = node, leaf.hash == hash else { return nil }
+		return leaf.entries.first { $0.label == label }?.value
 	}
 
 	/// Sets the value of `label` to what `update` returns from its value, or `nil` where it has none, and leaves the map as
@@ -456,19 +459,30 @@ struct LabelMap<Value: Sendable>: Sendable {
 		}
 	}
 
-	/// The labels of the map with their values, in the trie's order, which is the same on every run.
-	var entries: [(label: String, value: Value)] {
+	/// The labels of the map with their values but for those in nodes it shares with `other`, which holds the same values of
+	/// them, in the trie's order, which is the same on every run. The work grows with the nodes that aren't shared.
+	func entries(notSharedWith other: LabelMap) -> [(label: String, value: Value)] {
 		var entries = [(label: String, value: Value)]()
-		var nodes = [root]
-		while let node = nodes.popLast() {
+		var nodes = [(node: root, other: other.root)]
+		while let (node, other) = nodes.popLast() {
 			switch node {
 			case .empty:
 				break
-			case let .leaf(_, leafEntries):
-				entries += leafEntries
-			case let .branch(zero, one):
-				nodes.append(one)
-				nodes.append(zero)
+			case let .leaf(leaf):
+				if case let .leaf(otherLeaf) = other, leaf === otherLeaf {
+					continue
+				}
+				entries += leaf.entries
+			case let .branch(branch):
+				if case let .branch(otherBranch) = other {
+					if branch !== otherBranch {
+						nodes.append((branch.one, otherBranch.one))
+						nodes.append((branch.zero, otherBranch.zero))
+					}
+				} else {
+					nodes.append((branch.one, .empty))
+					nodes.append((branch.zero, .empty))
+				}
 			}
 		}
 		return entries
@@ -476,12 +490,32 @@ struct LabelMap<Value: Sendable>: Sendable {
 
 	private var root = Node.empty
 
-	indirect private enum Node: Sendable {
+	private enum Node: Sendable {
 		case empty
-		/// Every label of one hash, with its value.
-		case leaf(hash: UInt64, entries: [(label: String, value: Value)])
-		/// The labels whose hash has the bit of this depth clear, and those whose hash has it set.
-		case branch(zero: Node, one: Node)
+		case leaf(Leaf)
+		case branch(Branch)
+	}
+
+	/// Every label of one hash, with its value. An object, so that two maps that share it can tell.
+	private final class Leaf: Sendable {
+		init(hash: UInt64, entries: [(label: String, value: Value)]) {
+			self.hash = hash
+			self.entries = entries
+		}
+
+		let hash: UInt64
+		let entries: [(label: String, value: Value)]
+	}
+
+	/// The labels whose hash has the bit of the node's depth clear, and those whose hash has it set. An object, as `Leaf` is.
+	private final class Branch: Sendable {
+		init(zero: Node, one: Node) {
+			self.zero = zero
+			self.one = one
+		}
+
+		let zero: Node
+		let one: Node
 	}
 
 	/// The FNV-1a hash of the label's UTF-8 bytes: unlike `Hasher`, the same in every process.
@@ -499,17 +533,17 @@ struct LabelMap<Value: Sendable>: Sendable {
 		switch node {
 		case .empty:
 			return updating(label, hash: hash, inLeafOf: [], update)
-		case let .leaf(leafHash, entries):
-			guard leafHash != hash else {
-				return updating(label, hash: hash, inLeafOf: entries, update)
+		case let .leaf(leaf):
+			guard leaf.hash != hash else {
+				return updating(label, hash: hash, inLeafOf: leaf.entries, update)
 			}
 			// Two hashes differ in some bit at or below this depth, so the split ends.
-			return update(nil).map { (splitting(node, leafHash: leafHash, from: .leaf(hash: hash, entries: [(label, $0)]), hash: hash, depth: depth), true) }
-		case let .branch(zero, one):
+			return update(nil).map { (splitting(node, leafHash: leaf.hash, from: .leaf(Leaf(hash: hash, entries: [(label, $0)])), hash: hash, depth: depth), true) }
+		case let .branch(branch):
 			if (hash >> depth) & 1 == 0 {
-				return updating(label, hash: hash, in: zero, depth: depth + 1, update).map { (.branch(zero: $0.0, one: one), $0.added) }
+				return updating(label, hash: hash, in: branch.zero, depth: depth + 1, update).map { (.branch(Branch(zero: $0.0, one: branch.one)), $0.added) }
 			} else {
-				return updating(label, hash: hash, in: one, depth: depth + 1, update).map { (.branch(zero: zero, one: $0.0), $0.added) }
+				return updating(label, hash: hash, in: branch.one, depth: depth + 1, update).map { (.branch(Branch(zero: branch.zero, one: $0.0)), $0.added) }
 			}
 		}
 	}
@@ -521,9 +555,9 @@ struct LabelMap<Value: Sendable>: Sendable {
 			guard let value = update(entries[index].value) else { return nil }
 			var entries = entries
 			entries[index].value = value
-			return (.leaf(hash: hash, entries: entries), false)
+			return (.leaf(Leaf(hash: hash, entries: entries)), false)
 		} else {
-			return update(nil).map { (.leaf(hash: hash, entries: entries + [(label, $0)]), true) }
+			return update(nil).map { (.leaf(Leaf(hash: hash, entries: entries + [(label, $0)])), true) }
 		}
 	}
 
@@ -531,10 +565,10 @@ struct LabelMap<Value: Sendable>: Sendable {
 	private static func splitting(_ existing: Node, leafHash: UInt64, from new: Node, hash: UInt64, depth: UInt64) -> Node {
 		let existingBit = (leafHash >> depth) & 1
 		guard existingBit == (hash >> depth) & 1 else {
-			return existingBit == 0 ? .branch(zero: existing, one: new) : .branch(zero: new, one: existing)
+			return .branch(existingBit == 0 ? Branch(zero: existing, one: new) : Branch(zero: new, one: existing))
 		}
 		let deeper = splitting(existing, leafHash: leafHash, from: new, hash: hash, depth: depth + 1)
-		return existingBit == 0 ? .branch(zero: deeper, one: .empty) : .branch(zero: .empty, one: deeper)
+		return .branch(existingBit == 0 ? Branch(zero: deeper, one: .empty) : Branch(zero: .empty, one: deeper))
 	}
 }
 

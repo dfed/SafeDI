@@ -677,7 +677,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// (`SafeDIToolSeamLazyCycleTests`' `FeatureSeam`). Each seam's own mock is written from the bodies of its types, which
 		// finds where each type is built and what fills each place once per seam. The mock of a seam alone in its
 		// module has no function another mock could share, so no home is looked for there. Its calls are looked at twice: once for
-		// the places and once for what the module’s shared functions are asked.
+		// the places and once for what the module’s shared functions are asked. The six declarations of each seam are looked
+		// at twice for its homes, once for whether each leads to a hole, beside one node that stands for the run.
 		var countsBySeams = [[Int]]()
 		for seamCount in [2, 4, 8] {
 			let workLog = GenerationWorkLog(of: [.findingHomesOfMockTypes, .findingPlacesOfMockTypes])
@@ -694,7 +695,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				workLog.recorded.reduce(0) { $1.step == step ? $0 + $1.elementCount : $0 }
 			})
 		}
-		#expect(countsBySeams == [[12, 44], [24, 88], [48, 176]])
+		#expect(countsBySeams == [[25, 44], [49, 88], [97, 176]])
 	}
 
 	// MARK: Private
