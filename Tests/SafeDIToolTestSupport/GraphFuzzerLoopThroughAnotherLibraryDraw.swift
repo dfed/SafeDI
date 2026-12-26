@@ -28,9 +28,8 @@
 /// the loop. Every type’s name starts with `S<seed>_`, so that the comparator compiles many seeds’ graphs into one batch.
 ///
 /// What each probe reads: whether the pane of a room or a passage holds the lamp that this one stands beneath, or, where it
-/// receives none, whether there is a window, in four rounds. Where a type on the way round makes a lamp that the level of a
-/// `Room` holds already, or the `Room` holds the door in a `Sendable` wrapper, a window built only if available is `nil` from
-/// the second round on.
+/// receives none, whether there is a window, in four rounds. Where the `Room` holds the door in a `Sendable` wrapper, the app has
+/// no type for the window, which is `nil` in every round.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - Where the loop begins: drawn (`beginsAtPassage`).
@@ -50,8 +49,10 @@
 /// Cells not drawn, each with its reason:
 /// - A pane that reads a lamp which a later round of its window would be handed from the round before: SafeDI refuses it, which
 ///   `SafeDIToolLibraryLoopThroughAnotherLibraryTests` tests.
-/// - A required window whose level holds such a lamp, or that a `Sendable` door leads to, or one in a `Passage` there: SafeDI
-///   refuses it, which that suite and `SafeDIToolLibraryLoopBehindSendableBuilderTests` test.
+/// - A window that a `Sendable` door leads to and the app fills: SafeDI refuses it, which
+///   `SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests` tests on each such seed (`fillingWindowBehindSendableDoor`).
+/// - A required window that a `Sendable` door leads to, or one in a `Passage` there: SafeDI refuses it, which
+///   `SafeDIToolLibraryLoopBehindSendableBuilderTests` tests.
 /// - Spellings of the value’s type: the libraries hand it on under the label and the type that they declare themselves.
 /// - A mock: it builds the library’s types itself and hands their places nothing.
 ///
@@ -89,6 +90,8 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		let cellars: Int
 		/// Whether a `Room` holds the door in a `SendableInstantiator`, whose function can’t capture the level of the window.
 		let doorIsSendable: Bool
+		/// Whether the app’s `Pane` fulfills `Window`.
+		fileprivate(set) var paneFillsWindow: Bool
 		/// Whether the root makes the lamp above the loop, not `House`: the level that `House` is handed holds none then.
 		let rootMakesLamp: Bool
 		fileprivate(set) var paneReadsLamp: Bool
@@ -105,25 +108,23 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 			"S\(seed)_"
 		}
 
-		/// The draw with a pane that reads the lamp, where each later round’s window would be handed the root’s, not the one that
-		/// the way round makes anew: SafeDI has to refuse it. `nil` where no round’s window would be handed an earlier lamp, as
+		/// The draw with a pane that reads the lamp, where each later round’s window would be handed the one from above the
+		/// loop, not the one that the way round makes anew: SafeDI has to refuse it. `nil` where no round’s window would be handed an earlier lamp, as
 		/// where the loop begins at a `Passage` with a window: `Door`’s place then leads to a level of its own in each round.
 		var readingEarlierLamp: Draw? {
-			guard rootMakesLamp, !doorIsSendable, !(beginsAtPassage && passageHoldsWindow), !GraphFuzzerLoopThroughAnotherLibraryDraw.handsEveryRoundItsLamp(makerOfLamp, beginsAtPassage: beginsAtPassage) else { return nil }
+			guard !doorIsSendable, !(beginsAtPassage && passageHoldsWindow), !GraphFuzzerLoopThroughAnotherLibraryDraw.handsEveryRoundItsLamp(makerOfLamp, beginsAtPassage: beginsAtPassage) else { return nil }
 			var draw = self
 			draw.paneReadsLamp = true
 			return draw
 		}
 
-		/// Whether every `Room` has its windows: a `Sendable` door’s function can’t capture the level that leads to the next one’s,
-		/// and a level that holds `House`’s lamp isn’t handed on past one made anew.
-		var handsEveryRoundItsWindow: Bool {
-			!doorIsSendable && !levelHoldsEarlierLamp
-		}
-
-		/// Whether the level that a `Room` would hand on holds `House`’s lamp, though the way round makes another.
-		var levelHoldsEarlierLamp: Bool {
-			GraphFuzzerLoopThroughAnotherLibraryDraw.levelHoldsEarlierLamp(makerOfLamp, beginsAtPassage: beginsAtPassage, rootMakesLamp: rootMakesLamp)
+		/// The draw with a pane that fills the window behind a `Sendable` door, whose function can’t capture the level that leads
+		/// to the next round’s window: SafeDI has to refuse it. `nil` where the door isn’t `Sendable`.
+		var fillingWindowBehindSendableDoor: Draw? {
+			guard doorIsSendable else { return nil }
+			var draw = self
+			draw.paneFillsWindow = true
+			return draw
 		}
 	}
 
@@ -140,21 +141,20 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		let integration: MultiModuleIntegration = random.percentChance(50) ? .moduleInfo : .swiftPackagePlugin
 		let doorIsSendable = random.percentChance(20)
 		let rootMakesLamp = random.percentChance(50)
-		let levelHoldsEarlierLamp = Self.levelHoldsEarlierLamp(makerOfLamp, beginsAtPassage: beginsAtPassage, rootMakesLamp: rootMakesLamp)
-		let leavesLaterWindowsNil = doorIsSendable || levelHoldsEarlierLamp
-		// These leave the later rounds no window that could be handed an earlier lamp.
-		let paneReadsLamp = random.percentChance(70) && (handsEveryRoundItsLamp || leavesLaterWindowsNil)
-		let passageHoldsWindow = random.percentChance(40) && !leavesLaterWindowsNil && (!paneReadsLamp || makerOfLamp == .nobody || makerOfLamp == .passage)
+		// A `Sendable` door leaves the later rounds no window that could be handed an earlier lamp.
+		let paneReadsLamp = random.percentChance(70) && (handsEveryRoundItsLamp || doorIsSendable)
+		let passageHoldsWindow = random.percentChance(40) && !doorIsSendable && (!paneReadsLamp || makerOfLamp == .nobody || makerOfLamp == .passage)
 		let roomHoldsSkylight = random.percentChance(30)
-		let windowForm = leavesLaterWindowsNil ? .value : drawnWindowForm
+		let windowForm = doorIsSendable ? .value : drawnWindowForm
 		return Draw(
 			seed: seed,
 			beginsAtPassage: beginsAtPassage,
 			makerOfLamp: makerOfLamp,
 			windowForm: windowForm,
-			windowIsOnlyIfAvailable: (windowIsOnlyIfAvailable && windowForm == .value) || leavesLaterWindowsNil,
+			windowIsOnlyIfAvailable: (windowIsOnlyIfAvailable && windowForm == .value) || doorIsSendable,
 			cellars: makerOfLamp == .cellar ? max(1, cellars) : cellars,
 			doorIsSendable: doorIsSendable,
+			paneFillsWindow: !doorIsSendable,
 			rootMakesLamp: rootMakesLamp,
 			paneReadsLamp: paneReadsLamp,
 			passageHoldsWindow: passageHoldsWindow,
@@ -224,7 +224,7 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 			"import Feature\nimport Middle\nimport SafeDI\n",
 			declaration(
 				of: "Pane",
-				macro: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Window).self])",
+				macro: draw.paneFillsWindow ? "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Window).self])" : "@Instantiable",
 				conformances: ", \(prefix)Window",
 				members: draw.paneReadsLamp ? [Member(attribute: "@Received", label: "lamp", type: "\(prefix)Lamp")] : [],
 			),
@@ -275,7 +275,7 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 					GraphFuzzerTemplateDraw.ProbePath(
 						name: "\(round) \(holder)’s \(label)",
 						expression: "{ (root: \(prefix)Root) -> String in \(firstRoom); var lamp = \(lampOfFirstRound); for _ in 0..<\(roundsBefore) { \(nextRoom) }; _ = passage; guard let window = Optional(\(holder)\(holder == "passage" ? "!" : "").\(label)\(openedWindow)) as? \(prefix)Pane else { return \"no window\" }; return \(readLamp) }(\(prefix)Root())",
-						expected: roundsBefore == 0 || draw.handsEveryRoundItsWindow ? (draw.paneReadsLamp ? "its own lamp" : "a window") : "no window",
+						expected: draw.paneFillsWindow ? (draw.paneReadsLamp ? "its own lamp" : "a window") : "no window",
 					)
 				}
 		}
@@ -288,18 +288,6 @@ enum GraphFuzzerLoopThroughAnotherLibraryDraw {
 		case .nobody, .room: true
 		case .passage, .cellar: beginsAtPassage
 		case .door: false
-		}
-	}
-
-	/// Whether `House` hands the level that goes round the loop a lamp of its own, and a type of the loop makes another that the
-	/// type which the loop comes back to doesn’t make itself.
-	private static func levelHoldsEarlierLamp(_ maker: MakerOfLamp, beginsAtPassage: Bool, rootMakesLamp: Bool) -> Bool {
-		guard !rootMakesLamp else { return false }
-		return switch maker {
-		case .nobody: false
-		case .passage: !beginsAtPassage
-		case .room: beginsAtPassage
-		case .cellar, .door: true
 		}
 	}
 

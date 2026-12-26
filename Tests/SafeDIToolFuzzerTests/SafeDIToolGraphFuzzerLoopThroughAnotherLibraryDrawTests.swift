@@ -66,13 +66,15 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			#expect(draws.count { $0.cellars == cellars } >= 5, "\(cellars) cellars")
 		}
 		for isDrawn in [false, true] {
-			#expect(draws.count { $0.handsEveryRoundItsWindow == isDrawn } >= 10, "hands every round its window \(isDrawn)")
+			#expect(draws.count { $0.paneFillsWindow == isDrawn } >= 10, "pane fills the window \(isDrawn)")
 			#expect(draws.count { $0.rootMakesLamp == isDrawn } >= 10, "root makes the lamp \(isDrawn)")
 			#expect(draws.count { $0.paneReadsLamp == isDrawn } >= 10, "pane reads the lamp \(isDrawn)")
 			#expect(draws.count { $0.passageHoldsWindow == isDrawn } >= 10, "passage holds a window \(isDrawn)")
 			#expect(draws.count { $0.roomHoldsSkylight == isDrawn } >= 10, "room holds a second window \(isDrawn)")
-			// The shape whose later rounds were handed the root’s lamp, here with a pane that reads none.
-			#expect(draws.count { $0.readingEarlierLamp != nil && $0.windowIsOnlyIfAvailable == isDrawn } >= 3, "root’s lamp in the level’s stead, window only if available \(isDrawn)")
+			// The shapes whose later rounds would be handed the older lamp, here with a pane that reads none.
+			for rootMakesLamp in [false, true] {
+				#expect(draws.count { $0.readingEarlierLamp != nil && $0.rootMakesLamp == rootMakesLamp && $0.windowIsOnlyIfAvailable == isDrawn } >= 3, "older lamp made by the root \(rootMakesLamp), window only if available \(isDrawn)")
+			}
 			#expect(draws.count { $0.isReversed == isDrawn } >= 10, "reversed \(isDrawn)")
 			for maker in GraphFuzzerLoopThroughAnotherLibraryDraw.MakerOfLamp.allCases {
 				#expect(draws.contains { $0.doorIsSendable == isDrawn && $0.makerOfLamp == maker }, "\(maker), Sendable door \(isDrawn)")
@@ -94,7 +96,7 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 		}
 	}
 
-	/// Where the root makes the older lamp and the way round another, a pane that reads the lamp is refused in every form of the
+	/// Where `House` or the root makes the older lamp and the way round another, a pane that reads the lamp is refused in every form of the
 	/// window. The same graph with a pane that reads none passes above.
 	@Test
 	func generate_refusesTheGraph_whenThePaneReadsTheLampThatTheWayRoundMakesAnew() async throws {
@@ -105,12 +107,35 @@ struct SafeDIToolGraphFuzzerLoopThroughAnotherLibraryDrawTests {
 			}
 		}
 		let draws = (UInt64(0)..<Self.floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).readingEarlierLamp }
-		#expect(draws.count >= 10)
+		#expect(draws.count >= 15)
 		var refusedSeeds = [UInt64]()
 		for draw in draws {
 			do {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerLoopThroughAnotherLibraryDraw.modules(of: draw), integration: draw.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			} catch let error as SafeDIToolMultiModuleTestError where error.moduleName == "App" && "\(error.underlyingError)".contains("error: `\(draw.typePrefix)Pane` receives `lamp: \(draw.typePrefix)Lamp`, which ") {
+				refusedSeeds.append(draw.seed)
+			}
+		}
+		#expect(refusedSeeds == draws.map(\.seed))
+	}
+
+	/// Where the door is `Sendable`, the windows of later rounds would be `nil`, so SafeDI refuses an app that fills them. The same
+	/// graph with a pane that fills none passes above.
+	@Test
+	func generate_refusesTheGraph_whenThePaneFillsTheWindowBehindASendableDoor() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for fileToDelete in filesToDelete {
+				try? FileManager.default.removeItem(at: fileToDelete)
+			}
+		}
+		let draws = (UInt64(0)..<Self.floorSeedCount).compactMap { GraphFuzzerLoopThroughAnotherLibraryDraw.draw(seed: $0).fillingWindowBehindSendableDoor }
+		#expect(draws.count >= 10)
+		var refusedSeeds = [UInt64]()
+		for draw in draws {
+			do {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: GraphFuzzerLoopThroughAnotherLibraryDraw.modules(of: draw), integration: draw.integration, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			} catch let error as SafeDIToolMultiModuleTestError where error.moduleName == "App" && "\(error.underlyingError)".contains("inside a `@Sendable` function, which cannot read it, so its value, `\(draw.typePrefix)Pane`, would be `nil` there") {
 				refusedSeeds.append(draw.seed)
 			}
 		}

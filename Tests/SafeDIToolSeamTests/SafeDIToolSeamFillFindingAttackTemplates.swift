@@ -1942,35 +1942,35 @@ extension SafeDIToolSeamFillFindingAttackTests {
 		]),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenCallerFillsPlaceInsideFillBuiltAgain`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenPlaceWhoseFillBuildsSeamAgainCarriesLabelToo`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			subADeclarations: ["@Instantiated let x: X", "@Instantiated let first: any First"],
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenTypeAboveSeamCallDeclaresLabelTooAndReaderRequiresIt`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received let x: X"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenTypeAboveSeamCallDeclaresLabelTooAndReaderReceivesItOnlyIfAvailable`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			hostDeclarations: ["@Instantiated let x: X", "@Instantiated let top: Top"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenCallBuildsSeamAgainThroughInstantiator`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subBBuilder: Instantiator<SubB>"],
+			defaultFirstDeclarations: ["@Instantiated let subBBuilder: Instantiator<SubB>", "@Instantiated let x: X"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
 		// From `generate_throwsFillReadsValueOfOneRoute_whenFillBuiltAgainBuildsItsSeamAgain`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
-			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let x: X", "@Instantiated let subBBuilder: Instantiator<SubB>"])],
+			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let subBBuilder: Instantiator<SubB>", "@Instantiated let x: X"])],
 			defaultSecondDeclarations: ["@Instantiated let holder: Holder", "@Instantiated let gadget: any Gadget"],
 			gadgetDeclarations: ["@Received(onlyIfAvailable: true) let x: X?"],
 		).modules),
@@ -1983,7 +1983,7 @@ extension SafeDIToolSeamFillFindingAttackTests {
 		// From `generate_throwsFillReadsValueOfOneRoute_whenSeamCalledInsideFillBuiltAgainPassesPlaceUp`.
 		Template(kind: "declarationBoundOnPathToReenteringCall", modules: SafeDIToolSeamReenteredFillTests.Fixture(
 			featureTypes: ["public protocol Gizmo {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let gizmo: any Gizmo"])],
-			defaultFirstDeclarations: ["@Instantiated let x: X", "@Instantiated let subB: SubB"],
+			defaultFirstDeclarations: ["@Instantiated let subB: SubB", "@Instantiated let x: X"],
 			defaultSecondDeclarations: ["@Instantiated let inner: Inner"],
 			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: ["@Received(onlyIfAvailable: true) let x: X?"])],
 		).modules),

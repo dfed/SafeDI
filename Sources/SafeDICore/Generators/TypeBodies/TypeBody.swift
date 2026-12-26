@@ -126,6 +126,13 @@ struct TypeBody: Sendable {
 		/// Never empty: the level made comes first, and each other one after the level whose member holds it. They are a list,
 		/// since the levels of a long loop would nest as deep as the loop is long.
 		let parts: [Part]
+
+		/// Whether some member takes a value, which the level leaves out: what the member returns was read in the round before.
+		var leavesOutValues: Bool {
+			parts.contains { part in
+				part.scopeEnum.cases.contains { !($0.values?.fields ?? []).isEmpty }
+			}
+		}
 	}
 
 	/// The member of a level for the case at `position` of its enum.
@@ -657,6 +664,31 @@ struct TypeBody: Sendable {
 			return positionByMember[MemberInEnum(key: key, label: label, place: place, levelReturned: level?.keys)].map { (scopeEnum, $0) }
 		}
 
+		/// The plain levels that lead to a place of `holeType` on some way whose types declare no value `label`, so that what
+		/// fills the place reads the one that stands above the level. The work is the library’s cases for `holeType`.
+		func plainLevels(readingFromAbove label: String, forPlacesOf holeType: SeamSignature.HoleType) -> Set<SeamSignature.ScopeEnum.Key> {
+			var holders = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
+			var levelsLeft = [SeamSignature.ScopeEnum.Key]()
+			var steps = 0
+			for scopeEnum in scopeEnums where scopeEnum.key.holeType == holeType && !scopeEnum.key.isSendable {
+				steps += scopeEnum.cases.count
+				for enumCase in scopeEnum.cases where enumCase.values.map({ values in values.labelsBoundLater.contains(label) || values.fields.contains { $0.property.label == label } }) != true {
+					if let levelHeld = enumCase.levelsHeld.last {
+						holders[levelHeld, default: []].append(scopeEnum.key)
+					} else {
+						levelsLeft.append(scopeEnum.key)
+					}
+				}
+			}
+			GenerationWork.record(steps, by: .answeringReadsFromAbove)
+			var levels = Set<SeamSignature.ScopeEnum.Key>()
+			while let level = levelsLeft.popLast() {
+				guard levels.insert(level).inserted else { continue }
+				levelsLeft += holders[level] ?? []
+			}
+			return levels
+		}
+
 		/// The member that returns `level` of the level that `fulfiller`, a library, has in this library's own tree where it fills
 		/// `place` and its own places are filled too, which its enclosing call holds in `level`'s place; `nil` where
 		/// it has none. The member of the family that holds `level`'s innermost level comes first.
@@ -832,48 +864,6 @@ struct TypeBody: Sendable {
 				parts.append(MadeLevel.Part(scopeEnum: scopeEnum, members: members))
 			}
 			return MadeLevel(parts: parts)
-		}
-
-		/// The labels of the values that each level holds: what the members read on the ways to it take. It visits each case of the
-		/// library's enums once for each label that its enum holds.
-		func labelsOfValuesHeld(countingStepsIn steps: inout Int) -> [SeamSignature.ScopeEnum.Key: Set<String>] {
-			var labelsByKey = [SeamSignature.ScopeEnum.Key: Set<String>]()
-			var toVisit = [(key: SeamSignature.ScopeEnum.Key, label: String)]()
-			var heldKeysByKey = [SeamSignature.ScopeEnum.Key: [SeamSignature.ScopeEnum.Key]]()
-			func hold(_ labels: [String], at key: SeamSignature.ScopeEnum.Key) {
-				steps += labels.count
-				for label in labels where labelsByKey[key, default: []].insert(label).inserted {
-					toVisit.append((key: key, label: label))
-				}
-			}
-			var labelsByCalledKey = [SeamSignature.ScopeEnum.Key: [String]]()
-			for calledEnum in enumsOfCalledLibraries.values.joined() {
-				steps += calledEnum.cases.count
-				labelsByCalledKey[calledEnum.key] = calledEnum.cases.flatMap { $0.values?.fields ?? [] }.map(\.property.label)
-			}
-			for scopeEnum in scopeEnums {
-				for enumCase in scopeEnum.cases {
-					steps += 1
-					let labels = (enumCase.values?.fields ?? []).map(\.property.label)
-					switch enumCase.kind {
-					case let .nested(enumKey, _, _):
-						heldKeysByKey[scopeEnum.key, default: []].append(enumKey)
-						hold(labels, at: enumKey)
-					case let .fill(innerKey, _, enumKey, _, _):
-						heldKeysByKey[scopeEnum.key, default: []].append(enumKey)
-						hold(labels, at: enumKey)
-						hold(labelsByCalledKey[innerKey, default: []], at: enumKey)
-					case .place, .inner:
-						break
-					}
-				}
-			}
-			while let (key, label) = toVisit.popLast() {
-				for heldKey in heldKeysByKey[key, default: []] {
-					hold([label], at: heldKey)
-				}
-			}
-			return labelsByKey
 		}
 
 		/// The library's own level that a root hands on around it at the places of `level`, or `nil` where the library is handed no

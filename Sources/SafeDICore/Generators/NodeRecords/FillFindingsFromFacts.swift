@@ -584,7 +584,7 @@ enum FillFindingsFromFacts {
 		if !sendableWrapperReads.isEmpty {
 			madeFills = callFills(leavingOut: labelsReadOnlyAsPlaceField, readingSendableWrapper: sendableWrapperReads)
 		}
-		var judged = [(fill: ScopeGeneratorUnderConstruction.Fill, reads: DependencyTreeGenerator.FillTreeReads)]()
+		var judged = [(fill: ScopeGeneratorUnderConstruction.Fill, filled: Instantiable, reads: DependencyTreeGenerator.FillTreeReads)]()
 		var receivedLabels = Set<String>()
 		var treesRead = Set<Int>()
 		for (fill, _, _) in madeFills.fills {
@@ -594,7 +594,7 @@ enum FillFindingsFromFacts {
 				if treesRead.insert(reads.number).inserted {
 					receivedLabels.formUnion(reads.receivedLabels)
 				}
-				judged.append((fill, reads))
+				judged.append((fill, world.scope(of: node).instantiable, reads))
 			case let .declined(decline):
 				return .declined(decline)
 			}
@@ -696,6 +696,8 @@ enum FillFindingsFromFacts {
 				return DependencyTreeGenerator.CaseJudgementEntry(
 					hole: boundFill.hole,
 					fill: .init(
+						filledType: judgedFill.filled.concreteInstantiable,
+						declarationLocation: judgedFill.filled.declarationLocation,
 						emitsCode: fill.emitsCode,
 						fields: boundFill.fields,
 						boundFields: boundFields,
