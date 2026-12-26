@@ -47,6 +47,7 @@ struct SafeDIToolGraphFuzzerUnbuildableSpellingDrawTests {
 			}
 		}
 		for loop in GraphFuzzerUnbuildableSpellingDraw.Loop.allCases {
+			#expect(draws.contains { $0.loop == loop && $0.forwarded != nil && $0.received != nil }, "loop \(loop) beneath a forwarded value")
 			for isReceived in [false, true] {
 				#expect(draws.contains { draw in draw.loop == loop && (draw.received != nil) == isReceived && draw.extras.contains { $0.holder == .shelf } }, "loop \(loop), received \(isReceived)")
 			}
@@ -54,7 +55,8 @@ struct SafeDIToolGraphFuzzerUnbuildableSpellingDrawTests {
 	}
 
 	/// Judges every app of the floor, in both property orders, in one batch of the comparator. Where a library’s module forgets
-	/// a property that no type can fulfill, no app that has one compiles.
+	/// a property that no type can fulfill, no app that has one compiles, unless a type above forwards a value of its label, which
+	/// then reaches the property.
 	@Test(.enabled(if: compileVerificationIsEnabled, "Judges values, which the comparator compiles only when compile verification is enabled"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func outcomes_pass_inTheFloorsSeeds() async throws {

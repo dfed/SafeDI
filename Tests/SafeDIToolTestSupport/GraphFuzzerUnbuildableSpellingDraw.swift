@@ -26,10 +26,12 @@ import Foundation
 /// `Library` declares the library type `Crate`, which holds a `Lid` and, in some, a place `panel` that only `App` can fill.
 /// `App` fills it with `Sheet`, and its `Root` holds the `Crate` and a `Shelf`, which in some builds itself again. Each of these
 /// types declares up to two such properties, and in some a `Hook` beneath the `Shelf` receives the first one of the `Shelf`.
+/// In some the `Root` also opens a `Page`, which forwards a value under the label of that first one and holds a `Shelf`.
 /// Every type’s name starts with `L<seed>_`, or with `R<seed>_` where the properties are in reverse, so that the comparator
 /// compiles many seeds’ apps into one batch.
 ///
-/// The probes read each such property, on every second `Shelf` too, and expect `nil`.
+/// The probes read each such property, on every second `Shelf` and beneath the `Page` too, and expect `nil`, and expect the
+/// value that the `Page` forwards on the `Page` alone.
 ///
 /// The axes of the shape matrix the draw draws:
 /// - The type that declares the property: the library type, a type beneath it, a root, a type beside the library type, a fill.
@@ -37,6 +39,7 @@ import Foundation
 /// - Where the property stands among its type’s: drawn, and every type’s properties in reverse.
 /// - A loop: none, through an `Instantiator`, and through a `SendableInstantiator`.
 /// - A type that receives the property only if available: drawn.
+/// - A value of the same label and type above the property: drawn, forwarded.
 ///
 /// Cells not drawn, each with its reason:
 /// - A property typed as a type nothing declares: the base corpus draws it (`addingDependencyInstantiatedOnlyIfAvailable`).
@@ -78,6 +81,7 @@ enum GraphFuzzerUnbuildableSpellingDraw {
 		let hasPlace: Bool
 		let loop: Loop
 		let hookReceivesFirstOfShelf: Bool
+		let pageForwardsFirstOfShelf: Bool
 
 		/// The properties of the types the app builds.
 		var builtExtras: [Extra] {
@@ -88,20 +92,25 @@ enum GraphFuzzerUnbuildableSpellingDraw {
 		var received: Extra? {
 			hookReceivesFirstOfShelf ? extras.first { $0.holder == .shelf } : nil
 		}
+
+		/// The property of the `Shelf` whose label the value has that a `Page` forwards.
+		var forwarded: Extra? {
+			pageForwardsFirstOfShelf ? extras.first { $0.holder == .shelf } : nil
+		}
 	}
 
-	/// The spellings, each of a library whose types’ names start with `prefix`.
-	static func spellings(prefix: String) -> [String] {
+	/// The spellings, each with a value of it, of a library whose types’ names start with `prefix`.
+	static func spellings(prefix: String) -> [(type: String, value: String)] {
 		[
-			"[String]?",
-			"[\(prefix)Lid]?",
-			"[String?]?",
-			"[String: Int]?",
-			"(width: Int, height: Int)?",
-			"(() -> Void)?",
-			"(@Sendable (Int) -> String)?",
-			"\(prefix)Lid.Type?",
-			"Void?",
+			("[String]?", "[\"a\"]"),
+			("[\(prefix)Lid]?", "[]"),
+			("[String?]?", "[nil]"),
+			("[String: Int]?", "[\"a\": 1]"),
+			("(width: Int, height: Int)?", "(width: 1, height: 2)"),
+			("(() -> Void)?", "{}"),
+			("(@Sendable (Int) -> String)?", "{ \"\\($0)\" }"),
+			("\(prefix)Lid.Type?", "\(prefix)Lid.self"),
+			("Void?", "()"),
 		]
 	}
 
@@ -120,6 +129,7 @@ enum GraphFuzzerUnbuildableSpellingDraw {
 			hasPlace: random.percentChance(60),
 			loop: random.element(of: Loop.allCases),
 			hookReceivesFirstOfShelf: random.percentChance(50),
+			pageForwardsFirstOfShelf: random.percentChance(50),
 		)
 	}
 
@@ -133,18 +143,23 @@ enum GraphFuzzerUnbuildableSpellingDraw {
 	static func probePaths(of draw: Draw, isReversed: Bool) -> [GraphFuzzerTemplateDraw.ProbePath] {
 		let prefix = typePrefix(of: draw, isReversed: isReversed)
 		let shelves = [""] + (draw.loop == .none ? [] : [".shelfBuilder.instantiate()"])
+		let page = draw.forwarded.map { "root.pageBuilder.instantiate(\(spellings(prefix: prefix)[$0.spelling].value))" }
+		let shelfOwners = ["root"] + (page.map { [$0] } ?? [])
+		let everyShelf = shelfOwners.flatMap { owner in shelves.map { "\(owner).shelf\($0)" } }
 		let reads = draw.builtExtras.flatMap { extra in
 			switch extra.holder {
 			case .crate: ["root.crate.\(extra.label)"]
 			case .lid: ["root.crate.lid.\(extra.label)"]
 			case .sheet: ["(root.crate.panel as! \(prefix)Sheet).\(extra.label)"]
-			case .shelf: shelves.map { "root.shelf\($0).\(extra.label)" }
+			case .shelf: everyShelf.map { "\($0).\(extra.label)" }
 			case .root: ["root.\(extra.label)"]
 			}
-		} + (draw.received.map { received in shelves.map { "root.shelf\($0).hook.\(received.label)" } } ?? [])
-		return [GraphFuzzerTemplateDraw.ProbePath(name: "root", expression: "withExtendedLifetime(\(prefix)Root()) { \"built\" }", expected: "built")] + reads.map { read in
-			GraphFuzzerTemplateDraw.ProbePath(name: read, expression: "{ () -> String in let root = \(prefix)Root(); return \(read) == nil ? \"nil\" : \"a value\" }()", expected: "nil")
+		} + (draw.received.map { received in everyShelf.map { "\($0).hook.\(received.label)" } } ?? [])
+		func readPath(_ read: String, expected: String) -> GraphFuzzerTemplateDraw.ProbePath {
+			GraphFuzzerTemplateDraw.ProbePath(name: read, expression: "{ () -> String in let root = \(prefix)Root(); return \(read) == nil ? \"nil\" : \"a value\" }()", expected: expected)
 		}
+		let forwardedValue = page.flatMap { page in draw.forwarded.map { [readPath("\(page).\($0.label)", expected: "a value")] } } ?? []
+		return [GraphFuzzerTemplateDraw.ProbePath(name: "root", expression: "withExtendedLifetime(\(prefix)Root()) { \"built\" }", expected: "built")] + forwardedValue + reads.map { readPath($0, expected: "nil") }
 	}
 
 	/// The modules of `draw`: `Library`, and `App` above it, with every type’s properties in reverse where `isReversed`.
@@ -154,7 +169,7 @@ enum GraphFuzzerUnbuildableSpellingDraw {
 		func type(_ name: String, _ holder: Holder?, isSeam: Bool = false, isRoot: Bool = false, conformances: String = "", _ declarations: [String]) -> String {
 			var declarations = declarations
 			for extra in draw.extras where extra.holder == holder {
-				declarations.insert("@Instantiated(onlyIfAvailable: true) public let \(extra.label): \(spellings[extra.spelling])", at: min(extra.position, declarations.count))
+				declarations.insert("@Instantiated(onlyIfAvailable: true) public let \(extra.label): \(spellings[extra.spelling].type)", at: min(extra.position, declarations.count))
 			}
 			return seamFixtureType(named: "\(prefix)\(name)", isSeam: isSeam, isRoot: isRoot, isFinalClass: true, declarations: isReversed ? declarations.reversed() : declarations, conformances: conformances + ", @unchecked Sendable")
 		}
@@ -172,8 +187,9 @@ enum GraphFuzzerUnbuildableSpellingDraw {
 		let app = [
 			"import Library\nimport SafeDI",
 			type("Shelf", .shelf, nextShelf + (draw.received == nil ? [] : ["@Instantiated public let hook: \(prefix)Hook"])),
-			type("Root", .root, isRoot: true, ["@Instantiated public let shelf: \(prefix)Shelf", "@Instantiated public let crate: \(prefix)Crate"]),
-		] + (draw.received.map { [type("Hook", nil, ["@Received(onlyIfAvailable: true) public let \($0.label): \(spellings[$0.spelling])"])] } ?? [])
+			type("Root", .root, isRoot: true, ["@Instantiated public let shelf: \(prefix)Shelf", "@Instantiated public let crate: \(prefix)Crate"] + (draw.forwarded == nil ? [] : ["@Instantiated public let pageBuilder: Instantiator<\(prefix)Page>"])),
+		] + (draw.received.map { [type("Hook", nil, ["@Received(onlyIfAvailable: true) public let \($0.label): \(spellings[$0.spelling].type)"])] } ?? [])
+			+ (draw.forwarded.map { [type("Page", nil, ["@Forwarded public let \($0.label): \(spellings[$0.spelling].type)", "@Instantiated public let shelf: \(prefix)Shelf"])] } ?? [])
 			+ (draw.hasPlace ? [
 				type("Sheet", .sheet, conformances: ", \(prefix)Panel", [])
 					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [(any \(prefix)Panel).self])\n"),
