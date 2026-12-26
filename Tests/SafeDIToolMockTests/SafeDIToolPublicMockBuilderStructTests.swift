@@ -5478,7 +5478,6 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		try await expectMocksCompileWithoutWarnings(Self.inline(modules))
 	}
 
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesThePlaceToThePublicCaller_whenCallersModuleAlsoSeesATypeThatFulfillsIt() async throws {
