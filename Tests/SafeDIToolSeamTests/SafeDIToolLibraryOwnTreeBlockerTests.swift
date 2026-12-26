@@ -251,6 +251,25 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_throwsNonSendableCapture_whenFillOfTheLibraryReadsItsOwnLazyValueBehindSendableBuilder() async {
+		// The `Room` that `Root` builds is handed no `room` and the one that `Keeper` builds is, so the `room` that the function
+		// behind `nextBuilder` reads isn’t always `nil`.
+		let modules = Self.libraryThatReceivesItsOwnLazyValue(
+			keeper: ["@Instantiated public let room: LazilyInstantiated<Room>", "@Instantiated public let other: Room"],
+			next: ["@Instantiated public let reader: Reader"],
+			viewType: "any View",
+		)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Reader.swift"]):9:5: error: @Received property `room: LazilyInstantiated<Room>?` cannot be received inside a `@Sendable` function in chain: Root -> Room -> LocalView -> Next -> Reader. SafeDI builds `nextBuilder: SendableInstantiator<Next>` on `LocalView` in a `@Sendable` function, which cannot capture `room: LazilyInstantiated<Room>?` on `Room`, because `LazilyInstantiated<Room>` is not `Sendable`. Declare `room` on `Room`, and this property, as `SendableLazilyInstantiated<Room>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Room`, to be `Sendable`.
+			\(fixtures["Rooms"]!["Room.swift"]):9:5: note: `room: LazilyInstantiated<Room>?` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+	}
+
+	@Test
 	mutating func generate_throwsUnreachableDeclaration_whenTheLibrarysOwnTreeBuildsItAgainUnderItsOwnLazyValue() async {
 		// `Again` hands the `Room` it builds a lazy `room` that no caller of `Room` sees, and `Room` passes its fill on to it.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
@@ -542,23 +561,25 @@ struct SafeDIToolLibraryOwnTreeBlockerTests: ~Copyable {
 	/// - Parameters:
 	///   - keeper: What a type of the app beneath the root declares, which holds nothing otherwise.
 	///   - again: What a type that `Room`’s tree builds through a builder declares, which holds nothing otherwise.
-	private static func libraryThatReceivesItsOwnLazyValue(keeper: [String] = [], again: [String] = []) -> [ModuleFixture] {
+	///   - next: What the `Next` declares that the fill builds behind its `Sendable` builder, where it builds one and no `Room`.
+	///   - viewType: How `Room` holds what the app fills.
+	private static func libraryThatReceivesItsOwnLazyValue(keeper: [String] = [], again: [String] = [], next: [String]? = nil, viewType: String = "SendableLazilyInstantiated<any View>") -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Rooms", packageName: "Shop", swiftFileContent: [
 				"public protocol View: Sendable {}",
 				seamFixtureType(named: "Again", isFinalClass: true, declarations: again, conformances: ", @unchecked Sendable"),
 				seamFixtureType(named: "Room", isSeam: true, isFinalClass: true, declarations: [
 					"@Received(onlyIfAvailable: true) public let room: LazilyInstantiated<Room>?",
-					"@Instantiated public let view: SendableLazilyInstantiated<any View>",
+					"@Instantiated public let view: \(viewType)",
 					"@Instantiated public let againBuilder: Instantiator<Again>",
 				], conformances: ", @unchecked Sendable"),
 			]),
-			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+			ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: ([
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated public let first: Room", "@Instantiated public let keeper: Keeper"]),
 				seamFixtureType(named: "Keeper", isFinalClass: true, declarations: keeper),
-				seamFixtureType(named: "LocalView", isFinalClass: true, declarations: ["@Instantiated public let nextBuilder: SendableInstantiator<Room>", "@Instantiated public let reader: Reader"], conformances: ", View, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [View.self])"),
+				seamFixtureType(named: "LocalView", isFinalClass: true, declarations: ["@Instantiated public let nextBuilder: SendableInstantiator<\(next == nil ? "Room" : "Next")>", "@Instantiated public let reader: Reader"], conformances: ", View, @unchecked Sendable").replacingOccurrences(of: "@Instantiable", with: "@Instantiable(fulfillingAdditionalTypes: [View.self])"),
 				seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let room: LazilyInstantiated<Room>?"], conformances: ", @unchecked Sendable"),
-			].map { "import Rooms\n\n" + $0 }, dependencies: ["Rooms"]),
+			] + (next.map { [seamFixtureType(named: "Next", isFinalClass: true, declarations: $0)] } ?? [])).map { "import Rooms\n\n" + $0 }, dependencies: ["Rooms"]),
 		]
 	}
 
