@@ -510,6 +510,9 @@ extension DependencyTreeGenerator {
 	/// The places that the calls of library types hand `nil`, since filling them is an error of `judgements` or leads to one:
 	/// those built only if available that SafeDI 2.4.6 never asked for, and gave `nil` in an app it built (`PlacesLeftNil`). Each
 	/// is named by the type called, so another library type's place of the same type is filled.
+	///
+	/// Deliberate gap (item 143 of the 2.4.8 list): one module builds an outer place that stays `nil` here for an inner one, and
+	/// can hand the inner one its value.
 	private func placesLeftNil(for judgements: [FillFindingsFromFacts.Recorded?], in scopes: [TypeDescription: Scope], of seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> PlacesLeftNilByType {
 		let findings = judgements.lazy.compactMap(\.self).flatMap(\.findings)
 		guard !findings.isEmpty else { return [:] }
@@ -517,8 +520,10 @@ extension DependencyTreeGenerator {
 		var steps = [(source: Int, place: (calledType: TypeDescription, hole: SeamSignature.Hole)?)]()
 		var stepsByTarget = [Int: [Int]]()
 		var stepByPlace = [TypeDescription: [String: Int]]()
-		let scopesInOrder = scopes.filter { $0.key == $0.value.instantiable.concreteInstantiable }.sorted { $0.key < $1.key }
-		let indexByType = Dictionary(uniqueKeysWithValues: scopesInOrder.enumerated().map { ($0.element.key, $0.offset) })
+		let scopesInOrder = scopes.keys.sortedBySpelling().compactMap { type in
+			scopes[type].flatMap { type == $0.instantiable.concreteInstantiable ? (type: type, scope: $0) : nil }
+		}
+		let indexByType = Dictionary(scopesInOrder.enumerated().map { ($0.element.type, $0.offset) }, uniquingKeysWith: { first, _ in first })
 		func addStep(from source: Int, to target: Scope, filling place: (calledType: TypeDescription, hole: SeamSignature.Hole)?) {
 			indexByType[target.instantiable.concreteInstantiable].map { stepsByTarget[$0, default: []].append(steps.count) }
 			steps.append((source, place))
@@ -532,15 +537,15 @@ extension DependencyTreeGenerator {
 				addStep(from: index, to: fill, filling: (type, hole))
 			}
 		}
-		// The sites SafeDI 2.4.6 asked for, of each type called, found once.
-		var sitesAskedForBefore = [TypeDescription: Set<SeamSignature.Hole.Site>]()
-		func mayStayNil(_ step: Int) -> Bool {
-			guard let (calledType, hole) = steps[step].place, hole.builtType.isOptional,
+		// What SafeDI 2.4.6 wrote at the places of each type called, found once.
+		var sitesBeforeByCalledType = [TypeDescription: SeamSignature.SitesBefore]()
+		func place(_ step: Int) -> PlacesLeftNil.Place? {
+			guard let (calledType, hole) = steps[step].place,
 			      let signature = (seamRoots[calledType] ?? nil)?.signature
-			else { return false }
-			let sites = sitesAskedForBefore[calledType] ?? signature.sitesReachedBesideFulfillersLevels()
-			sitesAskedForBefore[calledType] = sites
-			return !sites.contains(hole.site)
+			else { return nil }
+			let sites = sitesBeforeByCalledType[calledType] ?? signature.sitesBefore()
+			sitesBeforeByCalledType[calledType] = sites
+			return PlacesLeftNil.Place(hole, sites: sites)
 		}
 		// Each fill that is an error, by its step, with what the first finding of it says.
 		var refused = [Int]()
@@ -557,7 +562,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		var placesLeftNil = PlacesLeftNilByType()
-		for (step, refusedStep) in PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, mayStayNil: mayStayNil) {
+		for (step, refusedStep) in PlacesLeftNil.steps(for: refused, stepsInto: { stepsByTarget[$0] ?? [] }, source: { steps[$0].source }, place: place) {
 			if let (calledType, hole) = steps[step].place, let message = messageByRefusedStep[refusedStep]?() {
 				placesLeftNil[calledType, default: [:]][hole.fillCaseKey] = step == refusedStep ? message : "what fulfills it leads to a place that nothing can fill. \(message)"
 			}

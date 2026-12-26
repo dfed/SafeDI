@@ -96,11 +96,6 @@ struct ConstructionScope: Sendable {
 		record.labelsNotHandedToFillBySite
 	}
 
-	/// See `ScopeRecord.sitesThatMayStayNil`.
-	var sitesThatMayStayNil: Set<SeamSignature.Hole.Site> {
-		record.sitesThatMayStayNil
-	}
-
 	/// See `ScopeRecord.publicMockCallFillStructBindingIDs`.
 	var publicMockCallFillStructBindingIDs: [ScopeRecord.FillStructBindingIDs] {
 		record.publicMockCallFillStructBindingIDs

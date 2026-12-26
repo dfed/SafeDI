@@ -1759,42 +1759,111 @@ public struct SeamSignature: Sendable {
 		CasePlace.casePlaces(of: holes)
 	}
 
-	/// The sites of the places the builders reach without the level of a library type that fills a place and is filled itself:
-	/// those SafeDI 2.4.6 asked for. Such a level describes a library type and holds the fills of that type's own builders,
-	/// while any other level holds fills only of the library types its type calls, so the signature alone tells them apart: a
-	/// module that reads it can declare another type of the described type's name. What the own fills lead to is the rest of
-	/// what the builders reach (`Builder.leadsOnlyThroughFulfillersLevels`).
-	func sitesReachedBesideFulfillersLevels() -> Set<Hole.Site> {
-		Self.sitesReachedBesideFulfillersLevels(from: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
+	/// The sites of the places the builders reach, by what SafeDI 2.4.6 wrote there. A site that several ways lead to can be in
+	/// both sets.
+	struct SitesBefore {
+		/// Those that SafeDI 2.4.6 asked for: reached without the level of a library type that fills a place and is filled itself.
+		/// Such a level describes a library type and holds the fills of that type's own builders, while any other level holds
+		/// fills only of the library types its type calls, so the signature alone tells them apart: a module that reads it can
+		/// declare another type of the described type's name. What the own fills lead to is the rest of what the builders reach
+		/// (`Builder.leadsOnlyThroughFulfillersLevels`). Nor did SafeDI 2.4.6 ask for what a fill of a called library type’s place
+		/// leads to where it never asked for that place, since it gave the place `nil`.
+		let askedFor: Set<Hole.Site>
+		/// Those that such a level holds, where the code of SafeDI 2.4.6 passed `nil`: code that doesn’t compile for a required
+		/// place.
+		let passedNil: Set<Hole.Site>
 	}
 
-	/// `sitesReachedBesideFulfillersLevels()` of the signature whose builders and scope enums a call holds
-	/// (`CalledBuilders`): one rule for the driver, which leaves a refused fill out, and for the facts, which then ask the
-	/// caller for nothing the fill reads (`ScopeRecord.sitesThatMayStayNil`).
-	static func sitesReachedBesideFulfillersLevels(from builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> Set<Hole.Site> {
-		var sites = Set<Hole.Site>()
-		var visitedKeys = Set<ScopeEnum.Key>()
-		var keysToVisit = builders.map(\.enumKey)
-		var visitedCases = 0
-		defer { GenerationWork.record(enumsByKey.count + visitedCases, by: .findingPlacesAskedForBefore) }
-		while let visitedKey = keysToVisit.popLast() {
-			guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
-			visitedCases += scopeEnum.cases.count
+	/// The places SafeDI 2.4.6 asked for and those it passed `nil` for.
+	func sitesBefore() -> SitesBefore {
+		Self.sitesBefore(ofPlacesReachedFrom: builders, enumsByKey: Dictionary(scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }))
+	}
+
+	/// `sitesBefore()` of the signature whose builders and scope enums a call holds (`CalledBuilders`): one rule for the
+	/// driver, which leaves a refused fill out, and for the facts, which then ask the caller for nothing the fill reads
+	/// (`FillsOfCall.fillsOfPlacesNeverAskedFor()`).
+	static func sitesBefore(ofPlacesReachedFrom builders: [Builder], enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> SitesBefore {
+		let keysLeadingToPlaces = keysLeadingToPlacesBesideFulfillersLevels(in: enumsByKey)
+		func sitesReached(from keys: [ScopeEnum.Key]) -> Set<Hole.Site> {
+			var sites = Set<Hole.Site>()
+			var visitedKeys = Set<ScopeEnum.Key>()
+			var keysToVisit = keys
+			var visitedCases = 0
+			while let visitedKey = keysToVisit.popLast() {
+				guard visitedKeys.insert(visitedKey).inserted, let scopeEnum = enumsByKey[visitedKey] else { continue }
+				visitedCases += scopeEnum.cases.count
+				for enumCase in scopeEnum.cases {
+					switch enumCase.kind {
+					case let .place(placeSites):
+						sites.formUnion(placeSites)
+					case let .nested(innerKey, _, _),
+					     let .inner(innerKey, _, _):
+						keysToVisit.append(innerKey)
+					case let .fill(filledKey, _, innerKey, _, _):
+						// A call hands up every enum that its cases name, so an enum it lacks is none that says no.
+						if filledKey.seamType != visitedKey.describedType, enumsByKey[filledKey] == nil || keysLeadingToPlaces.contains(filledKey) {
+							keysToVisit.append(innerKey)
+						}
+					}
+				}
+			}
+			GenerationWork.record(visitedKeys.count + visitedCases, by: .findingPlacesAskedForBefore)
+			return sites
+		}
+		let ownLevelKeys = enumsByKey.flatMap { key, scopeEnum in
+			scopeEnum.cases.compactMap { enumCase in
+				switch enumCase.kind {
+				case let .fill(filledKey, _, innerKey, _, _): filledKey.seamType == key.describedType ? innerKey : nil
+				case .place, .nested, .inner: nil
+				}
+			}
+		}
+		return SitesBefore(askedFor: sitesReached(from: builders.map(\.enumKey)), passedNil: sitesReached(from: ownLevelKeys))
+	}
+
+	/// The keys of the enums that lead to a place SafeDI 2.4.6 asked for: beside every fulfiller’s own level
+	/// (`SitesBefore.askedFor`), and through the fill of another library type’s place only where the enum of
+	/// that place, which the case names, leads to one too. Found from the enums that hold a place up, with each case read a
+	/// fixed number of times, so that a chain of fills inside fills costs no more than its cases.
+	private static func keysLeadingToPlacesBesideFulfillersLevels(in enumsByKey: [ScopeEnum.Key: ScopeEnum]) -> Set<ScopeEnum.Key> {
+		// Each case that leads on, with the keys that have to lead to a place before its enum does through it.
+		var casesLeadingOn = [(key: ScopeEnum.Key, awaitedKeyCount: Int)]()
+		var casesAwaitingKey = [ScopeEnum.Key: [Int]]()
+		var keysLeadingToPlaces = Set<ScopeEnum.Key>()
+		var keysToVisit = [ScopeEnum.Key]()
+		func lead(_ key: ScopeEnum.Key, throughEvery awaitedKeys: [ScopeEnum.Key]) {
+			for awaitedKey in awaitedKeys {
+				casesAwaitingKey[awaitedKey, default: []].append(casesLeadingOn.count)
+			}
+			casesLeadingOn.append((key, awaitedKeys.count))
+		}
+		for (key, scopeEnum) in enumsByKey {
+			GenerationWork.record(scopeEnum.cases.count, by: .findingPlacesAskedForBefore)
 			for enumCase in scopeEnum.cases {
 				switch enumCase.kind {
-				case let .place(placeSites):
-					sites.formUnion(placeSites)
+				case .place:
+					if keysLeadingToPlaces.insert(key).inserted {
+						keysToVisit.append(key)
+					}
 				case let .nested(innerKey, _, _),
 				     let .inner(innerKey, _, _):
-					keysToVisit.append(innerKey)
+					lead(key, throughEvery: [innerKey])
 				case let .fill(filledKey, _, innerKey, _, _):
-					if filledKey.seamType != visitedKey.describedType {
-						keysToVisit.append(innerKey)
+					if filledKey.seamType != key.describedType {
+						lead(key, throughEvery: enumsByKey[filledKey] == nil ? [innerKey] : [filledKey, innerKey])
 					}
 				}
 			}
 		}
-		return sites
+		while let visitedKey = keysToVisit.popLast() {
+			for index in casesAwaitingKey[visitedKey] ?? [] {
+				casesLeadingOn[index].awaitedKeyCount -= 1
+				if casesLeadingOn[index].awaitedKeyCount == 0, keysLeadingToPlaces.insert(casesLeadingOn[index].key).inserted {
+					keysToVisit.append(casesLeadingOn[index].key)
+				}
+			}
+		}
+		return keysLeadingToPlaces
 	}
 
 	/// What a module that calls the seam builds its call from: the signature's places and scope enums as it holds them
