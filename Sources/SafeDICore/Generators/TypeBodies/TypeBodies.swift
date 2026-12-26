@@ -1590,7 +1590,9 @@ struct TypeBodies: Sendable {
 				// copied the reads of every call before it.
 				let firstRead = bodies[index].reads.count
 				bodies[index].reads = []
-				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay
+				// Around a loop with a `Sendable` way, the `Sendable` family hands the plain levels too, but of the `Sendable` builder. So a
+				// function of the type that isn't `@Sendable` itself reads the plain family, and builds with the plain builder.
+				let isInSendableFunction = item.property.propertyType.isSendable || made.isInLoopWithSendableWay && (caller.isSendable || level.isReturnedByClosure)
 				// The place's hole type is the innermost level's.
 				use = levelUse(ofMemberFor: item.property.label, returning: TypeBody.Level(keys: level.keys), isInSendableFunction: isInSendableFunction, holeType: level.keys[level.keys.count - 1].holeType, at: made.spot, for: item.dependency, in: &caller)
 				swap(&bodies[index].reads, &caller.reads)
