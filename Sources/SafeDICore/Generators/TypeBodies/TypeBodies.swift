@@ -2573,7 +2573,8 @@ struct TypeBodies: Sendable {
 			}
 		}
 		/// The rows of a plain level that code which isn’t `@Sendable` may have made, or that is handed a value which may not be
-		/// `Sendable`. Any other plain level comes from a `Sendable` one, whose closures capture nothing but what is `Sendable`.
+		/// `Sendable`. Any other plain level comes from a `Sendable` one, whose closures capture and are handed nothing but
+		/// what is `Sendable`.
 		let rowsOfPlainOrigin = rowsOfLevelsMadeInPlainCode(callers: callers, countingStepsIn: &steps)
 		/// Whether `answer` reads such a place from a level that may hold what the app goes on using.
 		func isHeldByPlace(_ answer: TypeBody.Answer, in index: Int) -> Bool {
@@ -2589,11 +2590,24 @@ struct TypeBodies: Sendable {
 		/// `Sendable`, as the level may then hold it, and for one that another library’s place holds.
 		func isMadeForCall(_ answer: TypeBody.Answer, for spot: Int32, in index: Int) -> Bool {
 			if isHeldByPlace(answer, in: index) {
-				false
+				return false
 			} else if case let .level(use) = answer, !bodies[index].levelUses[Int(use)].isOfLevelItself {
-				!takesValueThatMayNotBeSendable(bodies[index].levelUses[Int(use)], in: index, countingStepsIn: &steps)
+				let fields = bodies[index].levelUses[Int(use)].fields
+				steps += fields.count
+				return !fields.contains { field in
+					let read = bodies[index].reads[Int(field)]
+					let property = values[Int(read.value)].property
+					switch read.answer {
+					case .row, .forwarded, .field, .handed:
+						return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
+					case .item, .made:
+						return property.propertyType.isConstant && !isSurelySendable(property)
+					case .level, .nothing, .notBoundYet:
+						return false
+					}
+				}
 			} else {
-				bodies[index].items[Int(spot)].property.propertyType.isConstant || rowHeld(by: answer, for: spot, closuresReadMembers: false, in: index) == nil
+				return bodies[index].items[Int(spot)].property.propertyType.isConstant || rowHeld(by: answer, for: spot, closuresReadMembers: false, in: index) == nil
 			}
 		}
 		var sent = Set<RowOfBody>()
@@ -2694,22 +2708,14 @@ struct TypeBodies: Sendable {
 		GenerationWork.record(steps, by: .answeringReadsFromAbove)
 	}
 
-	/// Whether the member that `use` reads takes a builder or a lazy value from above which isn’t `Sendable`, or an instance that
-	/// isn’t surely `Sendable`.
-	private func takesValueThatMayNotBeSendable(_ use: TypeBody.LevelUse, in index: Int, countingStepsIn steps: inout Int) -> Bool {
-		steps += use.fields.count
-		return use.fields.contains { field in
-			let read = bodies[index].reads[Int(field)]
-			let property = values[Int(read.value)].property
-			switch read.answer {
-			case .row, .forwarded, .field, .handed:
-				return property.propertyType.isNonSendableWrapper || property.propertyType.isConstant && !isSurelySendable(property)
-			case .item, .made:
-				return property.propertyType.isConstant && !isSurelySendable(property)
-			case .level, .nothing, .notBoundYet:
-				return false
-			}
+	/// Whether a member that `use` reads is handed anything that SafeDI doesn’t know to be `Sendable`, which what the member
+	/// returns may then hold: a value of the body, a builder or lazy wrapper it makes, or what a library type is forwarded.
+	private func readsMemberHandedMoreThanSendableValues(_ use: TypeBody.LevelUse, countingStepsIn steps: inout Int) -> Bool {
+		let fields = (use.way + [use.member, use.memberOfFillersLevel].compactMap(\.self)).flatMap { member in
+			member.scopeEnum.cases[member.position].values?.fields ?? []
 		}
+		steps += fields.count
+		return !fields.allSatisfy(isKnownToBeSendable)
 	}
 
 	/// Whether `answer` reads a member of a `Sendable` level.
@@ -2743,7 +2749,7 @@ struct TypeBodies: Sendable {
 						takers[origin, default: []].append(taken)
 					}
 					let isMadeInPlainCode = if case let .level(use) = answer {
-						takesValueThatMayNotBeSendable(bodies[caller].levelUses[Int(use)], in: caller, countingStepsIn: &steps)
+						readsMemberHandedMoreThanSendableValues(bodies[caller].levelUses[Int(use)], countingStepsIn: &steps)
 							|| origin == nil && !isReadFromSendableLevel(answer, in: caller)
 					} else {
 						origin == nil

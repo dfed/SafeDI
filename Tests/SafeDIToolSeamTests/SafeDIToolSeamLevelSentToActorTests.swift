@@ -650,6 +650,21 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 		try await expectSwiftRefusesApp(Self.appWhoseActorFillsPlaceOfAnotherLibrary(content: content), inModule: "Social", reversed: reversed)
 	}
 
+	/// The page opens its panels through a `Sendable` builder, whose closures capture only `Sendable` values. The panel hands them
+	/// its own ledger all the same, so the level that they return may hold it.
+	@Test(arguments: ["Ledger", "LazilyInstantiated<Ledger>", "Instantiator<Ledger>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorInPlaceOfAnotherLibraryWouldShareTheLedgerOfPanelInSendableBuilder(ledger: String) async throws {
+		try await expectSwiftRefusesApp(Self.appWhosePanelInSendableBuilderHoldsLedger(ledger), inModule: "Social", reversed: false)
+	}
+
+	/// The same where the panel is forwarded its ledger: the closure of the `Sendable` builder is handed that too.
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesCodeSwiftRefuses_whenActorInPlaceOfAnotherLibraryWouldShareTheLedgerForwardedToPanelInSendableBuilder(reversed: Bool) async throws {
+		try await expectSwiftRefusesApp(Self.appWhosePanelInSendableBuilderHoldsLedger(nil), inModule: "Social", reversed: reversed)
+	}
+
 	/// The actor holds what fills its place in a `LazilyInstantiated`, whose closure asks the level for it when the actor reads it.
 	@Test(arguments: [false, true], [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2066,6 +2081,69 @@ struct SafeDIToolSeamLevelSentToActorTests: ~Copyable {
 			public final class Root: Instantiable {
 				public init(ledger: Ledger, page: Page) { self.ledger = ledger; self.page = page }
 				@Instantiated public let ledger: Ledger
+				@Instantiated public let page: Page
+			}
+			""",
+			openAsWrittenUntil: nil,
+			openReversedUntil: nil,
+			rejection: nil,
+			reversedRejection: nil,
+			openedValues: "[]",
+		)
+	}
+
+	/// A library whose `Page` opens panels through a `Sendable` builder. A panel holds a ledger, declared as `ledger`, or is
+	/// forwarded one where that is `nil`, and the actor `Sheet` fills the place of its `Frame`, another library’s. The actor and
+	/// the app’s `Pin` read the panel’s ledger.
+	private static func appWhosePanelInSendableBuilderHoldsLedger(_ ledger: String?) -> LibraryOwnTreeApp {
+		let type = ledger ?? "Ledger"
+		let label = type.hasPrefix("Instantiator") ? "ledgerBuilder" : "ledger"
+		return LibraryOwnTreeApp(
+			name: "actor-behind-sendable-builder",
+			text: """
+			// module: Frames package: Shop
+			public protocol Content {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Frame: Instantiable {
+				public init(content: any Content) { self.content = content }
+				@Instantiated public let content: any Content
+			}
+			// module: Social package: Shop
+			import Frames
+			public protocol Badge {}
+			@Instantiable
+			public final class Ledger: Instantiable {
+				public init() {}
+				public var entries = 0
+			}
+			@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [(any Content).self])
+			public actor Sheet: Instantiable, Content {
+				public init(\(label): \(type), badge: any Badge) { self.\(label) = \(label); self.badge = badge }
+				@Received public let \(label): \(type)
+				@Instantiated public let badge: any Badge
+			}
+			@Instantiable
+			public final class Panel: Instantiable {
+				public init(\(label): \(type), frame: Frame) { self.\(label) = \(label); self.frame = frame }
+				@\(ledger == nil ? "Forwarded" : "Instantiated") public let \(label): \(type)
+				@Instantiated public let frame: Frame
+			}
+			@Instantiable(generateDependencyTree: true)
+			public final class Page: Instantiable {
+				public init(panelBuilder: SendableInstantiator<Panel>) { self.panelBuilder = panelBuilder }
+				@Instantiated public let panelBuilder: SendableInstantiator<Panel>
+			}
+			// module: App package: Shop
+			import Frames
+			import Social
+			@Instantiable(fulfillingAdditionalTypes: [(any Badge).self])
+			public final class Pin: Instantiable, Badge {
+				public init(\(label): \(type)) { self.\(label) = \(label) }
+				@Received public let \(label): \(type)
+			}
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(page: Page) { self.page = page }
 				@Instantiated public let page: Page
 			}
 			""",
