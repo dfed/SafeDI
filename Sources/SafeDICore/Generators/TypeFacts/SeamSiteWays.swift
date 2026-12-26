@@ -588,7 +588,7 @@ struct SeamSiteWays {
 					let bindingLevel = places.places.levels[level]
 					let firstDeclaration = firstDeclarationByList[bindingLevel.declarationList]
 					for (index, bound) in declarations(ofList: bindingLevel.declarationList).enumerated() {
-						if bound.isCycleParameter, position == 0, let labelsTaken, !labelsTaken.contains(bound.label) {
+						if bound.isCycleParameter, position == 0, !bindingLevel.isMadeSendableByClosingCall, let labelsTaken, !labelsTaken.contains(bound.label) {
 							continue
 						}
 						forms[bound.label] = Form(
